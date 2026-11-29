@@ -38,6 +38,8 @@ export function MembersOnlyUpgradeDialog({
   className,
   /** When true (homepage `#demo`), primary CTA exits the demo into pricing. */
   exitDemo = false,
+  /** False when rendering inside IntegrationConnectDialog so the card covers EnrichStep. */
+  portal = true,
 }) {
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -59,7 +61,7 @@ export function MembersOnlyUpgradeDialog({
   const lead = headline || membersOnlyHeadline(feature);
 
   return (
-    <LandingDemoViewportOverlay open className={className} onBackdropClick={onBack}>
+    <LandingDemoViewportOverlay open portal={portal} className={className} onBackdropClick={onBack}>
       <div
         role="dialog"
         aria-labelledby="members-only-upgrade-title"
@@ -114,7 +116,7 @@ export function MembersOnlyUpgradeDialog({
 }
 
 /** @deprecated Prefer MembersOnlyUpgradeDialog — same UI, landing-demo CTA exit. */
-export function LandingDemoMembersOnlyDialog({ feature, onBack, onUpgrade, className, headline }) {
+export function LandingDemoMembersOnlyDialog({ feature, onBack, onUpgrade, className, headline, portal = true }) {
   return (
     <MembersOnlyUpgradeDialog
       feature={feature}
@@ -122,6 +124,7 @@ export function LandingDemoMembersOnlyDialog({ feature, onBack, onUpgrade, class
       onBack={onBack}
       onUpgrade={onUpgrade}
       className={className}
+      portal={portal}
       exitDemo
     />
   );

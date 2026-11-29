@@ -1,8 +1,11 @@
 /**
- * Layer stack for body-portaled confirm prompts used from the integration build
- * dialog (placement / sample / series browse / Members only).
+ * Layer stack for confirm prompts (placement / sample / series browse / Members only).
  *
- * Must clear IntegrationConnectDialog (`z-[560]`) and FeatureTip (`z-[580]`),
- * otherwise Save-and-run prompts sit under the tip card (e.g. Same tab).
+ * Body-portaled prompts must clear IntegrationConnectDialog (`z-[560]`) and
+ * FeatureTip (`z-[580]`). Prefer `portal={false}` inside the connect build UI so
+ * prompts cover EnrichStep in-dialog and do not fight that stack at all.
  */
-export const VIEWPORT_OVERLAY_Z_CLASS = "z-[590]";
+export const VIEWPORT_OVERLAY_Z_CLASS = "z-[700]";
+
+/** Local stacking inside IntegrationBuildWorkspace (`relative`); above aside/preview. */
+export const CONTAINED_OVERLAY_Z_CLASS = "z-[100]";

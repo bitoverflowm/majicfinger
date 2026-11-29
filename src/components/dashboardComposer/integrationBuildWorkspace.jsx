@@ -4,7 +4,6 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { columnMissingFromRows } from "@/lib/integrations/columnPayload";
 import { LandingDemoMembersOnlyDialog } from "@/components/dashboardComposer/landingDemoMembersOnly";
 import { LandingDemoViewportOverlay } from "@/components/dashboardComposer/landingDemoViewportOverlay";
-import { VIEWPORT_OVERLAY_Z_CLASS } from "@/components/dashboardComposer/viewportOverlayLayers";
 import {
   AttributesFeatureTip,
   BUILD_TIP_IDS,
@@ -1180,6 +1179,8 @@ function EnrichStep({
   onFunctionHelp,
   onSaveAndRun,
   running,
+  /** Hide Save-and-run tip while a placement/sample/series prompt covers EnrichStep. */
+  saveRunTipOpen = true,
   showJoinBuilder = true,
   showFunctionBuilder = true,
   joinMode = "markets",
@@ -2350,7 +2351,7 @@ function EnrichStep({
         >
           {running ? "Running…" : "Save and run"}
         </Button>
-        <SaveRunFeatureTip anchorRef={saveRunRef} open={chosen.size > 0 && !running} />
+        <SaveRunFeatureTip anchorRef={saveRunRef} open={saveRunTipOpen && chosen.size > 0 && !running} />
       </div>
     </>
   );
@@ -7143,10 +7144,16 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     return pageIdForTab(tab.id);
   }
 
+  function dismissSavePromptsTips() {
+    dismissFeatureTip(BUILD_TIP_IDS.saveRun);
+    dismissFeatureTip(BUILD_TIP_IDS.enrichments);
+    dismissFeatureTip(BUILD_TIP_IDS.sheetLimit);
+  }
+
   function beginPlacement() {
     if ((canvas?.blocks || []).length > 0) {
-      // Tip sits over the placement card; dismiss so Same tab is not covered.
-      dismissFeatureTip(BUILD_TIP_IDS.saveRun);
+      // Body-portaled tips sit above the connect dialog; dismiss so they cannot cover Same tab.
+      dismissSavePromptsTips();
       setPlacementPrompt(true);
       return;
     }
@@ -7157,6 +7164,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   function requestSaveAndRun() {
     if (running) return;
     if (seriesBrowsing && seriesJoinOn && seriesJoinTickers.length) {
+      dismissSavePromptsTips();
       setSeriesBrowsePrompt(true);
       return;
     }
@@ -7170,6 +7178,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
 
   function continueSaveAndRun() {
     if (enrichPicks.has("sample") && sampleSizeNumber > 0 && !sampleSizeError) {
+      dismissSavePromptsTips();
       setSampleSavePrompt(true);
       return;
     }
@@ -10060,7 +10069,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   return (
     <div className="relative flex min-h-0 flex-1 bg-background">
       {functionHelp ? (
-        <LandingDemoViewportOverlay open zIndexClassName={VIEWPORT_OVERLAY_Z_CLASS} onBackdropClick={() => setFunctionHelp(false)}>
+        <LandingDemoViewportOverlay open portal={false} onBackdropClick={() => setFunctionHelp(false)}>
           <div
             role="dialog"
             aria-labelledby="function-help-title"
@@ -10330,6 +10339,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             onFunctionHelp={() => setFunctionHelp(true)}
             onSaveAndRun={requestSaveAndRun}
             running={running}
+            saveRunTipOpen={!placementPrompt && !sampleSavePrompt && !seriesBrowsePrompt && !functionHelp}
             showJoinBuilder={marketsQuery || tradesQuery || liveMarketSearch || liveSeriesSearch || liveEventSearch || liveMarketFanout || liveTraderList || liveForecast || liveEventCandles || polymarketJoinCatalog.length > 0}
             showFunctionBuilder
             joinMode={
@@ -11847,7 +11857,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         </div>
       </section>
       {seriesBrowsePrompt ? (
-        <LandingDemoViewportOverlay open zIndexClassName={VIEWPORT_OVERLAY_Z_CLASS}>
+        <LandingDemoViewportOverlay open portal={false}>
           <div
             role="dialog"
             aria-labelledby="series-browse-title"
@@ -11873,7 +11883,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         </LandingDemoViewportOverlay>
       ) : null}
       {sampleSavePrompt ? (
-        <LandingDemoViewportOverlay open zIndexClassName={VIEWPORT_OVERLAY_Z_CLASS}>
+        <LandingDemoViewportOverlay open portal={false}>
           <div
             role="dialog"
             aria-labelledby="sample-save-title"
@@ -11901,9 +11911,9 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         </LandingDemoViewportOverlay>
       ) : null}
       {placementPrompt === "members" ? (
-        <LandingDemoMembersOnlyDialog onBack={backFromMembersPrompt} onUpgrade={closePlacementPrompt} />
+        <LandingDemoMembersOnlyDialog portal={false} onBack={backFromMembersPrompt} onUpgrade={closePlacementPrompt} />
       ) : placementPrompt ? (
-        <LandingDemoViewportOverlay open zIndexClassName={VIEWPORT_OVERLAY_Z_CLASS}>
+        <LandingDemoViewportOverlay open portal={false}>
           <div
             role="dialog"
             aria-labelledby="pull-destination-title"

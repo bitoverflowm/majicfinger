@@ -3,48 +3,60 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { VIEWPORT_OVERLAY_Z_CLASS } from "@/components/dashboardComposer/viewportOverlayLayers";
+import {
+  CONTAINED_OVERLAY_Z_CLASS,
+  VIEWPORT_OVERLAY_Z_CLASS,
+} from "@/components/dashboardComposer/viewportOverlayLayers";
 import { cn } from "@/lib/utils";
 
-export { VIEWPORT_OVERLAY_Z_CLASS } from "@/components/dashboardComposer/viewportOverlayLayers";
+export {
+  CONTAINED_OVERLAY_Z_CLASS,
+  VIEWPORT_OVERLAY_Z_CLASS,
+} from "@/components/dashboardComposer/viewportOverlayLayers";
 
 /**
- * Viewport-fixed modal chrome for homepage `#demo` overlays.
- * Portals to `document.body` so the panel stays centered in what the user sees,
- * not mid-stage of a tall scrollable mockup.
+ * Modal chrome for confirm prompts.
  *
- * Also used from the signed-in Kalshi/Polymarket build dialog for the same
- * placement and confirm prompts — those must clear the connect dialog stack.
+ * - `portal` (default): fixed to the viewport via `document.body`. Used on
+ *   homepage `#demo` so the panel stays centered in what the user sees.
+ * - `portal={false}`: absolute fill of the nearest `relative` ancestor. Use
+ *   inside IntegrationConnectDialog / IntegrationBuildWorkspace so placement
+ *   prompts cover EnrichStep for every integration without racing the dialog
+ *   stacking context.
  *
- * `pointer-events-auto` is required: Radix Dialog sets `pointer-events: none` on
- * `document.body` while the connect modal is open, and that inherits onto this
- * portal unless we opt back in.
+ * Body portals set `pointer-events-auto` because Radix Dialog sets
+ * `pointer-events: none` on `document.body` while the connect modal is open.
  */
 export function LandingDemoViewportOverlay({
   open = true,
   className,
   children,
-  zIndexClassName = VIEWPORT_OVERLAY_Z_CLASS,
+  zIndexClassName,
   onBackdropClick,
+  portal = true,
 }) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  if (!open || !mounted) return null;
+  if (!open) return null;
+  if (portal && !mounted) return null;
 
-  return createPortal(
+  const node = (
     <div
       className={cn(
-        "pointer-events-auto fixed inset-0 flex items-center justify-center bg-black/40 p-6",
-        zIndexClassName,
+        "pointer-events-auto flex items-center justify-center bg-black/40 p-6",
+        portal ? "fixed inset-0" : "absolute inset-0",
+        zIndexClassName ?? (portal ? VIEWPORT_OVERLAY_Z_CLASS : CONTAINED_OVERLAY_Z_CLASS),
         className,
       )}
       onClick={onBackdropClick}
     >
       {children}
-    </div>,
-    document.body,
+    </div>
   );
+
+  if (!portal) return node;
+  return createPortal(node, document.body);
 }
