@@ -7145,6 +7145,8 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
 
   function beginPlacement() {
     if ((canvas?.blocks || []).length > 0) {
+      // Tip sits over the placement card; dismiss so Same tab is not covered.
+      dismissFeatureTip(BUILD_TIP_IDS.saveRun);
       setPlacementPrompt(true);
       return;
     }
@@ -11850,6 +11852,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             role="dialog"
             aria-labelledby="series-browse-title"
             className="w-full max-w-md rounded-xl border border-border/70 bg-background p-6 shadow-sm"
+            onClick={(event) => event.stopPropagation()}
           >
             <h2 id="series-browse-title" className="text-[15px] font-semibold text-foreground">
               Join markets for every series?
@@ -11875,6 +11878,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             role="dialog"
             aria-labelledby="sample-save-title"
             className="w-full max-w-md rounded-xl border border-border/70 bg-background p-6 shadow-sm"
+            onClick={(event) => event.stopPropagation()}
           >
             <h2 id="sample-save-title" className="text-[15px] font-semibold text-foreground">
               Save the parent dataset too?
@@ -11904,6 +11908,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             role="dialog"
             aria-labelledby="pull-destination-title"
             className="w-full max-w-md rounded-xl border border-border/70 bg-background p-6 shadow-sm"
+            onClick={(event) => event.stopPropagation()}
           >
             <h2 id="pull-destination-title" className="text-[15px] font-semibold text-foreground">
               This tab already has data
