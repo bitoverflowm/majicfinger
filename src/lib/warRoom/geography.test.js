@@ -33,6 +33,15 @@ test("locateMarket maps geopolitics titles and series", () => {
   assert.equal(locateMarket({ title: "Fed rate decision in December" }).region, "Washington, D.C.");
 });
 
+test("locateMarket pins Spain politics to Iberia (not ocean fallback)", () => {
+  const spain = locateMarket({ title: "Next prime minister of Spain" });
+  assert.ok(spain, "expected geocode hit");
+  assert.equal(spain.region, "Spain");
+  assert.ok(spain.lat > 40 && spain.lat < 41, `lat ${spain.lat}`);
+  assert.ok(spain.lon < -3 && spain.lon > -4, `lon ${spain.lon}`);
+  assert.notEqual(spain.precision, "global");
+});
+
 test("locateMarket maps sports homes to stadiums via shared catalog", () => {
   const bournemouth = locateMarket({ title: "Will AFC Bournemouth win?" });
   assert.equal(bournemouth.region, "Bournemouth · Vitality Stadium");

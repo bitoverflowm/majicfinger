@@ -1,12 +1,15 @@
+import { COUNTRY_GEO } from "./geoDictionary.js";
+
 /**
  * Deterministic market → map location (no LLM).
  *
  * Resolution order:
  * 1. Sports club / franchise → home stadium city
  * 2. Named cities (weather temps, geopolitics titles, etc.)
- * 3. Crypto markets → New York City
- * 4. Known people / companies → HQ city
- * 5. Broad US topical cues → Washington / US centroid
+ * 3. Sovereign countries (capital pin) — e.g. “prime minister of Spain” → Madrid
+ * 4. Crypto markets → New York City
+ * 5. Known people / companies → HQ city
+ * 6. Broad US topical cues → Washington / US centroid
  *
  * Import `resolveMarketLocation` anywhere you need the same rules (War Room,
  * news pings, research cards, etc.).
@@ -397,6 +400,10 @@ export function resolveMarketLocation(input = {}) {
   // Cities before crypto so “temperature in Singapore” isn’t dumped in NYC.
   const city = matchCatalog(hay, CITY_HOMES, "city");
   if (city) return city;
+
+  // Countries after cities so “Madrid” / “Barcelona” win over bare “Spain”.
+  const country = matchCatalog(hay, COUNTRY_GEO, "country");
+  if (country) return { ...country, precision: "country", venue: undefined };
 
   const tags = Array.isArray(input.tags)
     ? input.tags.map((t) => String(t?.label ?? t ?? "").toLowerCase())

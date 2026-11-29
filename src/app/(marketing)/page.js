@@ -19,6 +19,9 @@ import { NewsletterInline } from "@/components/newsletter/newsletter-signup";
 import { LandingJsonLd } from "@/components/seo/landing-json-ld";
 import { getAllContent } from "@/lib/content";
 
+/** ISR so `/` HTML can hit the CDN (searchParams moved client-side). */
+export const revalidate = 300;
+
 /**
  * Tiny vanilla replacement for the jQuery + PromoteKit affiliate snippet.
  *
@@ -70,10 +73,7 @@ const stripeReferralSnippet = `(function(){
   }
 })();`;
 
-export default async function Home({ searchParams }) {
-  const heroParam = String(searchParams?.hero || "").trim().toLowerCase();
-  const forceLanding = heroParam === "landing";
-  const fixture = ["1", "true", "yes"].includes(String(searchParams?.fixture || "").trim().toLowerCase());
+export default async function Home() {
   let articles = [];
   try {
     const guides = getAllContent("guides") || [];
@@ -86,6 +86,7 @@ export default async function Home({ searchParams }) {
     console.warn("Content could not be loaded:", e);
   }
 
+  // Mongo only on ISR regeneration (revalidate), not every visitor request.
   let dashboards = [];
   let profilePic = null;
   try {
@@ -107,7 +108,7 @@ export default async function Home({ searchParams }) {
             `divide-y` border-top selector doesn't draw a line under the navbar. */}
         <LandingJsonLd />
         <main className="flex flex-col items-center justify-center divide-y divide-border min-h-screen w-full theme-landing min-h-screen bg-background antialiased w-full mx-auto scroll-smooth font-sans">
-          <HeroSection forceLanding={forceLanding} fixture={fixture} />
+          <HeroSection />
           <FeatureShowcaseSection afterConnect={<DataSourcesSection />} end={<ComingSoonSourcesSection />} />
           <QuoteSection />
           <FeatureSection />

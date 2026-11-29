@@ -88,3 +88,24 @@ test("resolveMarketLocation places US weather city names without series ticker",
   assert.ok(orlando.lat > 28 && orlando.lat < 29);
   assert.ok(orlando.lon < -81 && orlando.lon > -82);
 });
+
+test("resolveMarketLocation pins country politics to the capital (Spain not mid-ocean)", () => {
+  const spain = resolveMarketLocation({ title: "Next prime minister of Spain" });
+  assert.ok(spain, "expected country hit");
+  assert.equal(spain.region, "Spain");
+  assert.equal(spain.method, "country");
+  assert.equal(spain.precision, "country");
+  // Madrid capital — Iberian Peninsula, not Atlantic scatter.
+  assert.ok(spain.lat > 40 && spain.lat < 41, `lat ${spain.lat}`);
+  assert.ok(spain.lon < -3 && spain.lon > -4, `lon ${spain.lon}`);
+
+  const france = resolveMarketLocation({ title: "Will Macron remain President of France?" });
+  assert.equal(france.region, "France");
+  assert.ok(france.lat > 48 && france.lat < 49);
+});
+
+test("resolveMarketLocation prefers city over country when both appear", () => {
+  const madrid = resolveMarketLocation({ title: "Highest temperature in Madrid, Spain" });
+  assert.equal(madrid.region, "Madrid");
+  assert.equal(madrid.method, "city");
+});

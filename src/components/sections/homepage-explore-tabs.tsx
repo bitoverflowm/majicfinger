@@ -1,12 +1,14 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { WarRoomView, type WarRoomNavigateRequest } from "@/components/warRoom/WarRoomView";
+import type { WarRoomNavigateRequest } from "@/components/warRoom/WarRoomView";
 import { useWarRoomResearchDemo } from "@/components/warRoom/useWarRoomResearchDemo";
 import { DashboardDemoSectionLazy } from "@/components/sections/dashboard-demo-section-lazy";
 import { useLandingExploreScrollHandoff } from "@/hooks/useLandingExploreScrollHandoff";
+import { retryImport } from "@/lib/retryImport";
 import { cn } from "@/lib/utils";
 import { WAR_ROOM_MARKET_PICK_EVENT, WAR_ROOM_NEWS_PICK_EVENT } from "@/lib/warRoom/pickMarket";
 
@@ -42,16 +44,43 @@ const BARE_DEMO_SECTION_CLASS = "relative z-30 m-0 min-h-[max(32rem,min(88svh,58
 /** Anchor for Learn More / #demo — keeps explore tabs in view (not a lower-page mockup). */
 const WAR_ROOM_STAGE_ATTR = { "data-war-room-demo": true } as const;
 
+const WarRoomViewLazy = dynamic(
+  () =>
+    retryImport(() => import("@/components/warRoom/WarRoomView")).then((m) => ({
+      default: m.WarRoomView,
+    })),
+  {
+    ssr: false,
+    loading: () => <WarRoomPoster />,
+  },
+);
+
+function WarRoomPoster() {
+  return (
+    <div
+      className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(ellipse_at_center,#0b1a2e_0%,#000_70%)]"
+      aria-hidden
+    >
+      <div className="h-[min(52vh,28rem)] w-[min(52vh,28rem)] rounded-full bg-[radial-gradient(circle_at_35%_30%,#1e3a5f_0%,#0a1524_45%,#000_75%)] opacity-90 shadow-[inset_0_0_80px_rgba(0,0,0,0.65)]" />
+      <span className="sr-only">Loading War Room</span>
+    </div>
+  );
+}
+
 /**
  * Homepage explore tabs.
  *
  * Research Holders / Research Market stay inside this demo: they select the
  * Holders or Markets top tab and expand that terminal with the selected market.
+ *
+ * War Room mounts lazily (idle / near-viewport) so landing first paint is not
+ * blocked by MapLibre + the full desk client graph. Desk data itself is unchanged.
  */
 export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) {
   const [tab, setTab] = useState<TabId>("war-room");
   const [market, setMarket] = useState("");
   const [pickNonce, setPickNonce] = useState(0);
+  const [mountWarRoom, setMountWarRoom] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   useLandingExploreScrollHandoff(stageRef);
   const {
@@ -71,10 +100,12 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
       setTab("war-room");
       setMarket(id);
       setPickNonce((n) => n + 1);
+      setMountWarRoom(true);
     };
     const onNewsPick = () => {
       setTab("war-room");
       setPickNonce((n) => n + 1);
+      setMountWarRoom(true);
     };
     window.addEventListener(WAR_ROOM_MARKET_PICK_EVENT, onMarketPick as EventListener);
     window.addEventListener(WAR_ROOM_NEWS_PICK_EVENT, onNewsPick as EventListener);
@@ -83,6 +114,40 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
       window.removeEventListener(WAR_ROOM_NEWS_PICK_EVENT, onNewsPick as EventListener);
     };
   }, []);
+
+  useEffect(() => {
+    if (mountWarRoom) return;
+    const el = stageRef.current;
+    let idleId = 0;
+    let timer = 0;
+    const arm = () => setMountWarRoom(true);
+
+    let io: IntersectionObserver | null = null;
+    if (el && typeof IntersectionObserver !== "undefined") {
+      io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) arm();
+        },
+        { rootMargin: "240px 0px", threshold: 0.01 },
+      );
+      io.observe(el);
+    }
+
+    const ric = typeof window !== "undefined" ? window.requestIdleCallback : null;
+    if (typeof ric === "function") {
+      idleId = ric.call(window, arm, { timeout: 1800 });
+    } else {
+      timer = window.setTimeout(arm, 900);
+    }
+
+    return () => {
+      io?.disconnect();
+      if (idleId && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [mountWarRoom]);
 
   const onNavigate = useCallback(
     (request: WarRoomNavigateRequest) => {
@@ -101,6 +166,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
 
   const onSelectExploreTab = useCallback(
     (id: TabId) => {
+      if (id === "war-room") setMountWarRoom(true);
       if (id === "markets") {
         openMarketsTab(marketSubject);
         setTab("markets");
@@ -174,15 +240,19 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
       <div className="mt-4" ref={stageRef}>
         {tab === "war-room" ? (
           <div className={WAR_ROOM_STAGE_CLASS} data-landing-explore="" {...WAR_ROOM_STAGE_ATTR}>
-            <WarRoomView
-              fixture={fixture}
-              embedded
-              market={market}
-              pickNonce={pickNonce}
-              onMarketChange={onMarketChange}
-              className="absolute inset-0"
-              onNavigate={onNavigate}
-            />
+            {mountWarRoom ? (
+              <WarRoomViewLazy
+                fixture={fixture}
+                embedded
+                market={market}
+                pickNonce={pickNonce}
+                onMarketChange={onMarketChange}
+                className="absolute inset-0"
+                onNavigate={onNavigate}
+              />
+            ) : (
+              <WarRoomPoster />
+            )}
           </div>
         ) : null}
 

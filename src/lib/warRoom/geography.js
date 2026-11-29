@@ -143,6 +143,7 @@ const TITLE_GEO = [
   { re: /\bvenezuela|maduro\b/i, point: point("Caracas", -66.9036, 10.4806) },
   { re: /\buk\b|united kingdom|britain|london|keir starmer\b/i, point: point("London", -0.1276, 51.5074) },
   { re: /\bfrance|paris|macron\b/i, point: point("Paris", 2.3522, 48.8566) },
+  { re: /\bspain|españa|madrid|sanchez|sánchez\b/i, point: point("Spain", -3.7038, 40.4168, "country") },
   { re: /\bgermany|berlin|merkel|scholz\b/i, point: point("Berlin", 13.405, 52.52) },
   { re: /\bindia|new delhi|modi\b/i, point: point("New Delhi", 77.209, 28.6139) },
   { re: /\bjapan|tokyo\b/i, point: point("Tokyo", 139.6917, 35.6895) },
