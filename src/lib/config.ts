@@ -147,7 +147,7 @@ export const siteConfig = {
       title: "Product",
       links: [
         { id: 1, title: "Features", url: "/#features" },
-        { id: 2, title: "Pricing", url: "#pricing" },
+        { id: 2, title: "Pricing", url: "/#pricing" },
         { id: 3, title: "Dashboard", url: "/dashboard" },
         { id: 28, title: "War Room", url: "/war-room" },
         { id: 4, title: "Charts", url: "/charts" },

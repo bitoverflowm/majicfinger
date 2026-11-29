@@ -4,8 +4,10 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import ProjectsView from "@/components/projects/projectsView";
+import { MembershipGate } from "@/app/dashboard/membershipGate";
 import { SpectrumLoadingState } from "@/components/ui/spectrum-loading-state";
 import { userSwrFetcher } from "@/lib/hooks";
+import { userHasDashboardAccess } from "@/lib/membershipAccess";
 
 export default function ProjectsPage() {
   const router = useRouter();
@@ -21,6 +23,11 @@ export default function ProjectsPage() {
         <SpectrumLoadingState label="Loading" />
       </div>
     );
+  }
+
+  // Same gate as `/dashboard`: signed-in without legacy/active membership sees landing PricingSection via BillingView.
+  if (!userHasDashboardAccess(user)) {
+    return <MembershipGate user={user} />;
   }
 
   return <ProjectsView user={user} />;

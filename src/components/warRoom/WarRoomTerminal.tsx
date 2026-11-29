@@ -9,7 +9,6 @@ import { JarvisNavSearch } from "@/components/nav/jarvis-nav-search";
 import { DashboardDemoSectionLazy } from "@/components/sections/dashboard-demo-section-lazy";
 import { warRoomHref } from "@/lib/warRoom/href";
 import { WAR_ROOM_MARKET_PICK_EVENT, WAR_ROOM_NEWS_PICK_EVENT } from "@/lib/warRoom/pickMarket";
-import { WORKSPACE_ENTRY_PATH } from "@/lib/workspaceEntry";
 import { cn } from "@/lib/utils";
 
 import { useWarRoomResearchDemo } from "./useWarRoomResearchDemo";
@@ -164,7 +163,7 @@ export function WarRoomTerminal() {
             <JarvisNavSearch className="max-w-none" />
           </div>
           <Link
-            href={WORKSPACE_ENTRY_PATH}
+            href="/#pricing"
             className={cn(
               "shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition",
               dark
