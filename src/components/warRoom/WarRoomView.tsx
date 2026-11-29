@@ -1074,60 +1074,7 @@ export function WarRoomView({
           : "border-black/10 bg-[#f3f2f1] shadow-[0_8px_28px_rgba(15,23,42,0.12)]",
       )}
     >
-      <div
-        role="tablist"
-        aria-label="Markets to show"
-        className="flex max-w-full items-center gap-1 overflow-x-auto"
-      >
-        {exploreFeedGroups.map((group) =>
-          group.label ? (
-            <div
-              key={group.label}
-              role="group"
-              aria-label={group.label}
-              className="flex shrink-0 items-center gap-1"
-            >
-              {group.feeds.map((feed) => {
-                const selected = !categoryId && exploreFeedId === feed.id;
-                return (
-                  <button
-                    key={feed.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => pickExploreFeed(feed.id)}
-                    className={chipClass(selected)}
-                  >
-                    {feed.label}
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            group.feeds.map((feed) => {
-              const selected = !categoryId && exploreFeedId === feed.id;
-              return (
-                <button
-                  key={feed.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => pickExploreFeed(feed.id)}
-                  className={chipClass(selected)}
-                >
-                  {feed.label}
-                </button>
-              );
-            })
-          ),
-        )}
-      </div>
-      <div
-        className={cn(
-          "flex max-w-full items-center gap-1 overflow-x-auto border-t pt-1",
-          dark ? "border-white/10" : "border-black/10",
-        )}
-      >
+      <div className="flex max-w-full items-center gap-1 overflow-x-auto">
         <div aria-label="Venues" className="flex shrink-0 items-center gap-1">
           {VENUE_OPTIONS.map((option) => {
             const selected = venueToggles[option.id];
@@ -1147,6 +1094,61 @@ export function WarRoomView({
             );
           })}
         </div>
+        <div
+          role="tablist"
+          aria-label="Markets to show"
+          className="flex min-w-0 flex-1 items-center gap-1"
+        >
+          {exploreFeedGroups.map((group) =>
+            group.label ? (
+              <div
+                key={group.label}
+                role="group"
+                aria-label={group.label}
+                className="flex shrink-0 items-center gap-1"
+              >
+                {group.feeds.map((feed) => {
+                  const selected = !categoryId && exploreFeedId === feed.id;
+                  return (
+                    <button
+                      key={feed.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => pickExploreFeed(feed.id)}
+                      className={chipClass(selected)}
+                    >
+                      {feed.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              group.feeds.map((feed) => {
+                const selected = !categoryId && exploreFeedId === feed.id;
+                return (
+                  <button
+                    key={feed.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => pickExploreFeed(feed.id)}
+                    className={chipClass(selected)}
+                  >
+                    {feed.label}
+                  </button>
+                );
+              })
+            ),
+          )}
+        </div>
+      </div>
+      <div
+        className={cn(
+          "flex max-w-full items-center gap-1 overflow-x-auto border-t pt-1",
+          dark ? "border-white/10" : "border-black/10",
+        )}
+      >
         <div aria-label="Categories" className="flex min-w-0 flex-1 items-center gap-1">
           {CATEGORIES.map((category) => {
             const selected = categoryId === category.id;
