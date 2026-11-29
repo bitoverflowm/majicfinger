@@ -201,8 +201,8 @@ export function mapPolymarketTradeRow(
   const traderId = wallet || null;
   const label = traderLabelFromPoly(row) || (traderId ? shortWallet(traderId) : null);
   const notion = notionalUsd(fillPrice, size);
-  // Stitch chart on YES: invert NO fills.
-  const chartPrice = outcome === "no" ? 1 - fillPrice : fillPrice;
+  // Stitch chart on YES: invert NO fills (fixed precision avoids 1-0.91 float noise).
+  const chartPrice = outcome === "no" ? Number((1 - fillPrice).toFixed(6)) : fillPrice;
   return {
     id,
     price: chartPrice,
@@ -282,4 +282,65 @@ export function intentLabel(intent: PositionIntent | null | undefined): string |
   if (intent === "offloading") return "offloading";
   if (intent === "building_opposite") return "building opposite";
   return null;
+}
+
+export type ChartPoint = { time: number; value: number };
+
+/**
+ * YES probability for the primary War Room Liveline.
+ * Prefer `trade.price` (yes-equivalent). If a Polymarket NO row is missing that
+ * field, invert `fillPrice` — never plot the raw NO token price on the YES line.
+ */
+export function yesChartPrice(trade: TradeRow): number | null {
+  const chart = asProb(trade.price);
+  if (chart != null) return chart;
+  if (trade.outcome === "no") {
+    const fill = asProb(trade.fillPrice);
+    if (fill != null) return Number((1 - fill).toFixed(6));
+    return null;
+  }
+  return asProb(trade.fillPrice);
+}
+
+/**
+ * Stitch seed history with trade prints for the YES line.
+ * Polymarket: only YES outcome fills (NO goes on {@link polymarketNoTradePoints}).
+ * Kalshi: every print — venue prices are always yes-denominated.
+ */
+export function mergeSeedWithTrades(
+  seed: readonly ChartPoint[],
+  trades: readonly TradeRow[],
+  mode: "polymarket" | "kalshi" = "polymarket",
+): ChartPoint[] {
+  if (!trades.length) return seed.map((p) => ({ ...p }));
+  const byTime = new Map<number, number>();
+  for (const point of seed) byTime.set(point.time, point.value);
+  for (const trade of trades) {
+    let value: number | null = null;
+    if (mode === "polymarket") {
+      if (trade.outcome !== "yes") continue;
+      value = asProb(trade.fillPrice ?? trade.price);
+    } else {
+      value = asProb(trade.price);
+    }
+    if (value == null) continue;
+    byTime.set(trade.at / 1000, value);
+  }
+  return [...byTime.entries()]
+    .map(([time, value]) => ({ time, value }))
+    .sort((a, b) => a.time - b.time);
+}
+
+/** Separate Liveline series for Polymarket NO fills at their outcome-token price. */
+export function polymarketNoTradePoints(trades: readonly TradeRow[]): ChartPoint[] {
+  const byTime = new Map<number, number>();
+  for (const trade of trades) {
+    if (trade.outcome !== "no") continue;
+    const value = asProb(trade.fillPrice);
+    if (value == null) continue;
+    byTime.set(trade.at / 1000, value);
+  }
+  return [...byTime.entries()]
+    .map(([time, value]) => ({ time, value }))
+    .sort((a, b) => a.time - b.time);
 }

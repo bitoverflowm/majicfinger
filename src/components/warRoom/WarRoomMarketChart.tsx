@@ -16,6 +16,8 @@ import {
   mapKalshiTradeRow,
   mapLivePolymarketTrade,
   mapPolymarketTradeRow,
+  mergeSeedWithTrades,
+  polymarketNoTradePoints,
   unwrapPolymarketTradeRows,
   type TradeRow,
 } from "./tradesFeedModel";
@@ -196,18 +198,6 @@ async function fetchPolymarketRecentTrades(
     .map((row, index) => mapPolymarketTradeRow(row, index, conditionId, tokenId))
     .filter(Boolean) as TradeRow[];
   return annotateTradeIntents(mapped.sort((a, b) => b.at - a.at));
-}
-
-function mergeSeedWithTrades(seed: LivePoint[], trades: TradeRow[]): LivePoint[] {
-  if (!trades.length) return seed;
-  const byTime = new Map<number, number>();
-  for (const point of seed) byTime.set(point.time, point.value);
-  for (const trade of trades) {
-    byTime.set(trade.at / 1000, trade.price);
-  }
-  return [...byTime.entries()]
-    .map(([time, value]) => ({ time, value }))
-    .sort((a, b) => a.time - b.time);
 }
 
 function prependLiveTrade(prev: TradeRow[], next: TradeRow): TradeRow[] {
@@ -394,12 +384,15 @@ function ChartCanvas({
   value,
   windowSecs,
   loading,
+  noSeries,
   className,
 }: {
   data: LivePoint[];
   value: number;
   windowSecs: number;
   loading?: boolean;
+  /** Polymarket NO fills as a second Liveline series (outcome-token price). */
+  noSeries?: LivePoint[];
   className?: string;
 }) {
   const { dark, chartTheme } = useWarRoomTheme();
@@ -408,19 +401,44 @@ function ChartCanvas({
     if (data.length < 2) return data;
     return [...data].sort((a, b) => a.time - b.time);
   }, [data]);
+  const yesColor = dark ? "#60a5fa" : "#2563eb";
+  const noColor = dark ? "#fbbf24" : "#d97706";
+  const overlaySeries = useMemo(() => {
+    if (!noSeries?.length) return undefined;
+    const sorted = [...noSeries].sort((a, b) => a.time - b.time);
+    const last = sorted[sorted.length - 1]?.value ?? 0;
+    return [
+      {
+        id: "yes",
+        data: chartData,
+        value,
+        color: yesColor,
+        label: "YES",
+      },
+      {
+        id: "no",
+        data: sorted,
+        value: last,
+        color: noColor,
+        label: "NO",
+      },
+    ];
+  }, [noSeries, chartData, value, yesColor, noColor]);
   return (
     <Liveline
       data={chartData}
       value={value}
+      series={overlaySeries}
       theme={chartTheme}
       /* Stronger blue on light so the line reads on a pale canvas. */
-      color={dark ? "#60a5fa" : "#2563eb"}
+      color={yesColor}
       momentum
       /* Controlled window only — no `windows` / `showValue` (those sit above height:100% canvas and clip). */
       window={viewWindow}
       scrub
       badge
       badgeVariant="default"
+      seriesToggleCompact={Boolean(overlaySeries?.length)}
       loading={loading}
       emptyText="Loading price history…"
       formatValue={formatProb}
@@ -533,7 +551,7 @@ export function WarRoomMarketChart({
               if (abort.signal.aborted) return;
               setTrades(historyTrades);
               if (historyTrades.length) {
-                const merged = mergeSeedWithTrades(seedRef.current, historyTrades);
+                const merged = mergeSeedWithTrades(seedRef.current, historyTrades, "polymarket");
                 pointsRef.current = merged;
                 setPoints(merged);
                 reportMove(merged);
@@ -610,7 +628,7 @@ export function WarRoomMarketChart({
             if (abort.signal.aborted || !rows.length) return;
             setTrades(rows);
             if (merge) {
-              const merged = mergeSeedWithTrades(seedRef.current, rows);
+              const merged = mergeSeedWithTrades(seedRef.current, rows, "kalshi");
               pointsRef.current = merged;
               setPoints(merged);
               reportMove(merged);
@@ -647,6 +665,10 @@ export function WarRoomMarketChart({
 
   const { dark } = useWarRoomTheme();
   const liveData = useMemo(() => points, [points]);
+  const noSeries = useMemo(
+    () => (venue === "polymarket" ? polymarketNoTradePoints(trades) : []),
+    [venue, trades],
+  );
   const value = livePrice ?? liveData[liveData.length - 1]?.value ?? 0;
   const chartTitle = String(title || ticker || "Market").trim() || "Market";
   const chartBoxClass = tall ? CHART_H_TALL : CHART_H_COMPACT;
@@ -685,6 +707,7 @@ export function WarRoomMarketChart({
           value={value}
           windowSecs={windowSecs}
           loading={historyLoading && !liveData.length}
+          noSeries={noSeries}
         />
       </div>
       <div className={cn("min-h-0 min-w-0 flex-1 overflow-hidden", tradesBoxClass)}>
@@ -743,6 +766,7 @@ export function WarRoomMarketChart({
               value={value}
               windowSecs={windowSecs}
               loading={historyLoading && !liveData.length}
+              noSeries={noSeries}
             />
           </div>
           <div className="max-h-[10rem] shrink-0 overflow-hidden">

@@ -4,7 +4,10 @@ import {
   annotateTradeIntents,
   mapKalshiTradeRow,
   mapPolymarketTradeRow,
+  mergeSeedWithTrades,
+  polymarketNoTradePoints,
   unwrapPolymarketTradeRows,
+  yesChartPrice,
 } from "./tradesFeedModel.ts";
 
 function test(name, fn) {
@@ -96,8 +99,59 @@ test("Polymarket unwraps v2 skipFlatten envelope and maps identity", () => {
   assert.equal(mapped?.action, "buy");
   assert.equal(mapped?.outcome, "no");
   assert.equal(mapped?.traderLabel, "honeli");
-  assert.equal(mapped?.price, 0.54);
+  assert.equal(mapped?.price, Number((1 - 0.46).toFixed(6)));
   assert.equal(mapped?.fillPrice, 0.46);
+});
+
+test("Pedro-style YES 9¢ + NO 91¢ stay on separate chart series", () => {
+  const yesTok = "yes-token";
+  const yes = mapPolymarketTradeRow(
+    {
+      outcome: "Yes",
+      price: 0.09,
+      size: 24,
+      timestamp: 1_700_000_100,
+      token_id: yesTok,
+      transaction_hash: "0xyes",
+      side: "BUY",
+    },
+    0,
+    "0xcond",
+    yesTok,
+  );
+  const no = mapPolymarketTradeRow(
+    {
+      outcome: "No",
+      price: 0.91,
+      size: 11,
+      timestamp: 1_700_000_200,
+      token_id: "no-token",
+      transaction_hash: "0xno",
+      side: "BUY",
+    },
+    1,
+    "0xcond",
+    yesTok,
+  );
+  assert.equal(yes?.outcome, "yes");
+  assert.equal(no?.outcome, "no");
+  assert.equal(yes?.fillPrice, 0.09);
+  assert.equal(no?.fillPrice, 0.91);
+  assert.equal(yesChartPrice(yes), 0.09);
+  assert.equal(yesChartPrice(no), 0.09);
+  assert.equal(no?.price, 0.09);
+
+  const seed = [{ time: 1_700_000_000, value: 0.1 }];
+  const merged = mergeSeedWithTrades(seed, [yes, no], "polymarket");
+  assert.deepEqual(
+    merged.map((p) => p.value),
+    [0.1, 0.09],
+  );
+  assert.ok(!merged.some((p) => p.value >= 0.9), "NO fill must not spike the YES line");
+
+  const noLine = polymarketNoTradePoints([yes, no]);
+  assert.equal(noLine.length, 1);
+  assert.equal(noLine[0].value, 0.91);
 });
 
 test("intent heuristics need traderId and real prior fills", () => {
