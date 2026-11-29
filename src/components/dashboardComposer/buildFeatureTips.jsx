@@ -445,6 +445,11 @@ const ENRICHMENT_GUIDE = [
   { id: "sample", title: "Random sample", blurb: "a random set of rows to study." },
   { id: "bucket", title: "Bucketing", blurb: "group rows by category, number range or time." },
   { id: "function", title: "Function", blurb: "add your own calculated columns." },
+  {
+    id: "kalshiVsPolymarket",
+    title: "kalshi vs polymarket",
+    blurb: "find a matching Kalshi or Polymarket live market, compare rules, then join its sources.",
+  },
 ];
 
 // What each enrichment adds to the mini sheet, in ENRICHMENT_GUIDE order.
