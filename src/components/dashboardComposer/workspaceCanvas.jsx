@@ -1527,6 +1527,67 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     return forgetSheetRecords(liveRef.current?.owner, page).then((cached) => savedBytes + cached);
   }, [readOnly, stopPageRealtime]);
 
+  /**
+   * Empties one tab's canvas (blocks, exclusive tables, realtime, sheet cache) but keeps the tab.
+   * Clears run/tour chrome when the active tab is the one being wiped so the next pull starts clean.
+   * Resolves to roughly how many bytes were freed.
+   */
+  const clearTab = useCallback((targetPageId) => {
+    if (readOnly) return Promise.resolve(0);
+    const page = targetPageId || pageIdRef.current;
+    if (!page) return Promise.resolve(0);
+
+    stopPageRealtime(page);
+    setRealtimeModeByPage((prev) => {
+      if (!prev[page]) return prev;
+      const next = { ...prev };
+      delete next[page];
+      return next;
+    });
+
+    const current = blocksByPageRef.current;
+    const loadedBlocks = Array.isArray(current[page]) ? current[page] : [];
+    let savedBytes = loadedBlocks.length
+      ? estimateBlocksBytes(savedBlocksByPage({ [page]: loadedBlocks }).blocksByPage[page])
+      : 0;
+    const goneIds = new Set(loadedBlocks.map((block) => block?.id).filter(Boolean));
+    for (const [otherPage, list] of Object.entries(current)) {
+      if (otherPage === page) continue;
+      for (const block of Array.isArray(list) ? list : []) goneIds.delete(block?.id);
+    }
+
+    setBlocksByPage((prev) => ({ ...prev, [page]: [] }));
+    if (goneIds.size) setTables((prev) => prev.filter((table) => !goneIds.has(table.id)));
+
+    if (page === pageIdRef.current) {
+      setSelectedId(null);
+      setSpotlightId(null);
+      setSheetRowFocus(null);
+      setRenameId(null);
+      pendingRevealRef.current = "";
+      pendingSelectRef.current = "";
+      placedSheetIdRef.current = "";
+      dismissRun();
+      endTour();
+      const tabId = tabIdFromPage(page);
+      const accountId = user?.userId || signedInRef.current || "";
+      if (tabId) markTerminalTabEdited({ ctx: ctxRef.current, tabId, accountId });
+    }
+
+    const localStore = liveRef.current?.store;
+    if (localStore) {
+      const key = canvasStorageKey(localStore, page);
+      if (localWriteRef.current?.key === key) localWriteRef.current = null;
+      try {
+        if (!savedBytes) savedBytes = (window.localStorage.getItem(key) || "").length;
+        window.localStorage.setItem(key, "[]");
+      } catch {
+        /* storage unavailable */
+      }
+    }
+    return forgetSheetRecords(liveRef.current?.owner, page).then((cached) => savedBytes + cached);
+  }, [dismissRun, endTour, readOnly, stopPageRealtime, user?.userId]);
+
   const resolveLeave = useCallback((choice) => {
     const prompt = leavePromptRef.current;
     setLeavePrompt(null);
@@ -1685,6 +1746,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       renameDashboard,
       saveNow,
       deleteTab,
+      clearTab,
       readOnly,
       ready,
       tabLoading: pendingTabs.includes(tabIdFromPage(pageId)),
@@ -1740,7 +1802,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       createChartFromBlock,
       generateChartsForSheets,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, armReplay, blocks, blocksByPage, createChartFromBlock, dashboardName, deleteTab, dismissRun, duplicateBlock, endTour, focusBlock, focusSheetRow, generateChartsForSheets, getPageId, handDown, hasContent, leavePrompt, markTabSettled, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tool, tour, updateBlock],
+    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, armReplay, blocks, blocksByPage, clearTab, createChartFromBlock, dashboardName, deleteTab, dismissRun, duplicateBlock, endTour, focusBlock, focusSheetRow, generateChartsForSheets, getPageId, handDown, hasContent, leavePrompt, markTabSettled, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tool, tour, updateBlock],
   );
 
   return (
