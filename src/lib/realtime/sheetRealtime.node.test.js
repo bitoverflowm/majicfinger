@@ -4,6 +4,7 @@ import {
   appendLiveRecords,
   cellsFromRecords,
   liveRecordsFromRows,
+  mergeTradeRecordsById,
   patchPriceCells,
   patchPriceRecords,
   priceSymbolsForSheet,
@@ -124,4 +125,24 @@ test("polled rows land on columns by id", () => {
   const tailed = appendLiveRecords([{ id: "kept" }], [{ id: "new" }], 1, 0);
   assert.equal(tailed[0].id, "kept");
   assert.equal(tailed[1].id, "new");
+});
+
+test("trade polls merge by trade_id instead of replacing history", () => {
+  const existing = [
+    { trade_id: "a", created_time: 1_000, yes_price_dollars: 0.4 },
+    { trade_id: "b", created_time: 2_000, yes_price_dollars: 0.41 },
+    { trade_id: "c", created_time: 3_000, yes_price_dollars: 0.42 },
+  ];
+  const polled = [
+    { trade_id: "c", created_time: 3_000, yes_price_dollars: 0.42 },
+    { trade_id: "d", created_time: 4_000, yes_price_dollars: 0.43 },
+  ];
+  const merged = mergeTradeRecordsById(existing, polled);
+  assert.deepEqual(
+    merged.map((row) => row.trade_id),
+    ["a", "b", "c", "d"],
+  );
+  assert.equal(merged[3].yes_price_dollars, 0.43);
+  // A fresh poll window alone must not drop the older sheet history.
+  assert.equal(mergeTradeRecordsById(existing, polled).length, 4);
 });

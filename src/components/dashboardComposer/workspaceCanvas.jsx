@@ -59,7 +59,6 @@ import { defaultOrderBookCharts, isOrderBookSheet } from "@/components/dashboard
 import { columnKey, describeSheet } from "@/lib/visualizations/datasetDescriptor";
 import { chartSpecsForSheet } from "@/lib/visualizations/sheetCharts";
 import { hasVisualTable, resolveVisualization, visualPresentationLabel } from "@/lib/visualizations/presetRegistry";
-import { isPriceHistorySheet } from "@/components/dashboardComposer/priceHistorySeries";
 import { layoutRunCharts, layoutRunSheets } from "@/components/dashboardComposer/integrationRunSheets";
 import {
   CLIP,
@@ -111,7 +110,7 @@ import {
   savedTables,
 } from "@/components/dashboardComposer/sheetRecordCache";
 import { useSheetRealtime } from "@/components/dashboardComposer/sheetRealtimeSession";
-import { realtimeSessionKey, realtimeSheetForBlock, realtimeTargetForBlock, sheetAssetIds, tailCells } from "@/lib/realtime/sheetRealtime";
+import { realtimeSessionKey, realtimeSheetForBlock, realtimeTargetForBlock, sheetAssetIds } from "@/lib/realtime/sheetRealtime";
 import { isPriceStreamSheet } from "@/lib/priceStreams";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { replayTabSheets } from "@/components/dashboardComposer/replayTabQueries";
@@ -2134,16 +2133,10 @@ const PanelContent = memo(TerminalPanelBody);
 function chartViewForBlock(block, canvas) {
   const source = block.sourceSheetId ? (canvas?.blocks || []).find((item) => item.id === block.sourceSheetId) : null;
   const sourceSession = source ? liveSession(canvas, source.id) : null;
+  // Keep the full live sheet on the chart. Truncating to the latest 80 rows on play
+  // rebucketed trades into a different geometry even when the poll later merges history.
   const sourceView = source?.type === "sheet" ? liveBlock(source, canvas) : null;
-  const chartSheet =
-    sourceView && sourceSession?.running && !isOrderBookSheet(sourceView) && !isPriceHistorySheet(sourceView) && !isPriceStreamSheet(sourceView)
-      ? Array.isArray(sourceView.records) && sourceView.records.length > 80
-        ? { ...sourceView, records: sourceView.records.slice(-80) }
-        : sourceView.records?.length
-          ? sourceView
-          : { ...sourceView, cells: tailCells(sourceView.cells, 80), records: null }
-      : sourceView;
-  return { source, sourceSession, chartSheet };
+  return { source, sourceSession, chartSheet: sourceView };
 }
 
 function ChartCanvas({ block, onChange, booting, chartSheet, sourceSession }) {

@@ -17,6 +17,7 @@ import {
   appendLiveRecords,
   cellsFromRecords,
   liveRecordsFromRows,
+  mergeTradeRecordsById,
   patchPriceCells,
   patchPriceRecords,
   priceSymbolsForSheet,
@@ -238,6 +239,12 @@ function startKalshiPoll(block, def, handlers) {
   let stopped = false;
   let timer = 0;
   const abort = new AbortController();
+  // Trades poll must extend the sheet's history. Replacing with the latest limit=80
+  // window reshapes the chart the moment play starts.
+  let tradeHistory =
+    def.endpoint === "trades" && Array.isArray(block.records) && block.records.length
+      ? block.records.map((row) => ({ ...row }))
+      : null;
   const stop = () => {
     if (stopped) return;
     stopped = true;
@@ -250,8 +257,15 @@ function startKalshiPoll(block, def, handlers) {
     try {
       const rows = await fetchKalshiRows(def, { ticker, series, eventTicker }, abort.signal);
       if (stopped) return;
-      handlers.onRecords?.(liveRecordsFromRows(block.columns, rows));
-      handlers.onCells(cellsFromRecords(block.columns, rows));
+      if (def.endpoint === "trades") {
+        const incoming = liveRecordsFromRows(block.columns, rows);
+        tradeHistory = mergeTradeRecordsById(tradeHistory || [], incoming);
+        handlers.onRecords?.(tradeHistory);
+        handlers.onCells(cellsFromRecords(block.columns, tradeHistory));
+      } else {
+        handlers.onRecords?.(liveRecordsFromRows(block.columns, rows));
+        handlers.onCells(cellsFromRecords(block.columns, rows));
+      }
       handlers.onStatus("Receiving data");
     } catch (err) {
       if (stopped || err?.name === "AbortError") return;
