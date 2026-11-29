@@ -1,7 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, Database, MousePointer2, Table2, Type, Upload } from "lucide-react";
+import { BarChart3, Database, Eraser, MousePointer2, Table2, Type, Upload } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,6 +35,7 @@ import { useFeatureTipDismissal } from "@/components/ui/feature-tip";
 const TOOLS = [
   { id: "select", label: "Selection tool", icon: MousePointer2, action: "tool", tool: "select" },
   { id: "hand", label: "Hand tool", action: "tool", tool: "hand" },
+  { id: "clear", label: "Clear tab", icon: Eraser, action: "clear" },
   { id: "sheet", label: "Add data sheet", icon: Table2, action: "add" },
   { id: "source", label: "Add data source", icon: Database, action: "add" },
   { id: "chart", label: "Add chart", icon: BarChart3, action: "add", comingSoon: true },
@@ -49,6 +60,7 @@ export function WorkspaceDock() {
     exportTip.dismissed === true &&
     handTip.dismissed === false;
   const [handTipOpen, setHandTipOpen] = useState(false);
+  const [clearPromptOpen, setClearPromptOpen] = useState(false);
   useEffect(() => {
     if (!handTipDue) {
       setHandTipOpen(false);
@@ -64,6 +76,14 @@ export function WorkspaceDock() {
 
   if (ctx?.landingDemo && (!ctx?.landingDemoActive || connect?.inlineOpen)) return null;
   const sheetCount = (canvas?.blocks || []).filter((block) => block.type === "sheet").length;
+  const pageRealtime = !!(canvas?.pageId && canvas?.realtimeModeByPage?.[canvas.pageId]);
+  const clearBusy = !!(canvas?.blocks || []).length || !!canvas?.runFeed || pageRealtime;
+  const clearDisabled = !!canvas?.readOnly || !clearBusy;
+
+  const confirmClearTab = () => {
+    setClearPromptOpen(false);
+    void canvas?.clearTab?.();
+  };
 
   return (
     <div
@@ -86,6 +106,7 @@ export function WorkspaceDock() {
           {TOOLS.map((item) => {
             const Icon = item.icon;
             const selected = item.action === "tool" && tool === item.tool;
+            const disabled = item.comingSoon || (item.action === "clear" && clearDisabled);
             return (
               <div key={item.id} className="flex items-center">
                 {item.id === "sheet" || item.id === "export" ? (
@@ -100,11 +121,12 @@ export function WorkspaceDock() {
                       ref={item.id === "hand" ? handButtonRef : undefined}
                       type="button"
                       aria-label={item.label}
-                      aria-disabled={item.comingSoon || undefined}
+                      aria-disabled={disabled || undefined}
                       aria-pressed={item.action === "tool" ? selected : undefined}
                       onClick={() => {
-                        if (item.comingSoon) return;
+                        if (disabled) return;
                         if (item.action === "tool") canvas?.setTool?.(item.tool);
+                        else if (item.action === "clear") setClearPromptOpen(true);
                         else if (item.id === "source") connect?.open?.();
                         else if (item.action === "add") canvas?.addBlock?.(item.id);
                         else canvas?.setTool?.("select");
@@ -113,7 +135,7 @@ export function WorkspaceDock() {
                         "inline-flex size-8 items-center justify-center rounded-[8px] text-neutral-700 transition-colors dark:text-neutral-200",
                         selected
                           ? "bg-[#0d99ff] text-white hover:bg-[#0b87e0] dark:text-white"
-                          : item.comingSoon
+                          : disabled
                             ? "cursor-not-allowed opacity-40"
                             : "hover:bg-black/[0.05] dark:hover:bg-white/10",
                       )}
@@ -126,7 +148,7 @@ export function WorkspaceDock() {
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="top" sideOffset={8} className="!z-[520] text-xs">
-                    {item.comingSoon ? "Coming soon" : item.label}
+                    {item.comingSoon ? "Coming soon" : item.action === "clear" && clearDisabled ? "Nothing to clear" : item.label}
                   </TooltipContent>
                 </Tooltip>
                 )}
@@ -136,6 +158,26 @@ export function WorkspaceDock() {
         </div>
       </TooltipProvider>
       {handTipDue ? <HandToolFeatureTip anchorRef={handButtonRef} open={handTipOpen} /> : null}
+      <AlertDialog open={clearPromptOpen} onOpenChange={setClearPromptOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear this tab?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Removes sheets, charts, and live feeds on this tab so the next pull starts clean.
+              Other tabs and saved projects stay as they are.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={confirmClearTab}
+            >
+              Clear tab
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
