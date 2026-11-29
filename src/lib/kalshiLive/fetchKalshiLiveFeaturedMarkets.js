@@ -1,4 +1,5 @@
 import { kalshiLiveUrl } from "@/lib/kalshiLive/kalshiLiveApiBase";
+import { readDurableMemo, writeDurableMemo } from "@/lib/warRoom/durableMemo";
 
 const FEATURED_LIMIT_DEFAULT = 5;
 const FEATURED_POOL_SIZE = 48;
@@ -586,6 +587,33 @@ let tradableCache = null;
 /** @type {Promise<FeaturedKalshiMarket[]> | null} */
 let tradableInflight = null;
 
+const TRADABLE_MEMO_KEY = "kalshi-tradable-pool-v1";
+
+function readTradableDurable() {
+  try {
+    const hit = readDurableMemo(TRADABLE_MEMO_KEY, TRADABLE_CACHE_TTL_MS * 6);
+    if (hit?.v === TRADABLE_CACHE_VERSION && Array.isArray(hit.markets) && hit.markets.length) {
+      return hit;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function writeTradableDurable(markets) {
+  if (!markets?.length) return;
+  try {
+    writeDurableMemo(TRADABLE_MEMO_KEY, {
+      at: Date.now(),
+      v: TRADABLE_CACHE_VERSION,
+      markets,
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
 /**
  * Volume-ranked open Kalshi markets for War Room “all tradable”.
  * GET /series?include_volume=true (volume_fp) → top series → open markets,
@@ -619,6 +647,13 @@ async function getTradablePool(opts = {}) {
   ) {
     return tradableCache.markets;
   }
+  if (!tradableCache?.markets?.length) {
+    const durable = readTradableDurable();
+    if (durable?.markets?.length) {
+      tradableCache = durable;
+      if (now - durable.at < TRADABLE_CACHE_TTL_MS) return durable.markets;
+    }
+  }
   if (tradableInflight) {
     if (tradableCache?.markets?.length) return tradableCache.markets;
     if (!wait) return [];
@@ -629,6 +664,7 @@ async function getTradablePool(opts = {}) {
     .then((markets) => {
       if (markets.length) {
         tradableCache = { at: Date.now(), v: TRADABLE_CACHE_VERSION, markets };
+        writeTradableDurable(markets);
       }
       return markets.length ? markets : previous || [];
     })

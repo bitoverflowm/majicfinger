@@ -36,6 +36,8 @@ import { normalizeDesk, warRoomHref } from "./href";
 import { decodeCursor, encodeCursor, parseWarRoomMarketId } from "./ids";
 import { isFeaturedWeatherMarket, rankMarkets } from "./ranking";
 import { sortSignals } from "./timeline";
+import { ARCHIVE_FRESH_MS, readLatestDeskArchive } from "./archiveStore";
+import { readDurableMemo, writeDurableMemo } from "./durableMemo";
 
 /** @typedef {"poll"} WarRoomTransport */
 
@@ -213,11 +215,67 @@ function emptyLiveBundle(error) {
  * @param {{ wait?: boolean }} [opts]
  * @returns {Promise<ReturnType<typeof normalizeBundle> | null>}
  */
+function hydrateFromArchiveBundle(archive) {
+  if (!archive?.markets?.length) return null;
+  const bundle = normalizeBundle({
+    asOf: archive.asOf,
+    fixture: false,
+    stale: Boolean(archive.stale),
+    freshness: archive.freshness,
+    markets: archive.markets,
+    signals: archive.signals,
+    links: archive.links,
+    activity: archive.activity,
+    featuredMarketId: archive.featuredMarketId,
+    pollIntervalMs: POLL_INTERVAL_MS,
+  });
+  rememberMarkets(bundle.markets);
+  // Seed progressive boost memos so mid-tiers do not re-pull Kalshi/Gamma cold.
+  const kalshi = bundle.markets.filter((m) => m.venue === "kalshi");
+  const poly = bundle.markets.filter((m) => m.venue === "polymarket");
+  if (kalshi.length) {
+    boostMemo.set("kalshi-feed:tradable", { at: Date.now(), markets: kalshi, inflight: null });
+  }
+  if (poly.length) {
+    boostMemo.set("poly-feed:tradable", { at: Date.now(), markets: poly, inflight: null });
+  }
+  liveMemo = { at: Date.now(), bundle, inflight: liveMemo.inflight };
+  lastGoodLive = bundle;
+  writeDurableMemo("war-room-live-bundle", bundle);
+  return bundle;
+}
+
 async function loadLiveBundle(opts = {}) {
   const wait = opts.wait !== false;
   const now = Date.now();
   if (liveMemo.bundle && now - liveMemo.at < SNAPSHOT_CACHE_TTL_MS) {
     return liveMemo.bundle;
+  }
+
+  // Durable desk archive (Mongo + /tmp) — cold users paint without a full external pipeline.
+  if (!liveMemo.bundle && !lastGoodLive) {
+    const fromDisk = readDurableMemo("war-room-live-bundle", ARCHIVE_FRESH_MS);
+    if (fromDisk?.markets?.length) {
+      hydrateFromArchiveBundle(fromDisk);
+      if (liveMemo.bundle) return liveMemo.bundle;
+    }
+    try {
+      const archive = await readLatestDeskArchive({ maxAgeMs: ARCHIVE_FRESH_MS * 4 });
+      if (archive?.markets?.length) {
+        hydrateFromArchiveBundle(archive);
+        if (liveMemo.bundle && !liveMemo.inflight) {
+          // Refresh in the background when archive is aging; do not block shells.
+          const age = Date.now() - Date.parse(String(archive.asOf || 0));
+          if (!Number.isFinite(age) || age > ARCHIVE_FRESH_MS) {
+            liveMemo.at = 0; // expire TTL so the nested call starts inflight
+            void loadLiveBundle({ wait: true }).catch(() => {});
+          }
+          return liveMemo.bundle;
+        }
+      }
+    } catch {
+      /* fall through to live */
+    }
   }
 
   if (!liveMemo.inflight) {
@@ -238,6 +296,9 @@ async function loadLiveBundle(opts = {}) {
         rememberMarkets(bundle.markets);
         liveMemo = { at: Date.now(), bundle, inflight: null };
         lastGoodLive = bundle;
+        // Process/tmp only — never overwrite Mongo archive with the smaller featured
+        // seed (cron owns full tradable upserts via writeDeskArchive).
+        writeDurableMemo("war-room-live-bundle", bundle);
         return bundle;
       })
       .catch((err) => {
@@ -1160,8 +1221,17 @@ export function previewCacheControl() {
   return `public, s-maxage=${ttl}, stale-while-revalidate=${ttl * 2}`;
 }
 
-export function snapshotCacheControl() {
-  const ttl = Math.round(SNAPSHOT_CACHE_TTL_MS / 1000);
+/**
+ * Edge cache for snapshot JSON. Never publicly cache empty shells — that poisons
+ * CDN HITs with 0-feature desks for subsequent users.
+ * @param {{ empty?: boolean; shell?: boolean }} [opts]
+ */
+export function snapshotCacheControl(opts = {}) {
+  if (opts.empty) return "private, no-store";
+  // Non-empty shells can live longer at the edge so cold HTML clients get a dense desk.
+  const ttl = opts.shell
+    ? Math.max(60, Math.round(SNAPSHOT_CACHE_TTL_MS / 1000))
+    : Math.round(SNAPSHOT_CACHE_TTL_MS / 1000);
   return `public, s-maxage=${ttl}, stale-while-revalidate=${ttl * 2}`;
 }
 

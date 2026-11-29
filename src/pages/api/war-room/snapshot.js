@@ -52,9 +52,21 @@ export default async function handler(req, res) {
       shell,
       boostLimit,
     });
-    res.setHeader("Cache-Control", snapshot.fixture ? "private, no-store" : snapshotCacheControl());
+    const featureCount = Array.isArray(snapshot?.features?.features)
+      ? snapshot.features.features.length
+      : 0;
+    const empty =
+      snapshot?.status === "empty" ||
+      (!featureCount && !(Array.isArray(snapshot?.feed) && snapshot.feed.length));
+    res.setHeader(
+      "Cache-Control",
+      snapshot.fixture
+        ? "private, no-store"
+        : snapshotCacheControl({ empty, shell }),
+    );
     return res.status(200).json(snapshot);
   } catch (err) {
+    res.setHeader("Cache-Control", "private, no-store");
     return res.status(502).json({
       error: err instanceof Error ? err.message : "Failed to load War Room snapshot",
       status: "empty",
