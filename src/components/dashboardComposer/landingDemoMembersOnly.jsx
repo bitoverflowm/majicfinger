@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { FeatureIconLabel, PrimaryIntegrationIconStrip } from "@/components/featureIcons";
 import { LandingDemoViewportOverlay } from "@/components/dashboardComposer/landingDemoViewportOverlay";
+import { VIEWPORT_OVERLAY_Z_CLASS } from "@/components/dashboardComposer/viewportOverlayLayers";
 import { Button } from "@/components/ui/button";
 import { exitLandingDemoToSection } from "@/lib/landingDemoSession";
 import { scrollToPricingSection } from "@/lib/scrollToPricing";
@@ -135,7 +136,7 @@ export function LandingDemoMembersOnlyPortal({ open, feature, onClose, headline,
       headline={headline}
       onBack={onClose}
       onUpgrade={onClose}
-      className="z-[550]"
+      className={VIEWPORT_OVERLAY_Z_CLASS}
       exitDemo={exitDemo}
     />
   );
