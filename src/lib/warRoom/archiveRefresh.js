@@ -17,7 +17,7 @@ import {
   fetchPolymarketMarketsByExploreFeed,
 } from "@/lib/polymarketLive/fetchPolymarketLiveFeaturedMarkets";
 import { fetchLiveWarRoomSources, fromKalshiFeatured, fromPolymarketFeatured } from "./adapters";
-import { DESKTOP_POINT_CAP } from "./constants";
+import { ARCHIVE_TRADABLE_LIMIT } from "./constants";
 import { readLatestDeskArchive, writeDeskArchive } from "./archiveStore";
 import { writeDurableMemo } from "./durableMemo";
 
@@ -81,8 +81,9 @@ export async function refreshWarRoomDeskArchive(mode = "full") {
     };
   }
 
-  // Full tradable pulls — never shrink below the display desk cap.
-  const tradableLimit = Math.max(DESKTOP_POINT_CAP, 220);
+  // Full tradable pulls use API max (ARCHIVE_TRADABLE_LIMIT), not DESKTOP_POINT_CAP —
+  // display slicing stays in getWarRoomSnapshot; the durable desk keeps the fuller pool.
+  const tradableLimit = ARCHIVE_TRADABLE_LIMIT;
 
   if (mode === "full") {
     const [kalshiRows, polyRows] = await Promise.all([
@@ -125,13 +126,13 @@ export async function refreshWarRoomDeskArchive(mode = "full") {
     return { ok: false, reason: "empty", mode, marketCount: 0 };
   }
 
-  // Warm in-process boost memo keys used by progressive snapshot tiers.
+  // Warm durable boost pools (same keys hydrateInto serving boostMemo on cold start).
   try {
-    writeDurableMemo("boost:kalshi-feed:tradable", {
+    writeDurableMemo("kalshi-feed:tradable", {
       at: Date.now(),
       markets: markets.filter((m) => m.venue === "kalshi"),
     });
-    writeDurableMemo("boost:poly-feed:tradable", {
+    writeDurableMemo("poly-feed:tradable", {
       at: Date.now(),
       markets: markets.filter((m) => m.venue === "polymarket"),
     });

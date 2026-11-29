@@ -29,6 +29,12 @@ export const MAP_UPDATE_CADENCE_MS = 350;
 export const MOBILE_POINT_CAP = 90;
 export const DESKTOP_POINT_CAP = 220;
 /**
+ * Full tradable archive / pool pull ceiling (Kalshi + Gamma API max).
+ * Display still slices to DESKTOP_POINT_CAP; cron must not use the display cap
+ * as the fetch limit or the durable desk loses rows.
+ */
+export const ARCHIVE_TRADABLE_LIMIT = 300;
+/**
  * Progressive Gamma/Kalshi boost sizes after the desk shell.
  * Client applies each tier as it lands so pins + rails paint before the full cap.
  */

@@ -36,11 +36,7 @@ import { normalizeDesk, warRoomHref } from "./href";
 import { decodeCursor, encodeCursor, parseWarRoomMarketId } from "./ids";
 import { isFeaturedWeatherMarket, rankMarkets } from "./ranking";
 import { sortSignals } from "./timeline";
-import {
-  ARCHIVE_FRESH_MS,
-  readLatestDeskArchive,
-  writeDeskArchive,
-} from "./archiveStore";
+import { ARCHIVE_FRESH_MS, readLatestDeskArchive } from "./archiveStore";
 import { readDurableMemo, writeDurableMemo } from "./durableMemo";
 
 /** @typedef {"poll"} WarRoomTransport */
@@ -300,19 +296,9 @@ async function loadLiveBundle(opts = {}) {
         rememberMarkets(bundle.markets);
         liveMemo = { at: Date.now(), bundle, inflight: null };
         lastGoodLive = bundle;
+        // Process/tmp only — never overwrite Mongo archive with the smaller featured
+        // seed (cron owns full tradable upserts via writeDeskArchive).
         writeDurableMemo("war-room-live-bundle", bundle);
-        // Persist non-empty desks so the next cold isolate can serve without re-pulling.
-        void writeDeskArchive({
-          markets: bundle.markets,
-          signals: bundle.signals,
-          links: bundle.links,
-          activity: bundle.activity,
-          freshness: bundle.freshness,
-          featuredMarketId: bundle.featuredMarketId,
-          asOf: bundle.asOf,
-          mode: "seed",
-          source: "live",
-        }).catch(() => {});
         return bundle;
       })
       .catch((err) => {
