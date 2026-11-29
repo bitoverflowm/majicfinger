@@ -892,11 +892,17 @@ function ChromeLogoMenu() {
   const router = useRouter();
   const canvas = useWorkspaceCanvas();
   const project = useWorkspaceProject();
+  const ctx = useMyStateV2();
   const [leaving, setLeaving] = useState(false);
 
   const backToFiles = async () => {
     if (leaving) return;
     setLeaving(true);
+    // Dismiss Billing/profile first; those overlays sit outside the capture root but
+    // closing them keeps settle/back captures aligned with the live canvas.
+    if (ctx?.viewing === "manageAccount" || ctx?.viewing === "pricing" || ctx?.viewing === "profilePage") {
+      ctx?.setViewing?.("welcome");
+    }
     const settle = (async () => {
       await canvas?.saveNow?.();
       if (project?.id) await captureProjectThumbnail(project.id);

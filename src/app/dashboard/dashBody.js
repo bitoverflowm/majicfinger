@@ -23,7 +23,7 @@ import { IntegrationConnectLandingDemo } from "@/components/dashboardComposer/in
 import { LandingExploreConnectBack } from "@/components/dashboardComposer/landingExploreConnectBack";
 import FigmaNavChrome from "./components/figmaNavChrome";
 import { cn } from "@/lib/utils";
-import { PROJECT_THUMBNAIL_ROOT } from "@/lib/projectThumbnail";
+import { PROJECT_THUMBNAIL_BLOCKED, PROJECT_THUMBNAIL_ROOT } from "@/lib/projectThumbnail";
 import { ProjectThumbnailKeeper } from "@/components/projects/projectThumbnailKeeper";
 import { TerminalPlacementHost } from "@/components/terminals/terminalPlacement";
 
@@ -475,8 +475,12 @@ const DashBody = ({ user }) => {
           </>
         )}
         {rightPanelOpen && <Separator className="shrink-0" />}
+        {/*
+          Billing / profile sit outside PROJECT_THUMBNAIL_ROOT. Card thumbnails capture that
+          root; leaving Billing inside it snapshotted the pricing page onto projects (Holder
+          Terminal) even for lifetime / paid members who only opened Billing.
+        */}
         <div
-          {...{ [PROJECT_THUMBNAIL_ROOT]: "" }}
           className={cn(
             "relative z-0 flex min-w-0 flex-col py-1",
             // Homepage `#demo` explore: grow with WorkspaceCanvas sheets instead of a clipped flex child.
@@ -488,6 +492,15 @@ const DashBody = ({ user }) => {
               : "[--dashboard-tab-clearance:2.75rem]",
           )}
         >
+                <div
+                  {...{ [PROJECT_THUMBNAIL_ROOT]: "" }}
+                  className={cn(
+                    "relative min-w-0",
+                    contextStateV2?.landingDemo && isLandingExploreSurface(contextStateV2?.landingDemoSurface)
+                      ? "min-h-[max(32rem,min(88svh,58rem))] h-auto w-full"
+                      : "min-h-0 flex-1",
+                  )}
+                >
                 <WorkspaceCanvas />
                 {(viewing === "welcome" || viewing === "connectDataHome") && (
                   <WorkspaceTabsLayer
@@ -523,12 +536,20 @@ const DashBody = ({ user }) => {
                 {!isDemo && viewing === 'generate' && <div className="py-20"><ComingSoon /></div> }
                 {!isDemo && viewing === 'presentation' && <div className="py-20"><EasyLychee /></div> }
                 {!isDemo && viewing === 'scrape' && <ScraperView />}
+                </div>
                 {!isDemo && BILLING_VIEWS.has(viewing) && (
-                  <div className="absolute inset-0 z-30 overflow-y-auto bg-[#f5f5f5] dark:bg-[#1e1e1e]">
+                  <div
+                    {...{ [PROJECT_THUMBNAIL_BLOCKED]: "" }}
+                    className="absolute inset-0 z-30 overflow-y-auto bg-[#f5f5f5] dark:bg-[#1e1e1e]"
+                  >
                     <BillingView user={user} onBack={() => setViewing?.("welcome")} />
                   </div>
                 )}
-                {!isDemo && viewing === 'profilePage' && <div className="p-56 text-black">
+                {!isDemo && viewing === 'profilePage' && (
+                  <div
+                    {...{ [PROJECT_THUMBNAIL_BLOCKED]: "" }}
+                    className="absolute inset-0 z-30 overflow-y-auto bg-[#f5f5f5] p-56 text-black dark:bg-[#1e1e1e]"
+                  >
                     <div className="">
                         <div className="mb-4 max-w-xl">
                           <ProfilePictureUploader
@@ -588,7 +609,8 @@ const DashBody = ({ user }) => {
                         </Button>
                         
                     </div>
-                </div>}
+                </div>
+                )}
         </div>
         {contextStateV2?.landingDemo && (
           <>
