@@ -287,6 +287,57 @@ export function appendLiveRecords(existing, added, cap = 120, protectThrough = -
   return head.concat(tail.length > limit ? tail.slice(tail.length - limit) : tail);
 }
 
+function tradeRecordTimeMs(row) {
+  const raw = row?.created_time ?? row?.createdTime ?? row?.timestamp ?? row?.time;
+  if (raw == null || raw === "") return 0;
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 1e9) {
+    if (n > 1e17) return n / 1e6;
+    if (n > 1e14) return n / 1e3;
+    return n > 1e12 ? n : n * 1000;
+  }
+  const parsed = Date.parse(String(raw));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * Upsert polled trades onto the sheet's history by trade_id.
+ * Keeps every prior row so play continues the same series instead of replacing it
+ * with the latest poll window.
+ * @param {object[]} existing
+ * @param {object[]} incoming
+ * @returns {object[]}
+ */
+export function mergeTradeRecordsById(existing, incoming) {
+  /** @type {Map<string, object>} */
+  const byId = new Map();
+  /** @type {object[]} */
+  const unkeyed = [];
+  for (const row of Array.isArray(existing) ? existing : []) {
+    if (!row || typeof row !== "object") continue;
+    const id = String(row.trade_id || "").trim();
+    if (id) byId.set(id, { ...row, trade_id: id });
+    else unkeyed.push({ ...row });
+  }
+  for (const row of Array.isArray(incoming) ? incoming : []) {
+    if (!row || typeof row !== "object") continue;
+    const id = String(row.trade_id || "").trim();
+    if (!id) {
+      unkeyed.push({ ...row });
+      continue;
+    }
+    byId.set(id, { ...(byId.get(id) || {}), ...row, trade_id: id });
+  }
+  const merged = [...unkeyed, ...byId.values()];
+  merged.sort((a, b) => {
+    const ta = tradeRecordTimeMs(a);
+    const tb = tradeRecordTimeMs(b);
+    if (ta !== tb) return ta - tb;
+    return String(a.trade_id || "").localeCompare(String(b.trade_id || ""));
+  });
+  return merged;
+}
+
 /** Project live rows onto column ids, keeping numbers as numbers. */
 export function liveRecordsFromRows(columns, rows) {
   return (Array.isArray(rows) ? rows : [])
