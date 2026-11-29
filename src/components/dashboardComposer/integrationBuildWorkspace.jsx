@@ -38,6 +38,14 @@ import { SampleExplainer } from "@/components/dashboardComposer/integrationSampl
 import { ClosedOrderbookExplainer } from "@/components/dashboardComposer/integrationClosedOrderbook";
 import { BucketEnrichPanel, SampleEnrichPanel } from "@/components/dashboardComposer/integrationEnrichPanels";
 import { FanoutJoinExplainer, FanoutJoinExplainerTabs, JoinExplainer, JoinExplainerTabs, LiveScopeJoinExplainer, LiveScopeJoinExplainerTabs, PolymarketFanoutJoinExplainer, PolymarketFanoutJoinExplainerTabs, PolymarketLiveJoinExplainer, PolymarketLiveJoinExplainerTabs, PolymarketTraderJoinExplainer, PolymarketTraderJoinExplainerTabs, TraderJoinExplainer, TraderJoinExplainerTabs } from "@/components/dashboardComposer/integrationJoinExplainer";
+import {
+  KalshiVsPolymarketEnrichPanel,
+} from "@/components/dashboardComposer/kalshiVsPolymarketEnrich";
+import {
+  KalshiVsPolymarketExplainer,
+  KalshiVsPolymarketExplainerTabs,
+} from "@/components/dashboardComposer/kalshiVsPolymarketExplainer";
+import { crossVenueJoinSheetTitle } from "@/lib/predictionMarkets/compareResolutionRules";
 import { SpectrumLoadingState } from "@/components/ui/spectrum-loading-state";
 import { TaskRows } from "@/components/spectrumui/blocks/ai-assistants/task-rows";
 import {
@@ -957,6 +965,7 @@ const ENRICH_OPTIONS = [
   { id: "sample", title: "Random sample" },
   { id: "bucket", title: "Bucketing" },
   { id: "function", title: "Function" },
+  { id: "kalshiVsPolymarket", title: "kalshi vs polymarket", liveOnly: true },
 ];
 
 function ResultSheetTabs({ tabs, active, onSelect }) {
@@ -1256,6 +1265,19 @@ function EnrichStep({
   onRemoveFunction,
   onFocusFunction,
   summaryLines = [],
+  showKalshiVsPolymarket = false,
+  onHoverKalshiVsPolymarket,
+  kalshiVsPolymarketSourceVenue = "kalshi",
+  kalshiVsPolymarketSeed = null,
+  kalshiVsPolymarketMatch = null,
+  onKalshiVsPolymarketMatch,
+  kalshiVsPolymarketJoinIds,
+  onToggleKalshiVsPolymarketJoin,
+  onSelectAllKalshiVsPolymarketJoins,
+  onClearKalshiVsPolymarket,
+  kalshiVsPolymarketJoinWindows = {},
+  onKalshiVsPolymarketJoinWindow,
+  kalshiVsPolymarketJoinLife = null,
 }) {
   const headerRef = useRef(null);
   const saveRunRef = useRef(null);
@@ -1266,6 +1288,8 @@ function EnrichStep({
   const summarizeOpen = showSummarizeBuilder && chosen.has("summarize") && !foldedIds.has("summarize");
   const bucketOpen = chosen.has("bucket") && !foldedIds.has("bucket");
   const sampleOpen = chosen.has("sample") && !foldedIds.has("sample");
+  const kalshiVsPolymarketOpen =
+    showKalshiVsPolymarket && chosen.has("kalshiVsPolymarket") && !foldedIds.has("kalshiVsPolymarket");
   const tradesJoin = joinMode === "trades";
   const liveJoin = joinMode === "live";
   const polymarketLiveJoin = joinMode === "polymarket-live";
@@ -1374,6 +1398,8 @@ function EnrichStep({
           const isSummarize = option.id === "summarize";
           const isBucket = option.id === "bucket";
           const isSample = option.id === "sample";
+          const isKalshiVsPolymarket = option.id === "kalshiVsPolymarket";
+          if (isKalshiVsPolymarket && !showKalshiVsPolymarket) return null;
           if (option.comingSoon) {
             return (
               <div key={option.id} className="flex items-center gap-1.5">
@@ -1398,7 +1424,9 @@ function EnrichStep({
                   ? () => onHoverBucket(true)
                   : isSample
                     ? () => onHoverSample(true)
-                    : undefined;
+                    : isKalshiVsPolymarket
+                      ? () => onHoverKalshiVsPolymarket?.(true)
+                      : undefined;
           const hoverOff = isFunction
             ? () => onHoverFunction(false)
             : isSummarize
@@ -1407,7 +1435,9 @@ function EnrichStep({
                 ? () => onHoverBucket(false)
                 : isSample
                   ? () => onHoverSample(false)
-                  : undefined;
+                  : isKalshiVsPolymarket
+                    ? () => onHoverKalshiVsPolymarket?.(false)
+                    : undefined;
           const folded = selected && foldedIds.has(option.id);
           const lines = isBucket
             ? bucketItems.map((item) => bucketBlurb(item, bucketColumns))
@@ -1439,7 +1469,28 @@ function EnrichStep({
                     ]
                   : isSample
                     ? [`${sampleSize || "…"} ${sampleMode} rows`]
-                    : [];
+                    : isKalshiVsPolymarket
+                      ? [
+                          kalshiVsPolymarketMatch
+                            ? [
+                                kalshiVsPolymarketMatch.label || kalshiVsPolymarketMatch.title || kalshiVsPolymarketMatch.ticker,
+                                ...(kalshiVsPolymarketJoinIds instanceof Set && kalshiVsPolymarketJoinIds.size
+                                  ? [
+                                      (kalshiVsPolymarketSourceVenue === "kalshi"
+                                        ? polymarketLiveMarketJoins()
+                                        : KALSHI_LIVE_MARKET_JOINS
+                                      )
+                                        .filter((item) => kalshiVsPolymarketJoinIds.has(item.id))
+                                        .map((item) => item.title)
+                                        .join(", "),
+                                    ]
+                                  : ["Choose sources"]),
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")
+                            : "find a matching kalshi or polymarket market",
+                        ]
+                      : [];
           return (
             <div
               key={option.id}
@@ -2329,6 +2380,29 @@ function EnrichStep({
                     />
                   </div>
                 </div>
+              ) : isKalshiVsPolymarket ? (
+                <div
+                  className={cn(
+                    "grid transition-[grid-template-rows,opacity] duration-300 ease-out",
+                    kalshiVsPolymarketOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+                  )}
+                >
+                  <div className={cn("overflow-hidden", kalshiVsPolymarketOpen ? "" : "pointer-events-none")}>
+                    <KalshiVsPolymarketEnrichPanel
+                      sourceVenue={kalshiVsPolymarketSourceVenue}
+                      seedMarket={kalshiVsPolymarketSeed}
+                      selectedMatch={kalshiVsPolymarketMatch}
+                      onSelectMatch={onKalshiVsPolymarketMatch}
+                      joinIds={kalshiVsPolymarketJoinIds}
+                      onToggleJoin={onToggleKalshiVsPolymarketJoin}
+                      onSelectAllJoins={onSelectAllKalshiVsPolymarketJoins}
+                      onClear={onClearKalshiVsPolymarket}
+                      joinWindows={kalshiVsPolymarketJoinWindows}
+                      onJoinWindow={onKalshiVsPolymarketJoinWindow}
+                      joinLife={kalshiVsPolymarketJoinLife}
+                    />
+                  </div>
+                </div>
               ) : null}
             </div>
           );
@@ -2613,6 +2687,10 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   const [previewSheet, setPreviewSheet] = useState("source");
   const [formulaOwner, setFormulaOwner] = useState("");
   const [hoverJoin, setHoverJoin] = useState(false);
+  const [hoverKalshiVsPolymarket, setHoverKalshiVsPolymarket] = useState(false);
+  const [kalshiVsPolymarketMatch, setKalshiVsPolymarketMatch] = useState(null);
+  const [kalshiVsPolymarketJoinIds, setKalshiVsPolymarketJoinIds] = useState(() => new Set());
+  const [kalshiVsPolymarketJoinWindows, setKalshiVsPolymarketJoinWindows] = useState({});
   const [joinTarget, setJoinTarget] = useState("");
   const [seriesMarketLayout, setSeriesMarketLayout] = useState("sheet");
   const [traderMarketLayout, setTraderMarketLayout] = useState("sheet");
@@ -5185,6 +5263,76 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     return markets;
   }, [liveMarketSearch, liveMatchedRows, filteredRows]);
   const liveJoinMarkets = liveJoinList.slice(0, marketCap);
+  /** Live Kalshi markets or Polymarket market pulls — kalshi vs polymarket enrich is live-only. */
+  const showKalshiVsPolymarketEnrich =
+    liveMarketSearch ||
+    (polymarketLive &&
+      (tableId === "getMarkets" ||
+        tableId === "getSamplingMarkets" ||
+        Boolean(polymarketLiveBuildRequirement(tableId)) ||
+        livePicks.some((pick) => pick?.kind === "market" || pick?.conditionId || pick?.slug)));
+  const kalshiVsPolymarketSourceVenue = liveMarketSearch ? "kalshi" : "polymarket";
+  const kalshiVsPolymarketSeed = useMemo(() => {
+    if (liveMarketSearch) {
+      const source = liveMatchedRows || filteredRows;
+      const row = (source || []).find((item) => String(item?.ticker || "").trim()) || null;
+      if (!row) return null;
+      return {
+        ticker: String(row.ticker || "").trim(),
+        title: String(row.yes_sub_title || row.title || row.ticker || "").trim(),
+        yes_sub_title: row.yes_sub_title,
+        eventTitle: String(row.event_title || row.title || "").trim(),
+        event_title: row.event_title,
+        seriesTicker: String(row.series_ticker || "").trim(),
+        series_ticker: row.series_ticker,
+        tags: row.tags,
+        rules_primary: row.rules_primary,
+        rules: row.rules_primary,
+        open_time: row.open_time,
+        close_time: row.close_time,
+        status: row.status,
+      };
+    }
+    if (!polymarketLive) return null;
+    const pick = livePicks.find((item) => item?.kind === "market" || item?.conditionId || item?.slug) || livePicks[0];
+    if (pick) {
+      return {
+        id: pick.entityId || pick.id,
+        entityId: pick.entityId,
+        title: pick.title || pick.label,
+        question: pick.title,
+        slug: pick.slug,
+        conditionId: pick.conditionId,
+        tokenIds: pick.tokenIds,
+        outcomes: pick.outcomes,
+        endDate: pick.closeTime || pick.endDate,
+        closeTime: pick.closeTime,
+        description: pick.description,
+        rules: pick.description,
+      };
+    }
+    const entities = polymarketMarketEntities(filteredRows || [], 1);
+    const first = entities[0];
+    if (!first?.pick) return null;
+    return {
+      id: first.pick.entityId || first.pick.id,
+      entityId: first.pick.entityId,
+      title: first.pick.title,
+      question: first.pick.title,
+      slug: first.pick.slug,
+      conditionId: first.pick.conditionId,
+      tokenIds: first.pick.tokenIds,
+      outcomes: first.pick.outcomes,
+      endDate: first.pick.closeTime,
+      closeTime: first.pick.closeTime,
+    };
+  }, [liveMarketSearch, liveMatchedRows, filteredRows, polymarketLive, livePicks]);
+  const kalshiVsPolymarketJoinTargets = useMemo(() => {
+    if (!kalshiVsPolymarketMatch) return [];
+    const catalog =
+      kalshiVsPolymarketMatch.venue === "polymarket" ? polymarketLiveMarketJoins() : KALSHI_LIVE_MARKET_JOINS;
+    return catalog.filter((item) => kalshiVsPolymarketJoinIds.has(item.id));
+  }, [kalshiVsPolymarketMatch, kalshiVsPolymarketJoinIds]);
   const seriesJoinTickers = useMemo(() => {
     if (!liveSeriesSearch && !liveEventSearch) return [];
     const requested = Number(rowLimit);
@@ -6386,7 +6534,23 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     !showSummarizeExplainer &&
     !showSampleExplainer &&
     !showBucketExplainer;
-  const enrichExplainer = showSampleExplainer || showBucketExplainer || showSummarizeExplainer || showFunctionExplainer || showJoinExplainer;
+  const showKalshiVsPolymarketExplainer =
+    showKalshiVsPolymarketEnrich &&
+    step === "enrich" &&
+    hoverKalshiVsPolymarket &&
+    !enrichPicks.has("kalshiVsPolymarket") &&
+    !showJoinExplainer &&
+    !showFunctionExplainer &&
+    !showSummarizeExplainer &&
+    !showSampleExplainer &&
+    !showBucketExplainer;
+  const enrichExplainer =
+    showSampleExplainer ||
+    showBucketExplainer ||
+    showSummarizeExplainer ||
+    showFunctionExplainer ||
+    showJoinExplainer ||
+    showKalshiVsPolymarketExplainer;
   const summarizeOn = step === "enrich" && enrichPicks.has("summarize");
   const bucketOn = step === "enrich" && enrichPicks.has("bucket");
   const sampleOn = step === "enrich" && enrichPicks.has("sample");
@@ -7325,6 +7489,26 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
                 ? traderSheets + marketSheets
                 : (polymarketJoinActive ? polymarketJoinMarkets.length : liveJoinReady ? liveJoinMarkets.length : marketCap) * liveJoinTargets.length,
           sources: sheetTargets.map((item) => item.title).join(", "),
+        },
+      });
+    }
+    if (
+      enrichPicks.has("kalshiVsPolymarket") &&
+      kalshiVsPolymarketMatch &&
+      kalshiVsPolymarketJoinTargets.length
+    ) {
+      planned.push({
+        id: "join-cross-venue",
+        name: "compose_kalshi_vs_polymarket",
+        status: "pending",
+        args: {
+          venue: kalshiVsPolymarketMatch.venue,
+          market:
+            kalshiVsPolymarketMatch.venue === "kalshi"
+              ? kalshiVsPolymarketMatch.ticker
+              : kalshiVsPolymarketMatch.label || kalshiVsPolymarketMatch.slug,
+          sources: kalshiVsPolymarketJoinTargets.map((item) => item.title).join(", "),
+          sheets: kalshiVsPolymarketJoinTargets.length,
         },
       });
     }
@@ -9135,6 +9319,124 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         });
       }
     }
+    if (
+      enrichPicks.has("kalshiVsPolymarket") &&
+      kalshiVsPolymarketMatch &&
+      kalshiVsPolymarketJoinTargets.length
+    ) {
+      reporter.start("join-cross-venue");
+      try {
+        const match = kalshiVsPolymarketMatch;
+        const jobs = kalshiVsPolymarketJoinTargets.map((target) => ({ target }));
+        reporter.setChildren(
+          "join-cross-venue",
+          jobs.map((job) => ({
+            id: job.target.id,
+            name: job.target.title,
+            status: "pending",
+            parallel: true,
+          })),
+        );
+        const pulled = await mapPool(jobs, 3, async (job) => {
+          reporter.patchChild("join-cross-venue", job.target.id, {
+            status: "running",
+            result: `Pulling ${job.target.title}`,
+          });
+          try {
+            let result;
+            if (match.venue === "polymarket") {
+              result = await loadPolymarketLiveJoin(job.target.id, match.pick, {
+                rowLimit: sheetCap,
+                planLimit: sheetCap,
+              });
+            } else {
+              result = await loadKalshiLiveMarketJoin(
+                job.target.id,
+                match.ticker,
+                sheetCap,
+                joinPullWindow(
+                  job.target.id,
+                  kalshiVsPolymarketJoinWindows[job.target.id],
+                  kalshiJoinMarket({
+                    ticker: match.ticker,
+                    yes_sub_title: match.title,
+                    open_time: match.openTime,
+                    close_time: match.closeTime,
+                    status: match.status,
+                  }),
+                ),
+              );
+            }
+            const rows = result.rows || [];
+            reporter.patchChild("join-cross-venue", job.target.id, {
+              status: "success",
+              result: `${rows.length.toLocaleString()} rows`,
+            });
+            return { ...job, columns: result.columns || [], rows, query: result.query };
+          } catch (err) {
+            reporter.patchChild("join-cross-venue", job.target.id, {
+              status: "error",
+              result: err instanceof Error ? err.message : "Join failed",
+            });
+            return { ...job, columns: [], rows: [] };
+          }
+        });
+        let sheetCount = 0;
+        for (const item of pulled) {
+          if (!item.columns.length) continue;
+          const label = match.label || match.title || match.ticker || "market";
+          const slugBase = String(
+            match.venue === "kalshi" ? match.ticker : match.conditionId || match.slug || label,
+          ).replace(/[^A-Za-z0-9]+/g, "-");
+          const id = `run-xvenue-${item.target.id}-${slugBase}`;
+          const rows = item.rows || [];
+          if (rows.length > PREVIEW_ROW_CAP) {
+            rememberTradeSheet(id, label, item.columns, displayMatrix(item.columns, rows), sheetCap, accountId);
+          }
+          await stageSheet({
+            id,
+            title: crossVenueJoinSheetTitle(match.venue, item.target.title, label),
+            columns: item.columns,
+            rows,
+            rowCount: rows.length,
+            span: "half",
+            table: item.target.id,
+            enrichment: {
+              operation: "kalshiVsPolymarket",
+              detail: {
+                sourceVenue: kalshiVsPolymarketSourceVenue,
+                matchVenue: match.venue,
+                ticker: match.ticker || null,
+                conditionId: match.conditionId || null,
+                slug: match.slug || null,
+              },
+            },
+            ...(item.query ? { query: item.query } : {}),
+            pull:
+              match.venue === "polymarket"
+                ? {
+                    ticker: match.slug || match.conditionId,
+                    table: item.target.id,
+                    tokens: match.pick?.tokenIds || [],
+                    ...lifePull(match.pick || match),
+                  }
+                : {
+                    ticker: match.ticker,
+                    table: item.target.id,
+                    ...lifePull(match),
+                  },
+            summary: `${match.venue === "polymarket" ? "Polymarket Live" : "Kalshi Live"} · ${item.target.title} · ${label} · cross-venue`,
+          });
+          sheetCount += 1;
+        }
+        reporter.succeed("join-cross-venue", {
+          result: `${sheetCount.toLocaleString()} ${sheetCount === 1 ? "sheet" : "sheets"}`,
+        });
+      } catch (err) {
+        reporter.fail("join-cross-venue", err instanceof Error ? err.message : "Cross-venue join failed");
+        return;
+      }
+    }
     const bucketBuilt = [];
     if (enrichPicks.has("bucket")) {
       reporter.start("buckets");
@@ -9608,10 +9910,16 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       if (id === "bucket" && current.startsWith("bucket:")) return "source";
       if (id === "function" && current.startsWith("column:")) return "source";
       if (id === "join" && (current.startsWith("series-market") || (current !== "summary" && !current.startsWith("bucket:") && !current.startsWith("column:")))) return "source";
+      if (id === "kalshiVsPolymarket" && String(current).startsWith("xvenue:")) return "source";
       return current;
     });
     if (id === "summarize") setFormulaOwner((owner) => (owner === "summary" ? "" : owner));
     if (id === "function") setFormulaOwner((owner) => (owner === "function" ? "" : owner));
+    if (id === "kalshiVsPolymarket") {
+      setKalshiVsPolymarketMatch(null);
+      setKalshiVsPolymarketJoinIds(new Set());
+      setKalshiVsPolymarketJoinWindows({});
+    }
   }
 
   function showPreview(id) {
@@ -10102,6 +10410,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             onBack={() => {
               setHoverJoin(false);
               setHoverFunction(false);
+              setHoverKalshiVsPolymarket(false);
               setStep("query");
             }}
             picked={enrichPicks}
@@ -10115,6 +10424,12 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
               });
               if (!turningOn) {
                 dropEnrich(id);
+                if (id === "kalshiVsPolymarket") {
+                  setKalshiVsPolymarketMatch(null);
+                  setKalshiVsPolymarketJoinIds(new Set());
+                  setKalshiVsPolymarketJoinWindows({});
+                  setHoverKalshiVsPolymarket(false);
+                }
                 return;
               }
               setEnrichFolded((current) => {
@@ -10122,6 +10437,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
                 next.delete(id);
                 return next;
               });
+              if (id === "kalshiVsPolymarket") setHoverKalshiVsPolymarket(false);
               if (id === "summarize") {
                 setHoverSummarize(false);
                 setSummaryTab("summary");
@@ -10545,6 +10861,49 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
               setSampleSeed("");
               setSampleShuffle(0);
             }}
+            showKalshiVsPolymarket={showKalshiVsPolymarketEnrich}
+            onHoverKalshiVsPolymarket={setHoverKalshiVsPolymarket}
+            kalshiVsPolymarketSourceVenue={kalshiVsPolymarketSourceVenue}
+            kalshiVsPolymarketSeed={kalshiVsPolymarketSeed}
+            kalshiVsPolymarketMatch={kalshiVsPolymarketMatch}
+            onKalshiVsPolymarketMatch={setKalshiVsPolymarketMatch}
+            kalshiVsPolymarketJoinIds={kalshiVsPolymarketJoinIds}
+            onToggleKalshiVsPolymarketJoin={(id) => {
+              setKalshiVsPolymarketJoinIds((current) => {
+                const next = new Set(current);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              });
+            }}
+            onSelectAllKalshiVsPolymarketJoins={() => {
+              const catalog =
+                kalshiVsPolymarketMatch?.venue === "polymarket"
+                  ? polymarketLiveMarketJoins()
+                  : KALSHI_LIVE_MARKET_JOINS;
+              setKalshiVsPolymarketJoinIds((current) => {
+                const allOn = catalog.length > 0 && catalog.every((item) => current.has(item.id));
+                return allOn ? new Set() : new Set(catalog.map((item) => item.id));
+              });
+            }}
+            onClearKalshiVsPolymarket={() => {
+              setHoverKalshiVsPolymarket(false);
+              dropEnrich("kalshiVsPolymarket");
+              setKalshiVsPolymarketMatch(null);
+              setKalshiVsPolymarketJoinIds(new Set());
+              setKalshiVsPolymarketJoinWindows({});
+            }}
+            kalshiVsPolymarketJoinWindows={kalshiVsPolymarketJoinWindows}
+            onKalshiVsPolymarketJoinWindow={(id, filters) =>
+              setKalshiVsPolymarketJoinWindows((current) => ({ ...current, [id]: filters }))
+            }
+            kalshiVsPolymarketJoinLife={
+              kalshiVsPolymarketMatch?.venue === "kalshi"
+                ? lifeOfMarket(kalshiVsPolymarketMatch)
+                : kalshiVsPolymarketMatch?.pick
+                  ? lifeOfMarket(kalshiVsPolymarketMatch.pick)
+                  : null
+            }
           />
         ) : (
         <>
@@ -11023,6 +11382,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             !showSummarizeExplainer &&
             !showFunctionExplainer &&
             !showJoinExplainer &&
+            !showKalshiVsPolymarketExplainer &&
             !showBucketExplainer &&
             !showSampleExplainer &&
             !(functionOnNew && previewSheet.startsWith("column:")) &&
@@ -11100,6 +11460,8 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
           <BucketExplainerTabs sheetTitle={sheetTitle} />
         ) : showFunctionExplainer ? (
           <FunctionExplainerTabs sheetTitle={sheetTitle} />
+        ) : showKalshiVsPolymarketExplainer ? (
+          <KalshiVsPolymarketExplainerTabs sourceVenue={kalshiVsPolymarketSourceVenue} />
         ) : showJoinExplainer && liveTraderList ? (
           <TraderJoinExplainerTabs title={KALSHI_TRADER_SOURCE_TITLES[tableId] || "Leaderboard"} joins={traderJoinChoiceList} />
         ) : showJoinExplainer && liveForecast ? (
@@ -11154,6 +11516,8 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             <SampleExplainer />
           ) : showFunctionExplainer ? (
             <FunctionExplainer venue={polymarketHistorical ? "polymarket" : "kalshi"} />
+          ) : showKalshiVsPolymarketExplainer ? (
+            <KalshiVsPolymarketExplainer sourceVenue={kalshiVsPolymarketSourceVenue} />
           ) : bucketActive && visibleBucket ? (
             visibleBucket.ready ? (
               <IntegrationBuildGrid
