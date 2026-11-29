@@ -1031,10 +1031,11 @@ export function WarRoomView({
       "data-[state=on]:bg-transparent",
       selected
         ? dark
-          ? "bg-white text-slate-950 hover:bg-white hover:text-slate-950 data-[state=on]:bg-white data-[state=on]:text-slate-950"
+          ? // dark: overrides beat Toggle's dark:data-[state=on]:bg-slate-800 / dark:hover:bg-slate-800
+            "bg-white text-slate-950 hover:bg-white hover:text-slate-950 data-[state=on]:bg-white data-[state=on]:text-slate-950 dark:bg-white dark:text-slate-950 dark:hover:bg-white dark:hover:text-slate-950 dark:data-[state=on]:bg-white dark:data-[state=on]:text-slate-950"
           : "bg-slate-900 text-white hover:bg-slate-900 hover:text-white data-[state=on]:bg-slate-900 data-[state=on]:text-white"
         : dark
-          ? "text-slate-300 hover:bg-white/10 hover:text-white"
+          ? "text-slate-300 hover:bg-white/10 hover:text-white dark:hover:bg-white/10 dark:hover:text-white"
           : "text-slate-600 hover:bg-black/[0.06] hover:text-slate-900",
     );
 
@@ -1045,10 +1046,11 @@ export function WarRoomView({
       "focus-visible:ring-1 focus-visible:ring-offset-0",
       selected
         ? id === "kalshi"
-          ? "bg-[#28CC95] text-slate-950 hover:bg-[#28CC95] hover:text-slate-950 data-[state=on]:bg-[#28CC95] data-[state=on]:text-slate-950"
-          : "bg-[#2E5CFF] text-white hover:bg-[#2E5CFF] hover:text-white data-[state=on]:bg-[#2E5CFF] data-[state=on]:text-white"
+          ? // dark: variants required — Toggle base uses dark:data-[state=on]:bg-slate-800 which outranks data-[state=on]:bg-[#28CC95]
+            "bg-[#28CC95] text-slate-950 hover:bg-[#28CC95] hover:text-slate-950 data-[state=on]:bg-[#28CC95] data-[state=on]:text-slate-950 dark:bg-[#28CC95] dark:text-slate-950 dark:hover:bg-[#28CC95] dark:hover:text-slate-950 dark:data-[state=on]:bg-[#28CC95] dark:data-[state=on]:text-slate-950"
+          : "bg-[#2E5CFF] text-white hover:bg-[#2E5CFF] hover:text-white data-[state=on]:bg-[#2E5CFF] data-[state=on]:text-white dark:bg-[#2E5CFF] dark:text-white dark:hover:bg-[#2E5CFF] dark:hover:text-white dark:data-[state=on]:bg-[#2E5CFF] dark:data-[state=on]:text-white"
         : dark
-          ? "bg-transparent text-slate-300 hover:bg-white/10 hover:text-white data-[state=on]:bg-transparent"
+          ? "bg-transparent text-slate-300 hover:bg-white/10 hover:text-white data-[state=on]:bg-transparent dark:hover:bg-white/10 dark:hover:text-white dark:data-[state=on]:bg-transparent"
           : "bg-transparent text-slate-600 hover:bg-black/[0.06] hover:text-slate-900 data-[state=on]:bg-transparent",
     );
 
