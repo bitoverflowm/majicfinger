@@ -133,6 +133,11 @@ import {
   useTerminalPanelTable,
   useTerminalTabLayout,
 } from "@/components/terminals/terminalCanvas";
+import {
+  SheetTradeAlertsToggle,
+  isSheetTradeAlertSource,
+  useSheetTradeAlerts,
+} from "@/components/dashboardComposer/sheetTradeAlerts";
 import { cn } from "@/lib/utils";
 
 // Charts pull in recharts, liveline and the spectrum chart engine; an empty canvas doesn't need them.
@@ -1986,18 +1991,34 @@ function SheetPresentation({ sheet, dataset, hidden, readOnly, onHideColumn }) {
 
 function SheetBlockBody({ block, onChange, booting }) {
   const canvas = useWorkspaceCanvas();
+  const bodyRef = useRef(null);
   useRememberMarket(block);
+  const session = liveSession(canvas, block.id);
   const view = liveBlock(block, canvas);
-  const running = !!liveSession(canvas, block.id)?.running;
+  const running = !!session?.running;
   const closed = sheetMarketClosed(block);
   const hasRealtime = !canvas?.readOnly && !closed && !!realtimeSheetForBlock(block, canvas?.blocks || []);
+  const tradeAlertsOn = isSheetTradeAlertSource(block) && running && !canvas?.readOnly;
+  const liveTradeRows = Array.isArray(session?.liveRecords) ? session.liveRecords : [];
+  const tradeAlertsReady = tradeAlertsOn && Array.isArray(session?.liveRecords);
+  const tradeAlerts = useSheetTradeAlerts({
+    rows: liveTradeRows,
+    ready: tradeAlertsReady,
+    sheetId: String(block.id || ""),
+    title: String(block.title || "Trades").trim() || "Trades",
+    viewRef: bodyRef,
+    onView: () => {
+      canvas?.revealBlock?.(block.id);
+      canvas?.focusBlock?.(block.id);
+    },
+  });
   const pulled = formatPulledAt(block.pulledAt);
   const shownCount = shownRowCount(view);
   const label = useTradeSheetLabel(usesHistoricalTradeSheet(block) ? block.id : "", shownCount);
   const dataset = booting ? null : describeSheet(view);
   const visual = block.presentation === "visual" && hasVisualTable(dataset);
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
         <Table2 className="size-3.5 text-muted-foreground" aria-hidden />
         <EditableText
@@ -2008,6 +2029,9 @@ function SheetBlockBody({ block, onChange, booting }) {
         />
         <SheetMarketCaption block={block} />
         {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
+        {tradeAlertsOn ? (
+          <SheetTradeAlertsToggle paused={tradeAlerts.paused} onChange={tradeAlerts.setPaused} />
+        ) : null}
         <span
           className={cn(
             "flex shrink-0 items-center text-[12px] tabular-nums text-muted-foreground transition-[padding] duration-200 ease-out",
@@ -2035,7 +2059,7 @@ function SheetBlockBody({ block, onChange, booting }) {
           ) : null}
         </span>
       </div>
-      <MarketLifeBar sheet={block} session={liveSession(canvas, block.id)} enabled={hasRealtime} />
+      <MarketLifeBar sheet={block} session={session} enabled={hasRealtime} />
       {booting ? (
         <SheetSkeleton />
       ) : visual ? (
