@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { columnMissingFromRows } from "@/lib/integrations/columnPayload";
 import { LandingDemoMembersOnlyDialog } from "@/components/dashboardComposer/landingDemoMembersOnly";
 import { LandingDemoViewportOverlay } from "@/components/dashboardComposer/landingDemoViewportOverlay";
+import { VIEWPORT_OVERLAY_Z_CLASS } from "@/components/dashboardComposer/viewportOverlayLayers";
 import {
   AttributesFeatureTip,
   BUILD_TIP_IDS,
@@ -10057,7 +10058,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   return (
     <div className="relative flex min-h-0 flex-1 bg-background">
       {functionHelp ? (
-        <LandingDemoViewportOverlay open zIndexClassName="z-[550]" onBackdropClick={() => setFunctionHelp(false)}>
+        <LandingDemoViewportOverlay open zIndexClassName={VIEWPORT_OVERLAY_Z_CLASS} onBackdropClick={() => setFunctionHelp(false)}>
           <div
             role="dialog"
             aria-labelledby="function-help-title"
@@ -11844,7 +11845,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         </div>
       </section>
       {seriesBrowsePrompt ? (
-        <LandingDemoViewportOverlay open zIndexClassName="z-[550]">
+        <LandingDemoViewportOverlay open zIndexClassName={VIEWPORT_OVERLAY_Z_CLASS}>
           <div
             role="dialog"
             aria-labelledby="series-browse-title"
@@ -11869,7 +11870,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         </LandingDemoViewportOverlay>
       ) : null}
       {sampleSavePrompt ? (
-        <LandingDemoViewportOverlay open zIndexClassName="z-[550]">
+        <LandingDemoViewportOverlay open zIndexClassName={VIEWPORT_OVERLAY_Z_CLASS}>
           <div
             role="dialog"
             aria-labelledby="sample-save-title"
@@ -11898,7 +11899,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       {placementPrompt === "members" ? (
         <LandingDemoMembersOnlyDialog onBack={backFromMembersPrompt} onUpgrade={closePlacementPrompt} />
       ) : placementPrompt ? (
-        <LandingDemoViewportOverlay open zIndexClassName="z-[550]">
+        <LandingDemoViewportOverlay open zIndexClassName={VIEWPORT_OVERLAY_Z_CLASS}>
           <div
             role="dialog"
             aria-labelledby="pull-destination-title"

@@ -3,18 +3,24 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { VIEWPORT_OVERLAY_Z_CLASS } from "@/components/dashboardComposer/viewportOverlayLayers";
 import { cn } from "@/lib/utils";
+
+export { VIEWPORT_OVERLAY_Z_CLASS } from "@/components/dashboardComposer/viewportOverlayLayers";
 
 /**
  * Viewport-fixed modal chrome for homepage `#demo` overlays.
  * Portals to `document.body` so the panel stays centered in what the user sees,
  * not mid-stage of a tall scrollable mockup.
+ *
+ * Also used from the signed-in Kalshi/Polymarket build dialog for the same
+ * placement and confirm prompts — those must clear the connect dialog stack.
  */
 export function LandingDemoViewportOverlay({
   open = true,
   className,
   children,
-  zIndexClassName = "z-[550]",
+  zIndexClassName = VIEWPORT_OVERLAY_Z_CLASS,
   onBackdropClick,
 }) {
   const [mounted, setMounted] = useState(false);
