@@ -276,7 +276,7 @@ export function WarRoomView({
     [onMarketChange],
   );
 
-  /** First spin / ping on mobile landing arms the newsletter interrupt timer. */
+  /** First spin / ping on mobile landing arms the desktop-link interrupt timer. */
   const noteMobileInteraction = useCallback(() => {
     if (!mobileLanding || emailArmedRef.current) return;
     emailArmedRef.current = true;

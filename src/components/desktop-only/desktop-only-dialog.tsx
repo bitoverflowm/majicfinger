@@ -50,6 +50,7 @@ function DesktopOnlyContent({ onClose }: { onClose: () => void }) {
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-[90] bg-black/50 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-300" />
         <DialogPrimitive.Content
+          data-desktop-only-dialog="1"
           onOpenAutoFocus={(e) => e.preventDefault()}
           className="fixed inset-0 z-[90] m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[26rem] overflow-y-auto rounded-2xl border border-border bg-background font-sans text-foreground shadow-2xl outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] data-[state=open]:duration-300"
         >
