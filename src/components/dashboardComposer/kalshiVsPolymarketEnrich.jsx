@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Loader2, X } from "lucide-react";
 
 import { KalshiLiveEmbeddingSearch } from "@/components/connectData/KalshiLiveEmbeddingSearch";
@@ -177,7 +178,9 @@ export function KalshiVsPolymarketEnrichPanel({
   const [compareError, setCompareError] = useState("");
   const [compareResult, setCompareResult] = useState(null);
   const [rulesPair, setRulesPair] = useState(null);
+  const [comparePortal, setComparePortal] = useState(null);
   const matchSeq = useRef(0);
+  const rootRef = useRef(null);
 
   const seedKey = useMemo(() => {
     if (!seedMarket) return "";
@@ -245,6 +248,36 @@ export function KalshiVsPolymarketEnrichPanel({
     // selectedMatch intentionally omitted — preselect only when empty
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedKey, sourceVenue]);
+
+  // Slide-out is portaled past EnrichStep's overflow-hidden / overflow-y-auto ancestors
+  // so `left-full` is no longer clipped inside the left sidebar.
+  useLayoutEffect(() => {
+    if (!compareOpen) {
+      setComparePortal(null);
+      return undefined;
+    }
+    const aside = rootRef.current?.closest("aside");
+    const host = aside?.parentElement;
+    if (!aside || !host || typeof document === "undefined") {
+      setComparePortal(null);
+      return undefined;
+    }
+    const sync = () => {
+      setComparePortal({
+        host,
+        left: Math.round(aside.getBoundingClientRect().right - host.getBoundingClientRect().left + 8),
+      });
+    };
+    sync();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(sync) : null;
+    observer?.observe(aside);
+    observer?.observe(host);
+    window.addEventListener("resize", sync);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", sync);
+    };
+  }, [compareOpen]);
 
   async function openCompare() {
     if (!selectedMatch || !seedMarket) return;
@@ -315,8 +348,98 @@ export function KalshiVsPolymarketEnrichPanel({
         selectedMatch?.pick?.id ||
         "";
 
+  const compareDrawerBody = (
+    <>
+      <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
+        <p className="text-[12px] font-semibold text-foreground">Resolution rules</p>
+        <button
+          type="button"
+          aria-label="Close compare"
+          onClick={() => setCompareOpen(false)}
+          className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+        {compareLoading ? (
+          <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+            <Loader2 className="size-3.5 animate-spin" />
+            Comparing…
+          </div>
+        ) : null}
+        {compareError ? <p className="text-[11px] text-rose-600 dark:text-rose-300">{compareError}</p> : null}
+        {rulesPair ? (
+          <>
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#28CC95]">Kalshi</p>
+              <p className="mt-0.5 text-[12px] font-medium text-foreground">{rulesPair.kalshi?.title || "—"}</p>
+              <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground">
+                {rulesPair.kalshi?.rules || "No rules text on this record."}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#2E5CFF]">Polymarket</p>
+              <p className="mt-0.5 text-[12px] font-medium text-foreground">{rulesPair.polymarket?.title || "—"}</p>
+              <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground">
+                {rulesPair.polymarket?.rules || "No description / rules text on this record."}
+              </p>
+            </div>
+          </>
+        ) : null}
+        {compareResult ? (
+          <div className="space-y-2 rounded-lg border border-border/70 bg-muted/20 px-2.5 py-2">
+            <p className="text-[11px] font-semibold text-foreground">
+              {compareResult.source === "gpt" ? "Language model highlights" : "Quick text skim"}
+            </p>
+            {compareResult.similarities?.length ? (
+              <div>
+                <p className="text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">Similarities</p>
+                <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-foreground">
+                  {compareResult.similarities.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {compareResult.differences?.length ? (
+              <div>
+                <p className="text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-300">Differences</p>
+                <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-foreground">
+                  {compareResult.differences.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {compareResult.note ? <p className="text-[11px] text-muted-foreground">{compareResult.note}</p> : null}
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+
+  const compareDrawer = !compareOpen ? null : comparePortal?.host ? (
+    <div
+      role="dialog"
+      aria-label="Resolution rules"
+      className="absolute inset-y-3 z-40 flex w-[min(22rem,calc(100%-22rem))] flex-col rounded-lg border border-border/70 bg-background shadow-xl"
+      style={{ left: comparePortal.left }}
+    >
+      {compareDrawerBody}
+    </div>
+  ) : (
+    <div
+      role="dialog"
+      aria-label="Resolution rules"
+      className="absolute inset-0 z-30 flex flex-col rounded-lg border border-border/70 bg-background shadow-xl"
+    >
+      {compareDrawerBody}
+    </div>
+  );
+
   return (
-    <div className="relative mt-2 rounded-lg border border-border/70 px-2.5 py-2">
+    <div ref={rootRef} className="relative mt-2 rounded-lg border border-border/70 px-2.5 py-2">
       <div className="flex items-center justify-between gap-2">
         <div>
           <p className="text-[11px] font-semibold text-foreground">kalshi vs polymarket</p>
@@ -524,76 +647,9 @@ export function KalshiVsPolymarketEnrichPanel({
         </>
       )}
 
-      {compareOpen ? (
-        <div className="absolute inset-y-0 left-full z-30 ml-2 flex w-[min(22rem,calc(100vw-24rem))] flex-col rounded-lg border border-border/70 bg-background shadow-xl">
-          <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
-            <p className="text-[12px] font-semibold text-foreground">Resolution rules</p>
-            <button
-              type="button"
-              aria-label="Close compare"
-              onClick={() => setCompareOpen(false)}
-              className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
-            {compareLoading ? (
-              <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-                <Loader2 className="size-3.5 animate-spin" />
-                Comparing…
-              </div>
-            ) : null}
-            {compareError ? <p className="text-[11px] text-rose-600 dark:text-rose-300">{compareError}</p> : null}
-            {rulesPair ? (
-              <>
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#28CC95]">Kalshi</p>
-                  <p className="mt-0.5 text-[12px] font-medium text-foreground">{rulesPair.kalshi?.title || "—"}</p>
-                  <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground">
-                    {rulesPair.kalshi?.rules || "No rules text on this record."}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#2E5CFF]">Polymarket</p>
-                  <p className="mt-0.5 text-[12px] font-medium text-foreground">{rulesPair.polymarket?.title || "—"}</p>
-                  <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground">
-                    {rulesPair.polymarket?.rules || "No description / rules text on this record."}
-                  </p>
-                </div>
-              </>
-            ) : null}
-            {compareResult ? (
-              <div className="space-y-2 rounded-lg border border-border/70 bg-muted/20 px-2.5 py-2">
-                <p className="text-[11px] font-semibold text-foreground">
-                  {compareResult.source === "gpt" ? "Language model highlights" : "Quick text skim"}
-                </p>
-                {compareResult.similarities?.length ? (
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">Similarities</p>
-                    <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-foreground">
-                      {compareResult.similarities.map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                {compareResult.differences?.length ? (
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-300">Differences</p>
-                    <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-foreground">
-                      {compareResult.differences.map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                {compareResult.note ? <p className="text-[11px] text-muted-foreground">{compareResult.note}</p> : null}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+      {compareDrawer && comparePortal?.host
+        ? createPortal(compareDrawer, comparePortal.host)
+        : compareDrawer}
     </div>
   );
 }
