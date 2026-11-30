@@ -47,7 +47,7 @@ export function Navbar({ productsNav }: { productsNav: ProductsNavData }) {
       {/* Full-bleed: logo flush left, controls flush right — modest gutter only (no max-width). */}
       <div className="relative flex h-14 w-full items-center px-3 sm:px-4">
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          <Link href="/" className="flex shrink-0 items-center gap-2 pr-2">
+          <Link href="/" className="flex shrink-0 items-center gap-2 pr-2" aria-label="Lychee home">
             <Image
               src="/logo.png"
               alt=""
@@ -56,7 +56,8 @@ export function Navbar({ productsNav }: { productsNav: ProductsNavData }) {
               className="size-7 rounded-full object-contain"
               priority
             />
-            <span className="font-black text-lg leading-none text-primary">Lychee</span>
+            {/* Mobile: logo only (more room for the demo). Desktop keeps the wordmark. */}
+            <span className="hidden font-black text-lg leading-none text-primary lg:inline">Lychee</span>
           </Link>
           <nav className="hidden h-full items-center lg:flex">
             <ul className="flex h-14 items-center">
