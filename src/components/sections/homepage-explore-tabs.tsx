@@ -249,7 +249,8 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
         </div>
       </div>
 
-      <div className="mt-4" ref={stageRef}>
+      {/* Tight gap under the pills — match details.so-style proximity to the demo. */}
+      <div className="mt-1.5 lg:mt-4" ref={stageRef}>
         {tab === "war-room" ? (
           <div className={WAR_ROOM_STAGE_CLASS} data-landing-explore="" {...WAR_ROOM_STAGE_ATTR}>
             {mountWarRoom ? (
