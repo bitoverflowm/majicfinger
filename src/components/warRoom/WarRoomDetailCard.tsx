@@ -565,6 +565,7 @@ export function WarRoomDetailCard({
   onNavigate,
   onSelectRelatedMarket,
   onSelectActivity,
+  sheet = false,
 }: {
   open: boolean;
   target: WarRoomDetailTarget | null;
@@ -576,6 +577,8 @@ export function WarRoomDetailCard({
   onNavigate?: (request: WarRoomNavigateRequest) => void;
   onSelectRelatedMarket?: (market: MarketRow) => void;
   onSelectActivity?: (row: ActivityRow) => void;
+  /** Mobile bottom sheet: compact trades + CTAs pinned above the home indicator. */
+  sheet?: boolean;
 }) {
   const { dark } = useWarRoomTheme();
   const [articleMode, setArticleMode] = useState<"preview" | "iframe">("preview");
@@ -798,11 +801,13 @@ export function WarRoomDetailCard({
               trades={relatedActivity.trades}
               onSelect={onSelectActivity}
             />
-            <ResearchHandoffButtons
-              market={related[0] || null}
-              origin="news"
-              onNavigate={onNavigate}
-            />
+            {!sheet ? (
+              <ResearchHandoffButtons
+                market={related[0] || null}
+                origin="news"
+                onNavigate={onNavigate}
+              />
+            ) : null}
           </div>
         ) : !market ? (
           <p className="text-[12px] text-slate-500">Loading market…</p>
@@ -835,7 +840,8 @@ export function WarRoomDetailCard({
 
             <WarRoomMarketChart
               tall
-              className="min-h-0 flex-1"
+              sheet={sheet}
+              className={sheet ? "shrink-0" : "min-h-0 flex-1"}
               venue={market.venue}
               tokenIds={tokenIds}
               ticker={parsed?.venue === "kalshi" ? parsed.venueMarketId : market.venueMarketId}
@@ -845,14 +851,34 @@ export function WarRoomDetailCard({
               onMove={setHistoryMove}
             />
 
-            <ResearchHandoffButtons
-              market={market}
-              origin={target.kind === "trade" ? "trade" : "market"}
-              onNavigate={onNavigate}
-            />
+            {!sheet ? (
+              <ResearchHandoffButtons
+                market={market}
+                origin={target.kind === "trade" ? "trade" : "market"}
+                onNavigate={onNavigate}
+              />
+            ) : null}
           </div>
         )}
       </div>
+
+      {sheet ? (
+        <div
+          className={cn(
+            "shrink-0 border-t px-3 pt-2",
+            "pb-[max(0.65rem,env(safe-area-inset-bottom))]",
+            dark ? "border-white/10" : "border-border/70",
+          )}
+        >
+          <ResearchHandoffButtons
+            market={target.kind === "news" ? related[0] || null : market}
+            origin={
+              target.kind === "news" ? "news" : target.kind === "trade" ? "trade" : "market"
+            }
+            onNavigate={onNavigate}
+          />
+        </div>
+      ) : null}
     </aside>
   );
 }

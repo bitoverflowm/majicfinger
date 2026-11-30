@@ -39,6 +39,11 @@ const CHART_H_TALL = "h-[18rem] min-h-[18rem] max-h-[18rem]";
 const CHART_H_COMPACT = "h-[9rem] min-h-[9rem] max-h-[9rem]";
 const TRADES_H_TALL = "min-h-[9rem]";
 const TRADES_H_COMPACT = "min-h-[5.5rem]";
+/** Mobile sheet: keep the tall chart, but only ~2 trade rows so CTAs stay on-screen. */
+const TRADES_H_SHEET = "min-h-0 max-h-[5.25rem]";
+const TRADES_FEED_H_SHEET = "max-h-[4.25rem]";
+const TRADES_FEED_H_TALL = "max-h-[14rem]";
+const TRADES_FEED_H_COMPACT = "max-h-[7rem]";
 
 const LIVELINE_WINDOWS = [
   { label: "1h", secs: MOVE_WINDOW_SECS },
@@ -208,10 +213,13 @@ function prependLiveTrade(prev: TradeRow[], next: TradeRow): TradeRow[] {
 function TradesFeed({
   trades,
   tall,
+  sheet,
   loading,
 }: {
   trades: TradeRow[];
   tall?: boolean;
+  /** Shorter scroll window for the mobile War Room sheet. */
+  sheet?: boolean;
   loading?: boolean;
 }) {
   const { dark } = useWarRoomTheme();
@@ -223,7 +231,12 @@ function TradesFeed({
     );
   }
   return (
-    <ul className={cn("overflow-y-auto", tall ? "max-h-[14rem]" : "max-h-[7rem]")}>
+    <ul
+      className={cn(
+        "overflow-y-auto",
+        sheet ? TRADES_FEED_H_SHEET : tall ? TRADES_FEED_H_TALL : TRADES_FEED_H_COMPACT,
+      )}
+    >
       {trades.slice(0, 40).map((trade) => {
         const buy = trade.action === "buy";
         const sell = trade.action === "sell";
@@ -460,6 +473,7 @@ export function WarRoomMarketChart({
   className,
   chartClassName,
   tall,
+  sheet,
   onLivePrice,
   onMove,
 }: {
@@ -473,6 +487,8 @@ export function WarRoomMarketChart({
   chartClassName?: string;
   /** Roomier chart + trade list for the left detail panel. */
   tall?: boolean;
+  /** Mobile sheet: keep tall chart height, shrink the trades pane. */
+  sheet?: boolean;
   onLivePrice?: (price: number | null) => void;
   /** Move across the seeded history window when the desk quote has no move. */
   onMove?: (move: number | null) => void;
@@ -672,7 +688,7 @@ export function WarRoomMarketChart({
   const value = livePrice ?? liveData[liveData.length - 1]?.value ?? 0;
   const chartTitle = String(title || ticker || "Market").trim() || "Market";
   const chartBoxClass = tall ? CHART_H_TALL : CHART_H_COMPACT;
-  const tradesBoxClass = tall ? TRADES_H_TALL : TRADES_H_COMPACT;
+  const tradesBoxClass = sheet ? TRADES_H_SHEET : tall ? TRADES_H_TALL : TRADES_H_COMPACT;
   const chartSurface = dark
     ? "border-white/10 bg-black/40"
     : "border-border/70 bg-white";
@@ -710,7 +726,13 @@ export function WarRoomMarketChart({
           noSeries={noSeries}
         />
       </div>
-      <div className={cn("min-h-0 min-w-0 flex-1 overflow-hidden", tradesBoxClass)}>
+      <div
+        className={cn(
+          "min-h-0 min-w-0 overflow-hidden",
+          !sheet && "flex-1",
+          tradesBoxClass,
+        )}
+      >
         <p
           className={cn(
             "mb-0.5 text-[9px] font-semibold uppercase tracking-[0.14em]",
@@ -719,7 +741,12 @@ export function WarRoomMarketChart({
         >
           Trades
         </p>
-        <TradesFeed trades={trades} tall={tall} loading={tradesLoading || historyLoading} />
+        <TradesFeed
+          trades={trades}
+          tall={tall}
+          sheet={sheet}
+          loading={tradesLoading || historyLoading}
+        />
       </div>
 
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>

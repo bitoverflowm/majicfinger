@@ -16,9 +16,9 @@ import type { ActivityRow } from "./ActivityPane";
 import type { MarketRow } from "./MarketsPane";
 import { useWarRoomTheme } from "./useWarRoomTheme";
 
-/** Peek: chart + trades visible above the fold. Full: nearly the whole viewport. */
+/** Peek: chart + trades visible above the fold. Full: edge-to-edge viewport. */
 const SNAP_PEEK = 0.58;
-const SNAP_FULL = 0.96;
+const SNAP_FULL = 1;
 const SNAP_POINTS = [SNAP_PEEK, SNAP_FULL] as const;
 
 function targetKey(target: WarRoomDetailTarget | null) {
@@ -81,7 +81,8 @@ export function WarRoomMobileDetailModal({
         <Drawer.Content
           onOpenAutoFocus={(e) => e.preventDefault()}
           className={cn(
-            "fixed inset-x-0 bottom-0 z-[70] flex h-full max-h-[96%] flex-col overflow-hidden rounded-t-2xl border border-b-0 outline-none",
+            "fixed inset-x-0 bottom-0 z-[70] flex h-full max-h-[100dvh] flex-col overflow-hidden border border-b-0 outline-none",
+            atFull ? "rounded-none" : "rounded-t-2xl",
             "shadow-[0_-12px_40px_-12px_rgba(0,0,0,0.55)]",
             dark ? "border-white/10 bg-[#07090f] text-slate-100" : "border-border bg-background text-foreground",
           )}
@@ -92,21 +93,28 @@ export function WarRoomMobileDetailModal({
             shrink or close.
           </Drawer.Description>
 
-          <div className="flex shrink-0 flex-col items-center gap-1.5 pb-1 pt-1.5">
+          <div
+            className={cn(
+              "flex shrink-0 flex-col items-center",
+              atFull ? "gap-0.5 pb-0.5 pt-1" : "gap-1.5 pb-1 pt-1.5",
+            )}
+          >
             <Drawer.Handle
               /* At full height, skip tap-to-cycle so a tap doesn’t dismiss — swipe down instead. */
               preventCycle={atFull}
               className="mx-auto !h-1 !w-10 !bg-white/20"
             />
-            <p
-              className={cn(
-                "text-[10px] uppercase tracking-wide",
-                dark ? "text-slate-500" : "text-muted-foreground",
-              )}
-              aria-hidden
-            >
-              {atFull ? "Swipe down to shrink" : "Swipe up for full view"}
-            </p>
+            {!atFull ? (
+              <p
+                className={cn(
+                  "text-[10px] uppercase tracking-wide",
+                  dark ? "text-slate-500" : "text-muted-foreground",
+                )}
+                aria-hidden
+              >
+                Swipe up for full view
+              </p>
+            ) : null}
           </div>
 
           <div
@@ -125,6 +133,7 @@ export function WarRoomMobileDetailModal({
               onNavigate={onNavigate}
               onSelectRelatedMarket={onSelectRelatedMarket}
               onSelectActivity={onSelectActivity}
+              sheet
             />
           </div>
         </Drawer.Content>
