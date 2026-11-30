@@ -44,6 +44,13 @@ import {
   KalshiVsPolymarketExplainer,
   KalshiVsPolymarketExplainerTabs,
 } from "@/components/dashboardComposer/kalshiVsPolymarketExplainer";
+import {
+  CROSS_VENUE_TRADE_JOIN_IDS,
+  backfillCrossVenueTrades,
+  pullCrossVenueRecentTrades,
+  resolveCrossVenueTradeMarkets,
+  wantsCrossVenueTrades,
+} from "@/components/dashboardComposer/crossVenueTradesPull";
 import { crossVenueJoinSheetTitle } from "@/lib/predictionMarkets/compareResolutionRules";
 import { SpectrumLoadingState } from "@/components/ui/spectrum-loading-state";
 import { TaskRows } from "@/components/spectrumui/blocks/ai-assistants/task-rows";
@@ -9338,36 +9345,243 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       reporter.start("join-cross-venue");
       try {
         const match = kalshiVsPolymarketMatch;
-        const jobs = kalshiVsPolymarketJoinTargets.map((target) => ({ target }));
-        reporter.setChildren(
-          "join-cross-venue",
-          jobs.map((job) => ({
-            id: job.target.id,
-            name: job.target.title,
-            status: "pending",
-            parallel: true,
-          })),
+        const tradeJoins = wantsCrossVenueTrades(kalshiVsPolymarketJoinIds);
+        const otherTargets = kalshiVsPolymarketJoinTargets.filter(
+          (target) => !CROSS_VENUE_TRADE_JOIN_IDS.has(target.id),
         );
-        const pulled = await mapPool(jobs, 3, async (job) => {
-          reporter.patchChild("join-cross-venue", job.target.id, {
+        const childPlan = [];
+        if (tradeJoins) {
+          childPlan.push(
+            { id: "polymarket-trades", name: "Polymarket Trades", status: "pending", parallel: false },
+            { id: "kalshi-trades", name: "Kalshi Trades", status: "pending", parallel: false },
+          );
+        }
+        for (const target of otherTargets) {
+          childPlan.push({ id: target.id, name: target.title, status: "pending", parallel: false });
+        }
+        reporter.setChildren("join-cross-venue", childPlan);
+
+        let sheetCount = 0;
+        const enrichDetail = {
+          sourceVenue: kalshiVsPolymarketSourceVenue,
+          matchVenue: match.venue,
+          ticker: match.ticker || null,
+          conditionId: match.conditionId || null,
+          slug: match.slug || null,
+        };
+
+        if (tradeJoins) {
+          const { polyPick: resolvedPoly, kalshiMeta } = resolveCrossVenueTradeMarkets({
+            sourceVenue: kalshiVsPolymarketSourceVenue,
+            seed: kalshiVsPolymarketSeed,
+            match,
+          });
+          const polyPick = resolvedPoly
+            ? await ensurePolymarketMarketPick(resolvedPoly).catch(() => resolvedPoly)
+            : null;
+          const sheetLimit = Number.isFinite(sheetCap) ? sheetCap : PREVIEW_ROW_CAP;
+          const recentCap = Math.min(sheetLimit, 1000);
+          const kalshiRange = joinPullWindow(
+            "trades",
+            kalshiVsPolymarketJoinWindows.trades || kalshiVsPolymarketJoinWindows.getTradesByMarket,
+            kalshiMeta
+              ? kalshiJoinMarket({
+                  ticker: kalshiMeta.ticker,
+                  yes_sub_title: kalshiMeta.title,
+                  open_time: kalshiMeta.openMs ? new Date(kalshiMeta.openMs).toISOString() : undefined,
+                  close_time: kalshiMeta.closeMs ? new Date(kalshiMeta.closeMs).toISOString() : undefined,
+                  status: kalshiMeta.status,
+                })
+              : match.venue === "kalshi"
+                ? kalshiJoinMarket({
+                    ticker: match.ticker,
+                    yes_sub_title: match.title,
+                    open_time: match.openTime,
+                    close_time: match.closeTime,
+                    status: match.status,
+                  })
+                : kalshiVsPolymarketSeed,
+          );
+
+          const patchTradeChild = (childId, patch) => {
+            if (childId) reporter.patchChild("join-cross-venue", childId, patch);
+          };
+
+          if (polyPick) {
+            patchTradeChild("polymarket-trades", { status: "running", result: "Pulling most recent trades" });
+          } else {
+            patchTradeChild("polymarket-trades", {
+              status: "error",
+              result: "No Polymarket market on seed or match",
+            });
+          }
+          if (kalshiMeta?.ticker) {
+            patchTradeChild("kalshi-trades", { status: "pending", result: "Waiting for Polymarket" });
+          } else {
+            patchTradeChild("kalshi-trades", {
+              status: "error",
+              result: "No Kalshi ticker on seed or match",
+            });
+          }
+
+          const recent = await pullCrossVenueRecentTrades({
+            polyPick,
+            kalshiMeta,
+            recentLimit: recentCap,
+            kalshiRange,
+            onProgress: (text, childId) => {
+              patchTradeChild(childId, { status: "running", result: text });
+            },
+          });
+
+          const stagedTradeIds = {};
+          for (const item of recent) {
+            const childId = item.venue === "polymarket" ? "polymarket-trades" : "kalshi-trades";
+            if (item.error && !item.rows.length) {
+              patchTradeChild(childId, { status: "error", result: item.error });
+              continue;
+            }
+            const label = item.label || "market";
+            const slugBase = String(
+              item.venue === "kalshi" ? item.ticker || label : item.pick?.conditionId || item.pick?.slug || label,
+            ).replace(/[^A-Za-z0-9]+/g, "-");
+            const id = `run-xvenue-${item.table}-${slugBase}`;
+            stagedTradeIds[item.venue] = id;
+            const rows = item.rows || [];
+            if (rows.length > PREVIEW_ROW_CAP) {
+              rememberTradeSheet(id, label, item.columns, displayMatrix(item.columns, rows), sheetCap, accountId);
+            }
+            await stageSheet({
+              id,
+              title: crossVenueJoinSheetTitle(item.venue, "Trades", label),
+              columns: item.columns,
+              rows,
+              rowCount: rows.length,
+              span: "half",
+              table: item.table,
+              integrationId: item.integrationId,
+              enrichment: {
+                operation: "kalshiVsPolymarket",
+                detail: { ...enrichDetail, tradeVenue: item.venue, phase: "recent" },
+              },
+              pull:
+                item.venue === "polymarket"
+                  ? {
+                      ticker: item.pick?.slug || item.pick?.conditionId,
+                      table: item.table,
+                      tokens: item.pick?.tokenIds || [],
+                      ...lifePull(item.pick || {}),
+                    }
+                  : {
+                      ticker: item.ticker,
+                      table: item.table,
+                      ...lifePull(item.meta || match),
+                    },
+              summary: `${item.integrationId === "polymarket" ? "Polymarket Live" : "Kalshi Live"} · Trades · ${label} · cross-venue`,
+            });
+            sheetCount += 1;
+            patchTradeChild(childId, {
+              status: "success",
+              result: `${rows.length.toLocaleString()} recent rows${item.truncated ? " · continuing…" : ""}`,
+            });
+          }
+
+          // Sheets are on the canvas with realtime pull metadata (Poly WS + Kalshi poll + alerts).
+          // Historical / deeper live backfill runs next, still sequential, without freezing on 429.
+          const applyBackfill = async (venue, partial) => {
+            const id = stagedTradeIds[venue];
+            if (!id || !partial?.columns?.length) return;
+            const rows = partial.rows || [];
+            const label = partial.label || (venue === "kalshi" ? kalshiMeta?.title : polyPick?.title) || "market";
+            if (rows.length > PREVIEW_ROW_CAP) {
+              rememberTradeSheet(id, label, partial.columns, displayMatrix(partial.columns, rows), sheetCap, accountId);
+            }
+            await stageSheet({
+              id,
+              title: crossVenueJoinSheetTitle(venue, "Trades", label),
+              columns: partial.columns,
+              rows,
+              rowCount: rows.length,
+              span: "half",
+              table: partial.table || (venue === "kalshi" ? "trades" : "getTradesByMarket"),
+              integrationId: partial.integrationId || (venue === "kalshi" ? "kalshiLive" : "polymarket"),
+              enrichment: {
+                operation: "kalshiVsPolymarket",
+                detail: { ...enrichDetail, tradeVenue: venue, phase: "backfill" },
+              },
+              pull:
+                venue === "polymarket"
+                  ? {
+                      ticker: polyPick?.slug || polyPick?.conditionId,
+                      table: "getTradesByMarket",
+                      tokens: polyPick?.tokenIds || [],
+                      ...lifePull(polyPick || {}),
+                    }
+                  : {
+                      ticker: kalshiMeta?.ticker,
+                      table: "trades",
+                      ...lifePull(kalshiMeta || match),
+                    },
+              summary: `${venue === "polymarket" ? "Polymarket" : "Kalshi"} · Trades · ${label} · cross-venue backfill`,
+            });
+            const childId = venue === "polymarket" ? "polymarket-trades" : "kalshi-trades";
+            patchTradeChild(childId, {
+              status: "running",
+              result: `${rows.length.toLocaleString()} rows (backfill)`,
+            });
+          };
+
+          await backfillCrossVenueTrades({
+            recent,
+            polyPick,
+            kalshiMeta,
+            backfillLimit: sheetLimit,
+            onProgress: (text, childId) => patchTradeChild(childId, { status: "running", result: text }),
+            onRows: (venue, partial) => {
+              void applyBackfill(venue, partial);
+            },
+          }).then(async (filled) => {
+            for (const item of filled || []) {
+              await applyBackfill(item.venue, item);
+              const childId = item.venue === "polymarket" ? "polymarket-trades" : "kalshi-trades";
+              patchTradeChild(childId, {
+                status: "success",
+                result: `${(item.rows || []).length.toLocaleString()} rows`,
+              });
+            }
+            for (const item of recent) {
+              if (item.error && !item.rows.length) continue;
+              const childId = item.venue === "polymarket" ? "polymarket-trades" : "kalshi-trades";
+              const deeper = (filled || []).find((row) => row.venue === item.venue);
+              if (deeper) continue;
+              patchTradeChild(childId, {
+                status: "success",
+                result: `${(item.rows || []).length.toLocaleString()} rows`,
+              });
+            }
+          });
+        }
+
+        for (const target of otherTargets) {
+          reporter.patchChild("join-cross-venue", target.id, {
             status: "running",
-            result: `Pulling ${job.target.title}`,
+            result: `Pulling ${target.title}`,
           });
           try {
             let result;
             if (match.venue === "polymarket") {
-              result = await loadPolymarketLiveJoin(job.target.id, match.pick, {
+              result = await loadPolymarketLiveJoin(target.id, match.pick, {
                 rowLimit: sheetCap,
                 planLimit: sheetCap,
               });
             } else {
               result = await loadKalshiLiveMarketJoin(
-                job.target.id,
+                target.id,
                 match.ticker,
                 sheetCap,
                 joinPullWindow(
-                  job.target.id,
-                  kalshiVsPolymarketJoinWindows[job.target.id],
+                  target.id,
+                  kalshiVsPolymarketJoinWindows[target.id],
                   kalshiJoinMarket({
                     ticker: match.ticker,
                     yes_sub_title: match.title,
@@ -9379,67 +9593,57 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
               );
             }
             const rows = result.rows || [];
-            reporter.patchChild("join-cross-venue", job.target.id, {
+            const label = match.label || match.title || match.ticker || "market";
+            const slugBase = String(
+              match.venue === "kalshi" ? match.ticker : match.conditionId || match.slug || label,
+            ).replace(/[^A-Za-z0-9]+/g, "-");
+            const id = `run-xvenue-${target.id}-${slugBase}`;
+            if (rows.length > PREVIEW_ROW_CAP) {
+              rememberTradeSheet(id, label, result.columns || [], displayMatrix(result.columns || [], rows), sheetCap, accountId);
+            }
+            if ((result.columns || []).length) {
+              await stageSheet({
+                id,
+                title: crossVenueJoinSheetTitle(match.venue, target.title, label),
+                columns: result.columns || [],
+                rows,
+                rowCount: rows.length,
+                span: "half",
+                table: target.id,
+                enrichment: {
+                  operation: "kalshiVsPolymarket",
+                  detail: enrichDetail,
+                },
+                ...(result.query ? { query: result.query } : {}),
+                pull:
+                  match.venue === "polymarket"
+                    ? {
+                        ticker: match.slug || match.conditionId,
+                        table: target.id,
+                        tokens: match.pick?.tokenIds || [],
+                        ...lifePull(match.pick || match),
+                      }
+                    : {
+                        ticker: match.ticker,
+                        table: target.id,
+                        ...lifePull(match),
+                      },
+                summary: `${match.venue === "polymarket" ? "Polymarket Live" : "Kalshi Live"} · ${target.title} · ${label} · cross-venue`,
+              });
+              sheetCount += 1;
+            }
+            reporter.patchChild("join-cross-venue", target.id, {
               status: "success",
               result: `${rows.length.toLocaleString()} rows`,
             });
-            return { ...job, columns: result.columns || [], rows, query: result.query };
           } catch (err) {
-            reporter.patchChild("join-cross-venue", job.target.id, {
+            reporter.patchChild("join-cross-venue", target.id, {
               status: "error",
               result: err instanceof Error ? err.message : "Join failed",
             });
-            return { ...job, columns: [], rows: [] };
           }
-        });
-        let sheetCount = 0;
-        for (const item of pulled) {
-          if (!item.columns.length) continue;
-          const label = match.label || match.title || match.ticker || "market";
-          const slugBase = String(
-            match.venue === "kalshi" ? match.ticker : match.conditionId || match.slug || label,
-          ).replace(/[^A-Za-z0-9]+/g, "-");
-          const id = `run-xvenue-${item.target.id}-${slugBase}`;
-          const rows = item.rows || [];
-          if (rows.length > PREVIEW_ROW_CAP) {
-            rememberTradeSheet(id, label, item.columns, displayMatrix(item.columns, rows), sheetCap, accountId);
-          }
-          await stageSheet({
-            id,
-            title: crossVenueJoinSheetTitle(match.venue, item.target.title, label),
-            columns: item.columns,
-            rows,
-            rowCount: rows.length,
-            span: "half",
-            table: item.target.id,
-            enrichment: {
-              operation: "kalshiVsPolymarket",
-              detail: {
-                sourceVenue: kalshiVsPolymarketSourceVenue,
-                matchVenue: match.venue,
-                ticker: match.ticker || null,
-                conditionId: match.conditionId || null,
-                slug: match.slug || null,
-              },
-            },
-            ...(item.query ? { query: item.query } : {}),
-            pull:
-              match.venue === "polymarket"
-                ? {
-                    ticker: match.slug || match.conditionId,
-                    table: item.target.id,
-                    tokens: match.pick?.tokenIds || [],
-                    ...lifePull(match.pick || match),
-                  }
-                : {
-                    ticker: match.ticker,
-                    table: item.target.id,
-                    ...lifePull(match),
-                  },
-            summary: `${match.venue === "polymarket" ? "Polymarket Live" : "Kalshi Live"} · ${item.target.title} · ${label} · cross-venue`,
-          });
-          sheetCount += 1;
         }
+
         reporter.succeed("join-cross-venue", {
           result: `${sheetCount.toLocaleString()} ${sheetCount === 1 ? "sheet" : "sheets"}`,
         });

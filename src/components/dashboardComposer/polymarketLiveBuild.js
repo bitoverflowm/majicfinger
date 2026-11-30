@@ -1310,15 +1310,25 @@ function pack(endpointId, rows) {
   };
 }
 
-async function polymarketGet(query, params = {}) {
+async function polymarketGet(query, params = {}, { retries = 6, onWait } = {}) {
   const search = new URLSearchParams({ query, skipFlatten: "true" });
   for (const [key, value] of Object.entries(params)) {
     if (value != null && String(value).trim() !== "") search.set(key, String(value));
   }
-  const res = await fetch(`/api/integrations/polymarket?${search.toString()}`, { credentials: "same-origin" });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || json.error || "Pull failed");
-  return json;
+  for (let attempt = 0; ; attempt += 1) {
+    const res = await fetch(`/api/integrations/polymarket?${search.toString()}`, { credentials: "same-origin" });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok) return json;
+    const rateLimited = res.status === 429 || /too many requests|rate limit/i.test(String(json.message || json.error || ""));
+    if (rateLimited && attempt < retries) {
+      const retryAfter = Number(res.headers.get("Retry-After"));
+      const seconds = Math.min(30, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 2 ** Math.min(attempt + 1, 5));
+      onWait?.(seconds);
+      await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+      continue;
+    }
+    throw new Error(json.message || json.error || "Pull failed");
+  }
 }
 
 async function polymarketPost(query, body) {

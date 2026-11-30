@@ -465,8 +465,14 @@ async function getJson(url) {
   const res = await fetch(url, { credentials: "same-origin" });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(json.error || "Pull failed");
+    const err = new Error(
+      res.status === 429 ? "Too many requests. Please wait a moment and try again." : json.error || "Pull failed",
+    );
+    err.status = res.status;
     if (json.code) err.code = json.code;
+    const header = Number(res.headers.get("Retry-After"));
+    const body = Number(json?.retryAfterSec);
+    err.retryAfterSec = Number.isFinite(header) && header > 0 ? header : Number.isFinite(body) && body > 0 ? body : 0;
     throw err;
   }
   return json;
@@ -1328,14 +1334,22 @@ function projectLiveJoinRows(columns, records, limit) {
   return projectAllColumns((records || []).slice(0, limit), columns).rows;
 }
 
-async function getJsonRetry(url) {
-  try {
-    return await getJson(url);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "";
-    if (!/too many requests/i.test(message)) throw err;
-    await new Promise((resolve) => setTimeout(resolve, 2200));
-    return getJson(url);
+async function getJsonRetry(url, { retries = 8, onWait } = {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await getJson(url);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      const rateLimited = err?.status === 429 || /too many requests|rate limit/i.test(message);
+      if (!rateLimited || attempt >= retries) throw err;
+      const retryAfter = Number(err?.retryAfterSec);
+      const seconds = Math.min(
+        60,
+        Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 2 ** Math.min(attempt, 5),
+      );
+      onWait?.(seconds);
+      await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+    }
   }
 }
 
