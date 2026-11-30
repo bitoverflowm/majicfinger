@@ -2,14 +2,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowRight, Check, ChevronDown, Database, Newspaper, X } from "lucide-react";
+import { Check, ChevronDown, Database, Newspaper, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   KALSHI_HISTORICAL_DEEP_CAPTION,
@@ -734,8 +733,8 @@ function IntegrationConnectFlow({
     }
     setSelectedId(id);
     onSelectIntegration?.(id);
-    // Historical / Present connect: pick goes straight into the build step (no "Start building").
-    if (curatedSurface) changePhase("build");
+    // Clicking a source advances immediately — no separate "Start building" confirm.
+    changePhase("build");
   };
 
   const openRecipe = (id) => {
@@ -940,23 +939,6 @@ function IntegrationConnectFlow({
                 </div>
               ) : null}
             </div>
-            {selected && !curatedSurface ? (
-              <div className="flex shrink-0 items-center justify-end gap-2 px-6 py-4">
-                {onCancel ? (
-                  <Button type="button" variant="outline" onClick={onCancel}>
-                    Previous
-                  </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  className="bg-[#2f6fed] text-white hover:bg-[#2f6fed]/90"
-                  onClick={() => changePhase("build")}
-                >
-                  Start building
-                  <ArrowRight />
-                </Button>
-              </div>
-            ) : null}
           </div>
           {shown ? (
             <PreviewPane
