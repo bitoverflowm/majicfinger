@@ -197,8 +197,8 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
     <section id="demo" className="w-full pb-16">
       <div className="mx-auto w-full max-w-[min(100%,72rem)] px-4 sm:px-6 lg:px-10">
         {/*
-          Mobile: one swipe row with Upgrade first, then the explore pills.
-          Desktop (lg+): pills wrap; Upgrade sits last on the right.
+          Mobile: swipeable explore pills only (hero already has See plans).
+          Desktop (lg+): pills wrap with Get full access on the right.
         */}
         <div
           role="tablist"
@@ -210,12 +210,6 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
             "lg:flex-wrap lg:overflow-visible lg:pb-0",
           )}
         >
-          <Link
-            href="/#pricing"
-            className="order-first inline-flex shrink-0 items-center rounded-full bg-foreground px-4 py-1.5 text-sm font-medium text-background transition hover:bg-foreground/90 lg:order-last lg:ml-auto"
-          >
-            Get full access
-          </Link>
           {TABS.map((item) => {
             const selected = tab === item.id;
             const showAlpha = selected && item.id === "war-room";
@@ -246,6 +240,12 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
               </button>
             );
           })}
+          <Link
+            href="/#pricing"
+            className="ml-auto hidden shrink-0 items-center rounded-full bg-foreground px-4 py-1.5 text-sm font-medium text-background transition hover:bg-foreground/90 lg:inline-flex"
+          >
+            Get full access
+          </Link>
         </div>
       </div>
 
