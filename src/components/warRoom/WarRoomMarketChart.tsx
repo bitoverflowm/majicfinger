@@ -16,8 +16,8 @@ import {
   mapKalshiTradeRow,
   mapLivePolymarketTrade,
   mapPolymarketTradeRow,
+  mergeSeedWithNoTrades,
   mergeSeedWithTrades,
-  polymarketNoTradePoints,
   unwrapPolymarketTradeRows,
   type TradeRow,
 } from "./tradesFeedModel";
@@ -108,11 +108,8 @@ function formatProb(value: number) {
   return `${Math.round(p * 100)}¢`;
 }
 
-async function seedPolymarketHistory(tokenId: string, signal: AbortSignal): Promise<LivePoint[]> {
-  const end = Math.floor(Date.now() / 1000);
-  const start = end - FULL_HISTORY_SECS;
-  const histories = await fetchPriceHistory([tokenId], start, end, signal);
-  return (histories[0] || [])
+function mapPriceHistory(points: { t: number; p: number }[] | undefined): LivePoint[] {
+  return (points || [])
     .map((point) => {
       const value = asProb(point.p);
       if (value == null) return null;
@@ -123,6 +120,22 @@ async function seedPolymarketHistory(tokenId: string, signal: AbortSignal): Prom
     })
     .filter(Boolean)
     .sort((a: LivePoint, b: LivePoint) => a.time - b.time) as LivePoint[];
+}
+
+/** One CLOB batch for YES (+ NO when present) so both Liveline series get full history. */
+async function seedPolymarketYesNoHistory(
+  yesTokenId: string,
+  noTokenId: string | null,
+  signal: AbortSignal,
+): Promise<{ yes: LivePoint[]; no: LivePoint[] }> {
+  const end = Math.floor(Date.now() / 1000);
+  const start = end - FULL_HISTORY_SECS;
+  const tokens = noTokenId && noTokenId !== yesTokenId ? [yesTokenId, noTokenId] : [yesTokenId];
+  const histories = await fetchPriceHistory(tokens, start, end, signal);
+  return {
+    yes: mapPriceHistory(histories[0]),
+    no: tokens.length > 1 ? mapPriceHistory(histories[1]) : [],
+  };
 }
 
 /** Hourly candles across the full seed window (same stitch as Connect trade history). */
@@ -494,6 +507,7 @@ export function WarRoomMarketChart({
   onMove?: (move: number | null) => void;
 }) {
   const [points, setPoints] = useState<LivePoint[]>([]);
+  const [noPoints, setNoPoints] = useState<LivePoint[]>([]);
   const [trades, setTrades] = useState<TradeRow[]>([]);
   const [livePrice, setLivePrice] = useState<number | null>(null);
   const [windowSecs, setWindowSecs] = useState(ALL_WINDOW_SECS);
@@ -502,11 +516,14 @@ export function WarRoomMarketChart({
   const [tradesLoading, setTradesLoading] = useState(false);
   const pointsRef = useRef<LivePoint[]>([]);
   const seedRef = useRef<LivePoint[]>([]);
+  const noPointsRef = useRef<LivePoint[]>([]);
+  const noSeedRef = useRef<LivePoint[]>([]);
   const onLivePriceRef = useRef(onLivePrice);
   const onMoveRef = useRef(onMove);
   onLivePriceRef.current = onLivePrice;
   onMoveRef.current = onMove;
   const tokenId = tokenIds?.[0] || null;
+  const noTokenId = tokenIds?.[1] && tokenIds[1] !== tokenId ? tokenIds[1] : null;
 
   useEffect(() => {
     pointsRef.current = points;
@@ -534,19 +551,25 @@ export function WarRoomMarketChart({
     let pollTimer: number | null = null;
 
     setPoints([]);
+    setNoPoints([]);
     setTrades([]);
     setLivePrice(null);
     setWindowSecs(ALL_WINDOW_SECS);
     setHistoryLoading(true);
     setTradesLoading(false);
     seedRef.current = [];
+    noSeedRef.current = [];
+    noPointsRef.current = [];
     onLivePriceRef.current?.(null);
     onMoveRef.current?.(null);
 
-    const paintHistory = (seed: LivePoint[]) => {
+    const paintHistory = (seed: LivePoint[], noSeed: LivePoint[] = []) => {
       seedRef.current = seed;
       pointsRef.current = seed;
       setPoints(seed);
+      noSeedRef.current = noSeed;
+      noPointsRef.current = noSeed;
+      setNoPoints(noSeed);
       if (seed.length) reportMove(seed);
       setHistoryLoading(false);
     };
@@ -554,10 +577,10 @@ export function WarRoomMarketChart({
     if (venue === "polymarket" && tokenId) {
       (async () => {
         try {
-          // 1) Price history first — paint the chart before opening the socket.
-          const seed = await seedPolymarketHistory(tokenId, abort.signal);
+          // 1) CLOB price history for YES and NO — paint both lines before the socket.
+          const { yes: seed, no: noSeed } = await seedPolymarketYesNoHistory(tokenId, noTokenId, abort.signal);
           if (abort.signal.aborted) return;
-          paintHistory(seed);
+          paintHistory(seed, noSeed);
 
           // 2) Trade history tape, then live prints on top.
           setTradesLoading(true);
@@ -571,6 +594,9 @@ export function WarRoomMarketChart({
                 pointsRef.current = merged;
                 setPoints(merged);
                 reportMove(merged);
+                const mergedNo = mergeSeedWithNoTrades(noSeedRef.current, historyTrades);
+                noPointsRef.current = mergedNo;
+                setNoPoints(mergedNo);
               }
             } catch {
               /* live socket still attaches below */
@@ -579,14 +605,38 @@ export function WarRoomMarketChart({
           if (abort.signal.aborted) return;
           setTradesLoading(false);
 
-          // 3) Live websocket only after history is on screen.
+          // 3) Live websocket for YES (+ NO when we have its token) after history is on screen.
+          const assetIds = noTokenId ? [tokenId, noTokenId] : [tokenId];
           closeSocket = openPolymarketMarketFeed({
-            assetIds: [tokenId],
+            assetIds,
             onTrade: (trade: { asset_id?: string; price?: number; size?: number; side?: string; timestamp?: number }) => {
               const price = asProb(trade.price);
               if (price == null) return;
               const at = Number(trade.timestamp) || Date.now();
               const now = at > 1e12 ? at / 1000 : at;
+              const assetId = String(trade.asset_id || "");
+              const isNo = !!noTokenId && assetId === noTokenId;
+              if (isNo) {
+                const nextNo = [...noPointsRef.current, { time: now, value: price }];
+                const cappedNo = nextNo.length > 12_000 ? nextNo.slice(nextNo.length - 12_000) : nextNo;
+                noPointsRef.current = cappedNo;
+                setNoPoints(cappedNo);
+                setTrades((prev) =>
+                  prependLiveTrade(
+                    prev,
+                    mapLivePolymarketTrade({
+                      id: `${assetId || noTokenId}-${at}-${price}`,
+                      price: Number((1 - price).toFixed(6)),
+                      fillPrice: price,
+                      size: Number(trade.size) || null,
+                      side: trade.side || null,
+                      at: at > 1e12 ? at : at * 1000,
+                      outcome: "no",
+                    }),
+                  ),
+                );
+                return;
+              }
               // Keep the seeded history for “All”; only trim runaway live tails.
               const nextPoints = [...pointsRef.current, { time: now, value: price }];
               const capped =
@@ -598,20 +648,21 @@ export function WarRoomMarketChart({
                 prependLiveTrade(
                   prev,
                   mapLivePolymarketTrade({
-                    id: `${trade.asset_id || tokenId}-${at}-${price}`,
+                    id: `${assetId || tokenId}-${at}-${price}`,
                     price,
                     size: Number(trade.size) || null,
                     side: trade.side || null,
                     at: at > 1e12 ? at : at * 1000,
-                    // Chart socket is subscribed to the YES token only.
                     outcome: "yes",
                   }),
                 ),
               );
             },
-            onQuote: (quote: { mid?: number; price?: number }) => {
+            onQuote: (quote: { asset_id?: string; mid?: number; price?: number }) => {
               const price = asProb(quote.mid ?? quote.price);
               if (price == null) return;
+              // Live headline price stays YES-denominated.
+              if (noTokenId && String(quote.asset_id || "") === noTokenId) return;
               setLivePrice(price);
             },
           });
@@ -677,14 +728,11 @@ export function WarRoomMarketChart({
 
     setHistoryLoading(false);
     return () => abort.abort();
-  }, [venue, tokenId, ticker, conditionId, reportMove]);
+  }, [venue, tokenId, noTokenId, ticker, conditionId, reportMove]);
 
   const { dark } = useWarRoomTheme();
   const liveData = useMemo(() => points, [points]);
-  const noSeries = useMemo(
-    () => (venue === "polymarket" ? polymarketNoTradePoints(trades) : []),
-    [venue, trades],
-  );
+  const noSeries = venue === "polymarket" ? noPoints : [];
   const value = livePrice ?? liveData[liveData.length - 1]?.value ?? 0;
   const chartTitle = String(title || ticker || "Market").trim() || "Market";
   const chartBoxClass = tall ? CHART_H_TALL : CHART_H_COMPACT;

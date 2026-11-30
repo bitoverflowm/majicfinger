@@ -118,6 +118,19 @@ export function yesTokenIds(market: MarketRow | null | undefined): string[] {
   return (market.outcomes || []).map((o) => o?.tokenId).filter(Boolean) as string[];
 }
 
+/** YES (+ NO when available) CLOB tokens for dual-series War Room charts. */
+export function chartTokenIds(market: MarketRow | null | undefined): string[] {
+  const yes = yesTokenIds(market);
+  if (!market || !yes.length) return yes;
+  const no = (market.outcomes || []).find((o) => {
+    const label = String(o?.label || o?.id || "").toLowerCase();
+    return label === "no" || label.startsWith("no");
+  });
+  const noId = no?.tokenId ? String(no.tokenId) : market.tokenIds?.[1] ? String(market.tokenIds[1]) : "";
+  if (noId && noId !== yes[0]) return [yes[0], noId];
+  return yes;
+}
+
 /** Collapse strike-ladder cousins ("hit $264 / $256 / …") into one family key. */
 function marketFamilyKey(title: string, venue: string) {
   const normalized = String(title || "")
@@ -659,7 +672,7 @@ export function WarRoomDetailCard({
   const avatarUrl =
     target?.kind === "news" ? null : market?.avatarUrl || market?.imageUrl || null;
   const venue = market?.venue || (target?.kind === "news" ? "news" : null);
-  const tokenIds = yesTokenIds(market);
+  const tokenIds = chartTokenIds(market);
   const sourceUrl = activity?.sourceUrl || null;
   const publisher = String(activity?.data?.publisher || "").trim();
   const displayMove = market?.move ?? historyMove;
