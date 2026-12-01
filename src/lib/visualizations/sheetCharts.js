@@ -23,8 +23,15 @@ export function chartSpecsForSheet(sheet, forcedView) {
   });
   const base = String(sheet?.title || "Sheet").replace(/\s+chart$/, "").trim() || "Sheet";
   const requested = String(forcedView || sheet?.pull?.chartView || "").trim();
+  // Markets Terminal summary cards live on the sheet body (presentation), not as chart blocks.
+  if (sheet?.presentation === "market-card" || requested === "market-summary") {
+    return [];
+  }
   if ((!requested && isPriceStreamSheet(sheet)) || requested === "liveline") {
     return [{ chartView: "liveline", title: `${base} chart`, w: 680, h: 440 }];
+  }
+  if (requested === "trade-line") {
+    return [{ chartView: "trade-line", title: `${base} chart`, w: 820, h: 440 }];
   }
   const orderBook = !requested && (dataset?.datasetType === "orderbook" || isOrderBookSheet(sheet));
   if (!requested && dataset?.datasetType === "trader_activity") return defaultActivityCharts(base);

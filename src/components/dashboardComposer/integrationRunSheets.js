@@ -176,6 +176,8 @@ export function layoutRunSheets(sheets, { originY = 88 } = {}) {
       ...(sheet.query ? { query: sheet.query } : {}),
       ...(sheet.provenance ? { provenance: sheet.provenance } : {}),
       ...(sheet.filling ? { filling: sheet.filling } : {}),
+      ...(sheet.presentation ? { presentation: sheet.presentation } : {}),
+      ...(sheet.enrichment ? { enrichment: sheet.enrichment } : {}),
       pulledAt: Number(sheet.pulledAt) || Date.now(),
     };
     blocks.push(block);

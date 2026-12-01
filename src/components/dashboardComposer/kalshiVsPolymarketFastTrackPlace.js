@@ -26,6 +26,11 @@ import { createRunSheetStage } from "@/components/dashboardComposer/runSheetStag
 import { lifePull } from "@/lib/markets/marketLife";
 import { crossVenueJoinSheetTitle } from "@/lib/predictionMarkets/compareResolutionRules";
 import { chartSpecsForSheet } from "@/lib/visualizations/sheetCharts";
+import {
+  CROSS_VENUE_SUMMARY_COLUMNS,
+  crossVenueSummaryMarketFromParts,
+  summaryRowFromMarket,
+} from "@/components/dashboardComposer/crossVenueMarketSummaryData";
 
 const CHART_PROBE_ROWS = 200;
 const PREVIEW_ROWS = 50;
@@ -152,7 +157,8 @@ export async function placeKalshiVsPolymarketFastTrack({
       runningLabel: "Pulling cross-venue sheets",
       doneLabel: "Sheets on the canvas",
       failLabel: "Place failed",
-      readyDetail: "Side-by-side Glide sheets and charts are on this tab. Live mode is on for realtime pulls.",
+      readyDetail:
+        "Side-by-side Markets Terminal summary cards, Glide sheets, and shadcn trade line charts are on this tab. Live mode is on for realtime pulls.",
     },
   );
   close?.();
@@ -182,7 +188,10 @@ export async function placeKalshiVsPolymarketFastTrack({
   });
 
   reporter.start("pull");
-  const childPlan = [];
+  const childPlan = [
+    { id: "summary-kalshi", name: "Kalshi summary card", status: "pending", parallel: false },
+    { id: "summary-poly", name: "Polymarket summary card", status: "pending", parallel: false },
+  ];
   if (tradeJoins) {
     childPlan.push(
       { id: "polymarket-trades", name: "Polymarket Trades", status: "pending", parallel: false },
@@ -213,6 +222,55 @@ export async function placeKalshiVsPolymarketFastTrack({
     await stage.put(stamped);
     sheetCount += 1;
   };
+
+  /** Markets Terminal–style summary cards first (side-by-side half sheets). */
+  const stageSummaryCard = async (venue) => {
+    const childId = venue === "kalshi" ? "summary-kalshi" : "summary-poly";
+    const market = crossVenueSummaryMarketFromParts({
+      venue,
+      seed,
+      match,
+      polyPick,
+      kalshiMeta,
+    });
+    const row = summaryRowFromMarket(market);
+    if (!row || !(market.question || market.ticker || market.slug || market.conditionId)) {
+      patch(childId, { status: "error", result: venue === "kalshi" ? "No Kalshi market" : "No Polymarket market" });
+      return;
+    }
+    patch(childId, { status: "running", result: "Placing summary card" });
+    const slugBase = slugPart(
+      venue === "kalshi" ? market.ticker || market.question : market.conditionId || market.slug || market.question,
+    );
+    const id = claim(`run-xvenue-summary-${venue}-${slugBase}`);
+    await stageSheet({
+      id,
+      title: venue === "kalshi" ? `Kalshi · ${market.question || market.ticker}` : `Polymarket · ${market.question || market.slug}`,
+      columns: CROSS_VENUE_SUMMARY_COLUMNS,
+      rows: [row],
+      rowCount: 1,
+      keepAllRows: true,
+      span: "half",
+      presentation: "market-card",
+      table: "market-summary",
+      integrationId: venue === "kalshi" ? "kalshiLive" : "polymarket",
+      enrichment: {
+        operation: "kalshiVsPolymarket",
+        detail: { ...enrichDetail, summaryVenue: venue, phase: "summary" },
+      },
+      pull: {
+        chartView: "market-summary",
+        venue,
+        ticker: venue === "kalshi" ? market.ticker : market.slug || market.conditionId,
+        table: "market-summary",
+      },
+      summary: `${venue === "kalshi" ? "Kalshi" : "Polymarket"} · market summary · cross-venue`,
+    });
+    patch(childId, { status: "success", result: market.question || market.ticker || market.slug || "Card placed" });
+  };
+
+  await stageSummaryCard("kalshi");
+  await stageSummaryCard("polymarket");
 
   if (tradeJoins) {
     if (polyPick) patch("polymarket-trades", { status: "running", result: "Pulling recent trades" });
@@ -262,11 +320,13 @@ export async function placeKalshiVsPolymarketFastTrack({
                 ticker: item.pick?.slug || item.pick?.conditionId,
                 table: item.table,
                 tokens: item.pick?.tokenIds || [],
+                chartView: "trade-line",
                 ...lifePull(item.pick || {}),
               }
             : {
                 ticker: item.ticker,
                 table: item.table,
+                chartView: "trade-line",
                 ...lifePull(item.meta || match),
               },
         summary: `${item.integrationId === "polymarket" ? "Polymarket Live" : "Kalshi Live"} · Trades · ${label} · cross-venue`,

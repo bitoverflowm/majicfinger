@@ -54,6 +54,7 @@ import { DashboardSheetGrid } from "@/components/dashboardComposer/dashboardShee
 import { ActivityRichTableView } from "@/components/dashboardComposer/activityRichTableView";
 import { CatalogRichTableView } from "@/components/dashboardComposer/catalogRichTableView";
 import { VisualTableView } from "@/components/dashboardComposer/visualTableView";
+import { CrossVenueMarketSummarySheetBody } from "@/components/dashboardComposer/crossVenueMarketSummaryCard";
 import { Switch } from "@/components/ui/switch";
 import { defaultOrderBookCharts, isOrderBookSheet } from "@/components/dashboardComposer/orderBookLadder";
 import { columnKey, describeSheet } from "@/lib/visualizations/datasetDescriptor";
@@ -1160,6 +1161,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           ...(block.table ? { table: block.table } : {}),
           ...(block.title ? { title: block.title } : {}),
           ...(block.filling ? { filling: block.filling } : {}),
+          ...(block.presentation ? { presentation: block.presentation } : {}),
+          ...(block.enrichment ? { enrichment: block.enrichment } : {}),
         };
       });
       if (spotlightChartsFor) {
@@ -2080,7 +2083,15 @@ function SheetBlockBody({ block, onChange, booting }) {
   const shownCount = shownRowCount(view);
   const label = useTradeSheetLabel(usesHistoricalTradeSheet(block) ? block.id : "", shownCount);
   const dataset = booting ? null : describeSheet(view);
-  const visual = block.presentation === "visual" && hasVisualTable(dataset);
+  const marketCard = block.presentation === "market-card";
+  const visual = !marketCard && block.presentation === "visual" && hasVisualTable(dataset);
+  if (marketCard) {
+    return (
+      <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
+        {booting ? <SheetSkeleton /> : <CrossVenueMarketSummarySheetBody sheet={view} />}
+      </div>
+    );
+  }
   return (
     <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2">

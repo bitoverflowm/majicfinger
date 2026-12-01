@@ -26,6 +26,7 @@ import { OrderBookChart } from "@/components/spectrumui/charts/order-book-chart"
 import { parseVisualNumber as parseChartNumber } from "@/lib/visualizations/visualTable";
 import { isPriceStreamSheet } from "@/lib/priceStreams";
 import { PriceLivelineChart } from "@/components/dashboardComposer/priceLivelineChart";
+import { SheetTradeLineChart } from "@/components/dashboardComposer/sheetTradeLineChart";
 
 function looksLikeDates(labels) {
   const sample = labels.filter(Boolean).slice(0, 8);
@@ -480,13 +481,19 @@ export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, vie
   const storedSheet = useReadyTradeSheet(sheet?.id);
   const fullSheet = usesHistoricalTradeSheet(sheet) ? storedSheet : null;
   const liveline = view === "liveline" || (!view && isPriceStreamSheet(sheet));
-  const priceHistory = !liveline && isPriceHistorySheet(sheet);
-  const orderBook = !priceHistory && (isOrderBookSheet(sheet) || snapshot?.kind === "order-book");
-  const candle = !priceHistory && !orderBook && (isCandleSheet(sheet) || snapshot?.mode === "ohlc");
-  const trade = !priceHistory && !orderBook && !candle && (isTradeSheet(sheet) || snapshot?.kind === "trade-market" || snapshot?.kind === "trade-price");
+  const tradeLine = view === "trade-line";
+  const priceHistory = !liveline && !tradeLine && isPriceHistorySheet(sheet);
+  const orderBook = !priceHistory && !tradeLine && (isOrderBookSheet(sheet) || snapshot?.kind === "order-book");
+  const candle = !priceHistory && !tradeLine && !orderBook && (isCandleSheet(sheet) || snapshot?.mode === "ohlc");
+  const trade =
+    !priceHistory &&
+    !tradeLine &&
+    !orderBook &&
+    !candle &&
+    (isTradeSheet(sheet) || snapshot?.kind === "trade-market" || snapshot?.kind === "trade-price");
   const series = useMemo(
-    () => (liveline || priceHistory || trade || candle || orderBook ? null : chartSeriesFromSheet(sheet)),
-    [candle, liveline, orderBook, priceHistory, sheet, trade],
+    () => (liveline || tradeLine || priceHistory || trade || candle || orderBook ? null : chartSeriesFromSheet(sheet)),
+    [candle, liveline, orderBook, priceHistory, sheet, trade, tradeLine],
   );
   const seriesKey = series ? `${series.kind}|${series.data.length}|${series.data[0]?.label}|${series.data[series.data.length - 1]?.value}` : "";
   useEffect(() => {
@@ -503,6 +510,22 @@ export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, vie
   }, [onSnapshot, series, seriesKey, sheet]);
 
   if (liveline) return <PriceLivelineChart sheet={sheet} live={live} />;
+  if (tradeLine) {
+    const toObjects = (matrix) =>
+      (Array.isArray(matrix) ? matrix : []).map((cells) => {
+        if (cells && typeof cells === "object" && !Array.isArray(cells)) return cells;
+        const row = {};
+        (sheet?.columns || []).forEach((column, index) => {
+          if (column?.id) row[column.id] = Array.isArray(cells) ? cells[index] : "";
+        });
+        return row;
+      });
+    const liveObjects =
+      Array.isArray(sheet?.records) && sheet.records.length ? sheet.records : toObjects(matrixFromCells(sheet));
+    const storedObjects = fullSheet?.rows?.length ? toObjects(fullSheet.rows) : [];
+    const rows = (live || sheet?.filling) && liveObjects.length ? liveObjects : storedObjects.length ? storedObjects : liveObjects;
+    return <SheetTradeLineChart sheet={sheet} live={live && liveObjects.length > 0} rows={rows} />;
+  }
   const dataset = describeSheet(sheet);
   const columnIds = (sheet?.columns || []).map((column) => columnKey(column)).filter(Boolean);
   const resolved = dataset
