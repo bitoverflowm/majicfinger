@@ -262,7 +262,7 @@ export function rankDualVenueExploreMarkets(markets, cap, feedId = "tradable") {
 }
 
 /**
- * Interleave venues for a readable wedged list after ranking.
+ * Interleave venues for a readable dual-venue list after ranking.
  * @param {DualVenueBrowseMarket[]} markets
  */
 export function interleaveDualVenueMarkets(markets) {
@@ -432,7 +432,7 @@ export function dualVenueFromKalshiEmbeddingSuggestion(suggestion) {
 }
 
 /**
- * Merge Polymarket + Kalshi NL hits into one wedged dual-venue list.
+ * Merge Polymarket + Kalshi NL hits into one dual-venue list.
  * @param {{
  *   polySuggestions?: Record<string, unknown>[];
  *   kalshiSuggestions?: Record<string, unknown>[];

@@ -12,6 +12,7 @@ import {
 import { MarketBrowseCalendar } from "@/components/terminals/holder/browse/marketBrowseCalendar";
 import { MarketBrowseCards } from "@/components/terminals/holder/browse/marketBrowseCards";
 import { MarketBrowseTable } from "@/components/terminals/holder/browse/marketBrowseTable";
+import { Switch } from "@/components/ui/switch";
 import { VenueTag } from "@/components/warRoom/VenueTag";
 import { dualVenueMarketKey } from "@/lib/markets/dualVenueExplore";
 import {
@@ -43,7 +44,7 @@ function isDualSearchEligible(raw) {
 
 /**
  * Shared Lychee dual-venue market explore.
- * One wedged Kalshi+Polymarket list with Markets Terminal feeds/categories and
+ * Combined Kalshi + Polymarket list with Markets Terminal feeds/categories and
  * card / list / calendar views. Reusable beyond the compare fast-track.
  *
  * @param {{
@@ -82,6 +83,8 @@ export function DualVenueMarketExplore({
   const [searchRetry, setSearchRetry] = useState(0);
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const [searchFocused, setSearchFocused] = useState(false);
+  const [showPolymarket, setShowPolymarket] = useState(true);
+  const [showKalshi, setShowKalshi] = useState(true);
   const searchSeq = useRef(0);
 
   useEffect(() => {
@@ -194,10 +197,37 @@ export function DualVenueMarketExplore({
   }, [query, searchRetry]);
 
   const searching = Boolean(query.trim());
-  const shown = searching ? searchMarkets : markets;
-  const shownCounts = searching ? searchCounts : counts;
+  const baseMarkets = searching ? searchMarkets : markets;
+  const shown = useMemo(
+    () =>
+      baseMarkets.filter((market) => {
+        if (market?.venue === "polymarket") return showPolymarket;
+        if (market?.venue === "kalshi") return showKalshi;
+        return showPolymarket || showKalshi;
+      }),
+    [baseMarkets, showKalshi, showPolymarket],
+  );
+  const shownCounts = useMemo(() => {
+    let polymarket = 0;
+    let kalshi = 0;
+    for (const market of shown) {
+      if (market?.venue === "polymarket") polymarket += 1;
+      else if (market?.venue === "kalshi") kalshi += 1;
+    }
+    return { polymarket, kalshi };
+  }, [shown]);
   const listLoading = searching ? searchLoading : loading;
   const listError = searching ? searchError : error;
+
+  const togglePolymarket = (next) => {
+    if (!next && !showKalshi) return;
+    setShowPolymarket(Boolean(next));
+  };
+
+  const toggleKalshi = (next) => {
+    if (!next && !showPolymarket) return;
+    setShowKalshi(Boolean(next));
+  };
 
   const feedGroups = useMemo(() => {
     const primary = [];
@@ -390,11 +420,26 @@ export function DualVenueMarketExplore({
             }`
           )}
         </span>
-        <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          <VenueTag venue="polymarket" />
-          <VenueTag venue="kalshi" />
-          wedged
-        </span>
+        <div className="ml-auto inline-flex items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-1.5">
+            <Switch
+              size="sm"
+              checked={showPolymarket}
+              onCheckedChange={togglePolymarket}
+              aria-label="Show Polymarket markets"
+            />
+            <VenueTag venue="polymarket" />
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-1.5">
+            <Switch
+              size="sm"
+              checked={showKalshi}
+              onCheckedChange={toggleKalshi}
+              aria-label="Show Kalshi markets"
+            />
+            <VenueTag venue="kalshi" />
+          </label>
+        </div>
       </div>
 
       {listError && !shown.length ? (
@@ -421,14 +466,14 @@ export function DualVenueMarketExplore({
           <MarketBrowseTable
             {...tableProps}
             markets={shown}
-            resetKey={`${searching ? "search" : feed}|${category}|${resetKey}`}
+            resetKey={`${searching ? "search" : feed}|${category}|${showPolymarket ? "p" : ""}|${showKalshi ? "k" : ""}|${resetKey}`}
             empty={emptyText}
           />
         ) : (
           <MarketBrowseCards
             {...tableProps}
             markets={shown}
-            resetKey={`${searching ? "search" : feed}|${category}|${resetKey}`}
+            resetKey={`${searching ? "search" : feed}|${category}|${showPolymarket ? "p" : ""}|${showKalshi ? "k" : ""}|${resetKey}`}
             empty={emptyText}
           />
         )}
