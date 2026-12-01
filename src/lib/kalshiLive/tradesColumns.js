@@ -1,11 +1,11 @@
 /** @typedef {{ name: string; type: string; description: string; label?: string }} KalshiLiveTradeColumn */
 
 export const KALSHI_LIVE_TRADES_COLUMNS = [
-  { name: "trade_id", type: "string", description: "Unique identifier for this trade" },
-  { name: "ticker", type: "string", description: "Market ticker" },
-  { name: "count_fp", type: "number", description: "Contracts bought or sold in this trade" },
+  // Trade-specific fields first (Place / live tape), then ids/metadata.
+  { name: "created_time", type: "timestamp", description: "When the trade was executed (ISO 8601)" },
   { name: "yes_price_dollars", type: "number", description: "Yes price for this trade (dollars)" },
   { name: "no_price_dollars", type: "number", description: "No price for this trade (dollars)" },
+  { name: "count_fp", type: "number", description: "Contracts bought or sold in this trade" },
   {
     name: "taker_outcome_side",
     type: "string",
@@ -21,13 +21,14 @@ export const KALSHI_LIVE_TRADES_COLUMNS = [
     type: "string",
     description: "Legacy taker side (yes | no) — deprecated by Kalshi",
   },
-  { name: "created_time", type: "timestamp", description: "When the trade was executed (ISO 8601)" },
   {
     name: "is_block_trade",
     type: "boolean",
     description:
       "True if this trade was matched off-book as a block trade; false for standard order book fills",
   },
+  { name: "trade_id", type: "string", description: "Unique identifier for this trade" },
+  { name: "ticker", type: "string", description: "Market ticker" },
 ];
 
 /** API-bound compose columns (set via Common queries / Where, not sheet columns). */

@@ -106,7 +106,7 @@ const DEFAULT_COLUMNS = {
   getLastTradePrices: ["market_title", "outcome", "last_trade_price", "last_trade_side", "token_id", "market_slug"],
   getBatchPricesHistory: ["market_title", "outcome", "timestamp", "p", "t", "token_id"],
   getTokenPriceHistory: ["market_title", "outcome", "observed_at", "price", "resolution_seconds", "timestamp"],
-  getTradesByMarket: ["observed_at", "outcome", "side", "price", "size", "title"],
+  getTradesByMarket: ["observed_at", "outcome", "side", "price", "size", "proxy_wallet", "title"],
   getOpenInterestCompose: ["market_title", "value", "market", "market_slug"],
   getHoldersByMarkets: ["market_title", "outcome", "name", "amount", "proxy_wallet", "pseudonym"],
 };
@@ -457,25 +457,26 @@ export const TICK_SIZE_COLUMNS = [
 ];
 
 export const TRADE_COLUMNS = [
-  { name: "market_id", type: "string", description: "Market id" },
-  { name: "market_title", type: "string", description: "Market question" },
-  { name: "market_slug", type: "string", description: "Market slug" },
-  { name: "title", type: "string", description: "Market question on the trade" },
-  { name: "slug", type: "string", description: "Market slug on the trade" },
-  { name: "event_slug", type: "string", description: "Parent event slug" },
-  { name: "condition_id", type: "string", description: "Market condition id" },
-  { name: "token_id", type: "string", description: "CLOB outcome token that traded" },
+  // Trade-specific fields first (Place / live tape), then market metadata.
+  { name: "observed_at", type: "string", description: "When the trade settled, in UTC" },
+  { name: "timestamp", type: "string", description: "That same settlement time, in epoch seconds" },
   { name: "outcome", type: "string", description: "Outcome that traded" },
-  { name: "outcome_index", type: "number", description: "Index of that outcome. 999 means it could not be labeled." },
   { name: "side", type: "string", description: "BUY or SELL, from the wallet that filled" },
   { name: "price", type: "number", description: "Execution price per share" },
   { name: "size", type: "number", description: "Filled quantity in shares" },
-  { name: "observed_at", type: "string", description: "When the trade settled, in UTC" },
-  { name: "timestamp", type: "string", description: "That same settlement time, in epoch seconds" },
   { name: "proxy_wallet", type: "string", description: "Wallet that filled the trade" },
   { name: "name", type: "string", description: "Display name of that wallet" },
   { name: "pseudonym", type: "string", description: "Generated handle when the wallet has no display name" },
   { name: "transaction_hash", type: "string", description: "Hash of the settling transaction" },
+  { name: "outcome_index", type: "number", description: "Index of that outcome. 999 means it could not be labeled." },
+  { name: "token_id", type: "string", description: "CLOB outcome token that traded" },
+  { name: "title", type: "string", description: "Market question on the trade" },
+  { name: "market_title", type: "string", description: "Market question" },
+  { name: "slug", type: "string", description: "Market slug on the trade" },
+  { name: "market_slug", type: "string", description: "Market slug" },
+  { name: "event_slug", type: "string", description: "Parent event slug" },
+  { name: "condition_id", type: "string", description: "Market condition id" },
+  { name: "market_id", type: "string", description: "Market id" },
 ];
 
 export const HOLDER_COLUMNS = [

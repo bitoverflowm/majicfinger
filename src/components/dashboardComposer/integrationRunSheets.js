@@ -105,14 +105,18 @@ export function claimSheetId(id, occupied, claimed) {
  * Markets sit full width. The sheets created with them sit in two columns underneath,
  * the same full-then-split order as the Kalshi vs Polymarket odds board.
  * Event joins pass `branch`: 1 is that event's markets, 2 is the market tables under them.
+ *
+ * Optional layout knobs (`halfW`, `halfH`, `gap`, `x0`, `fullH`) let Place paths
+ * span a wider canvas with taller trade sheets without changing other runs.
  */
-export function layoutRunSheets(sheets, { originY = 88 } = {}) {
-  const gap = 16;
-  const x0 = 28;
-  const halfW = 540;
+export function layoutRunSheets(sheets, options = {}) {
+  const originY = options.originY ?? 88;
+  const gap = options.gap ?? 16;
+  const x0 = options.x0 ?? 28;
+  const halfW = options.halfW ?? 540;
   const fullW = halfW * 2 + gap;
-  const fullH = 420;
-  const halfH = 360;
+  const fullH = options.fullH ?? 420;
+  const halfH = options.halfH ?? 360;
   const nest = 36;
   let y = originY;
   let col = 0;
@@ -206,8 +210,9 @@ const CHART_RIGHT = 28 + 540 * 2 + 16;
  * @param {number} left
  * @param {number} right
  * @param {number} startY
+ * @param {number} [gap]
  */
-function packChartsInBand(charts, list, left, right, startY) {
+function packChartsInBand(charts, list, left, right, startY, gap = CHART_GAP) {
   let x = left;
   let y = startY;
   let rowH = 0;
@@ -216,15 +221,15 @@ function packChartsInBand(charts, list, left, right, startY) {
     const w = Math.min(chart.w || 540, maxSpan);
     const h = chart.h || 360;
     if (x > left && x + w > right + 1) {
-      y += rowH + CHART_GAP;
+      y += rowH + gap;
       x = left;
       rowH = 0;
     }
     list.push({ ...chart, x, y, w, h });
-    x += w + CHART_GAP;
+    x += w + gap;
     rowH = Math.max(rowH, h);
   }
-  return rowH ? y + rowH : startY - CHART_GAP;
+  return rowH ? y + rowH : startY - gap;
 }
 
 /**
@@ -236,12 +241,18 @@ function packChartsInBand(charts, list, left, right, startY) {
  * outcome trade chart would prefer to be 820px wide.
  *
  * `holdSheetId` leaves that sheet's charts out so the sheet can arrive first.
+ * `chartsFirst` puts the chart band above the sheet row (Place rich-chart default).
  * @param {object[]} sheetBlocks
  * @param {Map<string, object[]>} chartsBySheetId
- * @param {{ holdSheetId?: string }} [options]
+ * @param {{ holdSheetId?: string, chartsFirst?: boolean, gap?: number, x0?: number, halfW?: number }} [options]
  */
 export function layoutRunCharts(sheetBlocks, chartsBySheetId, options = {}) {
   const holdSheetId = options.holdSheetId || "";
+  const chartsFirst = Boolean(options.chartsFirst);
+  const gap = options.gap ?? CHART_GAP;
+  const x0 = options.x0 ?? CHART_X0;
+  const halfW = options.halfW ?? 540;
+  const chartRight = x0 + halfW * 2 + gap;
   const ordered = [...(sheetBlocks || [])].sort((a, b) => (a.y || 0) - (b.y || 0) || (a.x || 0) - (b.x || 0));
   /** @type {Array<{ y: number, sheets: object[] }>} */
   const rows = [];
@@ -256,34 +267,55 @@ export function layoutRunCharts(sheetBlocks, chartsBySheetId, options = {}) {
   /** @type {object[]} */
   const charts = [];
   for (const row of rows) {
-    const rowSheets = row.sheets.map((sheet) => ({ ...sheet, y: (sheet.y || 0) + shift }));
-    sheets.push(...rowSheets);
-    const rowBottom = rowSheets.reduce((max, sheet) => Math.max(max, (sheet.y || 0) + (sheet.h || 0)), 0);
-    const startY = rowBottom + CHART_GAP;
-    let bandBottom = rowBottom;
-
-    if (rowSheets.length > 1) {
-      // Side-by-side sheets: pin each chart column under its source sheet.
-      for (const sheet of rowSheets) {
-        if (sheet.id === holdSheetId) continue;
-        const sheetCharts = chartsBySheetId.get(sheet.id) || [];
-        if (!sheetCharts.length) continue;
-        const left = sheet.x || CHART_X0;
-        const right = left + (sheet.w || 540);
-        bandBottom = Math.max(bandBottom, packChartsInBand(sheetCharts, charts, left, right, startY));
+    const baseY = (row.y || 0) + shift;
+    /** @type {object[]} */
+    const pendingCharts = [];
+    const collectPinned = (sheetY) => {
+      if (row.sheets.length > 1) {
+        for (const sheet of row.sheets) {
+          if (sheet.id === holdSheetId) continue;
+          const sheetCharts = chartsBySheetId.get(sheet.id) || [];
+          if (!sheetCharts.length) continue;
+          const left = sheet.x || x0;
+          const right = left + (sheet.w || halfW);
+          pendingCharts.push({ sheetCharts, left, right, sheetY });
+        }
+        return;
       }
-    } else {
       /** @type {object[]} */
       const rowCharts = [];
-      for (const sheet of rowSheets) {
+      for (const sheet of row.sheets) {
         if (sheet.id === holdSheetId) continue;
         rowCharts.push(...(chartsBySheetId.get(sheet.id) || []));
       }
-      if (rowCharts.length) {
-        bandBottom = Math.max(bandBottom, packChartsInBand(rowCharts, charts, CHART_X0, CHART_RIGHT, startY));
+      if (rowCharts.length) pendingCharts.push({ sheetCharts: rowCharts, left: x0, right: chartRight, sheetY });
+    };
+
+    if (chartsFirst) {
+      collectPinned(baseY);
+      let bandBottom = baseY - gap;
+      for (const pack of pendingCharts) {
+        bandBottom = Math.max(bandBottom, packChartsInBand(pack.sheetCharts, charts, pack.left, pack.right, baseY, gap));
       }
+      const hasCharts = pendingCharts.length > 0 && bandBottom >= baseY;
+      const sheetY = hasCharts ? bandBottom + gap : baseY;
+      const rowSheets = row.sheets.map((sheet) => ({ ...sheet, y: sheetY }));
+      sheets.push(...rowSheets);
+      const rowBottom = rowSheets.reduce((max, sheet) => Math.max(max, (sheet.y || 0) + (sheet.h || 0)), sheetY);
+      const naturalBottom = baseY + row.sheets.reduce((max, sheet) => Math.max(max, sheet.h || 0), 0);
+      if (rowBottom > naturalBottom) shift += rowBottom - naturalBottom;
+      continue;
     }
 
+    const rowSheets = row.sheets.map((sheet) => ({ ...sheet, y: baseY }));
+    sheets.push(...rowSheets);
+    const rowBottom = rowSheets.reduce((max, sheet) => Math.max(max, (sheet.y || 0) + (sheet.h || 0)), 0);
+    const startY = rowBottom + gap;
+    let bandBottom = rowBottom;
+    collectPinned(startY);
+    for (const pack of pendingCharts) {
+      bandBottom = Math.max(bandBottom, packChartsInBand(pack.sheetCharts, charts, pack.left, pack.right, startY, gap));
+    }
     if (bandBottom > rowBottom) shift += bandBottom - rowBottom;
   }
   return { sheets, charts };

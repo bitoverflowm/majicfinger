@@ -31,7 +31,8 @@ export function chartSpecsForSheet(sheet, forcedView) {
     return [{ chartView: "liveline", title: `${base} chart`, w: 680, h: 440 }];
   }
   if (requested === "trade-line") {
-    return [{ chartView: "trade-line", title: `${base} chart`, w: 820, h: 440 }];
+    // Prefer a tall trade-line so Place charts-first rows read as the rich primary view.
+    return [{ chartView: "trade-line", title: `${base} chart`, w: 820, h: 460 }];
   }
   const orderBook = !requested && (dataset?.datasetType === "orderbook" || isOrderBookSheet(sheet));
   if (!requested && dataset?.datasetType === "trader_activity") return defaultActivityCharts(base);

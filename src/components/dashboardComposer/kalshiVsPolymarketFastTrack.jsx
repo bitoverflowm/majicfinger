@@ -847,6 +847,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
       seed,
       match: selectedMatch,
       joinIds,
+      polyOutcome,
       accountId,
       close: () => {
         stayOnBlankCanvasForKalshiVsPolymarket(ctx);
@@ -856,7 +857,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     }).catch(() => {
       setPlacing(false);
     });
-  }, [canvas, ctx, joinIds, onOpenChange, seed, selectedMatch, sourceVenue]);
+  }, [canvas, ctx, joinIds, onOpenChange, polyOutcome, seed, selectedMatch, sourceVenue]);
 
   const onPrimary = () => {
     if (step === "place") {

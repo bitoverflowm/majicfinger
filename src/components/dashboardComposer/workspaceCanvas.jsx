@@ -1111,7 +1111,15 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         return true;
       });
       const originY = kept.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), 88);
-      const placed = layoutRunSheets(incoming, { originY: kept.length ? originY : 88 });
+      const layout = options.layout && typeof options.layout === "object" ? options.layout : {};
+      const placed = layoutRunSheets(incoming, {
+        originY: kept.length ? originY : 88,
+        ...(Number.isFinite(layout.halfW) ? { halfW: layout.halfW } : {}),
+        ...(Number.isFinite(layout.halfH) ? { halfH: layout.halfH } : {}),
+        ...(Number.isFinite(layout.fullH) ? { fullH: layout.fullH } : {}),
+        ...(Number.isFinite(layout.gap) ? { gap: layout.gap } : {}),
+        ...(Number.isFinite(layout.x0) ? { x0: layout.x0 } : {}),
+      });
       /** @type {Map<string, object[]>} */
       const chartsBySheet = new Map();
       for (const block of placed) {
@@ -1137,7 +1145,13 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           }),
         );
       }
-      const laid = layoutRunCharts(placed, chartsBySheet, { holdSheetId: holdChartsFor });
+      const laid = layoutRunCharts(placed, chartsBySheet, {
+        holdSheetId: holdChartsFor,
+        chartsFirst: Boolean(layout.chartsFirst),
+        ...(Number.isFinite(layout.gap) ? { gap: layout.gap } : {}),
+        ...(Number.isFinite(layout.x0) ? { x0: layout.x0 } : {}),
+        ...(Number.isFinite(layout.halfW) ? { halfW: layout.halfW } : {}),
+      });
       const animated = laid.sheets.map((block) => {
         const prior = priorById.get(block.id);
         if (!prior) return { ...block, arrive: true };
@@ -1162,6 +1176,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           ...(block.title ? { title: block.title } : {}),
           ...(block.filling ? { filling: block.filling } : {}),
           ...(block.presentation ? { presentation: block.presentation } : {}),
+          ...(block.visualReady ? { visualReady: block.visualReady } : {}),
           ...(block.enrichment ? { enrichment: block.enrichment } : {}),
         };
       });

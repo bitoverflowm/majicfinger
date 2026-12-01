@@ -39,6 +39,63 @@ const PLACE_SHEET_CAP = 400;
 const PLACE_TRADE_RECENT = Math.min(CROSS_VENUE_RECENT_LIVE_CAP, 500);
 const HEAVY_POLY_JOINS = new Set(["getTokenPriceHistory", "getBatchPricesHistory", "getTradesByMarket"]);
 
+/** Wide 2-col Place layout: charts above taller trade sheets, healthy canvas margins. */
+const PLACE_LAYOUT = {
+  halfW: 720,
+  halfH: 520,
+  fullH: 440,
+  gap: 28,
+  x0: 56,
+  chartsFirst: true,
+};
+
+const POLY_TRADE_COLUMN_ORDER = [
+  "observed_at",
+  "timestamp",
+  "outcome",
+  "side",
+  "price",
+  "size",
+  "proxy_wallet",
+  "name",
+  "pseudonym",
+  "transaction_hash",
+  "outcome_index",
+  "token_id",
+  "title",
+  "market_title",
+  "slug",
+  "market_slug",
+  "event_slug",
+  "condition_id",
+  "market_id",
+];
+
+const KALSHI_TRADE_COLUMN_ORDER = [
+  "created_time",
+  "yes_price_dollars",
+  "no_price_dollars",
+  "count_fp",
+  "taker_outcome_side",
+  "taker_book_side",
+  "taker_side",
+  "is_block_trade",
+  "trade_id",
+  "ticker",
+];
+
+function orderTradeColumns(columns, venue) {
+  const list = Array.isArray(columns) ? columns.slice() : [];
+  if (!list.length) return list;
+  const prefer = venue === "kalshi" ? KALSHI_TRADE_COLUMN_ORDER : POLY_TRADE_COLUMN_ORDER;
+  const rank = new Map(prefer.map((id, index) => [id, index]));
+  return list.sort((a, b) => {
+    const ai = rank.has(a?.id) ? rank.get(a.id) : prefer.length + 1;
+    const bi = rank.has(b?.id) ? rank.get(b.id) : prefer.length + 1;
+    return ai - bi;
+  });
+}
+
 function slugPart(value) {
   return String(value || "market")
     .replace(/[^A-Za-z0-9]+/g, "-")
@@ -87,6 +144,7 @@ function polyPickFromSeed(seed) {
  *   seed: Record<string, unknown> | null,
  *   match: Record<string, unknown> | null,
  *   joinIds: Iterable<string> | Set<string>,
+ *   polyOutcome?: { tokenId?: string, outcome?: string } | null,
  *   accountId?: string,
  *   close?: () => void,
  * }} args
@@ -97,6 +155,7 @@ export async function placeKalshiVsPolymarketFastTrack({
   seed,
   match,
   joinIds,
+  polyOutcome = null,
   accountId = "",
   close,
 } = {}) {
@@ -113,7 +172,7 @@ export async function placeKalshiVsPolymarketFastTrack({
   const claim = (raw) => claimSheetId(raw, occupied, claimed);
 
   const stage = createRunSheetStage({
-    reveal: (list, extra) => canvas?.revealRunSheets?.(list, { ...extra }),
+    reveal: (list, extra) => canvas?.revealRunSheets?.(list, { ...extra, layout: PLACE_LAYOUT }),
     opensChart: (sheet) =>
       chartSpecsForSheet({
         ...sheet,
@@ -122,14 +181,8 @@ export async function placeKalshiVsPolymarketFastTrack({
       }).length > 0,
   });
 
-  const enrichDetail = {
-    sourceVenue,
-    matchVenue: match.venue,
-    ticker: match.ticker || seed.ticker || null,
-    conditionId: match.conditionId || seed.conditionId || null,
-    slug: match.slug || seed.slug || null,
-    path: "fast-track",
-  };
+  let selectedPolyTokenId = String(polyOutcome?.tokenId || "").trim();
+  let selectedPolyOutcome = String(polyOutcome?.outcome || "").trim();
 
   const tradeJoins = wantsCrossVenueTrades(joinSet);
   const otherIds = [...joinSet].filter((id) => id !== "trades" && id !== "getTradesByMarket");
@@ -141,6 +194,7 @@ export async function placeKalshiVsPolymarketFastTrack({
       seed,
       match,
       joinIds: joinSet,
+      polyOutcome,
       accountId,
       close: null,
     }),
@@ -150,7 +204,7 @@ export async function placeKalshiVsPolymarketFastTrack({
     [
       { id: "pair", name: "resolve_pair", status: "pending" },
       { id: "pull", name: "pull_joins", status: "pending" },
-      { id: "place", name: "place_sheets", status: "pending", args: { charts: "default", layout: "half" } },
+      { id: "place", name: "place_sheets", status: "pending", args: { charts: "trade-line", layout: "charts-first-half" } },
     ],
     {
       title: "Kalshi vs Polymarket",
@@ -158,7 +212,7 @@ export async function placeKalshiVsPolymarketFastTrack({
       doneLabel: "Sheets on the canvas",
       failLabel: "Place failed",
       readyDetail:
-        "Side-by-side Markets Terminal summary cards, Glide sheets, and shadcn trade line charts are on this tab. Live mode is on for realtime pulls.",
+        "Side-by-side Markets Terminal summary cards, trade-line charts above taller Glide tapes, live mode on.",
     },
   );
   close?.();
@@ -177,6 +231,30 @@ export async function placeKalshiVsPolymarketFastTrack({
       /* keep unresolved pick */
     }
   }
+  // Prefer the Match-step outcome; otherwise default binary Polymarket tape to Yes.
+  if (!selectedPolyTokenId && polyPick) {
+    const outcomes = Array.isArray(polyPick.outcomes) ? polyPick.outcomes.map(String) : [];
+    const tokens = Array.isArray(polyPick.tokenIds) ? polyPick.tokenIds.map(String) : [];
+    const yesIndex = outcomes.findIndex((label) => /^yes$/i.test(String(label || "").trim()));
+    if (yesIndex >= 0 && tokens[yesIndex]) {
+      selectedPolyTokenId = tokens[yesIndex];
+      selectedPolyOutcome = outcomes[yesIndex] || "Yes";
+    } else if (tokens.length === 2 && (!outcomes.length || outcomes.length === 2)) {
+      selectedPolyTokenId = tokens[0];
+      selectedPolyOutcome = outcomes[0] || "Yes";
+    }
+  }
+
+  const enrichDetail = {
+    sourceVenue,
+    matchVenue: match.venue,
+    ticker: match.ticker || seed.ticker || null,
+    conditionId: match.conditionId || seed.conditionId || null,
+    slug: match.slug || seed.slug || null,
+    path: "fast-track",
+    ...(selectedPolyTokenId ? { polyTokenId: selectedPolyTokenId } : {}),
+    ...(selectedPolyOutcome ? { polyOutcome: selectedPolyOutcome } : {}),
+  };
   if (!polyPick && !kalshiMeta?.ticker) {
     reporter.fail("pair", "Need a Polymarket market and a Kalshi ticker to place.");
     return;
@@ -297,17 +375,23 @@ export async function placeKalshiVsPolymarketFastTrack({
       );
       const id = claim(`run-xvenue-${item.table}-${slugBase}`);
       const rows = item.rows || [];
+      const columns = orderTradeColumns(item.columns, item.venue);
       if (rows.length > PREVIEW_ROWS) {
-        rememberTradeSheet(id, label, item.columns, displayMatrix(item.columns, rows), PLACE_SHEET_CAP, accountId);
+        rememberTradeSheet(id, label, columns, displayMatrix(columns, rows), PLACE_SHEET_CAP, accountId);
       }
+      const polyTokens = selectedPolyTokenId
+        ? [selectedPolyTokenId]
+        : item.pick?.tokenIds || [];
       await stageSheet({
         id,
         title: crossVenueJoinSheetTitle(item.venue, "Trades", label),
-        columns: item.columns,
+        columns,
         rows,
         rowCount: rows.length,
         keepAllRows: true,
         span: "half",
+        // Rich chart mode: sibling trade-line charts land first (chartsFirst layout);
+        // Glide tape stays available below for live-feed highlights.
         table: item.table,
         integrationId: item.integrationId,
         enrichment: {
@@ -319,8 +403,10 @@ export async function placeKalshiVsPolymarketFastTrack({
             ? {
                 ticker: item.pick?.slug || item.pick?.conditionId,
                 table: item.table,
-                tokens: item.pick?.tokenIds || [],
+                tokens: polyTokens,
                 chartView: "trade-line",
+                ...(selectedPolyTokenId ? { tokenId: selectedPolyTokenId } : {}),
+                ...(selectedPolyOutcome ? { outcome: selectedPolyOutcome, quoteOutcome: selectedPolyOutcome } : {}),
                 ...lifePull(item.pick || {}),
               }
             : {

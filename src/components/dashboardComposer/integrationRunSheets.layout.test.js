@@ -79,4 +79,24 @@ assert.equal(holdKalshi.charts[0].sourceSheetId, "run-xvenue-getTradesByMarket-p
 assert.equal(holdKalshi.charts[0].x, tradeSheets[0].x);
 assert.equal(holdKalshi.charts[0].w, tradeSheets[0].w);
 
+// Place polish: chartsFirst puts the trade-line band above the Glide sheets.
+const chartsAbove = layoutRunCharts(tradeSheets, tradeCharts, { chartsFirst: true });
+assert.equal(chartsAbove.charts.length, 2);
+assert.equal(chartsAbove.charts[0].y, chartsAbove.charts[1].y, "chartsFirst keeps SideBySide charts");
+assert.equal(chartsAbove.charts[0].y, tradeSheets[0].y, "charts sit on the original sheet row y");
+assert.ok(chartsAbove.sheets[0].y > chartsAbove.charts[0].y, "sheets move below the chart band");
+assert.equal(chartsAbove.sheets[0].y, chartsAbove.sheets[1].y);
+
+const wide = layoutRunSheets(
+  [
+    { id: "a", title: "A", span: "half", columns: [{ id: "x" }], rows: [{ x: 1 }] },
+    { id: "b", title: "B", span: "half", columns: [{ id: "x" }], rows: [{ x: 2 }] },
+  ],
+  { originY: 88, halfW: 720, halfH: 520, gap: 28, x0: 56 },
+);
+assert.equal(wide[0].w, 720);
+assert.equal(wide[0].h, 520);
+assert.equal(wide[0].x, 56);
+assert.equal(wide[1].x, 56 + 720 + 28);
+
 console.log("run chart layout ok");

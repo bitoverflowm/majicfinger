@@ -11,6 +11,10 @@ import { bodyFontFamily, glideThemeFor } from "@/components/dashboardComposer/gl
 
 const ROW_COUNT = 24;
 
+/** Live-feed highlight — same purple fade as builder FRESH_ROW. */
+const FRESH_ROW = { light: [139, 92, 246, 0.24], dark: [167, 139, 250, 0.3] };
+const FRESH_ROW_MS = 1100;
+
 const DEFAULT_COLUMNS = [
   { title: "A", width: 110 },
   { title: "B", width: 110 },
@@ -53,6 +57,27 @@ function emptySelection() {
   };
 }
 
+function freshRowTheme(level, dark) {
+  const [r, g, b, peak] = FRESH_ROW[dark ? "dark" : "light"];
+  return { bgCell: `rgba(${r}, ${g}, ${b}, ${(peak * level).toFixed(3)})` };
+}
+
+function recordRowKey(record, index) {
+  if (!record || typeof record !== "object") return `idx:${index}`;
+  const id =
+    record.trade_id ||
+    record.transaction_hash ||
+    record.id ||
+    record.proxy_wallet ||
+    "";
+  const stamp = record.observed_at || record.created_time || record.timestamp || "";
+  const price = record.price ?? record.yes_price_dollars ?? record.yes_price ?? "";
+  const size = record.size ?? record.count_fp ?? "";
+  const outcome = record.outcome || record.taker_outcome_side || "";
+  const key = [id, stamp, price, size, outcome].map((part) => String(part ?? "").trim()).filter(Boolean).join("|");
+  return key || `idx:${index}`;
+}
+
 export default function DashboardSheetGridInner({ block, onChange, readOnly = false }) {
   const canvas = useWorkspaceCanvas();
   const dark = useHtmlDarkClass();
@@ -72,6 +97,59 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     : records?.length
       ? Math.max(ROW_COUNT, records.length + 8)
       : rowCountOf(cells);
+
+  const seenKeysRef = useRef(null);
+  const [freshKeys, setFreshKeys] = useState(() => new Set());
+  const [freshLevel, setFreshLevel] = useState(0);
+
+  useEffect(() => {
+    if (!records?.length) {
+      seenKeysRef.current = null;
+      return;
+    }
+    const nextKeys = new Set(records.map((record, index) => recordRowKey(record, index)));
+    const prior = seenKeysRef.current;
+    if (!prior) {
+      seenKeysRef.current = nextKeys;
+      return;
+    }
+    const arrived = [];
+    for (const key of nextKeys) {
+      if (!prior.has(key)) arrived.push(key);
+    }
+    seenKeysRef.current = nextKeys;
+    if (!arrived.length) return;
+    setFreshKeys(new Set(arrived));
+  }, [records]);
+
+  useEffect(() => {
+    if (!freshKeys.size) {
+      setFreshLevel(0);
+      return undefined;
+    }
+    const start = Date.now();
+    setFreshLevel(1);
+    const timer = window.setInterval(() => {
+      const level = Math.max(0, 1 - (Date.now() - start) / FRESH_ROW_MS);
+      setFreshLevel(level);
+      if (!level) {
+        window.clearInterval(timer);
+        setFreshKeys(new Set());
+      }
+    }, 80);
+    return () => window.clearInterval(timer);
+  }, [freshKeys]);
+
+  useEffect(() => {
+    if (!editorRef.current || !records?.length || (!freshKeys.size && freshLevel === 0)) return;
+    /** @type {Array<[number, number]>} */
+    const cells = [];
+    records.forEach((record, row) => {
+      if (!freshKeys.has(recordRowKey(record, row))) return;
+      for (let col = 0; col < columns.length; col += 1) cells.push([col, row]);
+    });
+    if (cells.length) editorRef.current.updateCells(cells);
+  }, [columns.length, freshKeys, freshLevel, records]);
 
   useEffect(() => {
     const el = frameRef.current;
@@ -97,14 +175,20 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         : records
           ? displayCell(records[row]?.[column?.id], column)
           : String(cells?.[`${col},${row}`] ?? "");
+      const fresh =
+        freshLevel > 0 &&
+        records &&
+        records[row] &&
+        freshKeys.has(recordRowKey(records[row], row));
       return {
         kind: GridCellKind.Text,
         data: value,
         displayData: value,
         allowOverlay: true,
+        ...(fresh ? { themeOverride: freshRowTheme(freshLevel, dark) } : {}),
       };
     },
-    [cells, columns, fullSheet, records],
+    [cells, columns, dark, freshKeys, freshLevel, fullSheet, records],
   );
 
   const onCellEdited = useCallback(
