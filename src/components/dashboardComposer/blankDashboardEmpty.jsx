@@ -131,23 +131,23 @@ export function BlankDashboardEmpty() {
     });
   };
 
+  // Integrations stays on Projects product tabs; blank dashboard only mirrors the product shortcuts.
+  const projectShortcuts = SHELL_PRODUCT_TABS.filter((tab) => tab.id !== "integrations");
+
   return (
     <div className="pointer-events-auto flex min-h-0 flex-1 items-center justify-center px-6 pb-24">
       <div className="flex w-full max-w-3xl flex-col items-center rounded-xl border border-border/70 bg-background px-8 py-10 text-center shadow-sm">
         <div className="mb-5 flex size-14 items-center justify-center rounded-full bg-muted/70 text-muted-foreground">
           <LayoutGrid className="size-6" strokeWidth={1.75} aria-hidden />
         </div>
-        <p className="text-balance text-lg font-semibold tracking-tight text-foreground">
-          Add a chart, blank table or start a new data pull right here
-        </p>
         <TooltipProvider delayDuration={200}>
-          <div className="mt-6 flex w-full flex-col items-center gap-4">
+          <div className="flex w-full flex-col items-center gap-4">
             <div
               role="toolbar"
               aria-label="Project shortcuts"
               className="flex flex-wrap items-center justify-center gap-1.5"
             >
-              {SHELL_PRODUCT_TABS.map((tab) => {
+              {projectShortcuts.map((tab) => {
                 const opening = busyId === tab.id;
                 return (
                   <ProjectShortcutButton
@@ -160,6 +160,9 @@ export function BlankDashboardEmpty() {
                 );
               })}
             </div>
+            <p className="text-balance text-lg font-semibold tracking-tight text-foreground">
+              Add a chart, blank table or start a new data pull right here
+            </p>
             <div className="h-px w-full max-w-md bg-border/70" role="separator" />
             <div className="flex flex-wrap items-center justify-center gap-2">
               <ActionButton
