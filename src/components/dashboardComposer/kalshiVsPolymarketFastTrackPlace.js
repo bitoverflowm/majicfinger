@@ -407,6 +407,29 @@ export async function placeKalshiVsPolymarketFastTrack({
 
   reporter.start("place");
   await stage.settle();
+  const placed = stage.sheets || [];
+  canvas?.registerTables?.(
+    placed.map((sheet) => ({
+      id: sheet.id,
+      title: sheet.title,
+      kind: "query",
+      columns: (sheet.columns || []).map((column) => ({
+        id: column.id,
+        title: column.title,
+        type: column.type,
+        ...(column.scale ? { scale: column.scale } : {}),
+      })),
+      rows: sheet.rows || [],
+      rowCount: sheet.rowCount || (sheet.rows || []).length,
+      query: {
+        summary: sheet.summary,
+        integrationId: sheet.integrationId,
+        tableId: sheet.table,
+        ...(sheet.pull ? { pull: sheet.pull } : {}),
+        ...(sheet.provenance ? { provenance: sheet.provenance } : {}),
+      },
+    })),
+  );
   canvas?.startRealtimeMode?.(pageId || undefined);
   const titled = [kalshiMeta?.title || kalshiMeta?.ticker, polyPick?.title].filter(Boolean).join(" vs ");
   if (titled && typeof canvas?.renameDashboard === "function") {
