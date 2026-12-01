@@ -177,7 +177,7 @@ export function BlankDashboardEmpty() {
             {/* Builder — freeform canvas blocks */}
             <section className="flex flex-col items-center gap-4 px-7 pb-8 pt-7 sm:px-9">
               <p className="max-w-md text-balance text-[15px] font-semibold leading-snug tracking-tight text-foreground sm:text-base">
-                Add a chart, blank table or start a new data pull right here
+                Or start building with our powerful primitives
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <ActionButton
