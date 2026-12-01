@@ -4,6 +4,9 @@ import { describe, it } from "node:test";
 import {
   compareResolutionRulesHeuristic,
   crossVenueJoinSheetTitle,
+  isPolymarketGammaMarketNumericId,
+  normalizePolymarketRulesRef,
+  polymarketRulesErrorMessage,
 } from "./compareResolutionRules.js";
 
 describe("compareResolutionRulesHeuristic", () => {
@@ -32,5 +35,41 @@ describe("crossVenueJoinSheetTitle", () => {
     );
     assert.match(title, /^Polymarket · Trades ·/);
     assert.ok(title.length < 90);
+  });
+});
+
+describe("normalizePolymarketRulesRef", () => {
+  it("rejects War Room / condition ids as Gamma market id", () => {
+    assert.equal(isPolymarketGammaMarketNumericId("polymarket:0xabc"), false);
+    assert.equal(isPolymarketGammaMarketNumericId("0xabc"), false);
+    assert.equal(isPolymarketGammaMarketNumericId("12345"), true);
+    const fromExplore = normalizePolymarketRulesRef({
+      id: "polymarket:0xdeadbeef",
+      conditionId: "0xdeadbeef",
+      slug: "will-someone-win",
+      entityId: "polymarket:0xdeadbeef",
+    });
+    assert.equal(fromExplore.entityId, "");
+    assert.equal(fromExplore.conditionId, "0xdeadbeef");
+    assert.equal(fromExplore.slug, "will-someone-win");
+  });
+
+  it("promotes mis-tagged condition hex from entityId", () => {
+    const ref = normalizePolymarketRulesRef({
+      entityId: "0xcafe",
+      slug: "",
+    });
+    assert.equal(ref.entityId, "");
+    assert.equal(ref.conditionId, "0xcafe");
+  });
+});
+
+describe("polymarketRulesErrorMessage", () => {
+  it("unwraps stringified Gamma validation errors", () => {
+    const msg = polymarketRulesErrorMessage({
+      message: '{"type":"validation error","error":"id is invalid"}',
+    });
+    assert.match(msg, /condition id or slug/i);
+    assert.doesNotMatch(msg, /\{"type"/);
   });
 });

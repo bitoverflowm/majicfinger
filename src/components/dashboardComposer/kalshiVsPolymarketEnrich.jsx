@@ -124,11 +124,15 @@ export function normalizeCrossVenueMatch(venue, payload) {
       ? {
           id: `market:${String(market.conditionId || market.condition_id || market.slug || market.id || "").trim()}`,
           kind: "market",
-          entityId: String(market.id || market.entityId || "").trim(),
+          entityId: /^\d+$/.test(String(market.entityId || market.id || "").trim())
+            ? String(market.entityId || market.id || "").trim()
+            : "",
           slug: String(market.slug || "").trim(),
           title: String(market.title || market.question || market.slug || "").trim(),
           label: String(market.title || market.question || market.slug || "").trim().slice(0, 80),
-          conditionId: String(market.conditionId || market.condition_id || "").trim(),
+          conditionId: String(
+            market.conditionId || market.condition_id || market.venueMarketId || "",
+          ).trim(),
           tokenIds: Array.isArray(market.tokenIds)
             ? market.tokenIds.map(String)
             : Array.isArray(market.clobTokenIds)
@@ -302,9 +306,10 @@ export function KalshiVsPolymarketEnrichPanel({
         }
         polySide = await fetchPolymarketMarketRules(
           {
-            conditionId: selectedMatch.conditionId,
-            slug: selectedMatch.slug,
+            conditionId: selectedMatch.conditionId || selectedMatch.pick?.conditionId,
+            slug: selectedMatch.slug || selectedMatch.pick?.slug,
             entityId: selectedMatch.pick?.entityId,
+            venueMarketId: selectedMatch.pick?.conditionId,
           },
           ac.signal,
         );
@@ -312,7 +317,7 @@ export function KalshiVsPolymarketEnrichPanel({
         polySide = {
           title: seedMarket.title || seedMarket.question,
           rules: seedMarket.description || seedMarket.rules || "",
-          conditionId: seedMarket.conditionId,
+          conditionId: seedMarket.conditionId || seedMarket.venueMarketId,
           slug: seedMarket.slug,
         };
         if (!polySide.rules) {
@@ -320,9 +325,10 @@ export function KalshiVsPolymarketEnrichPanel({
             ...polySide,
             ...(await fetchPolymarketMarketRules(
               {
-                conditionId: seedMarket.conditionId,
+                conditionId: seedMarket.conditionId || seedMarket.venueMarketId,
                 slug: seedMarket.slug,
-                entityId: seedMarket.entityId || seedMarket.id,
+                entityId: seedMarket.entityId,
+                venueMarketId: seedMarket.venueMarketId,
               },
               ac.signal,
             )),

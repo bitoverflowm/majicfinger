@@ -132,27 +132,122 @@ export async function fetchKalshiMarketRules(ticker, signal) {
 }
 
 /**
+ * Gamma `/markets/{id}` expects a numeric market id — not a conditionId (`0x…`)
+ * and not a War Room composite (`polymarket:0x…`).
+ * @param {unknown} value
+ */
+export function isPolymarketGammaMarketNumericId(value) {
+  const id = String(value ?? "").trim();
+  if (!id) return false;
+  if (id.includes(":")) return false;
+  if (/^0x[a-f0-9]+$/i.test(id)) return false;
+  if (/^market:/i.test(id)) return false;
+  return /^\d+$/.test(id);
+}
+
+/**
+ * Normalize explore / match refs so rules fetch never sends conditionIds as Gamma `id`.
+ * @param {{
+ *   conditionId?: string;
+ *   slug?: string;
+ *   entityId?: string;
+ *   id?: string;
+ *   venueMarketId?: string;
+ * }} [ref]
+ * @returns {{ conditionId: string; slug: string; entityId: string }}
+ */
+export function normalizePolymarketRulesRef(ref) {
+  const slug = clean(ref?.slug);
+  let conditionId = clean(ref?.conditionId || ref?.venueMarketId);
+  let entityId = clean(ref?.entityId);
+  const rawId = clean(ref?.id);
+
+  const promoteCondition = (value) => {
+    const v = clean(value);
+    if (!v || conditionId) return;
+    if (/^0x[a-f0-9]+$/i.test(v)) {
+      conditionId = v;
+      return;
+    }
+    if (v.includes(":")) {
+      const tail = v.slice(v.indexOf(":") + 1).trim();
+      if (/^0x[a-f0-9]+$/i.test(tail)) conditionId = tail;
+    }
+  };
+
+  if (entityId && !isPolymarketGammaMarketNumericId(entityId)) {
+    promoteCondition(entityId);
+    entityId = "";
+  }
+  if (rawId) {
+    if (isPolymarketGammaMarketNumericId(rawId) && !entityId) entityId = rawId;
+    else promoteCondition(rawId);
+  }
+  if (conditionId && conditionId.includes(":")) {
+    const tail = conditionId.slice(conditionId.indexOf(":") + 1).trim();
+    if (/^0x[a-f0-9]+$/i.test(tail)) conditionId = tail;
+  }
+
+  return { conditionId, slug, entityId };
+}
+
+/**
+ * Human message from Polymarket proxy / Gamma validation payloads.
+ * @param {unknown} body
+ * @param {string} fallback
+ */
+export function polymarketRulesErrorMessage(body, fallback = "Could not load Polymarket market rules.") {
+  if (!body || typeof body !== "object") return fallback;
+  const row = /** @type {Record<string, unknown>} */ (body);
+  for (const key of ["message", "error", "msg"]) {
+    const value = row[key];
+    if (typeof value === "string" && value.trim()) {
+      const text = value.trim();
+      // Proxy sometimes stringifies Gamma `{type,error}` into message.
+      if (text.startsWith("{") && text.includes("id is invalid")) return "Polymarket market id is invalid — use condition id or slug.";
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === "object") {
+          const nested = polymarketRulesErrorMessage(parsed, "");
+          if (nested) return nested;
+        }
+      } catch {
+        /* plain string */
+      }
+      return text;
+    }
+    if (value && typeof value === "object") {
+      const nested = /** @type {Record<string, unknown>} */ (value);
+      for (const nestedKey of ["error", "message", "details"]) {
+        const part = nested[nestedKey];
+        if (typeof part === "string" && part.trim()) return part.trim();
+      }
+    }
+  }
+  if (row.type === "validation error" && typeof row.error === "string" && row.error.trim()) {
+    return row.error.trim() === "id is invalid"
+      ? "Polymarket market id is invalid — use condition id or slug."
+      : row.error.trim();
+  }
+  return fallback;
+}
+
+/**
  * Pull Polymarket market description (resolution prose) via Gamma proxy.
- * @param {{ conditionId?: string; slug?: string; entityId?: string }} ref
+ * Prefer slug / condition_ids — never pass War Room or condition ids as Gamma `id`.
+ * @param {{ conditionId?: string; slug?: string; entityId?: string; id?: string; venueMarketId?: string }} ref
  * @param {AbortSignal} [signal]
  */
-export async function fetchPolymarketMarketRules(ref, signal) {
-  const conditionId = clean(ref?.conditionId);
-  const slug = clean(ref?.slug);
-  const entityId = clean(ref?.entityId);
-  const params = new URLSearchParams({ query: "getMarket" });
-  if (entityId) params.set("id", entityId);
-  else if (slug) {
-    params.set("query", "getMarketBySlug");
-    params.set("slug", slug);
-  } else if (conditionId) {
-    params.set("query", "listMarkets");
-    params.set("condition_ids", conditionId);
-    params.set("limit", "1");
-    params.set("closed", "true");
-  } else {
-    return { title: "", rules: "" };
-  }
+function polymarketRulesRows(body) {
+  if (Array.isArray(body?.data)) return body.data;
+  if (Array.isArray(body)) return body;
+  if (body?.data && typeof body.data === "object") return [body.data];
+  if (body?.market) return [body.market];
+  if (body?.question || body?.description) return [body];
+  return [];
+}
+
+async function polymarketRulesGet(params, signal) {
   const res = await fetch(`/api/integrations/polymarket?${params}`, {
     credentials: "same-origin",
     headers: { Accept: "application/json" },
@@ -160,26 +255,57 @@ export async function fetchPolymarketMarketRules(ref, signal) {
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(
-      typeof body?.message === "string"
-        ? body.message
-        : typeof body?.error === "string"
-          ? body.error
-          : "Could not load Polymarket market rules.",
-    );
+    throw new Error(polymarketRulesErrorMessage(body));
   }
-  const rows = Array.isArray(body?.data)
-    ? body.data
-    : Array.isArray(body)
-      ? body
-      : body?.data && typeof body.data === "object"
-        ? [body.data]
-        : body?.market
-          ? [body.market]
-          : body?.question || body?.description
-            ? [body]
-            : [];
-  const market = rows[0] || {};
+  return polymarketRulesRows(body);
+}
+
+export async function fetchPolymarketMarketRules(ref, signal) {
+  const { conditionId, slug, entityId } = normalizePolymarketRulesRef(ref);
+  /** @type {URLSearchParams[]} */
+  const attempts = [];
+  if (slug) {
+    const bySlug = new URLSearchParams({ query: "getMarketBySlug", slug });
+    attempts.push(bySlug);
+  }
+  if (conditionId) {
+    const open = new URLSearchParams({
+      query: "listMarkets",
+      condition_ids: conditionId,
+      limit: "1",
+    });
+    const closed = new URLSearchParams(open);
+    closed.set("closed", "true");
+    attempts.push(open, closed);
+  }
+  if (entityId) {
+    attempts.push(new URLSearchParams({ query: "getMarket", id: entityId }));
+  }
+  if (!attempts.length) return { title: "", rules: "" };
+
+  let market = null;
+  let lastError = null;
+  for (const params of attempts) {
+    try {
+      const rows = await polymarketRulesGet(params, signal);
+      if (rows[0]) {
+        market = rows[0];
+        break;
+      }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  if (!market) {
+    if (lastError) throw lastError;
+    return {
+      title: clean(slug || conditionId),
+      rules: "",
+      conditionId,
+      slug,
+      venue: "polymarket",
+    };
+  }
   return {
     title: clean(market.question || market.title || slug || conditionId),
     rules: clean(market.description || market.resolutionSource || ""),

@@ -105,13 +105,22 @@ function polyOutcomes(market) {
 function asPolyDemoMarket(market) {
   if (!market) return null;
   const outcomes = polyOutcomes(market);
-  const id = String(market.id || market.conditionId || market.condition_id || market.slug || "").trim();
-  const title = String(market.title || market.question || market.slug || id).trim();
+  const conditionId = String(
+    market.conditionId || market.condition_id || market.venueMarketId || "",
+  ).trim();
+  const slug = String(market.slug || "").trim();
+  // Explore rows use War Room ids (`polymarket:0x…`) — never treat those as Gamma market ids.
+  const rawId = String(market.id || market.entityId || "").trim();
+  const gammaId = /^\d+$/.test(rawId) ? rawId : "";
+  const id = gammaId || conditionId || slug;
+  const title = String(market.title || market.question || slug || conditionId || id).trim();
   if (!id || !title || !outcomes.length) return null;
   return {
     id,
-    slug: String(market.slug || "") || undefined,
-    conditionId: String(market.conditionId || market.condition_id || id),
+    entityId: gammaId || undefined,
+    slug: slug || undefined,
+    conditionId: conditionId || (/^0x[a-f0-9]+$/i.test(id) ? id : "") || undefined,
+    venueMarketId: conditionId || undefined,
     title,
     volume24h:
       market.volume24h != null && Number.isFinite(Number(market.volume24h))
@@ -123,11 +132,11 @@ function asPolyDemoMarket(market) {
     outcomes,
     outcomePairs: outcomes,
     tokenIds: outcomes.map((row) => row.tokenId),
-    description: String(market.description || market.rules || "").trim() || undefined,
+    description: String(market.description || market.rules || market.raw?.description || "").trim() || undefined,
     eventTitle: String(market.eventTitle || "").trim() || undefined,
     tags: Array.isArray(market.tags) ? market.tags.map(String) : undefined,
     category: String(market.category || "").trim() || undefined,
-    endDate: market.endDate || market.closeTime || undefined,
+    endDate: market.endDate || market.closeTime || (market.endAt ? new Date(market.endAt).toISOString() : undefined),
   };
 }
 
@@ -751,9 +760,10 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
         }
         polySide = await fetchPolymarketMarketRules(
           {
-            conditionId: selectedMatch.conditionId,
-            slug: selectedMatch.slug,
+            conditionId: selectedMatch.conditionId || selectedMatch.pick?.conditionId,
+            slug: selectedMatch.slug || selectedMatch.pick?.slug,
             entityId: selectedMatch.pick?.entityId,
+            venueMarketId: selectedMatch.pick?.conditionId,
           },
           ac.signal,
         );
@@ -761,7 +771,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
         polySide = {
           title: seed.title || seed.question,
           rules: seed.description || seed.rules || "",
-          conditionId: seed.conditionId,
+          conditionId: seed.conditionId || seed.venueMarketId,
           slug: seed.slug,
         };
         if (!polySide.rules) {
@@ -769,9 +779,11 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
             ...polySide,
             ...(await fetchPolymarketMarketRules(
               {
-                conditionId: seed.conditionId,
+                conditionId: seed.conditionId || seed.venueMarketId,
                 slug: seed.slug,
-                entityId: seed.entityId || seed.id,
+                // Numeric Gamma id only — never War Room `polymarket:0x…` / condition hex as `id`.
+                entityId: seed.entityId,
+                venueMarketId: seed.venueMarketId,
               },
               ac.signal,
             )),
