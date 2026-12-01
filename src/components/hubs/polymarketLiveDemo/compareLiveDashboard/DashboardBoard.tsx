@@ -17,6 +17,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  clearFastTrackJoins,
+  filterWidgetsForFastTrackJoins,
+  peekFastTrackJoins,
+} from "@/lib/kalshiVsPolymarketFastTrackJoins";
 import { cn } from "@/lib/utils";
 
 import { AgentSteps } from "./AiGenerating";
@@ -320,7 +325,12 @@ export function DashboardBoard({
   workspace?: CompareWorkspaceActions;
   readOnly?: boolean;
 }) {
-  const [widgets, setWidgets] = useState<DashboardWidget[]>(DEFAULT_WIDGETS);
+  const [widgets, setWidgets] = useState<DashboardWidget[]>(() => {
+    if (typeof window === "undefined") return DEFAULT_WIDGETS;
+    const stash = peekFastTrackJoins();
+    const filtered = filterWidgetsForFastTrackJoins(DEFAULT_WIDGETS, stash?.joinIds);
+    return (filtered as DashboardWidget[] | null) || DEFAULT_WIDGETS;
+  });
   const [addOpen, setAddOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
@@ -330,6 +340,10 @@ export function DashboardBoard({
   const [portfolioLoading, setPortfolioLoading] = useState(false);
   const [venue, setVenue] = useState<"kalshi" | "poly">("kalshi");
   const [interval, setInterval] = useState<DashboardIntervalId>("1d");
+
+  useEffect(() => {
+    clearFastTrackJoins();
+  }, []);
 
   useEffect(() => {
     setWidgets((prev) => {

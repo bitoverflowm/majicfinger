@@ -22,6 +22,7 @@ import {
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 import { startKalshiPolymarketCompareDashboard } from "@/lib/kalshiPolymarketCompareDashboard";
+import { stashFastTrackJoins } from "@/lib/kalshiVsPolymarketFastTrackJoins";
 import { CATEGORIES, EXPLORE_FEEDS, normalizeExploreFeed } from "@/lib/markets/exploreCategories";
 import { formatPolymarketVolume } from "@/lib/polymarketLive/polymarketPublicSearch";
 import {
@@ -1046,19 +1047,12 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     if (!pair) return;
     setPlacing(true);
     try {
+      stashFastTrackJoins({
+        sourceVenue,
+        joinIds: [...joinIds],
+        pair,
+      });
       startKalshiPolymarketCompareDashboard(ctx, pair);
-      try {
-        window.sessionStorage.setItem(
-          "lychee:kalshiVsPolymarketFastTrackJoins",
-          JSON.stringify({
-            sourceVenue,
-            joinIds: [...joinIds],
-            pair,
-          }),
-        );
-      } catch {
-        /* storage blocked */
-      }
       setPlacing(false);
       onOpenChange?.(false);
     } catch {
