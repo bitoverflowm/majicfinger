@@ -160,7 +160,7 @@ export function BlankDashboardEmpty() {
                 );
               })}
             </div>
-            <p className="text-balance text-lg font-semibold tracking-tight text-foreground">
+            <p className="mt-2 text-balance text-lg font-semibold tracking-tight text-foreground">
               Add a chart, blank table or start a new data pull right here
             </p>
             <div className="h-px w-full max-w-md bg-border/70" role="separator" />
