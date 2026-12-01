@@ -249,7 +249,7 @@ function ProjectShortcutsMenu({ busyId, onOpenShortcut }) {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              aria-label="Open project"
+              aria-label="Add terminal"
               aria-disabled={!!busyId || undefined}
               disabled={!!busyId}
               className={cn(
@@ -264,7 +264,7 @@ function ProjectShortcutsMenu({ busyId, onOpenShortcut }) {
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={8} className="!z-[520] text-xs">
-          Open project
+          Add terminal
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent side="top" align="center" sideOffset={12} className="z-[520] min-w-56">
