@@ -199,8 +199,59 @@ export function buildKalshiMatchQueryFromPolymarket(polymarket) {
 }
 
 /**
+ * Significant NL keywords a human would type into Kalshi search — surnames,
+ * multi-word event phrases, distinctive ≥5-char tokens. Full titles often miss
+ * while a single keyword like "Lisnard" hits the series.
+ * @param {Record<string, unknown>} polymarket
+ * @returns {string[]}
+ */
+export function buildKalshiMatchKeywordQueriesFromPolymarket(polymarket) {
+  const market = polymarket && typeof polymarket === "object" ? polymarket : {};
+  const title = str(market.title || market.question || market.slug);
+  const eventTitle = str(market.eventTitle || market.event_title || "");
+  /** @type {string[]} */
+  const raw = [];
+  const parsed = parseWinElectionTitle(title);
+  if (parsed?.candidate) {
+    raw.push(parsed.candidate);
+    const parts = parsed.candidate.split(/\s+/).filter(Boolean);
+    if (parts.length > 1) raw.push(parts[parts.length - 1]);
+  }
+  if (parsed?.event) raw.push(parsed.event);
+
+  const outcomes = Array.isArray(market.outcomes)
+    ? market.outcomes.map((o) => str(o)).filter((o) => o && !/^(yes|no)$/i.test(o))
+    : [];
+  for (const outcome of outcomes.slice(0, 3)) raw.push(outcome);
+
+  // Capitalized spans from the title (names / proper nouns).
+  const caps = title.match(/[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g) || [];
+  for (const span of caps) {
+    if (span.length >= 5 && !/^(Will|The|Next|Before|After)$/i.test(span)) raw.push(span);
+  }
+
+  for (const token of tokenizeMatchText(`${title} ${eventTitle}`)) {
+    if (token.length >= 6) raw.push(token);
+  }
+
+  /** @type {string[]} */
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const q = clipKalshiEmbeddingSearchQuery(item);
+    if (!q || !isKalshiEmbeddingSearchEligible(q)) continue;
+    const key = q.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(q);
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
+/**
  * Alternate queries that surface the parent election/series when the full
- * candidate title ranks the wrong series first.
+ * candidate title ranks the wrong series first — plus significant keywords.
  * @param {Record<string, unknown>} polymarket
  * @returns {string[]}
  */
@@ -216,7 +267,15 @@ export function buildKalshiMatchQueryAlternatesFromPolymarket(polymarket) {
     if (parsed.candidate) {
       const both = clipKalshiEmbeddingSearchQuery(`${parsed.candidate} ${parsed.event}`);
       if (both && isKalshiEmbeddingSearchEligible(both) && both !== eventQ) out.push(both);
+      const last = parsed.candidate.split(/\s+/).filter(Boolean).pop();
+      if (last && last.length >= 5) {
+        const lastQ = clipKalshiEmbeddingSearchQuery(last);
+        if (lastQ && isKalshiEmbeddingSearchEligible(lastQ)) out.push(lastQ);
+      }
     }
+  }
+  for (const keyword of buildKalshiMatchKeywordQueriesFromPolymarket(polymarket)) {
+    if (!out.some((q) => q.toLowerCase() === keyword.toLowerCase())) out.push(keyword);
   }
   return out;
 }
@@ -351,13 +410,39 @@ export function scorePolymarketKalshiMarketPair(polymarket, kalshi) {
 
   const parsedWin = parseWinElectionTitle(polyTitle);
   const yesSub = str(kalshi.yesSubtitle || "");
+  const kalshiHayLower = [kalshi.title, kalshi.suggestionTitle, kalshi.eventTitle, yesSub, kalshi.noSubtitle]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  // Significant keyword hit: a distinctive Poly token appears in Kalshi text.
+  // Lets "Lisnard" / "Netanyahu" NL hits survive even when titles diverge.
+  const significant = polyTokens.filter((t) => t.length >= 5);
+  let keywordHits = 0;
+  for (const token of significant) {
+    if (kalshiHayLower.includes(token)) keywordHits += 1;
+  }
+  if (keywordHits >= 2) {
+    score += 0.18;
+    reasons.push("Multiple significant keywords appear on Kalshi");
+  } else if (keywordHits === 1) {
+    score += 0.12;
+    reasons.push("Significant keyword appears on Kalshi");
+  }
+
   if (parsedWin?.candidate && yesSub) {
     const candTokens = tokenizeMatchText(parsedWin.candidate);
     const yesTokens = tokenizeMatchText(yesSub);
     const candOverlap = jaccard(candTokens, yesTokens);
-    if (candOverlap >= 0.66 || yesSub.toLowerCase() === parsedWin.candidate.toLowerCase()) {
+    const candLower = parsedWin.candidate.toLowerCase();
+    const yesLower = yesSub.toLowerCase();
+    const lastName = candTokens.length > 1 ? candTokens[candTokens.length - 1] : candTokens[0];
+    if (candOverlap >= 0.66 || yesLower === candLower) {
       score += 0.22;
       reasons.push("Kalshi YES subtitle matches the Polymarket candidate");
+    } else if (lastName && lastName.length >= 5 && (yesLower.includes(lastName) || kalshiHayLower.includes(lastName))) {
+      score += 0.16;
+      reasons.push("Kalshi text matches the candidate surname");
     }
   }
   if (parsedWin?.event) {
@@ -371,6 +456,9 @@ export function scorePolymarketKalshiMarketPair(polymarket, kalshi) {
     if (eventOverlap >= 0.35) {
       score += 0.12;
       reasons.push("Series/event aligns with the election phrasing");
+    } else if (eventTokens.some((t) => t.length >= 5 && kalshiHayLower.includes(t))) {
+      score += 0.08;
+      reasons.push("Election keywords appear in the Kalshi series");
     }
   }
 
@@ -439,7 +527,10 @@ export function scorePolymarketKalshiMarketPair(polymarket, kalshi) {
     tier = "exact";
   } else if (score >= 0.55 && titleOverlap >= 0.28) {
     tier = "close";
-  } else if (score >= 0.35 && titleOverlap >= 0.18) {
+  } else if (score >= 0.35 && (titleOverlap >= 0.18 || keywordHits >= 1)) {
+    tier = "related";
+  } else if (score >= 0.28 && keywordHits >= 1) {
+    // Keyword NL hit that would otherwise drop to none — still surface as related.
     tier = "related";
   } else {
     tier = "none";
@@ -504,9 +595,10 @@ export async function findKalshiLiveMatchesForPolymarket(polymarket, opts = {}) 
   const query = buildKalshiMatchQueryFromPolymarket(polymarket);
   const alternates = buildKalshiMatchQueryAlternatesFromPolymarket(polymarket);
   const emptyMessage = KALSHI_NO_MATCH_MESSAGE;
-  const queries = [query, ...alternates].filter(
-    (q, index, all) => isKalshiEmbeddingSearchEligible(q) && all.indexOf(q) === index,
-  );
+  // Primary + a few keyword/event alts. Cap keeps Poly→Kalshi match snappy.
+  const queries = [query, ...alternates]
+    .filter((q, index, all) => isKalshiEmbeddingSearchEligible(q) && all.indexOf(q) === index)
+    .slice(0, 5);
 
   if (!queries.length) {
     return {

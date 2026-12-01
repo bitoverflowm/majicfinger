@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  buildKalshiMatchKeywordQueriesFromPolymarket,
   buildKalshiMatchQueryAlternatesFromPolymarket,
   buildKalshiMatchQueryFromPolymarket,
   findKalshiLiveMatchesForPolymarket,
@@ -45,6 +46,33 @@ import {
     title: "Will David Lisnard win the 2027 French presidential election?",
   });
   assert.ok(alts.some((q) => /French presidential election/i.test(q)));
+  assert.ok(alts.some((q) => /^Lisnard$/i.test(q)), "surname keyword query");
+  const keywords = buildKalshiMatchKeywordQueriesFromPolymarket({
+    title: "Will David Lisnard win the 2027 French presidential election?",
+  });
+  assert.ok(keywords.some((q) => /Lisnard/i.test(q)));
+}
+
+{
+  // Keyword-only Kalshi hit: subtitle surname, weak title Jaccard vs full Poly question.
+  const poly = {
+    title: "Will David Lisnard win the 2027 French presidential election?",
+    outcomes: ["Yes", "No"],
+    endDate: "2027-04-30T00:00:00Z",
+    active: true,
+  };
+  const scored = scorePolymarketKalshiMarketPair(poly, {
+    marketTicker: "KXFRENCHPRES-27-DLIS",
+    title: "Next French presidential election winner?",
+    yesSubtitle: "David Lisnard",
+    suggestionTitle: "Next French presidential election winner?",
+    eventTitle: "Next French presidential election winner?",
+    status: "open",
+    closeTime: "2027-05-31T14:00:00Z",
+    raw: {},
+  });
+  assert.ok(["exact", "close", "related"].includes(scored.tier), `expected related+, got ${scored.tier}`);
+  assert.ok(scored.score >= 0.28);
 }
 
 {

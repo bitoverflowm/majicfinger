@@ -20,10 +20,10 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { placeKalshiVsPolymarketFastTrack } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrackPlace";
+import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
-import { startKalshiPolymarketCompareDashboard } from "@/lib/kalshiPolymarketCompareDashboard";
-import { stashFastTrackJoins } from "@/lib/kalshiVsPolymarketFastTrackJoins";
 import {
   polymarketRealtimeMarketFromSuggestion,
   polymarketRealtimeMarketKey,
@@ -511,12 +511,12 @@ function PlaceStep({ pairSummary, joinCount, placing }) {
           Place on dashboard
         </p>
         <h3 className="text-balance text-xl font-semibold tracking-tight text-foreground">
-          {pairSummary || "Live Kalshi vs Polymarket board"}
+          {pairSummary || "Kalshi vs Polymarket sheets"}
         </h3>
         <p className="mx-auto max-w-lg text-pretty text-[13px] leading-relaxed text-muted-foreground">
-          Opens the compare workspace with both market cards, side-by-side tables/charts for your{" "}
-          {joinCount} selected pull{joinCount === 1 ? "" : "s"}, merge overlay for trades, and
-          Spectrum depth/order book where available. Polymarket websocket + Kalshi poll stay on.
+          Places half-width Glide sheets and charts on this blank canvas for your {joinCount} selected
+          pull{joinCount === 1 ? "" : "s"} — same enrich join → place_sheets path. Polymarket
+          websocket + Kalshi poll turn on for live updates. No legacy compare board.
         </p>
       </div>
       {placing ? (
@@ -534,6 +534,7 @@ function PlaceStep({ pairSummary, joinCount, placing }) {
  */
 export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
   const ctx = useMyStateV2();
+  const canvas = useWorkspaceCanvas();
   const [step, setStep] = useState("explore");
   const [sourceVenue, setSourceVenue] = useState(null);
   const [seed, setSeed] = useState(null);
@@ -845,65 +846,26 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     setStep(STEPS[index - 1].id);
   };
 
-  const buildDashboardPair = useCallback(() => {
-    if (!seed || !selectedMatch || !sourceVenue) return null;
-    if (sourceVenue === "kalshi") {
-      const polyMarket = asPolyDemoMarket(selectedMatch.pick || selectedMatch) || asPolyDemoMarket({
-        ...selectedMatch,
-        title: selectedMatch.title,
-        conditionId: selectedMatch.conditionId,
-        slug: selectedMatch.slug,
-        tokenIds: selectedMatch.pick?.tokenIds,
-        outcomes: selectedMatch.pick?.outcomes,
-      });
-      if (!polyMarket || !seed.ticker) return null;
-      return {
-        kalshiTicker: String(seed.ticker).toUpperCase(),
-        kalshiTitle: String(seed.title || seed.ticker),
-        polyMarket,
-        polyTitle: String(polyMarket.title),
-        childSide: "yes",
-        matchFromKalshi: true,
-      };
-    }
-    const polyMarket = asPolyDemoMarket(seed);
-    const ticker = String(selectedMatch.ticker || "").toUpperCase();
-    if (!polyMarket || !ticker) return null;
-    const outcomes = polyOutcomes(polyMarket);
-    const outcomeIndex = Math.max(
-      0,
-      outcomes.findIndex((row) => row.tokenId === polyOutcome?.tokenId),
-    );
-    return {
-      kalshiTicker: ticker,
-      kalshiTitle: String(selectedMatch.title || selectedMatch.label || ticker),
-      polyMarket,
-      polyTitle: String(
-        polyOutcome?.outcome ? `${polyMarket.title} · ${polyOutcome.outcome}` : polyMarket.title,
-      ),
-      childSide: outcomeIndex === 1 ? "no" : "yes",
-      matchFromKalshi: false,
-    };
-  }, [polyOutcome, seed, selectedMatch, sourceVenue]);
-
   const placeOnDashboard = useCallback(() => {
-    if (!ctx) return;
-    const pair = buildDashboardPair();
-    if (!pair) return;
+    if (!canvas?.revealRunSheets || !seed || !selectedMatch || !sourceVenue) return;
+    if (!joinIds.size) return;
     setPlacing(true);
-    try {
-      stashFastTrackJoins({
-        sourceVenue,
-        joinIds: [...joinIds],
-        pair,
-      });
-      startKalshiPolymarketCompareDashboard(ctx, pair);
+    const accountId = String(ctx?.user?._id || ctx?.user?.id || "").trim();
+    void placeKalshiVsPolymarketFastTrack({
+      canvas,
+      sourceVenue,
+      seed,
+      match: selectedMatch,
+      joinIds,
+      accountId,
+      close: () => {
+        setPlacing(false);
+        onOpenChange?.(false);
+      },
+    }).catch(() => {
       setPlacing(false);
-      onOpenChange?.(false);
-    } catch {
-      setPlacing(false);
-    }
-  }, [buildDashboardPair, ctx, joinIds, onOpenChange, sourceVenue]);
+    });
+  }, [canvas, ctx, joinIds, onOpenChange, seed, selectedMatch, sourceVenue]);
 
   const onPrimary = () => {
     if (step === "place") {
