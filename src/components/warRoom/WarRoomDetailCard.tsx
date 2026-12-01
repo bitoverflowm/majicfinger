@@ -118,6 +118,19 @@ export function yesTokenIds(market: MarketRow | null | undefined): string[] {
   return (market.outcomes || []).map((o) => o?.tokenId).filter(Boolean) as string[];
 }
 
+/** YES (+ NO when available) CLOB tokens for dual-series War Room charts. */
+export function chartTokenIds(market: MarketRow | null | undefined): string[] {
+  const yes = yesTokenIds(market);
+  if (!market || !yes.length) return yes;
+  const no = (market.outcomes || []).find((o) => {
+    const label = String(o?.label || o?.id || "").toLowerCase();
+    return label === "no" || label.startsWith("no");
+  });
+  const noId = no?.tokenId ? String(no.tokenId) : market.tokenIds?.[1] ? String(market.tokenIds[1]) : "";
+  if (noId && noId !== yes[0]) return [yes[0], noId];
+  return yes;
+}
+
 /** Collapse strike-ladder cousins ("hit $264 / $256 / …") into one family key. */
 function marketFamilyKey(title: string, venue: string) {
   const normalized = String(title || "")
@@ -565,6 +578,7 @@ export function WarRoomDetailCard({
   onNavigate,
   onSelectRelatedMarket,
   onSelectActivity,
+  sheet = false,
 }: {
   open: boolean;
   target: WarRoomDetailTarget | null;
@@ -576,6 +590,8 @@ export function WarRoomDetailCard({
   onNavigate?: (request: WarRoomNavigateRequest) => void;
   onSelectRelatedMarket?: (market: MarketRow) => void;
   onSelectActivity?: (row: ActivityRow) => void;
+  /** Mobile bottom sheet: compact trades + CTAs pinned above the home indicator. */
+  sheet?: boolean;
 }) {
   const { dark } = useWarRoomTheme();
   const [articleMode, setArticleMode] = useState<"preview" | "iframe">("preview");
@@ -656,7 +672,7 @@ export function WarRoomDetailCard({
   const avatarUrl =
     target?.kind === "news" ? null : market?.avatarUrl || market?.imageUrl || null;
   const venue = market?.venue || (target?.kind === "news" ? "news" : null);
-  const tokenIds = yesTokenIds(market);
+  const tokenIds = chartTokenIds(market);
   const sourceUrl = activity?.sourceUrl || null;
   const publisher = String(activity?.data?.publisher || "").trim();
   const displayMove = market?.move ?? historyMove;
@@ -746,7 +762,10 @@ export function WarRoomDetailCard({
         </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-2.5">
+      <div
+        data-war-room-detail-scroll
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-2.5"
+      >
         {target.kind === "news" ? (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-500">
@@ -795,11 +814,13 @@ export function WarRoomDetailCard({
               trades={relatedActivity.trades}
               onSelect={onSelectActivity}
             />
-            <ResearchHandoffButtons
-              market={related[0] || null}
-              origin="news"
-              onNavigate={onNavigate}
-            />
+            {!sheet ? (
+              <ResearchHandoffButtons
+                market={related[0] || null}
+                origin="news"
+                onNavigate={onNavigate}
+              />
+            ) : null}
           </div>
         ) : !market ? (
           <p className="text-[12px] text-slate-500">Loading market…</p>
@@ -832,7 +853,8 @@ export function WarRoomDetailCard({
 
             <WarRoomMarketChart
               tall
-              className="min-h-0 flex-1"
+              sheet={sheet}
+              className={sheet ? "shrink-0" : "min-h-0 flex-1"}
               venue={market.venue}
               tokenIds={tokenIds}
               ticker={parsed?.venue === "kalshi" ? parsed.venueMarketId : market.venueMarketId}
@@ -842,14 +864,34 @@ export function WarRoomDetailCard({
               onMove={setHistoryMove}
             />
 
-            <ResearchHandoffButtons
-              market={market}
-              origin={target.kind === "trade" ? "trade" : "market"}
-              onNavigate={onNavigate}
-            />
+            {!sheet ? (
+              <ResearchHandoffButtons
+                market={market}
+                origin={target.kind === "trade" ? "trade" : "market"}
+                onNavigate={onNavigate}
+              />
+            ) : null}
           </div>
         )}
       </div>
+
+      {sheet ? (
+        <div
+          className={cn(
+            "shrink-0 border-t px-3 pt-2",
+            "pb-[max(0.65rem,env(safe-area-inset-bottom))]",
+            dark ? "border-white/10" : "border-border/70",
+          )}
+        >
+          <ResearchHandoffButtons
+            market={target.kind === "news" ? related[0] || null : market}
+            origin={
+              target.kind === "news" ? "news" : target.kind === "trade" ? "trade" : "market"
+            }
+            onNavigate={onNavigate}
+          />
+        </div>
+      ) : null}
     </aside>
   );
 }

@@ -62,6 +62,7 @@ import { hasVisualTable, resolveVisualization, visualPresentationLabel } from "@
 import { layoutRunCharts, layoutRunSheets } from "@/components/dashboardComposer/integrationRunSheets";
 import {
   CLIP,
+  TAB_BAR_CLEARANCE,
   canvasGridMetrics,
   packClippedBlocks,
   packReadingOrder,
@@ -69,6 +70,7 @@ import {
   separateOverlaps,
   setCanvasGridMargins,
   setCanvasGridWidth,
+  setCanvasTabBarClearance,
   setLayoutGuide,
   snapMove,
   snapResizeEdges,
@@ -76,6 +78,7 @@ import {
   widthForSpan,
   spanOf,
 } from "@/components/dashboardComposer/clipLayout";
+import { COMPACT_SCREEN_QUERY } from "@/lib/desktopOnly";
 import { useUser } from "@/lib/hooks";
 import { getHistoricalPullRowLimit } from "@/lib/athenaEntitlement";
 import {
@@ -3313,13 +3316,33 @@ export function WorkspaceCanvas() {
   useLayoutEffect(() => {
     const scroller = scrollerRef.current || sizerRef.current;
     if (!scroller) return undefined;
+    const compactQuery =
+      typeof window !== "undefined" ? window.matchMedia(COMPACT_SCREEN_QUERY) : null;
     const apply = () => {
       const width = Math.floor(scroller.clientWidth);
       if (!Number.isFinite(width) || width < 320) return;
-      const margins = resolveTabMargins(pageTabRef.current, width);
+      const before = canvasGridMetrics();
+      // Homepage Markets/Holders: no workspace tab bar — drop its clearance and tighten top on mobile.
+      const tightMobileExplore = exploreHolderCanvas && !!compactQuery?.matches;
+      setCanvasTabBarClearance(tightMobileExplore ? 0 : TAB_BAR_CLEARANCE);
+      let margins = resolveTabMargins(pageTabRef.current, width);
+      if (tightMobileExplore) {
+        margins = { ...margins, top: 8, bottom: Math.min(margins.bottom, 32) };
+      }
+      const targetOriginY = (tightMobileExplore ? 0 : TAB_BAR_CLEARANCE) + margins.top;
+      const gridChanged = !sameTabMargins(margins, before.margins) || before.originY !== targetOriginY;
       // Blocks sit where the tab's grid was when they were saved; only a change on the tab on screen moves them.
-      if (laidPageRef.current === page && relayoutPage && !sameTabMargins(margins, canvasGridMetrics().margins)) {
-        relayoutPage(page, margins, width);
+      if (laidPageRef.current === page && gridChanged) {
+        if (relayoutPage) {
+          relayoutPage(page, margins, width);
+        } else {
+          // Landing demos are read-only — still shift panels when we drop the phantom tab-bar gap.
+          setCanvasGridWidth(width);
+          setCanvasGridMargins(margins);
+          if (exploreHolderCanvas && blocksRef.current?.length && canvas?.replacePageBlocks) {
+            canvas.replacePageBlocks(page, relayoutForMargins(blocksRef.current, margins, width));
+          }
+        }
       } else {
         setCanvasGridWidth(width);
         setCanvasGridMargins(margins);
@@ -3344,8 +3367,22 @@ export function WorkspaceCanvas() {
     apply();
     const observer = new ResizeObserver(apply);
     observer.observe(scroller);
-    return () => observer.disconnect();
-  }, [canvas?.ready, canvas?.tabLoading, blocks.length, marginsKey, page, relayoutPage]);
+    compactQuery?.addEventListener("change", apply);
+    return () => {
+      observer.disconnect();
+      compactQuery?.removeEventListener("change", apply);
+      setCanvasTabBarClearance(TAB_BAR_CLEARANCE);
+    };
+  }, [
+    canvas?.ready,
+    canvas?.tabLoading,
+    canvas?.replacePageBlocks,
+    blocks.length,
+    marginsKey,
+    page,
+    relayoutPage,
+    exploreHolderCanvas,
+  ]);
 
   const hasBlocks = blocks.length > 0;
   const bootedPageRef = useRef("");

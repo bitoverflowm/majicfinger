@@ -196,48 +196,61 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
   return (
     <section id="demo" className="w-full pb-16">
       <div className="mx-auto w-full max-w-[min(100%,72rem)] px-4 sm:px-6 lg:px-10">
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="tablist" aria-label="Explore Lychee" className="flex min-w-0 flex-1 flex-wrap gap-2">
-            {TABS.map((item) => {
-              const selected = tab === item.id;
-              const showAlpha = selected && item.id === "war-room";
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => onSelectExploreTab(item.id)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition",
-                    selected
-                      ? "bg-foreground text-background"
-                      : "bg-muted text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {item.label}
-                  {showAlpha ? (
-                    <span
-                      className="inline-flex h-[18px] items-center rounded-full border border-background/30 px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-background/85"
-                      aria-label="Alpha"
-                    >
-                      Alpha
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
+        {/*
+          Mobile: swipeable explore pills only (hero already has See plans).
+          Desktop (lg+): pills wrap with Get full access on the right.
+        */}
+        <div
+          role="tablist"
+          aria-label="Explore Lychee"
+          className={cn(
+            "flex min-w-0 items-center gap-2",
+            "flex-nowrap overflow-x-auto overscroll-x-contain pb-0.5",
+            "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            "lg:flex-wrap lg:overflow-visible lg:pb-0",
+          )}
+        >
+          {TABS.map((item) => {
+            const selected = tab === item.id;
+            const showAlpha = selected && item.id === "war-room";
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls="demo"
+                onClick={() => onSelectExploreTab(item.id)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition",
+                  selected
+                    ? "bg-foreground text-background"
+                    : "bg-muted text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {item.label}
+                {showAlpha ? (
+                  <span
+                    className="inline-flex h-[18px] items-center rounded-full border border-background/30 px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-background/85"
+                    aria-label="Alpha"
+                  >
+                    Alpha
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
           <Link
             href="/#pricing"
-            className="ml-auto inline-flex shrink-0 items-center rounded-full bg-foreground px-4 py-1.5 text-sm font-medium text-background transition hover:bg-foreground/90"
+            className="ml-auto hidden shrink-0 items-center rounded-full bg-foreground px-4 py-1.5 text-sm font-medium text-background transition hover:bg-foreground/90 lg:inline-flex"
           >
             Get full access
           </Link>
         </div>
       </div>
 
-      <div className="mt-4" ref={stageRef}>
+      {/* Tight gap under the pills — match details.so-style proximity to the demo. */}
+      <div className="mt-1.5 lg:mt-4" ref={stageRef}>
         {tab === "war-room" ? (
           <div className={WAR_ROOM_STAGE_CLASS} data-landing-explore="" {...WAR_ROOM_STAGE_ATTR}>
             {mountWarRoom ? (

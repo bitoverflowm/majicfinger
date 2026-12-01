@@ -282,12 +282,12 @@ export function HolderTerminalSearch({
           ))}
         </div>
       ) : null}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
         {onExplore ? (
           <button
             type="button"
             onClick={onExplore}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-muted px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+            className="inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-muted px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground lg:w-auto lg:justify-start"
           >
             <Compass className="size-3.5" aria-hidden />
             {exploreLabel}

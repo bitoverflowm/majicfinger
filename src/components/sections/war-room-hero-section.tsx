@@ -11,15 +11,19 @@ export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
   return (
     <section id="hero" className="relative w-full overflow-visible">
       <LandingDemoScrollManager />
-      <div className="mx-auto flex w-full max-w-[min(100%,48rem)] flex-col items-center px-8 py-[150px] text-center">
-        <h1 className="text-balance text-4xl font-semibold tracking-tight text-foreground sm:text-5xl md:text-6xl">
+      {/*
+        Mobile: enough air that the first screen still ends on the explore tags + demo top.
+        Desktop keeps the original tall hero padding.
+      */}
+      <div className="mx-auto flex w-full max-w-[min(100%,48rem)] flex-col items-center px-6 py-[4.5rem] text-center sm:px-8 sm:py-20 lg:py-[150px]">
+        <h1 className="text-balance text-[1.75rem] font-semibold leading-tight tracking-tight text-foreground sm:text-5xl sm:leading-none md:text-6xl">
           The Ultimate Intelligence Terminal for Predicting the Future
         </h1>
-        <p className="mt-5 max-w-[40rem] text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">
+        <p className="mt-4 max-w-[40rem] text-pretty text-[0.9375rem] leading-relaxed text-muted-foreground sm:mt-5 sm:text-lg">
           Research Kalshi and Polymarket. Monitor real-world signals. Explore markets, trades,
           investigate wallets, build custom charts and live sharable dashboards. No code. No setup.
         </p>
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-8">
           <DemoScrollLink
             href="#demo"
             className="inline-flex h-11 items-center justify-center rounded-full bg-foreground px-6 text-sm font-medium text-background transition hover:opacity-90"

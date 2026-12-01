@@ -4,6 +4,7 @@ import {
   annotateTradeIntents,
   mapKalshiTradeRow,
   mapPolymarketTradeRow,
+  mergeSeedWithNoTrades,
   mergeSeedWithTrades,
   polymarketNoTradePoints,
   unwrapPolymarketTradeRows,
@@ -152,6 +153,17 @@ test("Pedro-style YES 9¢ + NO 91¢ stay on separate chart series", () => {
   const noLine = polymarketNoTradePoints([yes, no]);
   assert.equal(noLine.length, 1);
   assert.equal(noLine[0].value, 0.91);
+
+  const noSeed = [
+    { time: 1_700_000_000, value: 0.88 },
+    { time: 1_700_000_050, value: 0.9 },
+  ];
+  const noMerged = mergeSeedWithNoTrades(noSeed, [yes, no]);
+  assert.deepEqual(
+    noMerged.map((p) => p.value),
+    [0.88, 0.9, 0.91],
+  );
+  assert.ok(!noMerged.some((p) => p.value <= 0.1), "YES fill must not land on the NO line");
 });
 
 test("intent heuristics need traderId and real prior fills", () => {

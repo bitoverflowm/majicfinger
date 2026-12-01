@@ -221,20 +221,23 @@ export function mapPolymarketTradeRow(
 
 export function mapLivePolymarketTrade(opts: {
   id: string;
+  /** Yes-equivalent chart price (invert NO fills before passing). */
   price: number;
+  /** Outcome-token price when it differs from `price` (NO prints). */
+  fillPrice?: number;
   size?: number | null;
   side?: string | null;
   at: number;
-  /** When the socket is subscribed to the YES token only. */
   outcome?: TradeOutcome | null;
 }): TradeRow {
-  const fillPrice = opts.price;
+  const fillPrice = asProb(opts.fillPrice) ?? opts.price;
+  const chartPrice = asProb(opts.price) ?? fillPrice;
   const size = opts.size != null && Number.isFinite(opts.size) && opts.size > 0 ? opts.size : null;
   const action = parseAction(opts.side);
   const notion = notionalUsd(fillPrice, size);
   return {
     id: opts.id,
-    price: fillPrice,
+    price: chartPrice,
     fillPrice,
     size,
     action,
@@ -333,7 +336,19 @@ export function mergeSeedWithTrades(
 
 /** Separate Liveline series for Polymarket NO fills at their outcome-token price. */
 export function polymarketNoTradePoints(trades: readonly TradeRow[]): ChartPoint[] {
+  return mergeSeedWithNoTrades([], trades);
+}
+
+/**
+ * Stitch NO CLOB price history with NO trade prints (outcome-token price).
+ * Mirror of {@link mergeSeedWithTrades} for the YES line.
+ */
+export function mergeSeedWithNoTrades(
+  seed: readonly ChartPoint[],
+  trades: readonly TradeRow[],
+): ChartPoint[] {
   const byTime = new Map<number, number>();
+  for (const point of seed) byTime.set(point.time, point.value);
   for (const trade of trades) {
     if (trade.outcome !== "no") continue;
     const value = asProb(trade.fillPrice);

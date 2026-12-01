@@ -44,14 +44,28 @@ function bottomOf(blocks) {
   return blocks.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), 0);
 }
 
+/**
+ * On narrow canvases (phone / small tablet), force every panel to full width so
+ * side-by-side blueprint pairs (stats | chart, etc.) stack into a vertical column.
+ * Desktop layout keeps the blueprint spans.
+ */
+const STACK_CANVAS_MAX_WIDTH = 1023.98;
+
+function resolveBlueprintSpan(entrySpan, canvasWidth) {
+  const span = Math.min(CLIP.cols, Math.max(1, entrySpan || CLIP.cols));
+  if (canvasWidth <= STACK_CANVAS_MAX_WIDTH && span < CLIP.cols) return CLIP.cols;
+  return span;
+}
+
 /** Blueprint entries placed left to right from `originY`, wrapping when a row's 24 columns fill. */
 function placeEntries(terminal, kit, entries, originY) {
   const placed = [];
   let y = originY;
   let col = 0;
   let rowHeight = 0;
+  const { width: canvasWidth } = canvasGridMetrics();
   for (const entry of entries) {
-    const span = Math.min(CLIP.cols, Math.max(1, entry.span || CLIP.cols));
+    const span = resolveBlueprintSpan(entry.span, canvasWidth);
     if (col > 0 && col + span > CLIP.cols) {
       y += rowHeight + CLIP.gap;
       col = 0;
