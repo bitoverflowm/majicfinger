@@ -923,9 +923,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
             <DialogTitle className="text-[15px] font-semibold tracking-tight text-foreground">
               Kalshi vs Polymarket
             </DialogTitle>
-            <DialogDescription className="text-[12px] text-muted-foreground">
-              Dual explore → match → compare rules → pull → place live side-by-side
-            </DialogDescription>
             <div className="pt-1">
               <StepRail
                 step={step}
