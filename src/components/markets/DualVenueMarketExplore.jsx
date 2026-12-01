@@ -119,7 +119,6 @@ export function DualVenueMarketExplore({
       } catch (err) {
         if (signal?.aborted || err?.name === "AbortError") return;
         setMarkets([]);
-        setCounts(null);
         setError(err instanceof Error ? err.message : "Could not load markets");
       } finally {
         if (!signal?.aborted) setLoading(false);
@@ -139,7 +138,6 @@ export function DualVenueMarketExplore({
     if (!trimmed) {
       searchSeq.current += 1;
       setSearchMarkets([]);
-      setSearchCounts(null);
       setSearchError("");
       setSearchHint("");
       setSearchLoading(false);
@@ -148,7 +146,6 @@ export function DualVenueMarketExplore({
     if (!isDualSearchEligible(trimmed)) {
       searchSeq.current += 1;
       setSearchMarkets([]);
-      setSearchCounts(null);
       setSearchError("");
       setSearchHint("Keep typing — Polymarket needs 2+ characters; Kalshi needs a 5+ letter word.");
       setSearchLoading(false);
