@@ -312,9 +312,9 @@ export function DualVenueMarketExplore({
       {!compact ? (
         <div className="mb-2 flex items-start justify-between gap-3">
           <div>
-            <p className="text-[12px] font-semibold text-foreground">Explore markets</p>
-            <p className="text-[11px] text-muted-foreground">
-              Kalshi and Polymarket in one list · search both venues or browse feeds
+            <p className="text-[12px] font-semibold leading-snug text-foreground">
+              Search anything like Polymarket or Kalshi market, series, event, ticker, or use our Markets
+              Explore to find a market
             </p>
           </div>
           <button
