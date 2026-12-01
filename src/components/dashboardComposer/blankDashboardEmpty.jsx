@@ -142,6 +142,9 @@ export function BlankDashboardEmpty() {
         </div>
         <TooltipProvider delayDuration={200}>
           <div className="flex w-full flex-col items-center gap-4">
+            <p className="text-balance text-lg font-semibold tracking-tight text-foreground">
+              Select one of the following to customize a terminal view to your dashboard
+            </p>
             <div
               role="toolbar"
               aria-label="Project shortcuts"
