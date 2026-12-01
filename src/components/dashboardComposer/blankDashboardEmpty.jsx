@@ -135,61 +135,69 @@ export function BlankDashboardEmpty() {
 
   return (
     <div className="pointer-events-auto flex min-h-0 flex-1 items-center justify-center px-6 pb-24">
-      <div className="flex w-full max-w-3xl flex-col items-center rounded-xl border border-border/70 bg-background px-8 py-10 text-center shadow-sm">
+      <div className="w-full max-w-xl rounded-2xl border border-border/70 bg-background text-center shadow-sm dark:bg-background">
         <TooltipProvider delayDuration={200}>
-          <div className="flex w-full flex-col items-center gap-4">
-            <p className="text-balance text-lg font-semibold tracking-tight text-foreground">
-              Select one of the following to customize a terminal view to your dashboard
-            </p>
-            <div
-              role="toolbar"
-              aria-label="Project shortcuts"
-              className="flex w-full max-w-sm flex-wrap items-center justify-center gap-1.5"
-            >
-              {projectShortcuts.map((tab) => {
-                const opening = busyId === tab.id;
-                return (
-                  <ProjectShortcutButton
-                    key={tab.id}
-                    tab={tab}
-                    label={opening ? "Opening…" : tab.label}
-                    disabled={!!busyId}
-                    onClick={() => openProjectShortcut(tab.id)}
-                  />
-                );
-              })}
-            </div>
-            <p className="mt-2 text-balance text-lg font-semibold tracking-tight text-foreground">
-              Add a chart, blank table or start a new data pull right here
-            </p>
-            <div className="h-px w-full max-w-md bg-border/70" role="separator" />
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <ActionButton
-                icon={Table2}
-                label="Add data sheet"
-                filled
-                onClick={() => canvas?.addBlock?.("sheet")}
-              />
-              <ActionButton
-                icon={Database}
-                label="Integration"
-                onClick={() => connect?.open?.()}
-              />
-              <ActionButton
-                icon={Type}
-                label="Text"
-                disabled
-                tip={TEXT_COMING_SOON_TIP}
-                onClick={() => canvas?.addBlock?.("text")}
-              />
-              <ActionButton
-                icon={BarChart3}
-                label="Chart"
-                disabled={!canChart}
-                tip={canChart ? undefined : CHART_LOCKED_TIP}
-                onClick={() => canvas?.addBlock?.("chart")}
-              />
-            </div>
+          <div className="flex flex-col">
+            {/* Terminals — product shortcuts */}
+            <section className="flex flex-col items-center gap-3.5 px-7 pb-7 pt-8 sm:px-9">
+              <p className="max-w-md text-balance text-[15px] font-semibold leading-snug tracking-tight text-foreground sm:text-base">
+                Select one of the following to customize a terminal view to your dashboard
+              </p>
+              <div
+                role="toolbar"
+                aria-label="Project shortcuts"
+                className="flex w-full max-w-sm flex-wrap items-center justify-center gap-2"
+              >
+                {projectShortcuts.map((tab) => {
+                  const opening = busyId === tab.id;
+                  return (
+                    <ProjectShortcutButton
+                      key={tab.id}
+                      tab={tab}
+                      label={opening ? "Opening…" : tab.label}
+                      disabled={!!busyId}
+                      onClick={() => openProjectShortcut(tab.id)}
+                    />
+                  );
+                })}
+              </div>
+            </section>
+
+            <div className="mx-7 h-px bg-border/70 sm:mx-9" role="separator" />
+
+            {/* Builder — freeform canvas blocks */}
+            <section className="flex flex-col items-center gap-4 px-7 pb-8 pt-7 sm:px-9">
+              <p className="max-w-md text-balance text-[15px] font-semibold leading-snug tracking-tight text-foreground sm:text-base">
+                Add a chart, blank table or start a new data pull right here
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <ActionButton
+                  icon={Table2}
+                  label="Add data sheet"
+                  filled
+                  onClick={() => canvas?.addBlock?.("sheet")}
+                />
+                <ActionButton
+                  icon={Database}
+                  label="Integration"
+                  onClick={() => connect?.open?.()}
+                />
+                <ActionButton
+                  icon={Type}
+                  label="Text"
+                  disabled
+                  tip={TEXT_COMING_SOON_TIP}
+                  onClick={() => canvas?.addBlock?.("text")}
+                />
+                <ActionButton
+                  icon={BarChart3}
+                  label="Chart"
+                  disabled={!canChart}
+                  tip={canChart ? undefined : CHART_LOCKED_TIP}
+                  onClick={() => canvas?.addBlock?.("chart")}
+                />
+              </div>
+            </section>
           </div>
         </TooltipProvider>
       </div>
