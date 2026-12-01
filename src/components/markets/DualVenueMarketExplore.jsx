@@ -340,7 +340,7 @@ export function DualVenueMarketExplore({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.22 }}
-                className="pointer-events-none absolute inset-0 truncate text-[13px] text-muted-foreground"
+                className="pointer-events-none absolute inset-0 flex items-center truncate text-[13px] leading-none text-muted-foreground"
                 aria-hidden
               >
                 {rotatingPlaceholder}
