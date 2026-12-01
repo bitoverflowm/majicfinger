@@ -100,8 +100,10 @@ export function applyComparePairToDraft(draft, pair = null) {
 /**
  * Open a Kalshi vs Polymarket comparison dashboard in the Connect workspace
  * composer so it can be saved and published with the existing dashboard flow.
+ * @param {object} ctx
+ * @param {object | null} [pair] optional live pair from the fast-track modal
  */
-export function startKalshiPolymarketCompareDashboard(ctx) {
+export function startKalshiPolymarketCompareDashboard(ctx, pair = null) {
   if (!ctx) return;
   const dataSetId = ctx.loadedDataMeta?._id || ctx.savedDataSets?.[0]?._id || "";
   if (!ctx.connectWorkspace) {
@@ -113,7 +115,7 @@ export function startKalshiPolymarketCompareDashboard(ctx) {
   ctx.setRightPanelTab?.("dashboard");
   ctx.setRightPanelOpen?.(true);
   ctx.setActiveChartDashboardId?.(null);
-  ctx.setChartDashboardDraft?.({
+  const base = {
     dashboard_name: KALSHI_POLYMARKET_COMPARE_DEFAULT_NAME,
     seo_title: KALSHI_POLYMARKET_COMPARE_DEFAULT_NAME,
     tags: ["kalshi", "polymarket", "comparison"],
@@ -125,6 +127,7 @@ export function startKalshiPolymarketCompareDashboard(ctx) {
     data_set_id: dataSetId ? String(dataSetId) : "",
     public_slug: "",
     is_public: false,
-  });
+  };
+  ctx.setChartDashboardDraft?.(pair ? applyComparePairToDraft(base, pair) : base);
   ctx.requestConnectAnalyzeScroll?.();
 }

@@ -10,6 +10,7 @@ import { JoinSourceFields } from "@/components/dashboardComposer/integrationAttr
 import { KALSHI_LIVE_MARKET_JOINS } from "@/components/dashboardComposer/integrationBuildCatalog";
 import { defaultJoinWindowFilters } from "@/components/dashboardComposer/kalshiLiveDirectScope";
 import { polymarketLiveMarketJoins, polymarketPickFromSuggestion } from "@/components/dashboardComposer/polymarketLiveBuild";
+import { CodeComparison } from "@/components/magicui/code-comparison";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 import {
   compareResolutionRulesViaApi,
@@ -42,7 +43,7 @@ function choiceClass(on) {
   );
 }
 
-function MatchPills({ score, tier }) {
+export function MatchPills({ score, tier }) {
   return (
     <>
       <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground">
@@ -64,7 +65,7 @@ function MatchPills({ score, tier }) {
   );
 }
 
-function LiveJoinList({ choices, selected, onToggle, windows, onWindow, life = null, withWindows = true }) {
+export function LiveJoinList({ choices, selected, onToggle, windows, onWindow, life = null, withWindows = true }) {
   return (
     <div className="space-y-1.5">
       {choices.map((item) => {
@@ -370,22 +371,26 @@ export function KalshiVsPolymarketEnrichPanel({
         ) : null}
         {compareError ? <p className="text-[11px] text-rose-600 dark:text-rose-300">{compareError}</p> : null}
         {rulesPair ? (
-          <>
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#28CC95]">Kalshi</p>
-              <p className="mt-0.5 text-[12px] font-medium text-foreground">{rulesPair.kalshi?.title || "—"}</p>
-              <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground">
-                {rulesPair.kalshi?.rules || "No rules text on this record."}
-              </p>
+          <div className="space-y-2">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#28CC95]">Kalshi</p>
+                <p className="mt-0.5 text-[12px] font-medium text-foreground">{rulesPair.kalshi?.title || "—"}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#2E5CFF]">Polymarket</p>
+                <p className="mt-0.5 text-[12px] font-medium text-foreground">{rulesPair.polymarket?.title || "—"}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#2E5CFF]">Polymarket</p>
-              <p className="mt-0.5 text-[12px] font-medium text-foreground">{rulesPair.polymarket?.title || "—"}</p>
-              <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground">
-                {rulesPair.polymarket?.rules || "No description / rules text on this record."}
-              </p>
-            </div>
-          </>
+            <CodeComparison
+              beforeCode={rulesPair.kalshi?.rules || "No rules text on this record."}
+              afterCode={rulesPair.polymarket?.rules || "No description / rules text on this record."}
+              beforeLabel="Kalshi"
+              afterLabel="Polymarket"
+              filename="resolution-rules.txt"
+              className="text-[11px]"
+            />
+          </div>
         ) : null}
         {compareResult ? (
           <div className="space-y-2 rounded-lg border border-border/70 bg-muted/20 px-2.5 py-2">

@@ -60,7 +60,7 @@ import {
   useKalshiHistoricalCutoffDisplay,
 } from "@/hooks/useKalshiHistoricalCutoffDisplay";
 import { KALSHI_VS_POLYMARKET_PATH } from "@/lib/kalshiVsPolymarketLanding";
-import { startKalshiPolymarketCompareDashboard } from "@/lib/kalshiPolymarketCompareDashboard";
+import { openKalshiVsPolymarketFastTrack } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
 import { isLandingExploreSurface } from "@/lib/landingDemoExplore";
 
 /** Wireframe order + News API (platform integration roadmap). */
@@ -814,8 +814,8 @@ export default function ConnectDataStep1({
   const activate = onActivateWorkspace || requestConnectWorkspace;
 
   const openKalshiPolymarketCompareBoilerplate = useCallback(() => {
-    startKalshiPolymarketCompareDashboard(context);
-  }, [context]);
+    openKalshiVsPolymarketFastTrack();
+  }, []);
 
   const connectFlowStep = useMemo(
     () =>

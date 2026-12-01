@@ -40,6 +40,9 @@ import {
 } from "@/lib/landingDemoSession";
 import { retryImport } from "@/lib/retryImport";
 import { cn } from "@/lib/utils";
+import {
+  KalshiVsPolymarketFastTrackDialog,
+} from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
 
 const loadBuildWorkspace = () => import("@/components/dashboardComposer/integrationBuildWorkspace");
 
@@ -1082,6 +1085,7 @@ export function IntegrationConnectLandingDemo({
 export function IntegrationConnectProvider({ children, inlineStart = false, inlineOnly = false }) {
   const [open, setOpen] = useState(false);
   const [inlineOpen, setInlineOpen] = useState(inlineStart);
+  const [compareOpen, setCompareOpen] = useState(false);
   /** Set from `/dashboard?recipe=` or `?integration=` (members arriving from a site demo); first open only. */
   const [arrival, setArrival] = useState(null);
 
@@ -1128,6 +1132,13 @@ export function IntegrationConnectProvider({ children, inlineStart = false, inli
     }
   }, [inlineOnly]);
 
+  useEffect(() => {
+    if (inlineOnly) return undefined;
+    const openCompare = () => setCompareOpen(true);
+    window.addEventListener("lychee:kalshi-vs-polymarket-fast-track", openCompare);
+    return () => window.removeEventListener("lychee:kalshi-vs-polymarket-fast-track", openCompare);
+  }, [inlineOnly]);
+
   const onDialogOpenChange = useCallback((next) => {
     setOpen(next);
     if (!next) setArrival(null);
@@ -1139,8 +1150,10 @@ export function IntegrationConnectProvider({ children, inlineStart = false, inli
       close: () => {
         setOpen(false);
         setInlineOpen(false);
+        setCompareOpen(false);
         setArrival(null);
       },
+      openKalshiVsPolymarketFastTrack: () => setCompareOpen(true),
       inlineOpen,
     }),
     [inlineOnly, inlineOpen],
@@ -1154,6 +1167,9 @@ export function IntegrationConnectProvider({ children, inlineStart = false, inli
         startIntegrationId={arrival?.integrationId || null}
         takeRecipeRequests={!!arrival?.recipe}
       />
+      {!inlineOnly ? (
+        <KalshiVsPolymarketFastTrackDialog open={compareOpen} onOpenChange={setCompareOpen} />
+      ) : null}
     </IntegrationConnectContext.Provider>
   );
 }

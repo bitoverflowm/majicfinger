@@ -12,12 +12,12 @@ import { useMyStateV2 } from "@/context/stateContextV2";
 import { useUser } from "@/lib/hooks";
 import { connectHomeAnySheetHasData } from "@/lib/connectHomePullDestination";
 import { isLandingExploreSurface } from "@/lib/landingDemoExplore";
-import { startKalshiPolymarketCompareDashboard } from "@/lib/kalshiPolymarketCompareDashboard";
 import { launchShellProduct } from "@/lib/projectsShellLaunch";
 import { SHELL_PRODUCT_TABS } from "@/components/projects/projectsShellProducts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
+import { openKalshiVsPolymarketFastTrack } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
 import { WorkspaceStartTabs } from "@/components/dashboardComposer/workspaceStartTabBar";
 
 const CHART_LOCKED_TIP = "Upload or connect data before adding a chart.";
@@ -118,9 +118,13 @@ export function BlankDashboardEmpty() {
   const openProjectShortcut = (id) => {
     if (busyId) return;
     if (id === "kalshi-vs-polymarket") {
-      // In-place fast track: same Connect boilerplate compare dashboard as Integration home.
+      // Opinionated modal flow (dual explore → match → rules → pull → place).
       ctx?.setViewing?.("connectDataHome");
-      startKalshiPolymarketCompareDashboard(ctx);
+      if (typeof connect?.openKalshiVsPolymarketFastTrack === "function") {
+        connect.openKalshiVsPolymarketFastTrack();
+      } else {
+        openKalshiVsPolymarketFastTrack();
+      }
       return;
     }
     void openShellProduct({
