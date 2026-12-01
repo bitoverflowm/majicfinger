@@ -31,6 +31,9 @@ export function chartSpecsForSheet(sheet, forcedView) {
   if (orderBook) return defaultOrderBookCharts(base);
   const chartView = requested || (resolved.view === "table" ? "" : resolved.view);
   if (!requested && SHEET_ONLY.has(chartView)) return [];
+  // One-row Find markets (and other markets:one) resolve to overview. Keep that
+  // on the sheet — do not place the "… chart" / OVERVIEW card on the canvas.
+  if (!requested && chartView === "overview" && dataset?.datasetType === "markets") return [];
   const statCards = chartView === "stat-cards";
   const columnIds = new Set((sheet?.columns || []).map((column) => columnKey(column)));
   const outcomeTrades =

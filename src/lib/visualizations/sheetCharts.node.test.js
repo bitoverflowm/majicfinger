@@ -456,6 +456,29 @@ assert.equal(kalshiLiveMarkets.fields.value, "volume_24h_fp");
 assert.equal(kalshiLiveMarkets.units.volume, "contracts");
 assert.equal(volumeLabel(kalshiLiveMarkets), "24h volume");
 assert.deepEqual(chartSpecsForSheet(kalshiLiveSheet).map((chart) => chart.chartView), ["treemap"]);
+const oneKalshiLiveMarket = { ...kalshiLiveSheet, title: "Find markets", records: [kalshiLiveSheet.records[0]] };
+assert.equal(
+  resolveVisualization(describeSheet(oneKalshiLiveMarket), {
+    columnIds: oneKalshiLiveMarket.columns.map((column) => column.id),
+  }).view,
+  "overview",
+);
+assert.equal(chartSpecsForSheet(oneKalshiLiveMarket).length, 0, "one-row Find markets skips the overview chart card");
+assert.deepEqual(
+  chartSpecsForSheet(oneKalshiLiveMarket, "overview").map((chart) => chart.chartView),
+  ["overview"],
+  "forced overview still opens when asked",
+);
+const onePolyMarket = {
+  type: "sheet",
+  title: "Find markets",
+  table: "getMarkets",
+  integrationId: "polymarket",
+  columns: ["conditionId", "question", "volume24hr", "closed"].map((id) => ({ id })),
+  records: [{ conditionId: "0xabc", question: "Will the Fed cut?", volume24hr: 1200000, closed: false }],
+};
+assert.equal(chartSpecsForSheet(onePolyMarket).length, 0);
+assert.deepEqual(chartSpecsForSheet({ ...onePolyMarket, records: [...onePolyMarket.records, { conditionId: "0xdef", question: "Will Xi leave?", volume24hr: 800000, closed: true }] }).map((chart) => chart.chartView), ["treemap"]);
 const kalshiLiveModel = volumeTreemapModel(kalshiLiveSheet, kalshiLiveMarkets);
 assert.deepEqual(kalshiLiveModel.tiles.map((tile) => tile.label), ["70° to 71°", "72° to 73°", "KXHIGHNY-26OCT17-T74"]);
 assert.deepEqual(kalshiLiveModel.tiles.map((tile) => tile.value), [0, 0, 0]);
