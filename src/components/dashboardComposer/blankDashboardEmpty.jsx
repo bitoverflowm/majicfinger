@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BarChart3, Database, LayoutGrid, Table2, Type } from "lucide-react";
+import { BarChart3, Database, Table2, Type } from "lucide-react";
 import {
   Tooltip,
   TooltipContent,
@@ -137,9 +137,6 @@ export function BlankDashboardEmpty() {
   return (
     <div className="pointer-events-auto flex min-h-0 flex-1 items-center justify-center px-6 pb-24">
       <div className="flex w-full max-w-3xl flex-col items-center rounded-xl border border-border/70 bg-background px-8 py-10 text-center shadow-sm">
-        <div className="mb-5 flex size-14 items-center justify-center rounded-full bg-muted/70 text-muted-foreground">
-          <LayoutGrid className="size-6" strokeWidth={1.75} aria-hidden />
-        </div>
         <TooltipProvider delayDuration={200}>
           <div className="flex w-full flex-col items-center gap-4">
             <p className="text-balance text-lg font-semibold tracking-tight text-foreground">
