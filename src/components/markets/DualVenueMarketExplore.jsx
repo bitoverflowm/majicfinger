@@ -70,13 +70,11 @@ export function DualVenueMarketExplore({
   const [category, setCategory] = useState("");
   const [view, setView] = useState(defaultView === "list" || defaultView === "calendar" ? defaultView : "cards");
   const [markets, setMarkets] = useState([]);
-  const [counts, setCounts] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [resetKey, setResetKey] = useState(0);
   const [query, setQuery] = useState("");
   const [searchMarkets, setSearchMarkets] = useState([]);
-  const [searchCounts, setSearchCounts] = useState(null);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [searchHint, setSearchHint] = useState("");
@@ -117,7 +115,6 @@ export function DualVenueMarketExplore({
           throw new Error(typeof body?.error === "string" ? body.error : "Could not load markets");
         }
         setMarkets(Array.isArray(body?.markets) ? body.markets : []);
-        setCounts(body?.counts && typeof body.counts === "object" ? body.counts : null);
         setResetKey((value) => value + 1);
       } catch (err) {
         if (signal?.aborted || err?.name === "AbortError") return;
@@ -177,13 +174,11 @@ export function DualVenueMarketExplore({
           throw new Error(typeof body?.error === "string" ? body.error : "Search failed");
         }
         setSearchMarkets(Array.isArray(body?.markets) ? body.markets : []);
-        setSearchCounts(body?.counts && typeof body.counts === "object" ? body.counts : null);
         setSearchHint(typeof body?.hint === "string" ? body.hint : "");
         setResetKey((value) => value + 1);
       } catch (err) {
         if (ac.signal.aborted || err?.name === "AbortError" || mySeq !== searchSeq.current) return;
         setSearchMarkets([]);
-        setSearchCounts(null);
         setSearchError(err instanceof Error ? err.message : "Search failed");
       } finally {
         if (mySeq === searchSeq.current) setSearchLoading(false);
