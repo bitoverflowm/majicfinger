@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
+import { motion } from "framer-motion";
+import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 
 import { KalshiLiveEmbeddingSearch } from "@/components/connectData/KalshiLiveEmbeddingSearch";
 import { PolymarketLiveSearch } from "@/components/connectData/polymarketLive/PolymarketLiveSearch";
@@ -139,53 +140,29 @@ function asPolyDemoMarket(market) {
   };
 }
 
-function chipClass(on) {
-  return cn(
-    "inline-flex h-7 items-center rounded-full border px-2.5 text-[11px] font-medium transition-colors",
-    on
-      ? "border-foreground/20 bg-foreground text-background"
-      : "border-border/70 bg-background text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-  );
-}
+/** Subtle MagicUI-style progress bar keyed to wizard step (Explore → Place). */
+function StepProgress({ step }) {
+  const index = Math.max(0, STEPS.findIndex((row) => row.id === step));
+  const progress = STEPS.length <= 1 ? 1 : (index + 1) / STEPS.length;
+  const label = STEPS[index]?.label || "Explore";
 
-function StepRail({ step, onJump }) {
-  const index = STEPS.findIndex((row) => row.id === step);
   return (
-    <ol className="flex flex-wrap items-center gap-1.5" aria-label="Compare steps">
-      {STEPS.map((row, i) => {
-        const done = i < index;
-        const current = row.id === step;
-        return (
-          <li key={row.id} className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={i > index}
-              onClick={() => onJump?.(row.id)}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors",
-                current
-                  ? "bg-foreground text-background"
-                  : done
-                    ? "bg-muted text-foreground hover:bg-muted/80"
-                    : "text-muted-foreground",
-                i > index && "cursor-default opacity-50",
-              )}
-            >
-              <span
-                className={cn(
-                  "inline-flex size-4 items-center justify-center rounded-full text-[10px]",
-                  current ? "bg-background/20" : done ? "bg-foreground/10" : "bg-muted",
-                )}
-              >
-                {done ? <Check className="size-2.5" /> : i + 1}
-              </span>
-              {row.label}
-            </button>
-            {i < STEPS.length - 1 ? <span className="text-muted-foreground/50">/</span> : null}
-          </li>
-        );
-      })}
-    </ol>
+    <div
+      className="pointer-events-none absolute inset-x-0 top-0 z-10"
+      role="progressbar"
+      aria-valuemin={1}
+      aria-valuemax={STEPS.length}
+      aria-valuenow={index + 1}
+      aria-label={`Step ${index + 1} of ${STEPS.length}: ${label}`}
+    >
+      <div className="h-px w-full bg-border/60" />
+      <motion.div
+        className="absolute inset-x-0 top-0 h-[2px] origin-left bg-gradient-to-r from-[#2E5CFF] via-[#5B8CFF] to-[#28CC95]"
+        initial={false}
+        animate={{ scaleX: progress }}
+        transition={{ type: "spring", stiffness: 280, damping: 32, mass: 0.6 }}
+      />
+    </div>
   );
 }
 
@@ -915,24 +892,15 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
         }}
         overlayClassName="z-[560] bg-black/40"
         className={cn(
-          "z-[560] flex h-[min(900px,94vh)] w-[min(1180px,calc(100vw-1.5rem))] max-w-none flex-col gap-0 overflow-hidden border-border/70 p-0 shadow-xl sm:rounded-2xl",
+          "relative z-[560] flex h-[min(900px,94vh)] w-[min(1180px,calc(100vw-1.5rem))] max-w-none flex-col gap-0 overflow-hidden border-border/70 p-0 shadow-xl sm:rounded-2xl",
         )}
       >
+        <StepProgress step={step} />
         <div className="flex items-start gap-3 border-b border-border/70 px-5 py-3.5 pr-12">
-          <div className="min-w-0 flex-1 space-y-1">
+          <div className="min-w-0 flex-1">
             <DialogTitle className="text-[15px] font-semibold tracking-tight text-foreground">
               Kalshi vs Polymarket
             </DialogTitle>
-            <div className="pt-1">
-              <StepRail
-                step={step}
-                onJump={(id) => {
-                  const target = STEPS.findIndex((row) => row.id === id);
-                  const current = STEPS.findIndex((row) => row.id === step);
-                  if (target >= 0 && target <= current) setStep(id);
-                }}
-              />
-            </div>
           </div>
         </div>
 
