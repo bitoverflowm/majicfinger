@@ -1,20 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  BarChart3,
-  BookOpen,
-  Columns2,
-  Database,
-  Globe2,
-  LayoutDashboard,
-  LayoutGrid,
-  LineChart,
-  Plug,
-  Table2,
-  Type,
-  Users,
-} from "lucide-react";
+import { BarChart3, Database, LayoutGrid, Table2, Type } from "lucide-react";
 import {
   Tooltip,
   TooltipContent,
@@ -26,7 +13,8 @@ import { useUser } from "@/lib/hooks";
 import { connectHomeAnySheetHasData } from "@/lib/connectHomePullDestination";
 import { isLandingExploreSurface } from "@/lib/landingDemoExplore";
 import { startKalshiPolymarketCompareDashboard } from "@/lib/kalshiPolymarketCompareDashboard";
-import { launchShellProduct, SHELL_PRODUCTS } from "@/lib/projectsShellLaunch";
+import { launchShellProduct } from "@/lib/projectsShellLaunch";
+import { SHELL_PRODUCT_TABS } from "@/components/projects/projectsShellProducts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
@@ -34,16 +22,6 @@ import { WorkspaceStartTabs } from "@/components/dashboardComposer/workspaceStar
 
 const CHART_LOCKED_TIP = "Upload or connect data before adding a chart.";
 const TEXT_COMING_SOON_TIP = "Coming soon";
-
-const PROJECT_SHORTCUT_ICONS = {
-  "war-room": Globe2,
-  historical: BookOpen,
-  present: LayoutDashboard,
-  markets: LineChart,
-  holders: Users,
-  "kalshi-vs-polymarket": Columns2,
-  integrations: Plug,
-};
 
 function ActionButton({ icon: Icon, label, onClick, filled, disabled, tip }) {
   const button = (
@@ -75,6 +53,24 @@ function ActionButton({ icon: Icon, label, onClick, filled, disabled, tip }) {
         {tip}
       </TooltipContent>
     </Tooltip>
+  );
+}
+
+/** Same pill + colored icon chip as Projects product tabs (`ProjectsProductTabs`). */
+function ProjectShortcutButton({ tab, label, disabled, onClick }) {
+  const Icon = tab.icon;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.06] bg-muted/60 px-2.5 text-[12px] font-medium text-foreground shadow-sm transition hover:bg-muted disabled:opacity-60 dark:border-white/10 dark:bg-white/[0.06]"
+    >
+      <span className={cn("inline-flex size-5 items-center justify-center rounded-md", tab.chip, tab.tint)}>
+        <Icon className="size-3" aria-hidden />
+      </span>
+      <span className="whitespace-nowrap">{label}</span>
+    </button>
   );
 }
 
@@ -149,18 +145,17 @@ export function BlankDashboardEmpty() {
             <div
               role="toolbar"
               aria-label="Project shortcuts"
-              className="flex flex-wrap items-center justify-center gap-2"
+              className="flex flex-wrap items-center justify-center gap-1.5"
             >
-              {SHELL_PRODUCTS.map((product) => {
-                const Icon = PROJECT_SHORTCUT_ICONS[product.id] || LayoutDashboard;
-                const opening = busyId === product.id;
+              {SHELL_PRODUCT_TABS.map((tab) => {
+                const opening = busyId === tab.id;
                 return (
-                  <ActionButton
-                    key={product.id}
-                    icon={Icon}
-                    label={opening ? "Opening…" : product.label}
+                  <ProjectShortcutButton
+                    key={tab.id}
+                    tab={tab}
+                    label={opening ? "Opening…" : tab.label}
                     disabled={!!busyId}
-                    onClick={() => openProjectShortcut(product.id)}
+                    onClick={() => openProjectShortcut(tab.id)}
                   />
                 );
               })}

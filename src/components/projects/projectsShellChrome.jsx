@@ -7,17 +7,11 @@ import {
   Bell,
   BookOpen,
   ChevronDown,
-  Columns2,
-  Globe2,
   GraduationCap,
-  LayoutDashboard,
-  LineChart,
   LogOut,
   Moon,
   Newspaper,
   Sun,
-  Users,
-  Plug,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -37,25 +31,13 @@ import {
   userHasDashboardAccess,
 } from "@/lib/membershipAccess";
 import { fastLogout } from "@/lib/fastLogout";
-import { launchShellProduct, SHELL_PRODUCTS } from "@/lib/projectsShellLaunch";
+import { launchShellProduct } from "@/lib/projectsShellLaunch";
+import { SHELL_PRODUCT_TABS } from "@/components/projects/projectsShellProducts";
 import { cn } from "@/lib/utils";
 
 const ALERTS_KEY = "lychee:projectsShell:alertsRead";
 
-const PRODUCT_TAB_STYLE = {
-  "war-room": { icon: Globe2, tint: "text-[#0d99ff]", chip: "bg-[#0d99ff]/15" },
-  historical: { icon: BookOpen, tint: "text-[#a259ff]", chip: "bg-[#a259ff]/15" },
-  present: { icon: LayoutDashboard, tint: "text-[#f24e1e]", chip: "bg-[#f24e1e]/15" },
-  markets: { icon: LineChart, tint: "text-[#14ae5c]", chip: "bg-[#14ae5c]/15" },
-  holders: { icon: Users, tint: "text-[#e6a919]", chip: "bg-[#e6a919]/15" },
-  "kalshi-vs-polymarket": { icon: Columns2, tint: "text-[#2E5CFF]", chip: "bg-gradient-to-r from-[#28CC95]/20 to-[#2E5CFF]/20" },
-  integrations: { icon: Plug, tint: "text-[#0d99ff]", chip: "bg-[#0d99ff]/12" },
-};
-
-const PRODUCT_TABS = SHELL_PRODUCTS.map((product) => ({
-  ...product,
-  ...(PRODUCT_TAB_STYLE[product.id] || PRODUCT_TAB_STYLE.integrations),
-}));
+const PRODUCT_TABS = SHELL_PRODUCT_TABS;
 
 const SIDEBAR_LINKS = [
   { href: "/university", label: "University", icon: GraduationCap },
