@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, Database, Eraser, MousePointer2, Table2, Type, Upload } from "lucide-react";
+import { BarChart3, Database, Eraser, MousePointer2, Plus, Table2, Type, Upload } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,11 +26,45 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useMyStateV2 } from "@/context/stateContextV2";
+import { useUser } from "@/lib/hooks";
+import { startKalshiPolymarketCompareDashboard } from "@/lib/kalshiPolymarketCompareDashboard";
+import { launchShellProduct } from "@/lib/projectsShellLaunch";
+import { SHELL_PRODUCT_TABS } from "@/components/projects/projectsShellProducts";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { EXPORT_TIP_ID, HAND_TIP_ID, HandToolFeatureTip } from "@/components/dashboardComposer/buildFeatureTips";
 import { HandToolIcon } from "@/components/dashboardComposer/handToolIcon";
 import { useFeatureTipDismissal } from "@/components/ui/feature-tip";
+
+/** Same product shortcuts as blank-dashboard empty state (no Integrations). */
+const PROJECT_SHORTCUTS = SHELL_PRODUCT_TABS.filter((tab) => tab.id !== "integrations");
+
+async function openShellProduct({ id, userId, onMembershipRequired, setBusyId }) {
+  if (!id) return;
+  setBusyId?.(id);
+  try {
+    const result = await launchShellProduct({ id, userId });
+    if (!result.ok) {
+      if (result.status === 402) onMembershipRequired?.(result.message);
+      else {
+        const { toast } = await import("sonner");
+        toast.error(result.message || "Could not open that product.");
+      }
+      return;
+    }
+    window.location.assign(result.href);
+  } finally {
+    setBusyId?.("");
+  }
+}
+
+function membershipToast(message) {
+  return import("sonner").then(({ toast }) => {
+    toast.error(message || "Saving more projects needs a membership.", {
+      action: { label: "See plans", onClick: () => window.location.assign("/dashboard?view=billing") },
+    });
+  });
+}
 
 const TOOLS = [
   { id: "select", label: "Selection tool", icon: MousePointer2, action: "tool", tool: "select" },
@@ -47,6 +81,8 @@ export function WorkspaceDock() {
   const ctx = useMyStateV2();
   const canvas = useWorkspaceCanvas();
   const connect = useIntegrationConnect();
+  const user = useUser();
+  const userId = user?.userId || "";
   const tool = canvas?.tool || "select";
   const handButtonRef = useRef(null);
   const exportTip = useFeatureTipDismissal(EXPORT_TIP_ID);
@@ -61,6 +97,7 @@ export function WorkspaceDock() {
     handTip.dismissed === false;
   const [handTipOpen, setHandTipOpen] = useState(false);
   const [clearPromptOpen, setClearPromptOpen] = useState(false);
+  const [projectBusyId, setProjectBusyId] = useState("");
   useEffect(() => {
     if (!handTipDue) {
       setHandTipOpen(false);
@@ -83,6 +120,22 @@ export function WorkspaceDock() {
   const confirmClearTab = () => {
     setClearPromptOpen(false);
     void canvas?.clearTab?.();
+  };
+
+  const openProjectShortcut = (id) => {
+    if (projectBusyId) return;
+    if (id === "kalshi-vs-polymarket") {
+      // In-place fast track: same Connect boilerplate compare dashboard as blank-dashboard.
+      ctx?.setViewing?.("connectDataHome");
+      startKalshiPolymarketCompareDashboard(ctx);
+      return;
+    }
+    void openShellProduct({
+      id,
+      userId,
+      onMembershipRequired: (message) => void membershipToast(message),
+      setBusyId: setProjectBusyId,
+    });
   };
 
   return (
@@ -111,6 +164,12 @@ export function WorkspaceDock() {
               <div key={item.id} className="flex items-center">
                 {item.id === "sheet" || item.id === "export" ? (
                   <span className="mx-1 h-5 w-px bg-black/10 dark:bg-white/15" aria-hidden />
+                ) : null}
+                {item.id === "sheet" ? (
+                  <ProjectShortcutsMenu
+                    busyId={projectBusyId}
+                    onOpenShortcut={openProjectShortcut}
+                  />
                 ) : null}
                 {item.id === "chart" && sheetCount > 0 && !item.comingSoon ? (
                   <ChartToolMenu canvas={canvas} />
@@ -179,6 +238,58 @@ export function WorkspaceDock() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+function ProjectShortcutsMenu({ busyId, onOpenShortcut }) {
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="Open project"
+              aria-disabled={!!busyId || undefined}
+              disabled={!!busyId}
+              className={cn(
+                "inline-flex size-8 items-center justify-center rounded-[8px] text-neutral-700 transition-colors dark:text-neutral-200",
+                busyId
+                  ? "cursor-not-allowed opacity-40"
+                  : "hover:bg-black/[0.05] dark:hover:bg-white/10",
+              )}
+            >
+              <Plus className="size-[18px]" strokeWidth={1.75} aria-hidden />
+            </button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={8} className="!z-[520] text-xs">
+          Open project
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent side="top" align="center" sideOffset={12} className="z-[520] min-w-56">
+        {PROJECT_SHORTCUTS.map((tab) => {
+          const Icon = tab.icon;
+          const opening = busyId === tab.id;
+          return (
+            <DropdownMenuItem
+              key={tab.id}
+              disabled={!!busyId}
+              className="gap-2 text-[13px]"
+              onSelect={(event) => {
+                event.preventDefault();
+                onOpenShortcut?.(tab.id);
+              }}
+            >
+              <span className={cn("inline-flex size-5 items-center justify-center rounded-md", tab.chip, tab.tint)}>
+                <Icon className="size-3" aria-hidden />
+              </span>
+              {opening ? "Opening…" : tab.label}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
