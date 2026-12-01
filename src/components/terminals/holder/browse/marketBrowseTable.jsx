@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Check, Trash2 } from "lucide-react";
+import { VenueTag } from "@/components/warRoom/VenueTag";
 import { cn } from "@/lib/utils";
 import { cachedStats, closeAt, competitiveQuote, displayTags, withStats } from "./marketBrowseFeeds";
 
@@ -225,6 +226,10 @@ export function NewBadge() {
   );
 }
 
+function browseMarketKey(market) {
+  return String(market?.id || market?.conditionId || "").trim();
+}
+
 export function Closes({ market, now }) {
   if (market.closed || market.closedAt) {
     const at = market.closedAt;
@@ -285,8 +290,11 @@ function MarketRow({ market: base, top, now, live, arrivedAt, resolvedOutcome, o
       <div role="cell" className="flex min-w-0 items-center gap-3 pl-3 pr-2">
         <MarketIcon market={market} />
         <span className="min-w-0">
-          <span className="block truncate font-medium text-foreground" title={market.question}>
-            {market.question || market.slug}
+          <span className="flex min-w-0 items-center gap-1.5">
+            {market.venue ? <VenueTag venue={market.venue} /> : null}
+            <span className="block min-w-0 truncate font-medium text-foreground" title={market.question}>
+              {market.question || market.slug}
+            </span>
           </span>
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
             {fresh ? <NewBadge /> : null}
@@ -448,19 +456,22 @@ export function MarketBrowseTable({ markets, live, arrivals, resolved, onPick, o
         </div>
         {markets.length ? (
           <div role="rowgroup" className="relative" style={{ height: markets.length * ROW_HEIGHT }}>
-            {visible.map((market, offset) => (
-              <MarketRow
-                key={market.conditionId}
-                market={market}
-                top={(start + offset) * ROW_HEIGHT}
-                now={now}
-                live={live}
-                arrivedAt={arrivals.get(market.conditionId)}
-                resolvedOutcome={resolved.get(market.conditionId)}
-                onPick={onPick}
-                showQuote={showQuote}
-              />
-            ))}
+            {visible.map((market, offset) => {
+              const key = browseMarketKey(market);
+              return (
+                <MarketRow
+                  key={key}
+                  market={market}
+                  top={(start + offset) * ROW_HEIGHT}
+                  now={now}
+                  live={live}
+                  arrivedAt={arrivals.get(market.conditionId) || arrivals.get(key)}
+                  resolvedOutcome={resolved.get(market.conditionId) || resolved.get(key)}
+                  onPick={onPick}
+                  showQuote={showQuote}
+                />
+              );
+            })}
           </div>
         ) : (
           <div className="flex h-40 items-center justify-center gap-2 text-[12px] text-muted-foreground">{empty}</div>

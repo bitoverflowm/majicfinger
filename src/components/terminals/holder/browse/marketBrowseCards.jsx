@@ -1,5 +1,6 @@
 "use client";
 
+import { VenueTag } from "@/components/warRoom/VenueTag";
 import { cn } from "@/lib/utils";
 import {
   Closes,
@@ -15,6 +16,10 @@ import {
   useBrowseScroll,
   useReportVisible,
 } from "./marketBrowseTable";
+
+function browseMarketKey(market) {
+  return String(market?.id || market?.conditionId || "").trim();
+}
 
 const CARD_HEIGHT = 196;
 const CARD_MIN_WIDTH = 248;
@@ -64,9 +69,12 @@ function MarketCard({ market: base, now, live, arrivedAt, resolvedOutcome, onPic
       <div className="flex min-w-0 items-start gap-2.5">
         <MarketIcon market={market} className="size-9" />
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-[13px] font-semibold leading-[18px] text-foreground" title={market.question}>
-            {market.question || market.slug}
-          </p>
+          <div className="flex min-w-0 items-start gap-1.5">
+            {market.venue ? <VenueTag venue={market.venue} className="mt-0.5" /> : null}
+            <p className="line-clamp-2 min-w-0 flex-1 text-[13px] font-semibold leading-[18px] text-foreground" title={market.question}>
+              {market.question || market.slug}
+            </p>
+          </div>
           {showQuote ? (
             <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
               {fresh ? <NewBadge /> : null}
@@ -188,18 +196,21 @@ export function MarketBrowseCards({ markets, live, arrivals, resolved, onPick, o
               className="absolute grid"
               style={{ top: PAD + row * rowHeight, left: PAD, right: PAD, gap: GAP, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
             >
-              {cards.map((market) => (
-                <MarketCard
-                  key={market.conditionId}
-                  market={market}
-                  now={now}
-                  live={live}
-                  arrivedAt={arrivals.get(market.conditionId)}
-                  resolvedOutcome={resolved.get(market.conditionId)}
-                  onPick={onPick}
-                  showQuote={showQuote}
-                />
-              ))}
+              {cards.map((market) => {
+                const key = browseMarketKey(market);
+                return (
+                  <MarketCard
+                    key={key}
+                    market={market}
+                    now={now}
+                    live={live}
+                    arrivedAt={arrivals.get(market.conditionId) || arrivals.get(key)}
+                    resolvedOutcome={resolved.get(market.conditionId) || resolved.get(key)}
+                    onPick={onPick}
+                    showQuote={showQuote}
+                  />
+                );
+              })}
             </div>
           ))}
         </div>

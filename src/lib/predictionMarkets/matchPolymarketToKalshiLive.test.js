@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import {
+  buildKalshiMatchQueryAlternatesFromPolymarket,
   buildKalshiMatchQueryFromPolymarket,
   findKalshiLiveMatchesForPolymarket,
   matchTierLabel,
+  parseWinElectionTitle,
   rankKalshiCandidatesForPolymarket,
   scorePolymarketKalshiMarketPair,
   tokenizeMatchText,
@@ -28,8 +30,21 @@ import {
     endDateIso: "2026-12-01T00:00:00Z",
   });
   assert.match(q, /Netanyahu/i);
-  assert.match(q, /Yes \/ No/);
+  // Generic Yes/No is omitted so the 128-char budget stays on the event.
+  assert.doesNotMatch(q, /outcomes Yes \/ No/);
   assert.match(q, /Politics/);
+}
+
+{
+  const parsed = parseWinElectionTitle(
+    "Will David Lisnard win the 2027 French presidential election?",
+  );
+  assert.equal(parsed?.candidate, "David Lisnard");
+  assert.match(String(parsed?.event), /French presidential election/i);
+  const alts = buildKalshiMatchQueryAlternatesFromPolymarket({
+    title: "Will David Lisnard win the 2027 French presidential election?",
+  });
+  assert.ok(alts.some((q) => /French presidential election/i.test(q)));
 }
 
 {
@@ -176,6 +191,43 @@ import {
   );
   assert.equal(result.candidates.length, 0);
   assert.match(String(result.emptyMessage), /Kalshi/i);
+}
+
+{
+  // Live Kalshi payload shape for KXFRENCHPRES-27-DLIS: full title + yes_subtitle,
+  // far close_ts, nearer expected_expiration_ts. Flatten used to prefer subtitle and
+  // close_ts, dropping this to tier none.
+  const poly = {
+    title: "Will David Lisnard win the 2027 French presidential election?",
+    outcomes: ["Yes", "No"],
+    tags: ["Politics", "Elections"],
+    endDate: "2027-04-30T00:00:00Z",
+    active: true,
+  };
+  const ranked = rankKalshiCandidatesForPolymarket(poly, [
+    {
+      ticker: "KXFRENCHPRES",
+      title: "Next French presidential election winner?",
+      eventTicker: "KXFRENCHPRES-27",
+      category: "Elections",
+      raw: { event_title: "Next French presidential election winner?" },
+      markets: [
+        {
+          ticker: "KXFRENCHPRES-27-DLIS",
+          title: "Will David Lisnard win the 2027 French presidential election?",
+          yes_sub_title: "David Lisnard",
+          status: "open",
+          close_ts: "2028-05-30T14:00:00Z",
+          expected_expiration_ts: "2027-05-31T14:00:00Z",
+        },
+      ],
+    },
+  ]);
+  assert.ok(ranked.length >= 1, "Lisnard French election should rank");
+  assert.equal(ranked[0].market.marketTicker, "KXFRENCHPRES-27-DLIS");
+  assert.match(ranked[0].market.title, /David Lisnard win/i);
+  assert.ok(["exact", "close", "related"].includes(ranked[0].tier));
+  assert.ok(ranked[0].score >= 0.35);
 }
 
 console.log("ok matchPolymarketToKalshiLive");

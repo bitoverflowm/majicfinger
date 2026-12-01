@@ -151,7 +151,21 @@ export function MarketBrowseCalendar({ markets, closedFeed, ...tableProps }) {
               </span>
               {!outside
                 ? list.slice(0, PREVIEWS).map((market) => (
-                    <span key={market.conditionId} className="flex min-w-0 items-center gap-1 rounded bg-background/80 px-1 py-0.5 text-[10.5px] leading-tight text-foreground shadow-[0_0_0_1px_rgb(0_0_0/0.04)]">
+                    <span
+                      key={String(market.id || market.conditionId || "")}
+                      className="flex min-w-0 items-center gap-1 rounded bg-background/80 px-1 py-0.5 text-[10.5px] leading-tight text-foreground shadow-[0_0_0_1px_rgb(0_0_0/0.04)]"
+                    >
+                      {market.venue ? (
+                        <span
+                          className={
+                            market.venue === "kalshi"
+                              ? "shrink-0 text-[9px] font-semibold uppercase tracking-wide text-[#28CC95]"
+                              : "shrink-0 text-[9px] font-semibold uppercase tracking-wide text-[#2E5CFF]"
+                          }
+                        >
+                          {market.venue === "kalshi" ? "K" : "P"}
+                        </span>
+                      ) : null}
                       {market.icon ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={market.icon} alt="" loading="lazy" className="size-3 shrink-0 rounded-sm object-contain" />

@@ -142,12 +142,35 @@ function parseTimeMs(value) {
  * @param {Record<string, unknown>} polymarket
  * @returns {string}
  */
+/**
+ * Pull "Will {Candidate} win the {Election}?" → election event phrase for a
+ * second embedding query (candidate-only titles poison series ranking).
+ * @param {string} title
+ * @returns {{ candidate: string; event: string } | null}
+ */
+export function parseWinElectionTitle(title) {
+  const raw = str(title);
+  if (!raw) return null;
+  const match = raw.match(
+    /^will\s+(.+?)\s+win\s+(?:the\s+)?(.+?)(?:\?|$)/i,
+  );
+  if (!match) return null;
+  const candidate = str(match[1]);
+  const event = str(match[2]).replace(/\?+\s*$/, "");
+  if (!candidate || !event || event.length < 8) return null;
+  return { candidate, event };
+}
+
 export function buildKalshiMatchQueryFromPolymarket(polymarket) {
   const market = polymarket && typeof polymarket === "object" ? polymarket : {};
   const title = str(market.title || market.question || market.slug);
   const outcomes = Array.isArray(market.outcomes)
     ? market.outcomes.map((o) => str(o)).filter(Boolean)
     : [];
+  // Prefer a concrete outcome label (e.g. candidate) over generic Yes/No.
+  const outcomeFocus = outcomes
+    .map((o) => str(o))
+    .filter((o) => o && !/^(yes|no)$/i.test(o));
   const tags = Array.isArray(market.tags)
     ? market.tags.map((t) => str(t)).filter(Boolean)
     : [];
@@ -162,7 +185,7 @@ export function buildKalshiMatchQueryFromPolymarket(polymarket) {
   // Kalshi embedding search rejects Query > 128 chars. Keep the title, then
   // append extras only while they still fit (do not pad with filler text).
   const extras = [
-    outcomes.length ? `outcomes ${outcomes.join(" / ")}` : "",
+    outcomeFocus.length ? `outcomes ${outcomeFocus.join(" / ")}` : "",
     category ? `category ${category}` : "",
     end ? `resolves ${end.slice(0, 10)}` : "",
   ].filter(Boolean);
@@ -173,6 +196,29 @@ export function buildKalshiMatchQueryFromPolymarket(polymarket) {
     if (next.length <= KALSHI_EMBEDDING_SEARCH_QUERY_MAX) query = next;
   }
   return query;
+}
+
+/**
+ * Alternate queries that surface the parent election/series when the full
+ * candidate title ranks the wrong series first.
+ * @param {Record<string, unknown>} polymarket
+ * @returns {string[]}
+ */
+export function buildKalshiMatchQueryAlternatesFromPolymarket(polymarket) {
+  const market = polymarket && typeof polymarket === "object" ? polymarket : {};
+  const title = str(market.title || market.question || market.slug);
+  const parsed = parseWinElectionTitle(title);
+  /** @type {string[]} */
+  const out = [];
+  if (parsed?.event) {
+    const eventQ = clipKalshiEmbeddingSearchQuery(parsed.event);
+    if (eventQ && isKalshiEmbeddingSearchEligible(eventQ)) out.push(eventQ);
+    if (parsed.candidate) {
+      const both = clipKalshiEmbeddingSearchQuery(`${parsed.candidate} ${parsed.event}`);
+      if (both && isKalshiEmbeddingSearchEligible(both) && both !== eventQ) out.push(both);
+    }
+  }
+  return out;
 }
 
 /**
@@ -237,11 +283,17 @@ export function flattenKalshiEmbeddingSuggestionsToMarkets(suggestions) {
       seen.add(marketTicker);
 
       const yesSub = str(row.yes_sub_title || row.yes_subtitle || row.subtitle);
-      const title =
-        yesSub ||
-        str(row.title) ||
-        suggestionTitle ||
-        marketTicker;
+      // Prefer the full market title when present. yes_subtitle alone ("David Lisnard")
+      // collapses election contracts and tanks Jaccard vs Polymarket win questions.
+      const rowTitle = str(row.title);
+      const title = rowTitle || yesSub || suggestionTitle || marketTicker;
+      const closeTime =
+        str(
+          row.expected_expiration_ts ||
+            row.expected_expiration_time ||
+            row.close_time ||
+            row.close_ts,
+        ) || undefined;
 
       out.push({
         marketTicker,
@@ -250,7 +302,7 @@ export function flattenKalshiEmbeddingSuggestionsToMarkets(suggestions) {
         seriesTicker: seriesTicker || undefined,
         category: category || undefined,
         status: str(row.status) || undefined,
-        closeTime: str(row.close_time || row.close_ts || row.expected_expiration_time) || undefined,
+        closeTime,
         yesSubtitle: yesSub || undefined,
         noSubtitle: str(row.no_sub_title || row.no_subtitle) || undefined,
         chancePct: impliedChancePctFromMarketRow(row),
@@ -296,6 +348,31 @@ export function scorePolymarketKalshiMarketPair(polymarket, kalshi) {
   if (titleOverlap >= 0.45) reasons.push("Strong title overlap");
   else if (titleOverlap >= 0.25) reasons.push("Partial title overlap");
   else warnings.push("Weak title overlap");
+
+  const parsedWin = parseWinElectionTitle(polyTitle);
+  const yesSub = str(kalshi.yesSubtitle || "");
+  if (parsedWin?.candidate && yesSub) {
+    const candTokens = tokenizeMatchText(parsedWin.candidate);
+    const yesTokens = tokenizeMatchText(yesSub);
+    const candOverlap = jaccard(candTokens, yesTokens);
+    if (candOverlap >= 0.66 || yesSub.toLowerCase() === parsedWin.candidate.toLowerCase()) {
+      score += 0.22;
+      reasons.push("Kalshi YES subtitle matches the Polymarket candidate");
+    }
+  }
+  if (parsedWin?.event) {
+    const eventTokens = tokenizeMatchText(parsedWin.event);
+    const seriesTokens = tokenizeMatchText(
+      [kalshi.suggestionTitle, kalshi.eventTitle, kalshi.seriesTicker, kalshi.category]
+        .filter(Boolean)
+        .join(" "),
+    );
+    const eventOverlap = jaccard(eventTokens, seriesTokens);
+    if (eventOverlap >= 0.35) {
+      score += 0.12;
+      reasons.push("Series/event aligns with the election phrasing");
+    }
+  }
 
   const shape = polymarketOutcomeShape(polymarket);
   if (!shape.isBinary) {
@@ -425,9 +502,13 @@ function isRecoverableKalshiMatchSearchError(err) {
  */
 export async function findKalshiLiveMatchesForPolymarket(polymarket, opts = {}) {
   const query = buildKalshiMatchQueryFromPolymarket(polymarket);
+  const alternates = buildKalshiMatchQueryAlternatesFromPolymarket(polymarket);
   const emptyMessage = KALSHI_NO_MATCH_MESSAGE;
+  const queries = [query, ...alternates].filter(
+    (q, index, all) => isKalshiEmbeddingSearchEligible(q) && all.indexOf(q) === index,
+  );
 
-  if (!isKalshiEmbeddingSearchEligible(query)) {
+  if (!queries.length) {
     return {
       query,
       candidates: [],
@@ -461,25 +542,33 @@ export async function findKalshiLiveMatchesForPolymarket(polymarket, opts = {}) 
       return body;
     });
 
-  let body;
-  try {
-    body = await fetchSuggestions(query, opts.signal);
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") throw err;
-    if (opts.signal?.aborted) throw err;
-    if (isRecoverableKalshiMatchSearchError(err)) {
-      return {
-        query,
-        candidates: [],
-        preselected: null,
-        requiresUserChoice: false,
-        emptyMessage,
-      };
+  /** @type {import("@/lib/kalshiLive/kalshiLiveEmbeddingSearch").KalshiEmbeddingSearchSuggestion[]} */
+  const mergedSuggestions = [];
+  const seenSeries = new Set();
+  let recoverableOnly = false;
+
+  for (const q of queries) {
+    try {
+      const body = await fetchSuggestions(q, opts.signal);
+      const suggestions = Array.isArray(body?.suggestions) ? body.suggestions : [];
+      for (const suggestion of suggestions) {
+        const key = str(suggestion?.ticker || suggestion?.eventTicker || suggestion?.title).toUpperCase();
+        if (key && seenSeries.has(key)) continue;
+        if (key) seenSeries.add(key);
+        mergedSuggestions.push(suggestion);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") throw err;
+      if (opts.signal?.aborted) throw err;
+      if (isRecoverableKalshiMatchSearchError(err)) {
+        recoverableOnly = true;
+        continue;
+      }
+      throw err;
     }
-    throw err;
   }
-  const suggestions = Array.isArray(body?.suggestions) ? body.suggestions : [];
-  const candidates = rankKalshiCandidatesForPolymarket(polymarket, suggestions);
+
+  const candidates = rankKalshiCandidatesForPolymarket(polymarket, mergedSuggestions);
 
   if (!candidates.length) {
     return {
@@ -487,7 +576,7 @@ export async function findKalshiLiveMatchesForPolymarket(polymarket, opts = {}) 
       candidates: [],
       preselected: null,
       requiresUserChoice: false,
-      emptyMessage,
+      emptyMessage: recoverableOnly && !mergedSuggestions.length ? emptyMessage : emptyMessage,
     };
   }
 

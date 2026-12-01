@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Loader2, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Loader2, Search, X } from "lucide-react";
 
 import { KalshiLiveEmbeddingSearch } from "@/components/connectData/KalshiLiveEmbeddingSearch";
 import { PolymarketLiveSearch } from "@/components/connectData/polymarketLive/PolymarketLiveSearch";
@@ -13,6 +13,7 @@ import {
 } from "@/components/dashboardComposer/kalshiVsPolymarketEnrich";
 import { polymarketLiveMarketJoins, polymarketPickFromSuggestion } from "@/components/dashboardComposer/polymarketLiveBuild";
 import { CodeComparison } from "@/components/magicui/code-comparison";
+import { DualVenueMarketExplore } from "@/components/markets/DualVenueMarketExplore";
 import {
   Dialog,
   DialogContent,
@@ -23,8 +24,6 @@ import { useMyStateV2 } from "@/context/stateContextV2";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 import { startKalshiPolymarketCompareDashboard } from "@/lib/kalshiPolymarketCompareDashboard";
 import { stashFastTrackJoins } from "@/lib/kalshiVsPolymarketFastTrackJoins";
-import { CATEGORIES, EXPLORE_FEEDS, normalizeExploreFeed } from "@/lib/markets/exploreCategories";
-import { formatPolymarketVolume } from "@/lib/polymarketLive/polymarketPublicSearch";
 import {
   polymarketRealtimeMarketFromSuggestion,
   polymarketRealtimeMarketKey,
@@ -182,202 +181,6 @@ function StepRail({ step, onJump }) {
   );
 }
 
-function DualExplorePane({
-  feed,
-  category,
-  onFeed,
-  onCategory,
-  polyMarkets,
-  kalshiMarkets,
-  polyLoading,
-  kalshiLoading,
-  onRefresh,
-  onSelectPoly,
-  onSelectKalshi,
-  selectedKey,
-}) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Feed</p>
-        {EXPLORE_FEEDS.map((row) => (
-          <button
-            key={row.id}
-            type="button"
-            className={chipClass(feed === row.id)}
-            onClick={() => onFeed(row.id)}
-          >
-            {row.label}
-          </button>
-        ))}
-        <button
-          type="button"
-          aria-label="Refresh markets"
-          onClick={onRefresh}
-          className="ml-auto inline-flex size-7 items-center justify-center rounded-md border border-border/70 text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-        >
-          <RefreshCw className={cn("size-3.5", (polyLoading || kalshiLoading) && "animate-spin")} />
-        </button>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Tags</p>
-        <button type="button" className={chipClass(!category)} onClick={() => onCategory("")}>
-          All
-        </button>
-        {CATEGORIES.map((row) => (
-          <button
-            key={row.id}
-            type="button"
-            className={chipClass(category === row.id)}
-            onClick={() => onCategory(row.id)}
-          >
-            {row.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-2">
-        <VenueColumn
-          venue="polymarket"
-          title="Polymarket"
-          color={POLYMARKET_BLUE}
-          loading={polyLoading}
-          empty={!polyMarkets.length}
-          search={
-            <PolymarketLiveSearch
-              entities={["market", "event"]}
-              searchProfiles={false}
-              searchTags={false}
-              dismissAfterSelect
-              onSelect={(suggestion) => {
-                if (suggestion?.entity === "profile" || suggestion?.entity === "tag") return;
-                const market = polymarketRealtimeMarketFromSuggestion(suggestion);
-                if (market) {
-                  onSelectPoly(market);
-                  return;
-                }
-                const pick = polymarketPickFromSuggestion(suggestion);
-                if (pick) onSelectPoly(pick);
-              }}
-            />
-          }
-        >
-          {polyMarkets.map((market) => {
-            const key = polymarketRealtimeMarketKey(market) || market.conditionId || market.id;
-            const on = key && key === selectedKey;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => onSelectPoly(market)}
-                className={cn(
-                  "w-full rounded-lg border px-3 py-2.5 text-left transition-colors",
-                  on
-                    ? "border-[#2E5CFF]/50 bg-[#2E5CFF]/10"
-                    : "border-border/70 bg-background hover:bg-muted/40",
-                )}
-              >
-                <p className="line-clamp-2 text-[13px] font-medium text-foreground">{market.title}</p>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {formatPolymarketVolume(market.volume24h)} · {market.outcomes?.length || 0} outcomes
-                </p>
-              </button>
-            );
-          })}
-        </VenueColumn>
-
-        <VenueColumn
-          venue="kalshi"
-          title="Kalshi"
-          color={KALSHI_GREEN}
-          loading={kalshiLoading}
-          empty={!kalshiMarkets.length}
-          search={
-            <KalshiLiveEmbeddingSearch
-              onSelect={async (suggestion) => {
-                const nested = Array.isArray(suggestion?.markets) ? suggestion.markets : [];
-                const firstMarket = nested.find((row) => String(row?.ticker || row?.market_ticker || "").trim());
-                const ticker = String(
-                  firstMarket?.ticker || firstMarket?.market_ticker || suggestion?.eventTicker || "",
-                ).trim();
-                if (!ticker) return;
-                try {
-                  const market = await fetchKalshiLiveMarket({ marketTicker: ticker });
-                  onSelectKalshi({
-                    ticker,
-                    title: market.title || market.yes_sub_title || suggestion?.title || ticker,
-                    eventTitle: market.event_title || suggestion?.title,
-                    seriesTicker: market.series_ticker || suggestion?.ticker,
-                    tags: market.tags,
-                    status: market.status,
-                    closeTime: market.close_time,
-                    rules_primary: market.rules_primary,
-                    lastPriceDollars: market.last_price_dollars ?? market.yes_bid_dollars,
-                    volume24h: market.volume_24h,
-                  });
-                } catch {
-                  onSelectKalshi({
-                    ticker,
-                    title: String(firstMarket?.yes_sub_title || firstMarket?.title || suggestion?.title || ticker),
-                    seriesTicker: suggestion?.ticker,
-                    eventTitle: suggestion?.title,
-                  });
-                }
-              }}
-            />
-          }
-        >
-          {kalshiMarkets.map((market) => {
-            const on = market.ticker && market.ticker === selectedKey;
-            return (
-              <button
-                key={market.ticker}
-                type="button"
-                onClick={() => onSelectKalshi(market)}
-                className={cn(
-                  "w-full rounded-lg border px-3 py-2.5 text-left transition-colors",
-                  on
-                    ? "border-[#28CC95]/50 bg-[#28CC95]/10"
-                    : "border-border/70 bg-background hover:bg-muted/40",
-                )}
-              >
-                <p className="line-clamp-2 text-[13px] font-medium text-foreground">{market.title}</p>
-                <p className="mt-1 font-mono text-[10px] text-muted-foreground">{market.ticker}</p>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {formatCents(market.lastPriceDollars)} · {formatKalshiVol(market.volume24h)}
-                </p>
-              </button>
-            );
-          })}
-        </VenueColumn>
-      </div>
-    </div>
-  );
-}
-
-function VenueColumn({ title, color, loading, empty, search, children }) {
-  return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-muted/10">
-      <header className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
-        <p className="text-[12px] font-semibold" style={{ color }}>
-          {title}
-        </p>
-        {loading ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
-      </header>
-      <div className="border-b border-border/70 px-3 py-2">{search}</div>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
-        {loading && empty ? (
-          <p className="text-[12px] text-muted-foreground">Loading markets…</p>
-        ) : empty ? (
-          <p className="text-[12px] text-muted-foreground">No markets for this feed yet. Try search above.</p>
-        ) : (
-          children
-        )}
-      </div>
-    </section>
-  );
-}
-
 function MatchStep({
   sourceVenue,
   seed,
@@ -389,9 +192,12 @@ function MatchStep({
   status,
   error,
   emptyMessage,
+  onManualKalshi,
+  onManualPolymarket,
 }) {
   const outcomes = sourceVenue === "polymarket" ? polyOutcomes(seed) : [];
   const needsOutcome = sourceVenue === "polymarket" && outcomes.length > 1;
+  const targetVenue = sourceVenue === "kalshi" ? "polymarket" : "kalshi";
 
   return (
     <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
@@ -452,11 +258,78 @@ function MatchStep({
       <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/70">
         <div className="border-b border-border/70 px-3 py-2">
           <p className="text-[12px] font-semibold text-foreground">
-            {sourceVenue === "kalshi" ? "Polymarket matches" : "Kalshi matches"}
+            {targetVenue === "polymarket" ? "Polymarket matches" : "Kalshi matches"}
           </p>
-          <p className="text-[11px] text-muted-foreground">% match · resolution disclaimer applies</p>
+          <p className="text-[11px] text-muted-foreground">Auto suggestions + manual search backup</p>
         </div>
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          <div className="rounded-lg border border-border/70 bg-muted/10 p-2.5">
+            <p className="text-[11px] font-semibold text-foreground">
+              Search {targetVenue === "kalshi" ? "Kalshi" : "Polymarket"} manually
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Always available — pick a market if auto-match misses or looks wrong.
+            </p>
+            <div className="mt-2">
+              {targetVenue === "kalshi" ? (
+                <KalshiLiveEmbeddingSearch
+                  onSelect={async (suggestion) => {
+                    const nested = Array.isArray(suggestion?.markets) ? suggestion.markets : [];
+                    const firstMarket = nested.find((row) =>
+                      String(row?.ticker || row?.market_ticker || "").trim(),
+                    );
+                    const ticker = String(
+                      firstMarket?.ticker || firstMarket?.market_ticker || suggestion?.eventTicker || "",
+                    ).trim();
+                    if (!ticker) return;
+                    try {
+                      const market = await fetchKalshiLiveMarket({ marketTicker: ticker });
+                      onManualKalshi?.({
+                        marketTicker: ticker,
+                        ticker,
+                        title: market.title || market.yes_sub_title || suggestion?.title || ticker,
+                        yesSubtitle: market.yes_sub_title,
+                        eventTitle: market.event_title || suggestion?.title,
+                        seriesTicker: market.series_ticker || suggestion?.ticker,
+                        openTime: market.open_time,
+                        closeTime: market.close_time,
+                        status: market.status,
+                        rules_primary: market.rules_primary,
+                      });
+                    } catch {
+                      onManualKalshi?.({
+                        marketTicker: ticker,
+                        ticker,
+                        title: String(
+                          firstMarket?.yes_sub_title || firstMarket?.title || suggestion?.title || ticker,
+                        ).trim(),
+                        seriesTicker: suggestion?.ticker,
+                        eventTitle: suggestion?.title,
+                      });
+                    }
+                  }}
+                />
+              ) : (
+                <PolymarketLiveSearch
+                  entities={["market", "event"]}
+                  searchProfiles={false}
+                  searchTags={false}
+                  dismissAfterSelect
+                  onSelect={(suggestion) => {
+                    if (suggestion?.entity === "profile" || suggestion?.entity === "tag") return;
+                    const market = polymarketRealtimeMarketFromSuggestion(suggestion);
+                    if (market) {
+                      onManualPolymarket?.(market);
+                      return;
+                    }
+                    const pick = polymarketPickFromSuggestion(suggestion);
+                    if (pick) onManualPolymarket?.(pick);
+                  }}
+                />
+              )}
+            </div>
+          </div>
+
           {status === "loading" ? (
             <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" />
@@ -465,7 +338,9 @@ function MatchStep({
           ) : null}
           {error ? <p className="text-[11px] text-rose-600 dark:text-rose-300">{error}</p> : null}
           {status === "ready" && !candidates.length ? (
-            <p className="text-[12px] text-muted-foreground">{emptyMessage || "No automatic matches."}</p>
+            <p className="text-[12px] text-muted-foreground">
+              {emptyMessage || "No automatic matches — use search above."}
+            </p>
           ) : null}
           {candidates.map((candidate) => {
             if (sourceVenue === "kalshi") {
@@ -660,12 +535,6 @@ function PlaceStep({ pairSummary, joinCount, placing }) {
 export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
   const ctx = useMyStateV2();
   const [step, setStep] = useState("explore");
-  const [feed, setFeed] = useState("volume");
-  const [category, setCategory] = useState("");
-  const [polyMarkets, setPolyMarkets] = useState([]);
-  const [kalshiMarkets, setKalshiMarkets] = useState([]);
-  const [polyLoading, setPolyLoading] = useState(false);
-  const [kalshiLoading, setKalshiLoading] = useState(false);
   const [sourceVenue, setSourceVenue] = useState(null);
   const [seed, setSeed] = useState(null);
   const [polyOutcome, setPolyOutcome] = useState(null);
@@ -685,8 +554,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
 
   const reset = useCallback(() => {
     setStep("explore");
-    setFeed("volume");
-    setCategory("");
     setSourceVenue(null);
     setSeed(null);
     setPolyOutcome(null);
@@ -706,88 +573,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
   useEffect(() => {
     if (!open) reset();
   }, [open, reset]);
-
-  const loadFeatured = useCallback(async (signal) => {
-    setPolyLoading(true);
-    setKalshiLoading(true);
-    const feedId = normalizeExploreFeed(feed);
-    const cat = String(category || "").trim();
-    try {
-      const polyParams = new URLSearchParams({ limit: "12" });
-      if (feedId && feedId !== "tradable") polyParams.set("feed", feedId);
-      if (cat) polyParams.set("category", cat);
-      const kalshiParams = new URLSearchParams({
-        limit: "12",
-        source: "discovery",
-        v: "3",
-      });
-      if (feedId && feedId !== "tradable") kalshiParams.set("feed", feedId);
-      if (cat) kalshiParams.set("category", cat);
-
-      const [polyRes, kalshiRes] = await Promise.all([
-        fetch(`/api/integrations/polymarket-live/markets/featured?${polyParams}`, {
-          credentials: "same-origin",
-          headers: { Accept: "application/json" },
-          signal,
-        }),
-        fetch(`/api/integrations/kalshi-live/markets/featured?${kalshiParams}`, {
-          credentials: "same-origin",
-          headers: { Accept: "application/json" },
-          signal,
-        }),
-      ]);
-      const polyBody = await polyRes.json().catch(() => ({}));
-      const kalshiBody = await kalshiRes.json().catch(() => ({}));
-      const poly = (Array.isArray(polyBody?.markets) ? polyBody.markets : [])
-        .map((row) => asPolyDemoMarket(row))
-        .filter(Boolean);
-      const kalshi = (Array.isArray(kalshiBody?.markets) ? kalshiBody.markets : [])
-        .map((row) => {
-          const ticker = String(row.ticker || "").trim().toUpperCase();
-          const title = String(row.title || row.subtitle || ticker).trim();
-          if (!ticker || !title) return null;
-          return {
-            ticker,
-            title,
-            lastPriceDollars: Number.isFinite(Number(row.lastPriceDollars))
-              ? Number(row.lastPriceDollars)
-              : null,
-            volume24h: Number.isFinite(Number(row.volume24h)) ? Number(row.volume24h) : null,
-            imageUrl: String(row.imageUrl || "") || undefined,
-            eventTitle: String(row.eventTitle || "").trim() || undefined,
-            seriesTicker: String(row.seriesTicker || "").trim() || undefined,
-            tags: Array.isArray(row.tags)
-              ? row.tags.map((tag) => String(tag || "").trim()).filter(Boolean)
-              : undefined,
-            status: String(row.status || "").trim() || undefined,
-            closeTime: String(row.closeTime || "").trim() || undefined,
-            rules_primary: String(row.rules_primary || row.rules || "").trim() || undefined,
-          };
-        })
-        .filter(Boolean);
-      if (!signal?.aborted) {
-        setPolyMarkets(poly.slice(0, 12));
-        setKalshiMarkets(kalshi.slice(0, 12));
-      }
-    } catch {
-      if (!signal?.aborted) {
-        setPolyMarkets([]);
-        setKalshiMarkets([]);
-      }
-    } finally {
-      if (!signal?.aborted) {
-        setPolyLoading(false);
-        setKalshiLoading(false);
-      }
-    }
-  }, [category, feed]);
-
-  useEffect(() => {
-    if (!open || step !== "explore") return undefined;
-    const ac = new AbortController();
-    void loadFeatured(ac.signal);
-    return () => ac.abort();
-  }, [open, step, loadFeatured]);
 
   const runMatch = useCallback(
     async (venue, market, outcome) => {
@@ -814,15 +599,23 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
             if (normalized) setSelectedMatch(normalized);
           }
         } else {
-          const outcomeLabel = outcome?.outcome || "";
+          const outcomeLabel = String(outcome?.outcome || "").trim();
+          const concreteOutcome =
+            outcomeLabel && !/^(yes|no)$/i.test(outcomeLabel) ? outcomeLabel : "";
+          // Keep the full Polymarket title (candidate is usually in the question).
+          // Only inject a concrete non-Yes/No outcome label into matcher outcomes.
           const result = await findKalshiLiveMatchesForPolymarket({
-            title: outcomeLabel
-              ? `${market.title || market.question} — ${outcomeLabel}`
-              : market.title || market.question,
+            title: market.title || market.question,
             eventTitle: market.eventTitle,
-            outcomes: outcomeLabel ? [outcomeLabel] : market.outcomes,
+            outcomes: concreteOutcome
+              ? [concreteOutcome]
+              : Array.isArray(market.outcomes)
+                ? market.outcomes
+                : outcomeLabel
+                  ? [outcomeLabel]
+                  : ["Yes", "No"],
             tags: market.tags,
-            endDate: market.endDate || market.closeTime,
+            endDate: market.endDate || market.closeTime || market.endAt,
             category: market.category,
           });
           if (seq !== matchSeq.current) return;
@@ -850,7 +643,18 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
 
   const selectPoly = useCallback(
     (raw) => {
-      const market = asPolyDemoMarket(raw) || raw;
+      const fromBrowse =
+        raw?.venue === "polymarket"
+          ? {
+              ...raw,
+              title: raw.question || raw.title,
+              conditionId: raw.conditionId || raw.venueMarketId,
+              tokenIds: raw.tokenIds,
+              outcomes: raw.outcomes,
+              imageUrl: raw.icon,
+            }
+          : raw;
+      const market = asPolyDemoMarket(fromBrowse) || fromBrowse;
       const outcomes = polyOutcomes(market);
       setSourceVenue("polymarket");
       setSeed(market);
@@ -870,16 +674,53 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
 
   const selectKalshi = useCallback(
     (market) => {
+      const normalized =
+        market?.venue === "kalshi"
+          ? {
+              ticker: market.ticker || market.venueMarketId,
+              title: market.question || market.title,
+              eventTitle: market.eventTitle,
+              seriesTicker: market.seriesTicker,
+              tags: market.tags,
+              closeTime: market.endAt ? new Date(market.endAt).toISOString() : market.closeTime,
+              volume24h: market.volume24h,
+              lastPriceDollars: Array.isArray(market.prices) ? market.prices[0] : null,
+              rules_primary: market.raw?.rules_primary,
+            }
+          : market;
       setSourceVenue("kalshi");
-      setSeed(market);
+      setSeed(normalized);
       setPolyOutcome(null);
       setSelectedMatch(null);
       setJoinIds(new Set(DEFAULT_POLY_JOINS));
       setStep("match");
-      void runMatch("kalshi", market, null);
+      void runMatch("kalshi", normalized, null);
     },
     [runMatch],
   );
+
+  const pickExploreMarket = useCallback(
+    (market) => {
+      if (!market) return;
+      if (market.venue === "kalshi") {
+        selectKalshi(market);
+        return;
+      }
+      selectPoly(market);
+    },
+    [selectKalshi, selectPoly],
+  );
+
+  const manualKalshiMatch = useCallback((payload) => {
+    const normalized = normalizeCrossVenueMatch("kalshi", payload);
+    if (normalized) setSelectedMatch(normalized);
+  }, []);
+
+  const manualPolymarketMatch = useCallback((payload) => {
+    const market = asPolyDemoMarket(payload) || payload;
+    const normalized = normalizeCrossVenueMatch("polymarket", { market });
+    if (normalized) setSelectedMatch(normalized);
+  }, []);
 
   useEffect(() => {
     if (step !== "match" || sourceVenue !== "polymarket" || !seed || !polyOutcome) return;
@@ -960,8 +801,12 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
   const selectedExploreKey =
     sourceVenue === "kalshi"
       ? seed?.ticker
+        ? `kalshi:${String(seed.ticker).toUpperCase()}`
+        : ""
       : sourceVenue === "polymarket"
-        ? polymarketRealtimeMarketKey(seed) || seed?.conditionId || seed?.id
+        ? seed?.conditionId
+          ? `polymarket:${seed.conditionId}`
+          : polymarketRealtimeMarketKey(seed) || seed?.id || ""
         : "";
 
   const pairSummary = useMemo(() => {
@@ -1129,19 +974,13 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
 
         <div className="flex min-h-0 flex-1 flex-col px-5 py-4">
           {step === "explore" ? (
-            <DualExplorePane
-              feed={feed}
-              category={category}
-              onFeed={setFeed}
-              onCategory={setCategory}
-              polyMarkets={polyMarkets}
-              kalshiMarkets={kalshiMarkets}
-              polyLoading={polyLoading}
-              kalshiLoading={kalshiLoading}
-              onRefresh={() => void loadFeatured(undefined)}
-              onSelectPoly={selectPoly}
-              onSelectKalshi={selectKalshi}
-              selectedKey={selectedExploreKey}
+            <DualVenueMarketExplore
+              defaultView="cards"
+              defaultFeed="volume"
+              height={480}
+              selectedId={selectedExploreKey}
+              onPick={pickExploreMarket}
+              className="min-h-0 flex-1"
             />
           ) : null}
           {step === "match" ? (
@@ -1156,6 +995,8 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
               status={matchStatus}
               error={matchError}
               emptyMessage={emptyMessage}
+              onManualKalshi={manualKalshiMatch}
+              onManualPolymarket={manualPolymarketMatch}
             />
           ) : null}
           {step === "rules" ? (
@@ -1193,7 +1034,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
             {step === "explore" ? (
               <p className="hidden text-[11px] text-muted-foreground sm:inline">
                 <Search className="mr-1 inline size-3" />
-                Search either venue or pick from the explore feeds
+                One wedged Kalshi + Polymarket list · cards / list / calendar
               </p>
             ) : null}
             <button
