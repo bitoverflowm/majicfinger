@@ -198,8 +198,41 @@ const CHART_X0 = 28;
 const CHART_RIGHT = 28 + 540 * 2 + 16;
 
 /**
+ * Pack charts left-to-right inside `[left, right]`, wrapping when needed.
+ * @param {object[]} charts
+ * @param {object[]} list
+ * @param {number} left
+ * @param {number} right
+ * @param {number} startY
+ */
+function packChartsInBand(charts, list, left, right, startY) {
+  let x = left;
+  let y = startY;
+  let rowH = 0;
+  const maxSpan = Math.max(280, right - left);
+  for (const chart of charts) {
+    const w = Math.min(chart.w || 540, maxSpan);
+    const h = chart.h || 360;
+    if (x > left && x + w > right + 1) {
+      y += rowH + CHART_GAP;
+      x = left;
+      rowH = 0;
+    }
+    list.push({ ...chart, x, y, w, h });
+    x += w + CHART_GAP;
+    rowH = Math.max(rowH, h);
+  }
+  return rowH ? y + rowH : startY - CHART_GAP;
+}
+
+/**
  * Keep each run sheet where `layoutRunSheets` put it, then open its default
  * charts in a band underneath that row. Later rows move down by the band.
+ *
+ * When two half sheets share a row (Kalshi vs Polymarket trades), each chart
+ * sits under its own sheet so SideBySide stays SideBySide — even if a single
+ * outcome trade chart would prefer to be 820px wide.
+ *
  * `holdSheetId` leaves that sheet's charts out so the sheet can arrive first.
  * @param {object[]} sheetBlocks
  * @param {Map<string, object[]>} chartsBySheetId
@@ -224,29 +257,32 @@ export function layoutRunCharts(sheetBlocks, chartsBySheetId, options = {}) {
     const rowSheets = row.sheets.map((sheet) => ({ ...sheet, y: (sheet.y || 0) + shift }));
     sheets.push(...rowSheets);
     const rowBottom = rowSheets.reduce((max, sheet) => Math.max(max, (sheet.y || 0) + (sheet.h || 0)), 0);
-    /** @type {object[]} */
-    const rowCharts = [];
-    for (const sheet of rowSheets) {
-      if (sheet.id === holdSheetId) continue;
-      rowCharts.push(...(chartsBySheetId.get(sheet.id) || []));
-    }
-    if (!rowCharts.length) continue;
-    let x = CHART_X0;
-    let y = rowBottom + CHART_GAP;
-    let rowH = 0;
-    for (const chart of rowCharts) {
-      const w = Math.min(chart.w || 540, CHART_RIGHT - CHART_X0);
-      const h = chart.h || 360;
-      if (x > CHART_X0 && x + w > CHART_RIGHT + 1) {
-        y += rowH + CHART_GAP;
-        x = CHART_X0;
-        rowH = 0;
+    const startY = rowBottom + CHART_GAP;
+    let bandBottom = rowBottom;
+
+    if (rowSheets.length > 1) {
+      // Side-by-side sheets: pin each chart column under its source sheet.
+      for (const sheet of rowSheets) {
+        if (sheet.id === holdSheetId) continue;
+        const sheetCharts = chartsBySheetId.get(sheet.id) || [];
+        if (!sheetCharts.length) continue;
+        const left = sheet.x || CHART_X0;
+        const right = left + (sheet.w || 540);
+        bandBottom = Math.max(bandBottom, packChartsInBand(sheetCharts, charts, left, right, startY));
       }
-      charts.push({ ...chart, x, y, w, h });
-      x += w + CHART_GAP;
-      rowH = Math.max(rowH, h);
+    } else {
+      /** @type {object[]} */
+      const rowCharts = [];
+      for (const sheet of rowSheets) {
+        if (sheet.id === holdSheetId) continue;
+        rowCharts.push(...(chartsBySheetId.get(sheet.id) || []));
+      }
+      if (rowCharts.length) {
+        bandBottom = Math.max(bandBottom, packChartsInBand(rowCharts, charts, CHART_X0, CHART_RIGHT, startY));
+      }
     }
-    shift += y + rowH - rowBottom;
+
+    if (bandBottom > rowBottom) shift += bandBottom - rowBottom;
   }
   return { sheets, charts };
 }
