@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { CalendarDays, LayoutGrid, List, Loader2, RefreshCw, Search } from "lucide-react";
 
 import {
@@ -27,6 +28,13 @@ import { cn } from "@/lib/utils";
 const EMPTY_LIVE = { quotes: new Map(), traded: new Map() };
 const EMPTY_MAP = new Map();
 const SEARCH_DEBOUNCE_MS = 350;
+/** Same rotating placeholder pattern as landing Jarvis nav search. */
+const SEARCH_PLACEHOLDERS = [
+  "Search a Kalshi market",
+  "Search a Polymarket",
+  "Find a Series",
+  "Search a ticker",
+];
 
 function isDualSearchEligible(raw) {
   const q = String(raw || "").trim();
@@ -72,7 +80,17 @@ export function DualVenueMarketExplore({
   const [searchError, setSearchError] = useState("");
   const [searchHint, setSearchHint] = useState("");
   const [searchRetry, setSearchRetry] = useState(0);
+  const [placeholderIndex, setPlaceholderIndex] = useState(0);
+  const [searchFocused, setSearchFocused] = useState(false);
   const searchSeq = useRef(0);
+
+  useEffect(() => {
+    if (query.trim() || searchFocused) return undefined;
+    const id = window.setInterval(() => {
+      setPlaceholderIndex((i) => (i + 1) % SEARCH_PLACEHOLDERS.length);
+    }, 2800);
+    return () => window.clearInterval(id);
+  }, [query, searchFocused]);
 
   const load = useCallback(
     async (signal) => {
@@ -270,14 +288,33 @@ export function DualVenueMarketExplore({
       <label className="relative block">
         <span className="sr-only">Search markets</span>
         <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search Kalshi and Polymarket…"
-          className="h-9 w-full rounded-lg border border-border/70 bg-background py-2 pl-9 pr-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/30"
-        />
+        <div className="relative min-w-0">
+          {!query.trim() && !searchFocused ? (
+            <AnimatePresence mode="wait">
+              <motion.span
+                key={SEARCH_PLACEHOLDERS[placeholderIndex]}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22 }}
+                className="pointer-events-none absolute inset-y-0 left-9 right-3 flex items-center truncate text-[13px] text-muted-foreground"
+              >
+                {SEARCH_PLACEHOLDERS[placeholderIndex]}
+              </motion.span>
+            </AnimatePresence>
+          ) : null}
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+            placeholder=""
+            className="relative z-10 h-9 w-full rounded-lg border border-border/70 bg-background py-2 pl-9 pr-9 text-[13px] text-foreground outline-none placeholder:text-transparent focus:border-foreground/30"
+            autoComplete="off"
+          />
+        </div>
         {searchLoading ? (
-          <Loader2 className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
+          <Loader2 className="pointer-events-none absolute right-3 top-1/2 z-20 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
         ) : null}
       </label>
 

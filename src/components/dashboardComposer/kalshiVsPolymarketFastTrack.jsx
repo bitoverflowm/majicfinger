@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Loader2, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
 
 import { KalshiLiveEmbeddingSearch } from "@/components/connectData/KalshiLiveEmbeddingSearch";
 import { PolymarketLiveSearch } from "@/components/connectData/polymarketLive/PolymarketLiveSearch";
@@ -999,12 +999,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
             Back
           </button>
           <div className="flex items-center gap-2">
-            {step === "explore" ? (
-              <p className="hidden text-[11px] text-muted-foreground sm:inline">
-                <Search className="mr-1 inline size-3" />
-                One wedged Kalshi + Polymarket list · cards / list / calendar
-              </p>
-            ) : null}
             <button
               type="button"
               disabled={!canContinue || placing}
