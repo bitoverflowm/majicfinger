@@ -850,6 +850,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     if (!canvas?.revealRunSheets || !seed || !selectedMatch || !sourceVenue) return;
     if (!joinIds.size) return;
     setPlacing(true);
+    stayOnBlankCanvasForKalshiVsPolymarket(ctx);
     const accountId = String(ctx?.user?._id || ctx?.user?.id || "").trim();
     void placeKalshiVsPolymarketFastTrack({
       canvas,
@@ -859,6 +860,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
       joinIds,
       accountId,
       close: () => {
+        stayOnBlankCanvasForKalshiVsPolymarket(ctx);
         setPlacing(false);
         onOpenChange?.(false);
       },
@@ -1019,4 +1021,32 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
 export function openKalshiVsPolymarketFastTrack() {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent("lychee:kalshi-vs-polymarket-fast-track"));
+}
+
+/**
+ * Keep Kalshi vs Polymarket on the blank dashboard canvas — never Connect home
+ * (`connectDataHome` / connect-home-scroll) or the legacy right editor panel.
+ * @param {object | null | undefined} ctx
+ */
+export function stayOnBlankCanvasForKalshiVsPolymarket(ctx) {
+  if (!ctx) return;
+  ctx.setViewing?.("welcome");
+  ctx.setRightPanelOpen?.(false);
+  ctx.setConnectHomeAnalyzeActive?.(false);
+  ctx.setActiveChartDashboardId?.(null);
+  ctx.providerValue?.setPolymarketLiveDashboardActive?.(false);
+}
+
+/**
+ * Projects / dock / Connect hub / Place entries: blank canvas + fast-track modal.
+ * @param {object | null | undefined} ctx
+ */
+export function openKalshiVsPolymarketFastTrackOnBlankCanvas(ctx) {
+  stayOnBlankCanvasForKalshiVsPolymarket(ctx);
+  if (typeof window === "undefined") {
+    openKalshiVsPolymarketFastTrack();
+    return;
+  }
+  // Defer so welcome/blank WorkspaceCanvas + IntegrationConnectProvider stay mounted.
+  window.setTimeout(() => openKalshiVsPolymarketFastTrack(), 0);
 }

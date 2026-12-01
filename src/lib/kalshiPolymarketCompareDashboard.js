@@ -1,8 +1,4 @@
-import { CONNECT_HOME_CENTER_VIEW } from "@/lib/connectHomeFlow";
 import { createEmptyDashboardLayout } from "@/lib/dashboardLayoutDefaults";
-
-/** Same id as `CONNECT_WORKSPACE.BLANK` — kept local so this module stays JSX-free for unit tests. */
-const BLANK_CONNECT_WORKSPACE = "blank";
 
 export const KALSHI_POLYMARKET_COMPARE_LAYOUT_KIND = "kalshi-vs-polymarket-compare";
 export const KALSHI_POLYMARKET_COMPARE_NARRATIVE_ROW_ID = "kalshi-poly-compare-narrative";
@@ -98,36 +94,22 @@ export function applyComparePairToDraft(draft, pair = null) {
 }
 
 /**
- * Open a Kalshi vs Polymarket comparison dashboard in the Connect workspace
- * composer so it can be saved and published with the existing dashboard flow.
+ * Entry for Kalshi vs Polymarket: blank dashboard canvas + fast-track modal.
+ * Does **not** open Connect home (`connect-home-scroll`) or the legacy right
+ * editor panel (Headings / Design / Layers). `pair` is unused — Place collects
+ * the live pair inside the fast-track flow.
  * @param {object} ctx
- * @param {object | null} [pair] optional live pair from the fast-track modal
+ * @param {object | null} [_pair]
  */
-export function startKalshiPolymarketCompareDashboard(ctx, pair = null) {
+export function startKalshiPolymarketCompareDashboard(ctx, _pair = null) {
   if (!ctx) return;
-  const dataSetId = ctx.loadedDataMeta?._id || ctx.savedDataSets?.[0]?._id || "";
-  if (!ctx.connectWorkspace) {
-    ctx.requestConnectWorkspace?.(BLANK_CONNECT_WORKSPACE, { scroll: false });
-  }
-  ctx.providerValue?.setPolymarketLiveDashboardActive?.(false);
-  ctx.setConnectHomeAnalyzeActive?.(true);
-  ctx.setConnectHomeCenterView?.(CONNECT_HOME_CENTER_VIEW.DASHBOARD);
-  ctx.setRightPanelTab?.("dashboard");
-  ctx.setRightPanelOpen?.(true);
+  ctx.setViewing?.("welcome");
+  ctx.setRightPanelOpen?.(false);
+  ctx.setConnectHomeAnalyzeActive?.(false);
   ctx.setActiveChartDashboardId?.(null);
-  const base = {
-    dashboard_name: KALSHI_POLYMARKET_COMPARE_DEFAULT_NAME,
-    seo_title: KALSHI_POLYMARKET_COMPARE_DEFAULT_NAME,
-    tags: ["kalshi", "polymarket", "comparison"],
-    keywords: ["kalshi vs polymarket", "prediction markets"],
-    page_heading: KALSHI_POLYMARKET_COMPARE_DEFAULT_NAME,
-    page_subheading: KALSHI_POLYMARKET_COMPARE_DEFAULT_SUBHEADING,
-    layout: createKalshiPolymarketCompareLayout(null),
-    theme: { background: "none", background_color: "" },
-    data_set_id: dataSetId ? String(dataSetId) : "",
-    public_slug: "",
-    is_public: false,
-  };
-  ctx.setChartDashboardDraft?.(pair ? applyComparePairToDraft(base, pair) : base);
-  ctx.requestConnectAnalyzeScroll?.();
+  ctx.providerValue?.setPolymarketLiveDashboardActive?.(false);
+  if (typeof window === "undefined") return;
+  window.setTimeout(() => {
+    window.dispatchEvent(new CustomEvent("lychee:kalshi-vs-polymarket-fast-track"));
+  }, 0);
 }

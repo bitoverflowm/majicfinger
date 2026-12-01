@@ -11,8 +11,6 @@ import {
   readComparePairFromLayout,
   startKalshiPolymarketCompareDashboard,
 } from "./kalshiPolymarketCompareDashboard.js";
-import { CONNECT_HOME_CENTER_VIEW } from "./connectHomeFlow.js";
-
 {
   const layout = createKalshiPolymarketCompareLayout(null);
   assert.equal(layout.kind, KALSHI_POLYMARKET_COMPARE_LAYOUT_KIND);
@@ -97,22 +95,24 @@ import { CONNECT_HOME_CENTER_VIEW } from "./connectHomeFlow.js";
 {
   const calls = [];
   startKalshiPolymarketCompareDashboard({
-    requestConnectWorkspace: (id, options) => calls.push(["workspace", id, options]),
+    requestConnectWorkspace: (id) => calls.push(["workspace", id]),
+    setViewing: (v) => calls.push(["viewing", v]),
     setConnectHomeAnalyzeActive: (v) => calls.push(["analyze", v]),
-    setConnectHomeCenterView: (v) => calls.push(["view", v]),
+    setConnectHomeCenterView: (v) => calls.push(["center", v]),
     setRightPanelTab: (v) => calls.push(["tab", v]),
     setRightPanelOpen: (v) => calls.push(["panel", v]),
     setActiveChartDashboardId: (v) => calls.push(["active", v]),
-    setChartDashboardDraft: (v) => calls.push(["draft", v.layout.kind, v.dashboard_name]),
+    setChartDashboardDraft: () => calls.push(["draft"]),
     requestConnectAnalyzeScroll: () => calls.push(["scroll"]),
     providerValue: { setPolymarketLiveDashboardActive: (v) => calls.push(["polyLive", v]) },
   });
-  assert.deepEqual(
-    calls.filter((c) => c[0] === "workspace")[0].slice(0, 2),
-    ["workspace", "blank"],
-  );
-  assert.equal(calls.some((c) => c[0] === "view" && c[1] === CONNECT_HOME_CENTER_VIEW.DASHBOARD), true);
-  assert.equal(calls.some((c) => c[0] === "draft" && c[1] === KALSHI_POLYMARKET_COMPARE_LAYOUT_KIND), true);
+  assert.equal(calls.some((c) => c[0] === "viewing" && c[1] === "welcome"), true);
+  assert.equal(calls.some((c) => c[0] === "panel" && c[1] === false), true);
+  assert.equal(calls.some((c) => c[0] === "analyze" && c[1] === false), true);
+  assert.equal(calls.some((c) => c[0] === "workspace"), false);
+  assert.equal(calls.some((c) => c[0] === "center"), false);
+  assert.equal(calls.some((c) => c[0] === "draft"), false);
+  assert.equal(calls.some((c) => c[0] === "scroll"), false);
   assert.equal(calls.some((c) => c[0] === "polyLive" && c[1] === false), true);
 }
 
@@ -121,9 +121,10 @@ import { CONNECT_HOME_CENTER_VIEW } from "./connectHomeFlow.js";
   startKalshiPolymarketCompareDashboard({
     connectWorkspace: "kalshiLive",
     requestConnectWorkspace: () => calls.push("workspace"),
-    setConnectHomeCenterView: (v) => calls.push(v),
+    setViewing: (v) => calls.push(v),
+    setRightPanelOpen: () => {},
     setChartDashboardDraft: () => {},
   });
   assert.equal(calls.includes("workspace"), false);
-  assert.equal(calls.includes(CONNECT_HOME_CENTER_VIEW.DASHBOARD), true);
+  assert.equal(calls.includes("welcome"), true);
 }

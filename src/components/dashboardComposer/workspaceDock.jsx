@@ -31,7 +31,7 @@ import { launchShellProduct } from "@/lib/projectsShellLaunch";
 import { SHELL_PRODUCT_TABS } from "@/components/projects/projectsShellProducts";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
-import { openKalshiVsPolymarketFastTrack } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
+import { openKalshiVsPolymarketFastTrackOnBlankCanvas } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
 import { EXPORT_TIP_ID, HAND_TIP_ID, HandToolFeatureTip } from "@/components/dashboardComposer/buildFeatureTips";
 import { HandToolIcon } from "@/components/dashboardComposer/handToolIcon";
 import { useFeatureTipDismissal } from "@/components/ui/feature-tip";
@@ -125,13 +125,8 @@ export function WorkspaceDock() {
   const openProjectShortcut = (id) => {
     if (projectBusyId) return;
     if (id === "kalshi-vs-polymarket") {
-      // Opinionated modal flow (dual explore → match → rules → pull → place).
-      ctx?.setViewing?.("connectDataHome");
-      if (typeof connect?.openKalshiVsPolymarketFastTrack === "function") {
-        connect.openKalshiVsPolymarketFastTrack();
-      } else {
-        openKalshiVsPolymarketFastTrack();
-      }
+      // Blank canvas + opinionated modal — never Connect home / legacy right panel.
+      openKalshiVsPolymarketFastTrackOnBlankCanvas(ctx);
       return;
     }
     void openShellProduct({
