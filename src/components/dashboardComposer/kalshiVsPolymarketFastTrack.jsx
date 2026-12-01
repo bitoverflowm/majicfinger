@@ -17,7 +17,6 @@ import { DualVenueMarketExplore } from "@/components/markets/DualVenueMarketExpl
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { placeKalshiVsPolymarketFastTrack } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrackPlace";
