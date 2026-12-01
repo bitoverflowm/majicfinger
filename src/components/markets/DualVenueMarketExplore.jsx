@@ -342,49 +342,57 @@ export function DualVenueMarketExplore({
       </div>
 
       <div
-        role="tablist"
-        aria-label="Markets to show"
         className={cn(
-          "-mx-1 mt-3 flex items-end gap-1.5 overflow-x-auto px-1 pb-1",
+          "mt-3 overflow-x-auto",
           searching && "pointer-events-none opacity-50",
         )}
       >
-        {feedGroups.map((group) =>
-          group.label ? (
-            <div key={group.label} role="group" aria-label={group.label} className="flex shrink-0 flex-col gap-1">
-              <span className="px-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
-                {group.label}
-              </span>
-              <div className="flex items-center gap-1.5">{group.feeds.map(feedChip)}</div>
-            </div>
-          ) : (
-            <div key="primary" className="flex items-center gap-1.5">
-              {group.feeds.map(feedChip)}
-            </div>
-          ),
-        )}
+        <div
+          role="tablist"
+          aria-label="Markets to show"
+          className="mx-auto flex w-max max-w-full items-end justify-center gap-1.5 px-1 pb-1"
+        >
+          {feedGroups.map((group) =>
+            group.label ? (
+              <div key={group.label} role="group" aria-label={group.label} className="flex shrink-0 flex-col gap-1">
+                <span className="px-1 text-center text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+                  {group.label}
+                </span>
+                <div className="flex items-center gap-1.5">{group.feeds.map(feedChip)}</div>
+              </div>
+            ) : (
+              <div key="primary" className="flex items-center gap-1.5">
+                {group.feeds.map(feedChip)}
+              </div>
+            ),
+          )}
+        </div>
       </div>
 
       <div
-        role="tablist"
-        aria-label="Categories"
         className={cn(
-          "-mx-1 mt-1.5 flex items-center gap-1 overflow-x-auto px-1 pb-1",
+          "mt-1.5 overflow-x-auto",
           searching && "pointer-events-none opacity-50",
         )}
       >
-        <CategoryChip selected={!category} onClick={() => setCategory("")}>
-          All
-        </CategoryChip>
-        {CATEGORIES.map((row) => (
-          <CategoryChip
-            key={row.id}
-            selected={category === row.id}
-            onClick={() => pickCategory(row.id)}
-          >
-            {row.label}
+        <div
+          role="tablist"
+          aria-label="Categories"
+          className="mx-auto flex w-max max-w-full items-center justify-center gap-1 px-1 pb-1"
+        >
+          <CategoryChip selected={!category} onClick={() => setCategory("")}>
+            All
           </CategoryChip>
-        ))}
+          {CATEGORIES.map((row) => (
+            <CategoryChip
+              key={row.id}
+              selected={category === row.id}
+              onClick={() => pickCategory(row.id)}
+            >
+              {row.label}
+            </CategoryChip>
+          ))}
+        </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
