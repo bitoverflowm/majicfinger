@@ -74,7 +74,6 @@ function VenueToggleBadge({ venue, active, onToggle, label }) {
  *   defaultFeed?: string;
  *   height?: number;
  *   className?: string;
- *   compact?: boolean;
  * }} props
  */
 export function DualVenueMarketExplore({
@@ -84,7 +83,6 @@ export function DualVenueMarketExplore({
   defaultFeed = "volume",
   height = 420,
   className,
-  compact = false,
 }) {
   const [feed, setFeed] = useState(() => normalizeExploreFeed(defaultFeed));
   const [category, setCategory] = useState("");
@@ -309,46 +307,39 @@ export function DualVenueMarketExplore({
 
   return (
     <section className={cn("flex min-h-0 flex-1 flex-col", className)}>
-      {!compact ? (
-        <div className="mb-2">
-          <p className="text-[12px] font-semibold leading-snug text-foreground">
-            Search anything like Polymarket or Kalshi market, series, event, ticker, or use our Markets
-            Explore to find a market
-          </p>
-        </div>
-      ) : null}
-
-      <label className="relative flex h-9 items-center gap-2 rounded-lg border border-border/70 bg-background px-3 focus-within:border-foreground/30">
-        <span className="sr-only">Search markets</span>
-        <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <div className="relative min-w-0 flex-1">
-          {queryEmpty ? (
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={rotatingPlaceholder}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.22 }}
-                className="pointer-events-none absolute inset-0 flex items-center truncate text-[13px] leading-none text-muted-foreground"
-                aria-hidden
-              >
-                {rotatingPlaceholder}
-              </motion.span>
-            </AnimatePresence>
+      <div className="mx-auto w-full max-w-md">
+        <label className="relative flex h-9 items-center gap-2 rounded-lg border border-border/70 bg-background px-3 focus-within:border-foreground/30">
+          <span className="sr-only">Search markets</span>
+          <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="relative min-w-0 flex-1">
+            {queryEmpty ? (
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={rotatingPlaceholder}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.22 }}
+                  className="pointer-events-none absolute inset-0 flex items-center truncate text-[13px] leading-none text-muted-foreground"
+                  aria-hidden
+                >
+                  {rotatingPlaceholder}
+                </motion.span>
+              </AnimatePresence>
+            ) : null}
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder=""
+              className="relative z-10 w-full bg-transparent py-2 pr-6 text-[13px] text-foreground outline-none placeholder:text-transparent"
+              autoComplete="off"
+            />
+          </div>
+          {searchLoading ? (
+            <Loader2 className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
           ) : null}
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder=""
-            className="relative z-10 w-full bg-transparent py-2 pr-6 text-[13px] text-foreground outline-none placeholder:text-transparent"
-            autoComplete="off"
-          />
-        </div>
-        {searchLoading ? (
-          <Loader2 className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
-        ) : null}
-      </label>
+        </label>
+      </div>
 
       <div
         role="tablist"

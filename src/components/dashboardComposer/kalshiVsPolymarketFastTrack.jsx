@@ -18,6 +18,7 @@ import { DualVenueMarketExplore } from "@/components/markets/DualVenueMarketExpl
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { placeKalshiVsPolymarketFastTrack } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrackPlace";
@@ -897,10 +898,14 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
       >
         <StepProgress step={step} />
         <div className="flex items-start gap-3 border-b border-border/70 px-5 py-3.5 pr-12">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 space-y-1">
             <DialogTitle className="text-[15px] font-semibold tracking-tight text-foreground">
               Kalshi vs Polymarket
             </DialogTitle>
+            <DialogDescription className="text-[12px] leading-snug text-muted-foreground">
+              Search anything like Polymarket or Kalshi market, series, event, ticker, or use our Markets
+              Explore to find a market
+            </DialogDescription>
           </div>
         </div>
 
