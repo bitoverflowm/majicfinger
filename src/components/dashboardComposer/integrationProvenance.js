@@ -70,11 +70,15 @@ export function stampRunSheets(sheets, { integrationId } = {}) {
     const rows = Array.isArray(sheet?.rows) ? sheet.rows : [];
     const rowCount = Math.max(rows.length, Math.floor(Number(sheet?.rowCount) || 0));
     const kept = sheet?.keepAllRows ? rows.length : PREVIEW_CAP;
+    // Cross-venue enrich stages Kalshi + Polymarket sheets in one run. Prefer each
+    // sheet's own venue so place_sheets does not stamp everything as the seed venue
+    // (that made Kalshi trades resolve as polymarket:trades and drop their chart).
+    const sheetIntegrationId = sheet.integrationId || integrationId || "";
     let provenance = sheet?.provenance || null;
     if (!provenance && sheet?.enrichment?.operation === "sample" && sheet?.composeRequest) {
       const detail = sheet.enrichment.detail && typeof sheet.enrichment.detail === "object" ? sheet.enrichment.detail : {};
       provenance = composeProvenance(sheet.composeRequest, {
-        integrationId: integrationId || sheet.integrationId,
+        integrationId: sheetIntegrationId,
         summary: sheet.summary,
         attributeLines: sheet.attributeLines,
         sortLine: sheet.sortLine,
@@ -96,7 +100,7 @@ export function stampRunSheets(sheets, { integrationId } = {}) {
       });
     } else if (!provenance && (sheet?.composeRequest || sheet?.pull)) {
       provenance = composeProvenance(sheet.composeRequest || requestFromPull(sheet.pull), {
-        integrationId: integrationId || sheet.integrationId,
+        integrationId: sheetIntegrationId,
         summary: sheet.summary,
         attributeLines: sheet.attributeLines,
         sortLine: sheet.sortLine,
@@ -109,7 +113,7 @@ export function stampRunSheets(sheets, { integrationId } = {}) {
       rows: rows.slice(0, kept),
       rowCount,
       provenance,
-      integrationId: integrationId || sheet.integrationId || provenance?.integrationId || "",
+      integrationId: sheet.integrationId || integrationId || provenance?.integrationId || "",
       table: sheet.table || provenance?.table || "",
     };
   });

@@ -82,6 +82,7 @@ import "@/components/dashboardComposer/landingDemoViewportOverlay.node.test.js";
 import "@/components/dashboardComposer/sheetTradeAlerts.node.test.js";
 import "@/components/dashboardComposer/crossVenueTradesPull.node.test.js";
 import "@/components/dashboardComposer/integrationRunSheets.layout.test.js";
+import "@/components/dashboardComposer/integrationProvenance.node.test.js";
 import "@/lib/kalshiPolymarketCompareDashboard.test.js";
 import "@/lib/parseSheetImportText.test.js";
 import "@/lib/sheetOperations/quant/quantOperations.test.js";
