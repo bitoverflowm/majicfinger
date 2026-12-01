@@ -12,8 +12,6 @@ import {
 import { MarketBrowseCalendar } from "@/components/terminals/holder/browse/marketBrowseCalendar";
 import { MarketBrowseCards } from "@/components/terminals/holder/browse/marketBrowseCards";
 import { MarketBrowseTable } from "@/components/terminals/holder/browse/marketBrowseTable";
-import { Switch } from "@/components/ui/switch";
-import { VenueTag } from "@/components/warRoom/VenueTag";
 import { dualVenueMarketKey } from "@/lib/markets/dualVenueExplore";
 import {
   CATEGORIES,
@@ -40,6 +38,28 @@ const SEARCH_PLACEHOLDERS = [
 function isDualSearchEligible(raw) {
   const q = String(raw || "").trim();
   return isPolymarketPublicSearchEligible(q) || isKalshiEmbeddingSearchEligible(q);
+}
+
+/** Clickable VenueTag-style badge; active = venue color, inactive = neutral. */
+function VenueToggleBadge({ venue, active, onToggle, label }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label={label}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide transition-colors",
+        active
+          ? venue === "kalshi"
+            ? "bg-[#28CC95]/20 text-[#28CC95]"
+            : "bg-[#2E5CFF]/15 text-[#2E5CFF]"
+          : "bg-muted text-muted-foreground hover:bg-muted/80",
+      )}
+    >
+      {venue === "kalshi" ? "Kalshi" : "Polymarket"}
+    </button>
+  );
 }
 
 /**
@@ -80,18 +100,19 @@ export function DualVenueMarketExplore({
   const [searchHint, setSearchHint] = useState("");
   const [searchRetry, setSearchRetry] = useState(0);
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
-  const [searchFocused, setSearchFocused] = useState(false);
   const [showPolymarket, setShowPolymarket] = useState(true);
   const [showKalshi, setShowKalshi] = useState(true);
   const searchSeq = useRef(0);
+  const queryEmpty = !query.trim();
+  const rotatingPlaceholder = SEARCH_PLACEHOLDERS[placeholderIndex] || SEARCH_PLACEHOLDERS[0];
 
   useEffect(() => {
-    if (query.trim() || searchFocused) return undefined;
+    if (!queryEmpty) return undefined;
     const id = window.setInterval(() => {
       setPlaceholderIndex((i) => (i + 1) % SEARCH_PLACEHOLDERS.length);
     }, 2800);
     return () => window.clearInterval(id);
-  }, [query, searchFocused]);
+  }, [queryEmpty]);
 
   const load = useCallback(
     async (signal) => {
@@ -211,14 +232,14 @@ export function DualVenueMarketExplore({
   const listLoading = searching ? searchLoading : loading;
   const listError = searching ? searchError : error;
 
-  const togglePolymarket = (next) => {
-    if (!next && !showKalshi) return;
-    setShowPolymarket(Boolean(next));
+  const togglePolymarket = () => {
+    if (showPolymarket && !showKalshi) return;
+    setShowPolymarket((on) => !on);
   };
 
-  const toggleKalshi = (next) => {
-    if (!next && !showPolymarket) return;
-    setShowKalshi(Boolean(next));
+  const toggleKalshi = () => {
+    if (showKalshi && !showPolymarket) return;
+    setShowKalshi((on) => !on);
   };
 
   const feedGroups = useMemo(() => {
@@ -307,36 +328,35 @@ export function DualVenueMarketExplore({
         </div>
       ) : null}
 
-      <label className="relative block">
+      <label className="relative flex h-9 items-center gap-2 rounded-lg border border-border/70 bg-background px-3 focus-within:border-foreground/30">
         <span className="sr-only">Search markets</span>
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <div className="relative min-w-0">
-          {!query.trim() && !searchFocused ? (
-            <AnimatePresence mode="wait">
+        <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <div className="relative min-w-0 flex-1">
+          {queryEmpty ? (
+            <AnimatePresence mode="wait" initial={false}>
               <motion.span
-                key={SEARCH_PLACEHOLDERS[placeholderIndex]}
+                key={rotatingPlaceholder}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.22 }}
-                className="pointer-events-none absolute inset-y-0 left-9 right-3 flex items-center truncate text-[13px] text-muted-foreground"
+                className="pointer-events-none absolute inset-0 truncate text-[13px] text-muted-foreground"
+                aria-hidden
               >
-                {SEARCH_PLACEHOLDERS[placeholderIndex]}
+                {rotatingPlaceholder}
               </motion.span>
             </AnimatePresence>
           ) : null}
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setSearchFocused(false)}
             placeholder=""
-            className="relative z-10 h-9 w-full rounded-lg border border-border/70 bg-background py-2 pl-9 pr-9 text-[13px] text-foreground outline-none placeholder:text-transparent focus:border-foreground/30"
+            className="relative z-10 w-full bg-transparent py-2 pr-6 text-[13px] text-foreground outline-none placeholder:text-transparent"
             autoComplete="off"
           />
         </div>
         {searchLoading ? (
-          <Loader2 className="pointer-events-none absolute right-3 top-1/2 z-20 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
+          <Loader2 className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
         ) : null}
       </label>
 
@@ -412,25 +432,19 @@ export function DualVenueMarketExplore({
             }`
           )}
         </span>
-        <div className="ml-auto inline-flex items-center gap-3">
-          <label className="inline-flex cursor-pointer items-center gap-1.5">
-            <Switch
-              size="sm"
-              checked={showPolymarket}
-              onCheckedChange={togglePolymarket}
-              aria-label="Show Polymarket markets"
-            />
-            <VenueTag venue="polymarket" />
-          </label>
-          <label className="inline-flex cursor-pointer items-center gap-1.5">
-            <Switch
-              size="sm"
-              checked={showKalshi}
-              onCheckedChange={toggleKalshi}
-              aria-label="Show Kalshi markets"
-            />
-            <VenueTag venue="kalshi" />
-          </label>
+        <div className="ml-auto inline-flex items-center gap-1.5" role="group" aria-label="Venues to show">
+          <VenueToggleBadge
+            venue="polymarket"
+            active={showPolymarket}
+            onToggle={togglePolymarket}
+            label="Show Polymarket markets"
+          />
+          <VenueToggleBadge
+            venue="kalshi"
+            active={showKalshi}
+            onToggle={toggleKalshi}
+            label="Show Kalshi markets"
+          />
         </div>
       </div>
 
