@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 
-import { marketMetaComplete, sheetMarketSubject } from "./sheetMarketLookup.js";
+import {
+  isGenericMarketsSheetTitle,
+  liveMarketsSheetTitle,
+  liveMarketsTitleFromRows,
+  marketMetaComplete,
+  marketMetaPatch,
+  sheetMarketSubject,
+} from "./sheetMarketLookup.js";
 import { sheetMarketCaption } from "../../lib/markets/marketLife.js";
 
 const orderbook = {
@@ -65,5 +72,81 @@ assert.equal(catalog.kind, "");
 
 assert.equal(marketMetaComplete({ pull: { marketTitle: "G7", seriesTicker: "KXG7LEADEROUT" } }), true);
 assert.equal(marketMetaComplete({ pull: { ticker: "KXAAA-1" } }), false);
+
+assert.equal(isGenericMarketsSheetTitle("Find markets"), true);
+assert.equal(isGenericMarketsSheetTitle("Markets"), true);
+assert.equal(isGenericMarketsSheetTitle("Polymarket Live Will the Fed cut?"), false);
+
+assert.equal(
+  liveMarketsSheetTitle({
+    integrationName: "Polymarket Live",
+    marketTitle: "Will the Fed cut rates in December?",
+  }),
+  "Polymarket Live Will the Fed cut rates in December?",
+);
+assert.equal(
+  liveMarketsSheetTitle({
+    integrationName: "Kalshi Live",
+    marketTitle: "JAX vs TEN",
+    outcome: "Jacksonville wins",
+  }),
+  "Kalshi Live JAX vs TEN · Jacksonville wins",
+);
+assert.equal(
+  liveMarketsSheetTitle({
+    integrationName: "Kalshi Live",
+    marketTitle: "Jacksonville wins",
+    outcome: "Jacksonville wins",
+  }),
+  "Kalshi Live Jacksonville wins",
+  "identical Kalshi outcome is not duplicated",
+);
+
+assert.deepEqual(
+  liveMarketsTitleFromRows("polymarket", [
+    { question: "Will the Fed cut?", outcomes: '["Yes","No"]', conditionId: "0xabc" },
+  ]),
+  { marketTitle: "Will the Fed cut?", outcome: "" },
+  "Polymarket keeps the question; both outcomes stay under one market",
+);
+assert.equal(
+  liveMarketsTitleFromRows("polymarket", [
+    { question: "Will the Fed cut?" },
+    { question: "Will Xi leave?" },
+  ]),
+  null,
+  "multi-market Find markets keeps the generic title",
+);
+assert.deepEqual(
+  liveMarketsTitleFromRows("kalshi", [
+    { ticker: "KXJAX-26", yes_sub_title: "Jacksonville wins", event_title: "JAX vs TEN" },
+  ]),
+  { marketTitle: "JAX vs TEN", outcome: "Jacksonville wins" },
+);
+assert.deepEqual(
+  liveMarketsTitleFromRows("kalshi", [{ ticker: "KXJAX-26", yes_sub_title: "Jacksonville wins" }]),
+  { marketTitle: "Jacksonville wins", outcome: "" },
+  "Kalshi uses yes_sub_title as the market title when no event title is present",
+);
+
+const renamed = marketMetaPatch(
+  { title: "Find markets", integrationId: "polymarket", table: "getMarkets", pull: {} },
+  { marketTitle: "Will the Fed cut rates?", side: "", closed: false },
+);
+assert.equal(renamed.title, "Polymarket Live Will the Fed cut rates?");
+assert.equal(renamed.pull.marketTitle, "Will the Fed cut rates?");
+
+const kalshiRenamed = marketMetaPatch(
+  { title: "Markets", integrationId: "kalshiLive", table: "markets", pull: { ticker: "KXJAX-26" } },
+  { marketTitle: "JAX vs TEN", side: "Jacksonville wins", closed: false, ticker: "KXJAX-26" },
+);
+assert.equal(kalshiRenamed.title, "Kalshi Live JAX vs TEN · Jacksonville wins");
+assert.equal(kalshiRenamed.pull.side, "Jacksonville wins");
+
+const keepCustom = marketMetaPatch(
+  { title: "My saved sheet", integrationId: "polymarket", table: "getMarkets", pull: {} },
+  { marketTitle: "Will the Fed cut rates?", side: "", closed: false },
+);
+assert.equal(keepCustom.title, undefined, "user-edited titles stay put");
 
 console.log("sheet market subject ok");

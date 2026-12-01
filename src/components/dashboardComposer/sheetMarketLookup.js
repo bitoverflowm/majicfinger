@@ -249,6 +249,90 @@ export async function lookupSheetMarket(block) {
   return null;
 }
 
+/** Endpoint labels that should become the real market name once we know it. */
+export function isGenericMarketsSheetTitle(title) {
+  return /^(find markets|markets|markets search|data sheet|this sheet)$/i.test(String(title || "").trim());
+}
+
+/**
+ * Integration name + market title, with Kalshi-style outcome specificity when one exists.
+ * Polymarket Find markets keep the question only — both Yes/No sit under one market row.
+ * @param {{
+ *   integrationName?: string;
+ *   marketTitle?: string;
+ *   outcome?: string;
+ *   maxLength?: number;
+ * }} opts
+ */
+export function liveMarketsSheetTitle({ integrationName = "", marketTitle = "", outcome = "", maxLength = 96 } = {}) {
+  const venue = String(integrationName || "").replace(/\s+/g, " ").trim();
+  const title = String(marketTitle || "").replace(/\s+/g, " ").trim();
+  const side = String(outcome || "").replace(/\s+/g, " ").trim();
+  if (!title) return "";
+  const titleLower = title.toLowerCase();
+  const sidePart =
+    side && side.toLowerCase() !== titleLower && !titleLower.includes(side.toLowerCase()) ? side : "";
+  const marketPart = sidePart ? `${title} · ${sidePart}` : title;
+  const full =
+    venue && !marketPart.toLowerCase().startsWith(venue.toLowerCase()) ? `${venue} ${marketPart}` : marketPart;
+  const limit = Number.isFinite(maxLength) && maxLength > 16 ? maxLength : 96;
+  if (full.length <= limit) return full;
+  return `${full.slice(0, limit - 1).trimEnd()}…`;
+}
+
+/** Display name for a markets sheet from its integration id. */
+export function liveMarketsIntegrationName(integrationId) {
+  const id = String(integrationId || "").toLowerCase();
+  if (id === "polymarket") return "Polymarket Live";
+  if (id === "kalshilive" || id === "kalshi-live") return "Kalshi Live";
+  if (id === "polymarkethistorical") return "Polymarket Historical";
+  if (id === "kalshihistoricalv2") return "Kalshi Historical v2";
+  if (id === "kalshihistorical") return "Kalshi Historical";
+  if (id.includes("polymarket")) return "Polymarket Live";
+  if (id.includes("kalshi")) return "Kalshi Live";
+  return "";
+}
+
+/**
+ * When a markets pull resolves to one contract, name the sheet after it.
+ * Empty for multi-market discovery lists (no single subject).
+ * @param {"kalshi" | "polymarket"} venue
+ * @param {Record<string, unknown>[] | null | undefined} rows
+ * @param {{ title?: string; label?: string; outcomes?: string[] } | null} [pick]
+ */
+export function liveMarketsTitleFromRows(venue, rows, pick = null) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (venue === "kalshi") {
+    const tickers = [
+      ...new Set(list.map((row) => String(row?.ticker || "").trim()).filter(Boolean)),
+    ];
+    if (tickers.length !== 1) return null;
+    const row = list.find((item) => String(item?.ticker || "").trim() === tickers[0]) || list[0] || {};
+    const outcome = String(row.yes_sub_title || pick?.title || "").trim();
+    const eventTitle = String(row.event_title || row.title || "").trim();
+    const marketTitle = eventTitle || outcome || tickers[0];
+    const side =
+      eventTitle && outcome && outcome.toLowerCase() !== eventTitle.toLowerCase() ? outcome : "";
+    return { marketTitle, outcome: side };
+  }
+  if (venue === "polymarket") {
+    const fromPick = String(pick?.title || pick?.label || "").trim();
+    const questions = [
+      ...new Set(
+        list
+          .map((row) => String(row?.question || row?.market_title || row?.title || "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (questions.length > 1) return null;
+    const marketTitle = questions[0] || fromPick;
+    if (!marketTitle) return null;
+    // Find markets / Gamma market rows carry both outcomes on one market — do not invent a side.
+    return { marketTitle, outcome: "" };
+  }
+  return null;
+}
+
 /** Pull fields, plus a market-title column that still says the sheet's own name. */
 export function marketMetaPatch(block, meta) {
   const table = block?.table || block?.pull?.table || "";
@@ -268,8 +352,15 @@ export function marketMetaPatch(block, meta) {
   };
   const cells = titledCells(block, meta.marketTitle);
   const records = titledRecords(block, meta.marketTitle);
+  const usefulTitle = liveMarketsSheetTitle({
+    integrationName: liveMarketsIntegrationName(block?.integrationId || block?.provenance?.integrationId),
+    marketTitle: meta.marketTitle,
+    outcome: meta.side,
+  });
+  const renameTitle = usefulTitle && isGenericMarketsSheetTitle(block?.title);
   return {
     pull,
+    ...(renameTitle ? { title: usefulTitle } : {}),
     ...(cells ? { cells } : {}),
     ...(records ? { records } : {}),
   };

@@ -197,7 +197,7 @@ export function formatLifeDay(ms) {
 }
 
 function genericMarketLabel(value) {
-  return /^(price history|token price history|trade history|order book|orderbook|orderbook\(s\)|tick size|open interest|get open interest|top holders|market price|midpoint|midpoint prices|spreads|last trade|last trade prices|data sheet|markets|series|events|trades|candlesticks|parent market)$/i.test(
+  return /^(find markets|markets search|price history|token price history|trade history|order book|orderbook|orderbook\(s\)|tick size|open interest|get open interest|top holders|market price|midpoint|midpoint prices|spreads|last trade|last trade prices|data sheet|markets|series|events|trades|candlesticks|parent market)$/i.test(
     String(value || "").trim(),
   );
 }
