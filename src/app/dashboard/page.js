@@ -22,6 +22,7 @@ import { userSwrFetcher } from "@/lib/hooks"
 import { rememberTerminalRequest } from "@/lib/terminalRequest"
 import { AuthenticatedJourneyInit } from "@/components/analytics/AuthenticatedJourneyInit"
 import { readShellSurfaceParam, SHELL_SURFACES } from "@/lib/projectsShellLaunch"
+import { ShellKalshiCompareBoot } from "@/components/projects/shellKalshiCompareBoot"
 
 if (typeof window !== "undefined") preloadDashboardViews()
 
@@ -42,6 +43,10 @@ function shellInitialSettings(surface) {
     }
     if (surface === SHELL_SURFACES.markets || surface === SHELL_SURFACES.holders) {
         return { viewing: "welcome", landingDemoSurface: surface }
+    }
+    // Compare boot is driven by session flag + ShellKalshiCompareBoot; surface is informational.
+    if (surface === SHELL_SURFACES.kalshiVsPolymarket) {
+        return { viewing: "welcome" }
     }
     return { viewing: "welcome" }
 }
@@ -77,6 +82,7 @@ function DashboardInner() {
                         <AuthenticatedJourneyInit user={user} />
                         <LiveStreamManager />
                         <RestLiveFeedManager />
+                        <ShellKalshiCompareBoot />
                         <main className="flex min-h-svh flex-col">
                             <RunYourselfLoaderGate userId={user.userId} />
                             <HubQueryLoaderGate />

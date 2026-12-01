@@ -1,6 +1,20 @@
 "use client";
 
-import { BarChart3, Database, LayoutGrid, Table2, Type } from "lucide-react";
+import { useState } from "react";
+import {
+  BarChart3,
+  BookOpen,
+  Columns2,
+  Database,
+  Globe2,
+  LayoutDashboard,
+  LayoutGrid,
+  LineChart,
+  Plug,
+  Table2,
+  Type,
+  Users,
+} from "lucide-react";
 import {
   Tooltip,
   TooltipContent,
@@ -8,8 +22,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useMyStateV2 } from "@/context/stateContextV2";
+import { useUser } from "@/lib/hooks";
 import { connectHomeAnySheetHasData } from "@/lib/connectHomePullDestination";
 import { isLandingExploreSurface } from "@/lib/landingDemoExplore";
+import { startKalshiPolymarketCompareDashboard } from "@/lib/kalshiPolymarketCompareDashboard";
+import { launchShellProduct, SHELL_PRODUCTS } from "@/lib/projectsShellLaunch";
 import { cn } from "@/lib/utils";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
@@ -17,6 +34,16 @@ import { WorkspaceStartTabs } from "@/components/dashboardComposer/workspaceStar
 
 const CHART_LOCKED_TIP = "Upload or connect data before adding a chart.";
 const TEXT_COMING_SOON_TIP = "Coming soon";
+
+const PROJECT_SHORTCUT_ICONS = {
+  "war-room": Globe2,
+  historical: BookOpen,
+  present: LayoutDashboard,
+  markets: LineChart,
+  holders: Users,
+  "kalshi-vs-polymarket": Columns2,
+  integrations: Plug,
+};
 
 function ActionButton({ icon: Icon, label, onClick, filled, disabled, tip }) {
   const button = (
@@ -51,20 +78,66 @@ function ActionButton({ icon: Icon, label, onClick, filled, disabled, tip }) {
   );
 }
 
+async function openShellProduct({ id, userId, onMembershipRequired, setBusyId }) {
+  if (!id) return;
+  setBusyId?.(id);
+  try {
+    const result = await launchShellProduct({ id, userId });
+    if (!result.ok) {
+      if (result.status === 402) onMembershipRequired?.(result.message);
+      else {
+        const { toast } = await import("sonner");
+        toast.error(result.message || "Could not open that product.");
+      }
+      return;
+    }
+    window.location.assign(result.href);
+  } finally {
+    setBusyId?.("");
+  }
+}
+
+function membershipToast(message) {
+  return import("sonner").then(({ toast }) => {
+    toast.error(message || "Saving more projects needs a membership.", {
+      action: { label: "See plans", onClick: () => window.location.assign("/dashboard?view=billing") },
+    });
+  });
+}
+
 /** Empty state for a blank dashboard tab. Hidden while a saved dashboard is loading or already has blocks. */
 export function BlankDashboardEmpty() {
   const canvas = useWorkspaceCanvas();
   const connect = useIntegrationConnect();
   const ctx = useMyStateV2();
+  const user = useUser();
+  const userId = user?.userId || "";
+  const [busyId, setBusyId] = useState("");
   const canChart = connectHomeAnySheetHasData(ctx?.dataSheets, ctx?.connectedData);
 
   // Homepage `#demo` explore is a closed loop — never offer freeform Add sheet / Chart / Integration.
   if (ctx?.landingDemo && isLandingExploreSurface(ctx?.landingDemoSurface)) return null;
   if (!canvas?.ready || canvas?.runFeed || (canvas?.blocks || []).length > 0) return null;
 
+  const openProjectShortcut = (id) => {
+    if (busyId) return;
+    if (id === "kalshi-vs-polymarket") {
+      // In-place fast track: same Connect boilerplate compare dashboard as Integration home.
+      ctx?.setViewing?.("connectDataHome");
+      startKalshiPolymarketCompareDashboard(ctx);
+      return;
+    }
+    void openShellProduct({
+      id,
+      userId,
+      onMembershipRequired: (message) => void membershipToast(message),
+      setBusyId,
+    });
+  };
+
   return (
     <div className="pointer-events-auto flex min-h-0 flex-1 items-center justify-center px-6 pb-24">
-      <div className="flex w-full max-w-xl flex-col items-center rounded-xl border border-border/70 bg-background px-8 py-10 text-center shadow-sm">
+      <div className="flex w-full max-w-3xl flex-col items-center rounded-xl border border-border/70 bg-background px-8 py-10 text-center shadow-sm">
         <div className="mb-5 flex size-14 items-center justify-center rounded-full bg-muted/70 text-muted-foreground">
           <LayoutGrid className="size-6" strokeWidth={1.75} aria-hidden />
         </div>
@@ -72,32 +145,54 @@ export function BlankDashboardEmpty() {
           Add a chart, blank table or start a new data pull right here
         </p>
         <TooltipProvider delayDuration={200}>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-            <ActionButton
-              icon={Table2}
-              label="Add data sheet"
-              filled
-              onClick={() => canvas?.addBlock?.("sheet")}
-            />
-            <ActionButton
-              icon={Database}
-              label="Integration"
-              onClick={() => connect?.open?.()}
-            />
-            <ActionButton
-              icon={Type}
-              label="Text"
-              disabled
-              tip={TEXT_COMING_SOON_TIP}
-              onClick={() => canvas?.addBlock?.("text")}
-            />
-            <ActionButton
-              icon={BarChart3}
-              label="Chart"
-              disabled={!canChart}
-              tip={canChart ? undefined : CHART_LOCKED_TIP}
-              onClick={() => canvas?.addBlock?.("chart")}
-            />
+          <div className="mt-6 flex w-full flex-col items-center gap-4">
+            <div
+              role="toolbar"
+              aria-label="Project shortcuts"
+              className="flex flex-wrap items-center justify-center gap-2"
+            >
+              {SHELL_PRODUCTS.map((product) => {
+                const Icon = PROJECT_SHORTCUT_ICONS[product.id] || LayoutDashboard;
+                const opening = busyId === product.id;
+                return (
+                  <ActionButton
+                    key={product.id}
+                    icon={Icon}
+                    label={opening ? "Opening…" : product.label}
+                    disabled={!!busyId}
+                    onClick={() => openProjectShortcut(product.id)}
+                  />
+                );
+              })}
+            </div>
+            <div className="h-px w-full max-w-md bg-border/70" role="separator" />
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <ActionButton
+                icon={Table2}
+                label="Add data sheet"
+                filled
+                onClick={() => canvas?.addBlock?.("sheet")}
+              />
+              <ActionButton
+                icon={Database}
+                label="Integration"
+                onClick={() => connect?.open?.()}
+              />
+              <ActionButton
+                icon={Type}
+                label="Text"
+                disabled
+                tip={TEXT_COMING_SOON_TIP}
+                onClick={() => canvas?.addBlock?.("text")}
+              />
+              <ActionButton
+                icon={BarChart3}
+                label="Chart"
+                disabled={!canChart}
+                tip={canChart ? undefined : CHART_LOCKED_TIP}
+                onClick={() => canvas?.addBlock?.("chart")}
+              />
+            </div>
           </div>
         </TooltipProvider>
       </div>
