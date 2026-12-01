@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Loader2, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Loader2, Search } from "lucide-react";
 
 import { KalshiLiveEmbeddingSearch } from "@/components/connectData/KalshiLiveEmbeddingSearch";
 import { PolymarketLiveSearch } from "@/components/connectData/polymarketLive/PolymarketLiveSearch";
@@ -919,8 +919,8 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
           "z-[560] flex h-[min(900px,94vh)] w-[min(1180px,calc(100vw-1.5rem))] max-w-none flex-col gap-0 overflow-hidden border-border/70 p-0 shadow-xl sm:rounded-2xl",
         )}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-border/70 px-5 py-3.5">
-          <div className="min-w-0 space-y-1">
+        <div className="flex items-start gap-3 border-b border-border/70 px-5 py-3.5 pr-12">
+          <div className="min-w-0 flex-1 space-y-1">
             <DialogTitle className="text-[15px] font-semibold tracking-tight text-foreground">
               Kalshi vs Polymarket
             </DialogTitle>
@@ -938,14 +938,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
               />
             </div>
           </div>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={() => onOpenChange?.(false)}
-            className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-          >
-            <X className="size-4" />
-          </button>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col px-5 py-4">
