@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, LayoutGrid, List, Loader2, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, LayoutGrid, List, Loader2, RefreshCw, Search } from "lucide-react";
 
 import {
   CategoryChip,
@@ -20,10 +20,18 @@ import {
   normalizeCategory,
   normalizeExploreFeed,
 } from "@/lib/markets/exploreCategories";
+import { isKalshiEmbeddingSearchEligible } from "@/lib/kalshiLive/kalshiLiveEmbeddingSearch";
+import { isPolymarketPublicSearchEligible } from "@/lib/polymarketLive/polymarketPublicSearch";
 import { cn } from "@/lib/utils";
 
 const EMPTY_LIVE = { quotes: new Map(), traded: new Map() };
 const EMPTY_MAP = new Map();
+const SEARCH_DEBOUNCE_MS = 350;
+
+function isDualSearchEligible(raw) {
+  const q = String(raw || "").trim();
+  return isPolymarketPublicSearchEligible(q) || isKalshiEmbeddingSearchEligible(q);
+}
 
 /**
  * Shared Lychee dual-venue market explore.
@@ -58,6 +66,13 @@ export function DualVenueMarketExplore({
   const [error, setError] = useState("");
   const [resetKey, setResetKey] = useState(0);
   const [query, setQuery] = useState("");
+  const [searchMarkets, setSearchMarkets] = useState([]);
+  const [searchCounts, setSearchCounts] = useState(null);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [searchHint, setSearchHint] = useState("");
+  const [searchRetry, setSearchRetry] = useState(0);
+  const searchSeq = useRef(0);
 
   const load = useCallback(
     async (signal) => {
@@ -101,6 +116,71 @@ export function DualVenueMarketExplore({
     return () => ac.abort();
   }, [load]);
 
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      searchSeq.current += 1;
+      setSearchMarkets([]);
+      setSearchCounts(null);
+      setSearchError("");
+      setSearchHint("");
+      setSearchLoading(false);
+      return undefined;
+    }
+    if (!isDualSearchEligible(trimmed)) {
+      searchSeq.current += 1;
+      setSearchMarkets([]);
+      setSearchCounts(null);
+      setSearchError("");
+      setSearchHint("Keep typing — Polymarket needs 2+ characters; Kalshi needs a 5+ letter word.");
+      setSearchLoading(false);
+      return undefined;
+    }
+
+    const ac = new AbortController();
+    const mySeq = ++searchSeq.current;
+    setSearchLoading(true);
+    setSearchError("");
+    setSearchHint("");
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ q: trimmed, limit: "48" });
+        const res = await fetch(`/api/integrations/markets/explore-search?${params}`, {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+          signal: ac.signal,
+        });
+        const body = await res.json().catch(() => ({}));
+        if (mySeq !== searchSeq.current || ac.signal.aborted) return;
+        if (!res.ok) {
+          throw new Error(typeof body?.error === "string" ? body.error : "Search failed");
+        }
+        setSearchMarkets(Array.isArray(body?.markets) ? body.markets : []);
+        setSearchCounts(body?.counts && typeof body.counts === "object" ? body.counts : null);
+        setSearchHint(typeof body?.hint === "string" ? body.hint : "");
+        setResetKey((value) => value + 1);
+      } catch (err) {
+        if (ac.signal.aborted || err?.name === "AbortError" || mySeq !== searchSeq.current) return;
+        setSearchMarkets([]);
+        setSearchCounts(null);
+        setSearchError(err instanceof Error ? err.message : "Search failed");
+      } finally {
+        if (mySeq === searchSeq.current) setSearchLoading(false);
+      }
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      clearTimeout(timer);
+      ac.abort();
+    };
+  }, [query, searchRetry]);
+
+  const searching = Boolean(query.trim());
+  const shown = searching ? searchMarkets : markets;
+  const shownCounts = searching ? searchCounts : counts;
+  const listLoading = searching ? searchLoading : loading;
+  const listError = searching ? searchError : error;
+
   const feedGroups = useMemo(() => {
     const primary = [];
     const top = [];
@@ -114,23 +194,13 @@ export function DualVenueMarketExplore({
     ];
   }, []);
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return markets;
-    return markets.filter((market) => {
-      const hay = `${market.question || ""} ${market.eventTitle || ""} ${market.venueMarketId || ""} ${
-        market.slug || ""
-      } ${(market.tags || []).join(" ")}`.toLowerCase();
-      return hay.includes(q);
-    });
-  }, [markets, query]);
-
   const selectedLabel = useMemo(() => {
+    if (searching) return "Search results";
     if (category) {
       return CATEGORIES.find((row) => row.id === category)?.label || category;
     }
     return EXPLORE_FEEDS.find((row) => row.id === feed)?.label || "Markets";
-  }, [category, feed]);
+  }, [category, feed, searching]);
 
   const pickFeed = (next) => {
     setFeed(normalizeExploreFeed(next));
@@ -155,17 +225,19 @@ export function DualVenueMarketExplore({
     resolved: EMPTY_MAP,
     onPick: handlePick,
     onVisible: undefined,
-    showQuote: feed === "competitive",
+    showQuote: !searching && feed === "competitive",
     height,
     selectedId,
   };
 
-  const emptyText = loading
-    ? "Loading Kalshi and Polymarket…"
-    : error
-      ? error
-      : query.trim()
-        ? "No markets match that filter."
+  const emptyText = listLoading
+    ? searching
+      ? "Searching Kalshi and Polymarket…"
+      : "Loading Kalshi and Polymarket…"
+    : listError
+      ? listError
+      : searching
+        ? searchHint || "No markets, series, or events matched that search."
         : "No markets for this feed yet.";
 
   const feedChip = (row) => (
@@ -181,7 +253,7 @@ export function DualVenueMarketExplore({
           <div>
             <p className="text-[12px] font-semibold text-foreground">Explore markets</p>
             <p className="text-[11px] text-muted-foreground">
-              Kalshi and Polymarket in one list · same feeds as Markets Terminal
+              Kalshi and Polymarket in one list · search both venues or browse feeds
             </p>
           </div>
           <button
@@ -196,19 +268,26 @@ export function DualVenueMarketExplore({
       ) : null}
 
       <label className="relative block">
-        <span className="sr-only">Filter markets</span>
+        <span className="sr-only">Search markets</span>
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Filter this list…"
-          className="h-9 w-full rounded-lg border border-border/70 bg-background px-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/30"
+          placeholder="Search Kalshi and Polymarket…"
+          className="h-9 w-full rounded-lg border border-border/70 bg-background py-2 pl-9 pr-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/30"
         />
+        {searchLoading ? (
+          <Loader2 className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
+        ) : null}
       </label>
 
       <div
         role="tablist"
         aria-label="Markets to show"
-        className="-mx-1 mt-3 flex items-end gap-1.5 overflow-x-auto px-1 pb-1"
+        className={cn(
+          "-mx-1 mt-3 flex items-end gap-1.5 overflow-x-auto px-1 pb-1",
+          searching && "pointer-events-none opacity-50",
+        )}
       >
         {feedGroups.map((group) =>
           group.label ? (
@@ -229,7 +308,10 @@ export function DualVenueMarketExplore({
       <div
         role="tablist"
         aria-label="Categories"
-        className="-mx-1 mt-1.5 flex items-center gap-1 overflow-x-auto px-1 pb-1"
+        className={cn(
+          "-mx-1 mt-1.5 flex items-center gap-1 overflow-x-auto px-1 pb-1",
+          searching && "pointer-events-none opacity-50",
+        )}
       >
         <CategoryChip selected={!category} onClick={() => setCategory("")}>
           All
@@ -257,7 +339,7 @@ export function DualVenueMarketExplore({
           ]}
         />
         <span className="text-[12px] tabular-nums text-muted-foreground">
-          {loading ? (
+          {listLoading ? (
             <span className="inline-flex items-center gap-1.5">
               <Loader2 className="size-3 animate-spin" aria-hidden />
               {selectedLabel}
@@ -265,8 +347,8 @@ export function DualVenueMarketExplore({
             </span>
           ) : (
             `${selectedLabel} · ${shown.length.toLocaleString()}${
-              counts
-                ? ` · ${counts.polymarket || 0} Poly · ${counts.kalshi || 0} Kalshi`
+              shownCounts
+                ? ` · ${shownCounts.polymarket || 0} Poly · ${shownCounts.kalshi || 0} Kalshi`
                 : ""
             }`
           )}
@@ -278,12 +360,12 @@ export function DualVenueMarketExplore({
         </span>
       </div>
 
-      {error && !shown.length ? (
+      {listError && !shown.length ? (
         <p className="mt-3 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[12.5px] text-amber-800 dark:text-amber-200">
-          {error}
+          {listError}
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={() => (searching ? setSearchRetry((n) => n + 1) : void load())}
             className="ml-auto font-medium underline-offset-4 hover:underline"
           >
             Try again
@@ -296,20 +378,20 @@ export function DualVenueMarketExplore({
           <MarketBrowseCalendar
             {...tableProps}
             markets={shown}
-            closedFeed={feed === "closed"}
+            closedFeed={!searching && feed === "closed"}
           />
         ) : view === "list" ? (
           <MarketBrowseTable
             {...tableProps}
             markets={shown}
-            resetKey={`${feed}|${category}|${resetKey}`}
+            resetKey={`${searching ? "search" : feed}|${category}|${resetKey}`}
             empty={emptyText}
           />
         ) : (
           <MarketBrowseCards
             {...tableProps}
             markets={shown}
-            resetKey={`${feed}|${category}|${resetKey}`}
+            resetKey={`${searching ? "search" : feed}|${category}|${resetKey}`}
             empty={emptyText}
           />
         )}

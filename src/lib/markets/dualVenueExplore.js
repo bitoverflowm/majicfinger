@@ -306,3 +306,161 @@ export function kalshiCategoriesForExploreCategory(categoryId) {
 export function dualVenueMarketKey(market) {
   return String(market?.id || market?.conditionId || "").trim();
 }
+
+/**
+ * Polymarket public-search suggestion → zero or more dual browse rows
+ * (markets under an event expand; bare events/markets become rows).
+ * @param {Record<string, unknown>} suggestion
+ * @returns {DualVenueBrowseMarket[]}
+ */
+export function dualVenueFromPolymarketSearchSuggestion(suggestion) {
+  if (!suggestion || typeof suggestion !== "object") return [];
+  const entity = String(suggestion.entity || "").trim();
+  if (entity === "profile" || entity === "tag") return [];
+  const raw =
+    suggestion.raw && typeof suggestion.raw === "object"
+      ? /** @type {Record<string, unknown>} */ (suggestion.raw)
+      : {};
+
+  if (entity === "event") {
+    const nested = Array.isArray(raw.markets) ? raw.markets : [];
+    const fromNested = nested
+      .map((market) => {
+        if (!market || typeof market !== "object") return null;
+        const row = /** @type {Record<string, unknown>} */ (market);
+        return dualVenueFromPolymarketFeatured({
+          ...row,
+          conditionId: row.conditionId || row.condition_id || row.id,
+          title: row.question || row.title || suggestion.title,
+          eventTitle: suggestion.title || raw.title,
+          slug: row.slug,
+          volume24h: row.volume24hr ?? row.volume24h ?? suggestion.volume24hr,
+          volume: row.volume ?? suggestion.volume,
+          closed: row.closed ?? suggestion.closed,
+          outcomes: row.outcomes,
+          clobTokenIds: row.clobTokenIds || row.clob_token_ids,
+          tokenIds: row.tokenIds,
+        });
+      })
+      .filter(Boolean);
+    if (fromNested.length) return fromNested;
+  }
+
+  const conditionId = String(
+    suggestion.conditionId ||
+      raw.conditionId ||
+      raw.condition_id ||
+      (entity === "market" ? suggestion.id || raw.id : "") ||
+      "",
+  ).trim();
+  const slug = String(suggestion.slug || raw.slug || "").trim();
+  const id = conditionId || slug || String(suggestion.id || "").trim();
+  if (!id) return [];
+
+  const market = dualVenueFromPolymarketFeatured({
+    conditionId: conditionId || id,
+    id: suggestion.id || raw.id,
+    slug,
+    title: suggestion.title || raw.question || raw.title,
+    question: suggestion.title || raw.question || raw.title,
+    eventTitle: suggestion.parentEventSlug || raw.eventTitle || "",
+    volume24h: suggestion.volume24hr ?? raw.volume24hr ?? raw.volume24h,
+    volume: suggestion.volume ?? raw.volume,
+    closed: suggestion.closed ?? raw.closed,
+    outcomes: raw.outcomes,
+    clobTokenIds: raw.clobTokenIds || raw.clob_token_ids,
+    tokenIds: raw.tokenIds,
+    tags: suggestion.tagLabels || raw.tags,
+  });
+  if (!market) return [];
+  if (entity === "event" && !conditionId) {
+    market.raw = { ...market.raw, searchEntity: "event" };
+  }
+  return [market];
+}
+
+/**
+ * Kalshi embedding-search hit → dual browse rows (nested markets, else series/event).
+ * @param {Record<string, unknown>} suggestion
+ * @returns {DualVenueBrowseMarket[]}
+ */
+export function dualVenueFromKalshiEmbeddingSuggestion(suggestion) {
+  if (!suggestion || typeof suggestion !== "object") return [];
+  const seriesTicker = String(suggestion.ticker || suggestion.series_ticker || "").trim().toUpperCase();
+  const eventTicker = String(suggestion.eventTicker || suggestion.event_ticker || "").trim().toUpperCase();
+  const seriesTitle = String(suggestion.title || suggestion.series_title || "").trim();
+  const eventTitle = String(
+    suggestion.raw?.event_title || suggestion.event_title || eventTicker || "",
+  ).trim();
+  const category = String(suggestion.category || "").trim();
+  const markets = Array.isArray(suggestion.markets) ? suggestion.markets : [];
+
+  const fromNested = markets
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const row = /** @type {Record<string, unknown>} */ (item);
+      const ticker = String(row.ticker || row.market_ticker || "").trim().toUpperCase();
+      if (!ticker) return null;
+      return dualVenueFromKalshiFeatured({
+        ticker,
+        title: row.yes_subtitle || row.title || seriesTitle || ticker,
+        yesSubtitle: row.yes_subtitle,
+        eventTitle: eventTitle || seriesTitle,
+        seriesTicker,
+        category,
+        lastPriceDollars: row.last_price_dollars,
+        volume: row.volume,
+        closeTime: row.close_ts || row.close_time,
+        status: row.result ? "closed" : row.status,
+        tags: category ? [category] : [],
+      });
+    })
+    .filter(Boolean);
+  if (fromNested.length) return fromNested;
+
+  const ticker = eventTicker || seriesTicker;
+  if (!ticker) return [];
+  const market = dualVenueFromKalshiFeatured({
+    ticker,
+    title: seriesTitle || eventTitle || ticker,
+    eventTitle: eventTitle || seriesTitle,
+    seriesTicker: seriesTicker || undefined,
+    category,
+    tags: category ? [category] : [],
+  });
+  return market ? [market] : [];
+}
+
+/**
+ * Merge Polymarket + Kalshi NL hits into one wedged dual-venue list.
+ * @param {{
+ *   polySuggestions?: Record<string, unknown>[];
+ *   kalshiSuggestions?: Record<string, unknown>[];
+ *   limit?: number;
+ * }} args
+ * @returns {DualVenueBrowseMarket[]}
+ */
+export function dualVenueMarketsFromNlSearch({
+  polySuggestions = [],
+  kalshiSuggestions = [],
+  limit = 48,
+} = {}) {
+  const poly = [];
+  for (const suggestion of polySuggestions || []) {
+    poly.push(...dualVenueFromPolymarketSearchSuggestion(suggestion));
+  }
+  const kalshi = [];
+  for (const suggestion of kalshiSuggestions || []) {
+    kalshi.push(...dualVenueFromKalshiEmbeddingSuggestion(suggestion));
+  }
+  const seen = new Set();
+  const deduped = [];
+  for (const market of [...poly, ...kalshi]) {
+    const key = dualVenueMarketKey(market);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(market);
+  }
+  const take = Math.max(1, Math.floor(Number(limit) || 48));
+  return interleaveDualVenueMarkets(deduped.slice(0, take * 2)).slice(0, take);
+}
