@@ -144,7 +144,7 @@ export function BlankDashboardEmpty() {
             <div
               role="toolbar"
               aria-label="Project shortcuts"
-              className="flex flex-wrap items-center justify-center gap-1.5"
+              className="flex w-full max-w-sm flex-wrap items-center justify-center gap-1.5"
             >
               {projectShortcuts.map((tab) => {
                 const opening = busyId === tab.id;
