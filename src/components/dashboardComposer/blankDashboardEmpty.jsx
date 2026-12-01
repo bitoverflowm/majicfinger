@@ -150,7 +150,7 @@ export function BlankDashboardEmpty() {
             {/* Terminals — product shortcuts */}
             <section className="flex flex-col items-center gap-3.5 px-7 pb-7 pt-8 sm:px-9">
               <p className="max-w-md text-balance text-[15px] font-semibold leading-snug tracking-tight text-foreground sm:text-base">
-                Select one of the following to customize a terminal view to your dashboard
+                Move fast by customizing our out-the-box terminals
               </p>
               <div
                 role="toolbar"
