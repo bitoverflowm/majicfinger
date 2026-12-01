@@ -23,22 +23,31 @@ import { WorkspaceStartTabs } from "@/components/dashboardComposer/workspaceStar
 const CHART_LOCKED_TIP = "Upload or connect data before adding a chart.";
 const TEXT_COMING_SOON_TIP = "Coming soon";
 
+/** Same size/pill chrome as terminal shortcuts; black-and-white (filled = dark primary). */
 function ActionButton({ icon: Icon, label, onClick, filled, disabled, tip }) {
   const button = (
     <button
       type="button"
       aria-disabled={disabled || undefined}
+      disabled={disabled || undefined}
       onClick={disabled ? undefined : onClick}
       className={cn(
-        "inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium shadow-sm transition-colors",
+        "inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium shadow-sm transition disabled:opacity-60",
         filled
-          ? "bg-foreground text-background hover:bg-foreground/90"
-          : "border border-border/70 bg-background text-foreground hover:bg-muted",
+          ? "border-foreground bg-foreground text-background hover:bg-foreground/90"
+          : "border-black/[0.06] bg-muted/60 text-foreground hover:bg-muted dark:border-white/10 dark:bg-white/[0.06]",
         disabled && "pointer-events-none opacity-50",
       )}
     >
-      <Icon className="size-4" strokeWidth={1.75} aria-hidden />
-      {label}
+      <span
+        className={cn(
+          "inline-flex size-5 items-center justify-center rounded-md",
+          filled ? "bg-background/15 text-background" : "bg-foreground/10 text-foreground",
+        )}
+      >
+        <Icon className="size-3" aria-hidden />
+      </span>
+      <span className="whitespace-nowrap">{label}</span>
     </button>
   );
 
