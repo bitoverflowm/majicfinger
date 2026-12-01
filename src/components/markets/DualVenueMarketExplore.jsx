@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CalendarDays, LayoutGrid, List, Loader2, RefreshCw, Search } from "lucide-react";
+import { CalendarDays, LayoutGrid, List, Loader2, Search } from "lucide-react";
 
 import {
   CategoryChip,
@@ -310,21 +310,11 @@ export function DualVenueMarketExplore({
   return (
     <section className={cn("flex min-h-0 flex-1 flex-col", className)}>
       {!compact ? (
-        <div className="mb-2 flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[12px] font-semibold leading-snug text-foreground">
-              Search anything like Polymarket or Kalshi market, series, event, ticker, or use our Markets
-              Explore to find a market
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="Refresh markets"
-            onClick={() => void load()}
-            className="inline-flex size-7 items-center justify-center rounded-md border border-border/70 text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-          >
-            <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
-          </button>
+        <div className="mb-2">
+          <p className="text-[12px] font-semibold leading-snug text-foreground">
+            Search anything like Polymarket or Kalshi market, series, event, ticker, or use our Markets
+            Explore to find a market
+          </p>
         </div>
       ) : null}
 
