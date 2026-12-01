@@ -79,14 +79,30 @@ const polyTrade = normalizeTradeRowForShadcnLine({
   price: 0.61,
   size: 12,
 });
-assert.equal(polyTrade.created_time, "1730000000");
+assert.equal(polyTrade.created_time, 1730000000 * 1000);
 assert.equal(polyTrade.yes_price_dollars, 0.61);
+
+const polyObserved = normalizeTradeRowForShadcnLine({
+  timestamp: "1730000000",
+  observed_at: "2024-10-27T00:53:20.000Z",
+  price: "0.55",
+});
+// Prefer ISO observed_at over bare unix timestamp string.
+assert.equal(polyObserved.created_time, Date.parse("2024-10-27T00:53:20.000Z"));
+assert.equal(polyObserved.yes_price_dollars, 0.55);
 
 const kalshiTrade = normalizeTradeRowForShadcnLine({
   created_time: "2026-01-01T00:00:00Z",
   yes_price_dollars: 0.44,
 });
-assert.equal(kalshiTrade.created_time, "2026-01-01T00:00:00Z");
+assert.equal(kalshiTrade.created_time, Date.parse("2026-01-01T00:00:00Z"));
 assert.equal(kalshiTrade.yes_price_dollars, 0.44);
+
+const kalshiNanos = normalizeTradeRowForShadcnLine({
+  created_time: "1790812800000000000",
+  yes_price: "62",
+});
+assert.equal(kalshiNanos.created_time, Math.floor(1790812800000000000 / 1e6));
+assert.equal(kalshiNanos.yes_price, 62);
 
 console.log("crossVenueMarketSummaryCard.node.test.js: ok");
