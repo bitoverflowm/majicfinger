@@ -397,11 +397,7 @@ function MatchStep({
     <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/70">
       <div className="border-b border-border/70 px-3 py-2">
         <p className="text-[12px] font-semibold text-foreground">
-          {pairReady
-            ? `Change ${targetVenue === "polymarket" ? "Polymarket" : "Kalshi"} match`
-            : targetVenue === "polymarket"
-              ? "Polymarket matches"
-              : "Kalshi matches"}
+          {targetVenue === "polymarket" ? "Polymarket matches" : "Kalshi matches"}
         </p>
         <p className="text-[11px] text-muted-foreground">Auto suggestions + manual search backup</p>
       </div>
@@ -548,9 +544,9 @@ function MatchStep({
 
   if (pairReady) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-        <div className="grid min-h-0 flex-[1.2] gap-3 overflow-hidden lg:grid-cols-2">{seedCard}{partnerCard}</div>
-        <div className="min-h-0 flex-1 overflow-hidden">{matchPicker}</div>
+      <div className="grid min-h-0 flex-1 gap-3 overflow-hidden lg:grid-cols-2">
+        {seedCard}
+        {partnerCard}
       </div>
     );
   }
@@ -1169,6 +1165,16 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
             Back
           </button>
           <div className="flex items-center gap-2">
+            {step === "match" && selectedMatch ? (
+              <button
+                type="button"
+                onClick={() => setSelectedMatch(null)}
+                disabled={placing}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/70 px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-40"
+              >
+                Change
+              </button>
+            ) : null}
             <button
               type="button"
               disabled={!canContinue || placing}
