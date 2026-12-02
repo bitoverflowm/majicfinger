@@ -21,7 +21,8 @@ function browseMarketKey(market) {
   return String(market?.id || market?.conditionId || "").trim();
 }
 
-const CARD_HEIGHT = 196;
+/** Taller so titles can wrap without crowding venue/tags into the heading. */
+const CARD_HEIGHT = 256;
 const CARD_MIN_WIDTH = 248;
 const GAP = 12;
 const PAD = 12;
@@ -61,40 +62,56 @@ function MarketCard({ market: base, now, live, arrivedAt, resolvedOutcome, onPic
       }}
       aria-label={`Open ${market.question}`}
       className={cn(
-        "flex min-w-0 cursor-pointer flex-col rounded-xl border border-border/70 bg-background p-3.5 text-[12px] outline-none transition-[border-color,box-shadow] hover:border-foreground/25 hover:shadow-sm focus-visible:border-foreground/40",
+        "flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border border-border/70 bg-background p-3.5 text-[12px] outline-none transition-[border-color,box-shadow] hover:border-foreground/25 hover:shadow-sm focus-visible:border-foreground/40",
         arriving && "animate-row-arrive",
       )}
       style={{ height: CARD_HEIGHT, ...(arriving ? { animationDelay: `-${elapsed}ms` } : null) }}
     >
       <div className="flex min-w-0 items-start gap-2.5">
-        <MarketIcon market={market} className="size-9" />
+        <MarketIcon market={market} className="size-10 rounded-lg" />
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-start gap-1.5">
-            {market.venue ? <VenueTag venue={market.venue} className="mt-0.5" /> : null}
-            <p className="line-clamp-2 min-w-0 flex-1 text-[13px] font-semibold leading-[18px] text-foreground" title={market.question}>
-              {market.question || market.slug}
-            </p>
-          </div>
-          {showQuote ? (
-            <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-              {fresh ? <NewBadge /> : null}
-              <CompetitiveLine market={market} withVolume={false} />
-            </div>
-          ) : (
-            <div className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden text-[11px] text-muted-foreground [mask-image:linear-gradient(to_right,black_85%,transparent)]">
-              {fresh ? <NewBadge /> : null}
-              {market.eventTitle && market.eventTitle !== market.question ? (
-                <span className="max-w-full shrink-0 truncate" title={market.eventTitle}>
-                  {market.eventTitle}
-                </span>
+          <p className="min-w-0 text-[13.5px] font-semibold leading-snug text-foreground">
+            {market.question || market.slug}
+          </p>
+          {firstOutcome ? (
+            <p className="mt-0.5 min-w-0 text-[12px] font-medium leading-snug text-foreground/80">
+              {firstOutcome}
+              {Number.isFinite(price) ? (
+                <span className="ml-1.5 font-mono tabular-nums text-muted-foreground">{chance(price)}</span>
               ) : null}
-              {tags.slice(0, 2).map((tag) => (
-                <span key={tag} className="shrink-0 rounded bg-muted px-1.5 py-px leading-[14px]">
-                  {tag}
-                </span>
-              ))}
-            </div>
-          )}
+            </p>
+          ) : null}
+          <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1">
+            {market.venue ? (
+              <VenueTag venue={market.venue} className="px-1 py-0 text-[8px] leading-none tracking-wide" />
+            ) : null}
+            {showQuote ? (
+              <>
+                {fresh ? <NewBadge /> : null}
+                <CompetitiveLine market={market} withVolume={false} />
+              </>
+            ) : (
+              <>
+                {fresh ? <NewBadge /> : null}
+                {market.eventTitle && market.eventTitle !== market.question ? (
+                  <span
+                    className="max-w-[9rem] truncate rounded bg-muted/80 px-1 py-px text-[9px] leading-[12px] text-muted-foreground"
+                    title={market.eventTitle}
+                  >
+                    {market.eventTitle}
+                  </span>
+                ) : null}
+                {tags.slice(0, 3).map((tag) => (
+                  <span
+                    key={tag}
+                    className="shrink-0 rounded bg-muted px-1 py-px text-[9px] leading-[12px] text-muted-foreground"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </>
+            )}
+          </div>
         </div>
       </div>
 

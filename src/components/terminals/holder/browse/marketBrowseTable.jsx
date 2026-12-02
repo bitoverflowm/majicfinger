@@ -143,19 +143,61 @@ export function listedAgo(market, now) {
   return now - market.createdAt < 30 * DAY ? `${span(Math.max(0, now - market.createdAt))} ago` : shortDate(market.createdAt);
 }
 
+function isVenueWordmarkIcon(src) {
+  return /\/kalshi\.png$|\/landing\/logos\/kalshi|\/polymarket\.png$/i.test(String(src || ""));
+}
+
+/** Rounded square market art: object-cover for photos; brand tile for Kalshi/Poly wordmarks. */
 export function MarketIcon({ market, className }) {
   const [broken, setBroken] = useState(false);
   const letter = (market.question || "?").trim().charAt(0).toUpperCase();
-  if (!market.icon || broken) {
+  const venue = String(market?.venue || "").toLowerCase();
+  const src = String(market?.icon || "").trim();
+  const kalshi = venue === "kalshi" || /kalshi/i.test(src);
+  const wordmark = isVenueWordmarkIcon(src);
+
+  if (!src || broken) {
     return (
-      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-[12px] font-semibold text-muted-foreground", className)} aria-hidden>
+      <span
+        className={cn(
+          "flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md text-[12px] font-semibold",
+          kalshi ? "bg-[#28CC95] text-slate-950" : "bg-muted text-muted-foreground",
+          className,
+        )}
+        aria-hidden
+      >
         {letter}
       </span>
     );
   }
+
+  if (wordmark) {
+    return (
+      <span
+        className={cn(
+          "flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md p-1",
+          kalshi ? "bg-[#28CC95]" : "bg-[#2E5CFF]",
+          className,
+        )}
+        aria-hidden
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} className="size-full object-contain" />
+      </span>
+    );
+  }
+
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={market.icon} alt="" loading="lazy" onError={() => setBroken(true)} className={cn("size-8 shrink-0 rounded-md bg-muted object-contain", className)} />
+    <span className={cn("relative size-8 shrink-0 overflow-hidden rounded-md bg-muted", className)} aria-hidden>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        onError={() => setBroken(true)}
+        className="absolute inset-0 size-full object-cover"
+      />
+    </span>
   );
 }
 
