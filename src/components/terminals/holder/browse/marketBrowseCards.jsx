@@ -2,7 +2,7 @@
 
 import { VenueTag } from "@/components/warRoom/VenueTag";
 import { Skeleton } from "@/components/ui/skeleton";
-import { marketCardTitleParts } from "@/lib/markets/dualVenueExplore";
+import { marketCardDepthMetric, marketCardTitleParts } from "@/lib/markets/dualVenueExplore";
 import { cn } from "@/lib/utils";
 import {
   Closes,
@@ -18,6 +18,22 @@ import {
   useBrowseScroll,
   useReportVisible,
 } from "./marketBrowseTable";
+
+const DEPTH_COMPACT = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+function formatDepthMetric(metric) {
+  if (!metric || metric.value == null || !Number.isFinite(metric.value)) return null;
+  if (metric.kind === "liquidity") return usd(metric.value);
+  if (metric.kind === "openInterest") return DEPTH_COMPACT.format(metric.value);
+  // Spread in dollars → cents
+  const cents = metric.value * 100;
+  if (cents < 0.05) return "<0.1¢";
+  if (cents < 10) return `${cents.toFixed(1)}¢`;
+  return `${Math.round(cents)}¢`;
+}
 
 function browseMarketKey(market) {
   return String(market?.id || market?.conditionId || "").trim();
@@ -52,6 +68,13 @@ function MarketCard({ market: base, now, live, arrivedAt, resolvedOutcome, onPic
   const listed = listedAgo(market, now);
   const { heading, outcome } = marketCardTitleParts(market);
   const outcomeLabel = outcome || (firstOutcome && !/^yes$/i.test(firstOutcome) ? firstOutcome : "");
+  const depth = marketCardDepthMetric(market);
+  const depthText = formatDepthMetric(depth);
+  const depthLooked =
+    looked ||
+    market.liquidity != null ||
+    market.openInterest != null ||
+    (market.bestBid != null && market.bestAsk != null);
   const open = () => onPick(market);
 
   return (
@@ -166,7 +189,7 @@ function MarketCard({ market: base, now, live, arrivedAt, resolvedOutcome, onPic
           {usd(volume24h) ?? <StatPending looked={looked} />}
         </Stat>
         <Stat label="Volume">{usd(volume) ?? <StatPending looked={looked} />}</Stat>
-        <Stat label="Liquidity">{usd(market.liquidity) ?? <StatPending looked={looked} />}</Stat>
+        <Stat label={depth.label}>{depthText ?? <StatPending looked={depthLooked} />}</Stat>
       </div>
     </div>
   );

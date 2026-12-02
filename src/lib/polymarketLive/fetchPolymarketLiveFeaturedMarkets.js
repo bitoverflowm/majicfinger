@@ -39,6 +39,10 @@ let featuredCache = null;
  *   conditionId: string;
  *   title: string;
  *   volume24h: number | null;
+ *   volume?: number | null;
+ *   liquidity?: number | null;
+ *   bestBid?: number | null;
+ *   bestAsk?: number | null;
  *   featured: boolean;
  *   imageUrl?: string;
  *   tags?: string[];
@@ -191,7 +195,11 @@ export function normalizePolymarketFeaturedMarket(raw, extra = {}) {
     slug,
     conditionId: conditionId || id,
     title,
-    volume24h: toNum(market.volume24hr ?? market.volume24hrClob ?? market.volume),
+    volume24h: toNum(market.volume24hr ?? market.volume24hrClob ?? market.volume_24hr),
+    volume: toNum(market.volumeNum ?? market.volume),
+    liquidity: toNum(market.liquidityNum ?? market.liquidity),
+    bestBid: toNum(market.bestBid ?? market.best_bid),
+    bestAsk: toNum(market.bestAsk ?? market.best_ask),
     featured: extra.featured === true || market.featured === true,
     imageUrl: extra.imageUrl || firstImageUrl(market) || undefined,
     tags: extra.tags?.length ? extra.tags : tagLabelsFrom(market),

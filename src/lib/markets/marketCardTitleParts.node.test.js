@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {
   marketCardTitleParts,
+  marketCardDepthMetric,
   dualVenueFromKalshiFeatured,
+  dualVenueFromPolymarketFeatured,
   isGenericKalshiSeriesTitle,
   matchupFromKalshiWinLabels,
 } from "./dualVenueExplore.js";
@@ -88,6 +90,53 @@ assert.equal(matchupFromKalshiWinLabels("Minnesota wins", "Indiana wins"), "Minn
   assert.match(parts.heading, /Minnesota vs Indiana/i);
   assert.match(parts.heading, /NBA/i);
   assert.equal(parts.outcome, "Minnesota wins");
+}
+
+{
+  const depthLiq = marketCardDepthMetric({ liquidity: 12500 });
+  assert.equal(depthLiq.kind, "liquidity");
+  assert.equal(depthLiq.label, "Liquidity");
+  const depthOi = marketCardDepthMetric({ liquidity: null, openInterest: 4200 });
+  assert.equal(depthOi.kind, "openInterest");
+  assert.equal(depthOi.label, "Open interest");
+  const depthSpread = marketCardDepthMetric({ bestBid: 0.42, bestAsk: 0.45 });
+  assert.equal(depthSpread.kind, "spread");
+  assert.equal(depthSpread.label, "Spread");
+  assert.ok(Math.abs(depthSpread.value - 0.03) < 1e-9);
+}
+
+{
+  const kalshi = dualVenueFromKalshiFeatured({
+    ticker: "KXTEST-1",
+    title: "Yes",
+    subtitle: "Yes",
+    openInterest: 1500,
+    yes_bid_dollars: 0.4,
+    yes_ask_dollars: 0.42,
+  });
+  assert.ok(kalshi);
+  assert.equal(kalshi.openInterest, 1500);
+  assert.equal(kalshi.bestBid, 0.4);
+  assert.equal(kalshi.bestAsk, 0.42);
+  assert.equal(marketCardDepthMetric(kalshi).kind, "openInterest");
+}
+
+{
+  const poly = dualVenueFromPolymarketFeatured({
+    conditionId: "0xabc",
+    title: "Will it rain?",
+    tokenIds: ["t1", "t2"],
+    outcomes: [
+      { tokenId: "t1", outcome: "Yes", lastPrice: 0.55 },
+      { tokenId: "t2", outcome: "No", lastPrice: 0.45 },
+    ],
+    liquidityNum: 8800,
+    bestBid: 0.54,
+    bestAsk: 0.56,
+  });
+  assert.ok(poly);
+  assert.equal(poly.liquidity, 8800);
+  assert.equal(marketCardDepthMetric(poly).kind, "liquidity");
 }
 
 console.log("marketCardTitleParts ok");

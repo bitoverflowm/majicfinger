@@ -64,6 +64,9 @@ let discoveryInflight = null;
  *   volume24h: number | null;
  *   volume: number | null;
  *   openInterest: number | null;
+ *   liquidity?: number | null;
+ *   bestBid?: number | null;
+ *   bestAsk?: number | null;
  *   imageUrl?: string;
  *   seriesTitle?: string;
  *   category?: string;
@@ -352,7 +355,10 @@ function toFeaturedMarket(market, extra = {}) {
     lastPriceDollars: toNum(market.last_price_dollars),
     volume24h: toNum(market.volume_24h_fp),
     volume: toNum(market.volume_fp),
-    openInterest: toNum(market.open_interest_fp),
+    openInterest: toNum(market.open_interest_fp ?? market.open_interest),
+    liquidity: toNum(market.liquidity_dollars ?? market.liquidity),
+    bestBid: toNum(market.yes_bid_dollars ?? market.yes_bid),
+    bestAsk: toNum(market.yes_ask_dollars ?? market.yes_ask),
     imageUrl,
     featured: extra.featured === true || isKalshiDiscoveryFeaturedFlag(market),
     eventTitle,

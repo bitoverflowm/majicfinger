@@ -37,6 +37,7 @@ import { warRoomMarketId } from "@/lib/warRoom/ids";
  *   volume24h: number | null;
  *   volume: number | null;
  *   liquidity: number | null;
+ *   openInterest: number | null;
  *   change24h: number | null;
  *   bestBid: number | null;
  *   bestAsk: number | null;
@@ -85,6 +86,7 @@ function blankBrowse(conditionId) {
     volume24h: null,
     volume: null,
     liquidity: null,
+    openInterest: null,
     change24h: null,
     bestBid: null,
     bestAsk: null,
@@ -138,9 +140,12 @@ export function dualVenueFromPolymarketFeatured(row) {
     outcomes: outcomes.length ? outcomes : ["Yes", "No"],
     prices,
     endAt: toMs(row?.endDate || row?.endAt || row?.closeTime),
-    volume24h: toNum(row?.volume24h ?? row?.volume24hr),
-    volume: toNum(row?.volume),
-    liquidity: toNum(row?.liquidity),
+    volume24h: toNum(row?.volume24h ?? row?.volume24hr ?? row?.volume24hrClob),
+    volume: toNum(row?.volume ?? row?.volumeNum),
+    liquidity: toNum(row?.liquidity ?? row?.liquidityNum),
+    openInterest: toNum(row?.openInterest ?? row?.open_interest),
+    bestBid: toNum(row?.bestBid ?? row?.best_bid),
+    bestAsk: toNum(row?.bestAsk ?? row?.best_ask),
     closed: row?.closed === true,
     raw: row,
   };
@@ -175,6 +180,7 @@ export function dualVenueFromPolymarketBrowse(market) {
     volume24h: market.volume24h ?? null,
     volume: market.volume ?? null,
     liquidity: market.liquidity ?? null,
+    openInterest: market.openInterest ?? null,
     change24h: market.change24h ?? null,
     bestBid: market.bestBid ?? null,
     bestAsk: market.bestAsk ?? null,
@@ -299,11 +305,47 @@ export function dualVenueFromKalshiFeatured(row) {
     outcomes: yesSub ? [yesSub, noSub || `Not ${yesSub}`] : ["Yes", "No"],
     prices: last != null ? [last, 1 - last] : [],
     endAt: toMs(row?.closeTime || row?.close_time),
-    volume24h: toNum(row?.volume24h ?? row?.volume_24h),
-    volume: toNum(row?.volume),
+    volume24h: toNum(row?.volume24h ?? row?.volume_24h ?? raw?.volume_24h_fp),
+    volume: toNum(row?.volume ?? raw?.volume_fp),
+    liquidity: toNum(
+      row?.liquidity ?? row?.liquidity_dollars ?? raw?.liquidity_dollars ?? raw?.liquidity,
+    ),
+    openInterest: toNum(
+      row?.openInterest ?? row?.open_interest_fp ?? raw?.open_interest_fp ?? raw?.open_interest,
+    ),
+    bestBid: toNum(row?.bestBid ?? row?.yes_bid_dollars ?? raw?.yes_bid_dollars ?? raw?.yes_bid),
+    bestAsk: toNum(row?.bestAsk ?? row?.yes_ask_dollars ?? raw?.yes_ask_dollars ?? raw?.yes_ask),
     closed: String(row?.status || "").toLowerCase() === "closed",
     raw: row,
   };
+}
+
+/**
+ * Card depth metric: liquidity → open interest → bid/ask spread.
+ * Label matches whichever field is shown.
+ *
+ * @param {Record<string, unknown> | null | undefined} market
+ * @returns {{
+ *   kind: "liquidity" | "openInterest" | "spread";
+ *   label: string;
+ *   value: number | null;
+ * }}
+ */
+export function marketCardDepthMetric(market) {
+  const liquidity = toNum(market?.liquidity);
+  if (liquidity != null && liquidity > 0) {
+    return { kind: "liquidity", label: "Liquidity", value: liquidity };
+  }
+  const openInterest = toNum(market?.openInterest ?? market?.open_interest);
+  if (openInterest != null && openInterest > 0) {
+    return { kind: "openInterest", label: "Open interest", value: openInterest };
+  }
+  const bid = toNum(market?.bestBid);
+  const ask = toNum(market?.bestAsk);
+  if (bid != null && ask != null && ask >= bid) {
+    return { kind: "spread", label: "Spread", value: ask - bid };
+  }
+  return { kind: "liquidity", label: "Liquidity", value: null };
 }
 
 const LEAGUE_TAG_RE =
