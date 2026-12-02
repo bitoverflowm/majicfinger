@@ -450,7 +450,7 @@ export function DualVenueMarketExplore({
         </p>
       ) : null}
 
-      <div className="mt-3 min-h-0 flex-1 overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
+      <div className="mt-3 min-h-0 flex-1 overflow-hidden bg-background">
         {view === "calendar" ? (
           <MarketBrowseCalendar
             {...tableProps}
