@@ -9,7 +9,11 @@ import { PolymarketLiveSearch } from "@/components/connectData/polymarketLive/Po
 import { JoinSourceFields } from "@/components/dashboardComposer/integrationAttributes";
 import { KALSHI_LIVE_MARKET_JOINS } from "@/components/dashboardComposer/integrationBuildCatalog";
 import { defaultJoinWindowFilters } from "@/components/dashboardComposer/kalshiLiveDirectScope";
-import { polymarketLiveMarketJoins, polymarketPickFromSuggestion } from "@/components/dashboardComposer/polymarketLiveBuild";
+import {
+  normalizeCrossVenueMatch,
+  normalizePolymarketManualSuggestion,
+} from "@/components/dashboardComposer/crossVenueMatchNormalize";
+import { polymarketLiveMarketJoins } from "@/components/dashboardComposer/polymarketLiveBuild";
 import { CodeComparison } from "@/components/magicui/code-comparison";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 import {
@@ -22,11 +26,10 @@ import {
   findKalshiLiveMatchesForPolymarket,
   matchTierLabel,
 } from "@/lib/predictionMarkets/matchPolymarketToKalshiLive";
-import {
-  polymarketRealtimeMarketFromSuggestion,
-  polymarketRealtimeMarketKey,
-} from "@/lib/polymarketLive/polymarketRealtimeCompose";
+import { polymarketRealtimeMarketKey } from "@/lib/polymarketLive/polymarketRealtimeCompose";
 import { cn } from "@/lib/utils";
+
+export { normalizeCrossVenueMatch, normalizePolymarketManualSuggestion } from "@/components/dashboardComposer/crossVenueMatchNormalize";
 
 const DISCLAIMER = "Our engine can make mistakes, please check resolution rules";
 const SEARCH_HINT = "If none of these look right, just search here";
@@ -93,65 +96,6 @@ export function LiveJoinList({ choices, selected, onToggle, windows, onWindow, l
       })}
     </div>
   );
-}
-
-/**
- * Normalize a selected counterpart market for join + save-and-run.
- * @param {"kalshi" | "polymarket"} venue
- * @param {Record<string, unknown>} payload
- */
-export function normalizeCrossVenueMatch(venue, payload) {
-  if (venue === "kalshi") {
-    const ticker = String(payload?.ticker || payload?.marketTicker || "").trim();
-    if (!ticker) return null;
-    return {
-      venue: "kalshi",
-      ticker,
-      title: String(payload?.title || payload?.yesSubtitle || ticker).trim(),
-      label: String(payload?.title || payload?.yesSubtitle || ticker).trim().slice(0, 80),
-      eventTitle: String(payload?.eventTitle || "").trim(),
-      seriesTicker: String(payload?.seriesTicker || "").trim(),
-      openTime: payload?.openTime || payload?.open_time,
-      closeTime: payload?.closeTime || payload?.close_time,
-      status: payload?.status,
-      rules: String(payload?.rules || payload?.rules_primary || "").trim(),
-    };
-  }
-  const market = payload?.market || payload;
-  const pick =
-    payload?.pick ||
-    (market
-      ? {
-          id: `market:${String(market.conditionId || market.condition_id || market.slug || market.id || "").trim()}`,
-          kind: "market",
-          entityId: /^\d+$/.test(String(market.entityId || market.id || "").trim())
-            ? String(market.entityId || market.id || "").trim()
-            : "",
-          slug: String(market.slug || "").trim(),
-          title: String(market.title || market.question || market.slug || "").trim(),
-          label: String(market.title || market.question || market.slug || "").trim().slice(0, 80),
-          conditionId: String(
-            market.conditionId || market.condition_id || market.venueMarketId || "",
-          ).trim(),
-          tokenIds: Array.isArray(market.tokenIds)
-            ? market.tokenIds.map(String)
-            : Array.isArray(market.clobTokenIds)
-              ? market.clobTokenIds.map(String)
-              : [],
-          outcomes: Array.isArray(market.outcomes) ? market.outcomes.map(String) : [],
-        }
-      : null);
-  if (!pick?.conditionId && !pick?.slug && !pick?.entityId && !(pick?.tokenIds || []).length) return null;
-  return {
-    venue: "polymarket",
-    title: pick.title,
-    label: pick.label,
-    conditionId: pick.conditionId,
-    slug: pick.slug,
-    key: String(pick.conditionId || pick.entityId || pick.slug || pick.id || "").trim(),
-    pick,
-    rules: String(payload?.rules || market?.description || "").trim(),
-  };
 }
 
 /**
@@ -572,16 +516,8 @@ export function KalshiVsPolymarketEnrichPanel({
                   searchTags={false}
                   dismissAfterSelect
                   onSelect={(suggestion) => {
-                    if (suggestion?.entity === "profile" || suggestion?.entity === "tag") return;
-                    const market = polymarketRealtimeMarketFromSuggestion(suggestion);
-                    if (market) {
-                      onSelectMatch?.(normalizeCrossVenueMatch("polymarket", { market }));
-                      return;
-                    }
-                    const pick = polymarketPickFromSuggestion(suggestion);
-                    if (pick?.kind === "market" || pick?.kind === "event") {
-                      onSelectMatch?.(normalizeCrossVenueMatch("polymarket", { pick }));
-                    }
+                    const normalized = normalizePolymarketManualSuggestion(suggestion);
+                    if (normalized) onSelectMatch?.(normalized);
                   }}
                 />
               ) : (

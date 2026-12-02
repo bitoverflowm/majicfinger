@@ -12,7 +12,10 @@ import {
   MatchPills,
   normalizeCrossVenueMatch,
 } from "@/components/dashboardComposer/kalshiVsPolymarketEnrich";
-import { polymarketLiveMarketJoins, polymarketPickFromSuggestion } from "@/components/dashboardComposer/polymarketLiveBuild";
+import {
+  normalizePolymarketManualSuggestion,
+} from "@/components/dashboardComposer/crossVenueMatchNormalize";
+import { polymarketLiveMarketJoins } from "@/components/dashboardComposer/polymarketLiveBuild";
 import { CodeComparison } from "@/components/magicui/code-comparison";
 import { DualVenueMarketExplore } from "@/components/markets/DualVenueMarketExplore";
 import {
@@ -30,10 +33,7 @@ import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
-import {
-  polymarketRealtimeMarketFromSuggestion,
-  polymarketRealtimeMarketKey,
-} from "@/lib/polymarketLive/polymarketRealtimeCompose";
+import { polymarketRealtimeMarketKey } from "@/lib/polymarketLive/polymarketRealtimeCompose";
 import {
   compareResolutionRulesViaApi,
   fetchKalshiMarketRules,
@@ -182,6 +182,67 @@ function StepProgress({ step }) {
   );
 }
 
+async function resolveSummaryForVenue(venue, source, signal) {
+  if (!source) return { market: null, live: false };
+  if (venue === "polymarket") {
+    const base = crossVenueSummaryMarketFromParts({ venue: "polymarket", polyPick: source });
+    const conditionId = String(source.conditionId || source.condition_id || source.venueMarketId || "").trim();
+    if (!conditionId) return { market: base, live: false };
+    try {
+      const resolved = await resolvePolymarketMarket(conditionId, signal);
+      if (signal?.aborted || !resolved) return { market: base, live: false };
+      return {
+        market: crossVenueSummaryMarketFromParts({
+          venue: "polymarket",
+          polyPick: {
+            ...source,
+            ...resolved,
+            title: resolved.title || source.title || source.question,
+            eventTitle: resolved.subtitle || source.eventTitle,
+            imageUrl: resolved.icon || source.imageUrl || source.icon,
+          },
+        }),
+        live: !resolved.closed,
+      };
+    } catch (err) {
+      if (err?.name === "AbortError") throw err;
+      return { market: base, live: false };
+    }
+  }
+
+  const ticker = String(source.ticker || source.marketTicker || source.venueMarketId || "").trim();
+  const base = crossVenueSummaryMarketFromParts({ venue: "kalshi", kalshiMeta: source });
+  if (!ticker) return { market: base, live: false };
+  try {
+    const raw = await fetchKalshiLiveMarket({ marketTicker: ticker, signal });
+    if (signal?.aborted || !raw) return { market: base, live: false };
+    return {
+      market: crossVenueSummaryMarketFromParts({
+        venue: "kalshi",
+        kalshiMeta: {
+          ...source,
+          ...raw,
+          ticker,
+          title: source.title || raw.title || raw.yes_sub_title || ticker,
+          eventTitle: source.eventTitle || raw.event_title,
+          yes_sub_title: source.yesSubtitle || source.yes_sub_title || raw.yes_sub_title,
+          imageUrl: source.imageUrl || source.icon || raw.image_url,
+        },
+      }),
+      live: String(raw.status || "").toLowerCase() === "active",
+    };
+  } catch (err) {
+    if (err?.name === "AbortError") throw err;
+    return { market: base, live: false };
+  }
+}
+
+function matchSourceFromSelected(selectedMatch) {
+  if (!selectedMatch) return null;
+  if (selectedMatch.venue === "kalshi") return selectedMatch;
+  return selectedMatch.pick || selectedMatch;
+}
+
 function MatchStep({
   sourceVenue,
   seed,
@@ -194,15 +255,17 @@ function MatchStep({
   error,
   emptyMessage,
   onManualKalshi,
-  onManualPolymarket,
 }) {
   const outcomes = sourceVenue === "polymarket" ? polyOutcomes(seed) : [];
   const needsOutcome = sourceVenue === "polymarket" && outcomes.length > 1;
   const targetVenue = sourceVenue === "kalshi" ? "polymarket" : "kalshi";
+  const pairReady = Boolean(selectedMatch);
   const [summaryMarket, setSummaryMarket] = useState(() =>
     crossVenueSummaryMarketFromParts({ venue: sourceVenue, seed }),
   );
   const [summaryLive, setSummaryLive] = useState(false);
+  const [partnerMarket, setPartnerMarket] = useState(null);
+  const [partnerLive, setPartnerLive] = useState(false);
 
   useEffect(() => {
     const base = crossVenueSummaryMarketFromParts({ venue: sourceVenue, seed });
@@ -212,69 +275,62 @@ function MatchStep({
     const ac = new AbortController();
     (async () => {
       try {
-        if (sourceVenue === "polymarket") {
-          const conditionId = String(seed.conditionId || seed.condition_id || seed.venueMarketId || "").trim();
-          if (!conditionId) return;
-          const resolved = await resolvePolymarketMarket(conditionId, ac.signal);
-          if (ac.signal.aborted || !resolved) return;
-          setSummaryMarket(
-            crossVenueSummaryMarketFromParts({
-              venue: "polymarket",
-              polyPick: {
-                ...seed,
-                ...resolved,
-                title: resolved.title || seed.title,
-                eventTitle: resolved.subtitle || seed.eventTitle,
-                imageUrl: resolved.icon || seed.imageUrl,
-              },
-            }),
-          );
-          setSummaryLive(!resolved.closed);
-          return;
-        }
-        const ticker = String(seed.ticker || seed.venueMarketId || "").trim();
-        if (!ticker) return;
-        const raw = await fetchKalshiLiveMarket({ marketTicker: ticker, signal: ac.signal });
-        if (ac.signal.aborted || !raw) return;
-        setSummaryMarket(
-          crossVenueSummaryMarketFromParts({
-            venue: "kalshi",
-            kalshiMeta: {
-              ...seed,
-              ...raw,
-              ticker,
-              title: seed.title || raw.title || raw.yes_sub_title || ticker,
-              eventTitle: seed.eventTitle || raw.event_title,
-              yes_sub_title: seed.yesSubtitle || seed.yes_sub_title || raw.yes_sub_title,
-              imageUrl: seed.imageUrl || seed.icon || raw.image_url,
-            },
-          }),
-        );
-        setSummaryLive(String(raw.status || "").toLowerCase() === "active");
+        const next = await resolveSummaryForVenue(sourceVenue, seed, ac.signal);
+        if (ac.signal.aborted) return;
+        if (next.market) setSummaryMarket(next.market);
+        setSummaryLive(next.live);
       } catch (err) {
         if (err?.name === "AbortError") return;
-        // Keep explore/seed snapshot when live resolve fails.
       }
     })();
     return () => ac.abort();
   }, [seed, sourceVenue]);
 
-  return (
-    <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(22rem,30rem)_minmax(0,1fr)]">
-      <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/70">
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <p
-            className="px-4 pt-3 text-[10px] font-semibold uppercase tracking-wide"
-            style={{ color: sourceVenue === "kalshi" ? KALSHI_GREEN : POLYMARKET_BLUE }}
-          >
-            {sourceVenue === "kalshi" ? "Kalshi selection" : "Polymarket selection"}
-          </p>
-          {summaryMarket ? (
-            <CrossVenueMarketSummaryCard market={summaryMarket} live={summaryLive} bare />
-          ) : null}
+  useEffect(() => {
+    if (!selectedMatch) {
+      setPartnerMarket(null);
+      setPartnerLive(false);
+      return undefined;
+    }
+    const source = matchSourceFromSelected(selectedMatch);
+    const venue = selectedMatch.venue === "kalshi" ? "kalshi" : "polymarket";
+    setPartnerMarket(crossVenueSummaryMarketFromParts({ venue, ...(venue === "kalshi" ? { kalshiMeta: source } : { polyPick: source }) }));
+    setPartnerLive(false);
+    const ac = new AbortController();
+    (async () => {
+      try {
+        const next = await resolveSummaryForVenue(venue, source, ac.signal);
+        if (ac.signal.aborted) return;
+        if (next.market) setPartnerMarket(next.market);
+        setPartnerLive(next.live);
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+      }
+    })();
+    return () => ac.abort();
+  }, [selectedMatch]);
+
+  const selectPolymarketSuggestion = useCallback(
+    (suggestion) => {
+      const normalized = normalizePolymarketManualSuggestion(suggestion);
+      if (normalized) onSelectMatch?.(normalized);
+    },
+    [onSelectMatch],
+  );
+
+  const seedCard = (
+    <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/70">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <p
+          className="px-4 pt-3 text-[10px] font-semibold uppercase tracking-wide"
+          style={{ color: sourceVenue === "kalshi" ? KALSHI_GREEN : POLYMARKET_BLUE }}
+        >
+          {sourceVenue === "kalshi" ? "Kalshi selection" : "Polymarket selection"}
+        </p>
+        {summaryMarket ? <CrossVenueMarketSummaryCard market={summaryMarket} live={summaryLive} bare /> : null}
+        {!pairReady ? (
           <div className="space-y-3 px-4 pb-4 pt-1">
             <p className="text-[12px] leading-relaxed text-amber-700 dark:text-amber-300">{DISCLAIMER}</p>
-
             {needsOutcome ? (
               <div className="space-y-2">
                 <p className="text-[12px] font-semibold text-foreground">Pick a specific outcome</p>
@@ -304,169 +360,205 @@ function MatchStep({
                 </div>
               </div>
             ) : null}
-
             {sourceVenue === "polymarket" && needsOutcome && !polyOutcome ? (
               <p className="text-[12px] text-muted-foreground">Select an outcome to load Kalshi matches.</p>
             ) : null}
           </div>
-        </div>
-      </section>
+        ) : null}
+      </div>
+    </section>
+  );
 
-      <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/70">
-        <div className="border-b border-border/70 px-3 py-2">
-          <p className="text-[12px] font-semibold text-foreground">
-            {targetVenue === "polymarket" ? "Polymarket matches" : "Kalshi matches"}
-          </p>
-          <p className="text-[11px] text-muted-foreground">Auto suggestions + manual search backup</p>
-        </div>
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-          <div className="rounded-lg border border-border/70 bg-muted/10 p-2.5">
-            <p className="text-[11px] font-semibold text-foreground">
-              Search {targetVenue === "kalshi" ? "Kalshi" : "Polymarket"} manually
-            </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Always available — pick a market if auto-match misses or looks wrong.
-            </p>
-            <div className="mt-2">
-              {targetVenue === "kalshi" ? (
-                <KalshiLiveEmbeddingSearch
-                  onSelect={async (suggestion) => {
-                    const nested = Array.isArray(suggestion?.markets) ? suggestion.markets : [];
-                    const firstMarket = nested.find((row) =>
-                      String(row?.ticker || row?.market_ticker || "").trim(),
-                    );
-                    const ticker = String(
-                      firstMarket?.ticker || firstMarket?.market_ticker || suggestion?.eventTicker || "",
-                    ).trim();
-                    if (!ticker) return;
-                    try {
-                      const market = await fetchKalshiLiveMarket({ marketTicker: ticker });
-                      onManualKalshi?.({
-                        marketTicker: ticker,
-                        ticker,
-                        title: market.title || market.yes_sub_title || suggestion?.title || ticker,
-                        yesSubtitle: market.yes_sub_title,
-                        eventTitle: market.event_title || suggestion?.title,
-                        seriesTicker: market.series_ticker || suggestion?.ticker,
-                        openTime: market.open_time,
-                        closeTime: market.close_time,
-                        status: market.status,
-                        rules_primary: market.rules_primary,
-                      });
-                    } catch {
-                      onManualKalshi?.({
-                        marketTicker: ticker,
-                        ticker,
-                        title: String(
-                          firstMarket?.yes_sub_title || firstMarket?.title || suggestion?.title || ticker,
-                        ).trim(),
-                        seriesTicker: suggestion?.ticker,
-                        eventTitle: suggestion?.title,
-                      });
-                    }
-                  }}
-                />
-              ) : (
-                <PolymarketLiveSearch
-                  entities={["market", "event"]}
-                  searchProfiles={false}
-                  searchTags={false}
-                  dismissAfterSelect
-                  onSelect={(suggestion) => {
-                    if (suggestion?.entity === "profile" || suggestion?.entity === "tag") return;
-                    const market = polymarketRealtimeMarketFromSuggestion(suggestion);
-                    if (market) {
-                      onManualPolymarket?.(market);
-                      return;
-                    }
-                    const pick = polymarketPickFromSuggestion(suggestion);
-                    if (pick) onManualPolymarket?.(pick);
-                  }}
-                />
-              )}
-            </div>
+  const partnerCard = pairReady ? (
+    <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/70">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <p
+          className="px-4 pt-3 text-[10px] font-semibold uppercase tracking-wide"
+          style={{ color: targetVenue === "kalshi" ? KALSHI_GREEN : POLYMARKET_BLUE }}
+        >
+          {targetVenue === "kalshi" ? "Kalshi match" : "Polymarket match"}
+        </p>
+        {partnerMarket ? (
+          <CrossVenueMarketSummaryCard market={partnerMarket} live={partnerLive} bare />
+        ) : (
+          <div className="flex items-center gap-2 px-4 py-6 text-[12px] text-muted-foreground">
+            <Loader2 className="size-3.5 animate-spin" />
+            Loading match details…
           </div>
+        )}
+        <p className="px-4 pb-4 pt-1 text-[12px] leading-relaxed text-amber-700 dark:text-amber-300">
+          {DISCLAIMER}
+        </p>
+      </div>
+    </section>
+  ) : null;
 
-          {status === "loading" ? (
-            <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" />
-              Finding matches…
-            </div>
-          ) : null}
-          {error ? <p className="text-[11px] text-rose-600 dark:text-rose-300">{error}</p> : null}
-          {status === "ready" && !candidates.length ? (
-            <p className="text-[12px] text-muted-foreground">
-              {emptyMessage || "No automatic matches — use search above."}
-            </p>
-          ) : null}
-          {candidates.map((candidate) => {
-            if (sourceVenue === "kalshi") {
-              const market = candidate.market;
-              const key = polymarketRealtimeMarketKey(market) || String(market?.conditionId || market?.slug || "");
-              const on =
-                selectedMatch?.venue === "polymarket" &&
-                (selectedMatch.key === key || selectedMatch.conditionId === market?.conditionId);
-              return (
-                <label
-                  key={key || candidate.score}
-                  className={cn(
-                    "flex cursor-pointer items-start gap-2 rounded-lg border p-2 transition-colors",
-                    on ? "border-[#2E5CFF]/50 bg-[#2E5CFF]/10" : "border-border/60 bg-background hover:bg-muted/30",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="fast-track-match"
-                    className="mt-0.5 size-3.5 accent-[#2E5CFF]"
-                    checked={on}
-                    onChange={() => onSelectMatch?.(normalizeCrossVenueMatch("polymarket", { market }))}
-                  />
-                  <span className="min-w-0 flex-1 space-y-0.5">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-medium text-foreground">
-                        {String(market.title || market.slug || "Market")}
-                      </span>
-                      <MatchPills score={candidate.score} tier={candidate.tier} />
-                    </span>
-                    {candidate.tier === "related" ? (
-                      <span className="block text-[11px] text-amber-700 dark:text-amber-300">
-                        Related only — compare resolution rules before placing.
-                      </span>
-                    ) : null}
-                  </span>
-                </label>
-              );
-            }
+  const matchPicker = (
+    <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/70">
+      <div className="border-b border-border/70 px-3 py-2">
+        <p className="text-[12px] font-semibold text-foreground">
+          {pairReady
+            ? `Change ${targetVenue === "polymarket" ? "Polymarket" : "Kalshi"} match`
+            : targetVenue === "polymarket"
+              ? "Polymarket matches"
+              : "Kalshi matches"}
+        </p>
+        <p className="text-[11px] text-muted-foreground">Auto suggestions + manual search backup</p>
+      </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+        <div className="rounded-lg border border-border/70 bg-muted/10 p-2.5">
+          <p className="text-[11px] font-semibold text-foreground">
+            Search {targetVenue === "kalshi" ? "Kalshi" : "Polymarket"} manually
+          </p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            Always available — pick a market if auto-match misses or looks wrong.
+          </p>
+          <div className="mt-2">
+            {targetVenue === "kalshi" ? (
+              <KalshiLiveEmbeddingSearch
+                onSelect={async (suggestion) => {
+                  const nested = Array.isArray(suggestion?.markets) ? suggestion.markets : [];
+                  const firstMarket = nested.find((row) =>
+                    String(row?.ticker || row?.market_ticker || "").trim(),
+                  );
+                  const ticker = String(
+                    firstMarket?.ticker || firstMarket?.market_ticker || suggestion?.eventTicker || "",
+                  ).trim();
+                  if (!ticker) return;
+                  try {
+                    const market = await fetchKalshiLiveMarket({ marketTicker: ticker });
+                    onManualKalshi?.({
+                      marketTicker: ticker,
+                      ticker,
+                      title: market.title || market.yes_sub_title || suggestion?.title || ticker,
+                      yesSubtitle: market.yes_sub_title,
+                      eventTitle: market.event_title || suggestion?.title,
+                      seriesTicker: market.series_ticker || suggestion?.ticker,
+                      openTime: market.open_time,
+                      closeTime: market.close_time,
+                      status: market.status,
+                      rules_primary: market.rules_primary,
+                    });
+                  } catch {
+                    onManualKalshi?.({
+                      marketTicker: ticker,
+                      ticker,
+                      title: String(
+                        firstMarket?.yes_sub_title || firstMarket?.title || suggestion?.title || ticker,
+                      ).trim(),
+                      seriesTicker: suggestion?.ticker,
+                      eventTitle: suggestion?.title,
+                    });
+                  }
+                }}
+              />
+            ) : (
+              <PolymarketLiveSearch
+                entities={["market", "event"]}
+                searchProfiles={false}
+                searchTags={false}
+                dismissAfterSelect
+                onSelect={selectPolymarketSuggestion}
+              />
+            )}
+          </div>
+        </div>
+
+        {status === "loading" ? (
+          <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+            <Loader2 className="size-3.5 animate-spin" />
+            Finding matches…
+          </div>
+        ) : null}
+        {error ? <p className="text-[11px] text-rose-600 dark:text-rose-300">{error}</p> : null}
+        {status === "ready" && !candidates.length ? (
+          <p className="text-[12px] text-muted-foreground">
+            {emptyMessage || "No automatic matches — use search above."}
+          </p>
+        ) : null}
+        {candidates.map((candidate) => {
+          if (sourceVenue === "kalshi") {
             const market = candidate.market;
-            const ticker = String(market.marketTicker || market.ticker || "").trim();
-            const on = selectedMatch?.venue === "kalshi" && selectedMatch.ticker === ticker;
+            const key = polymarketRealtimeMarketKey(market) || String(market?.conditionId || market?.slug || "");
+            const on =
+              selectedMatch?.venue === "polymarket" &&
+              (selectedMatch.key === key || selectedMatch.conditionId === market?.conditionId);
             return (
               <label
-                key={ticker}
+                key={key || candidate.score}
                 className={cn(
                   "flex cursor-pointer items-start gap-2 rounded-lg border p-2 transition-colors",
-                  on ? "border-[#28CC95]/50 bg-[#28CC95]/10" : "border-border/60 bg-background hover:bg-muted/30",
+                  on ? "border-[#2E5CFF]/50 bg-[#2E5CFF]/10" : "border-border/60 bg-background hover:bg-muted/30",
                 )}
               >
                 <input
                   type="radio"
                   name="fast-track-match"
-                  className="mt-0.5 size-3.5 accent-[#28CC95]"
+                  className="mt-0.5 size-3.5 accent-[#2E5CFF]"
                   checked={on}
-                  onChange={() => onSelectMatch?.(normalizeCrossVenueMatch("kalshi", market))}
+                  onChange={() => onSelectMatch?.(normalizeCrossVenueMatch("polymarket", { market }))}
                 />
                 <span className="min-w-0 flex-1 space-y-0.5">
                   <span className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-medium text-foreground">{String(market.title || ticker)}</span>
+                    <span className="text-xs font-medium text-foreground">
+                      {String(market.title || market.slug || "Market")}
+                    </span>
                     <MatchPills score={candidate.score} tier={candidate.tier} />
                   </span>
-                  <span className="block font-mono text-[10px] text-muted-foreground">{ticker}</span>
+                  {candidate.tier === "related" ? (
+                    <span className="block text-[11px] text-amber-700 dark:text-amber-300">
+                      Related only — compare resolution rules before placing.
+                    </span>
+                  ) : null}
                 </span>
               </label>
             );
-          })}
-        </div>
-      </aside>
+          }
+          const market = candidate.market;
+          const ticker = String(market.marketTicker || market.ticker || "").trim();
+          const on = selectedMatch?.venue === "kalshi" && selectedMatch.ticker === ticker;
+          return (
+            <label
+              key={ticker}
+              className={cn(
+                "flex cursor-pointer items-start gap-2 rounded-lg border p-2 transition-colors",
+                on ? "border-[#28CC95]/50 bg-[#28CC95]/10" : "border-border/60 bg-background hover:bg-muted/30",
+              )}
+            >
+              <input
+                type="radio"
+                name="fast-track-match"
+                className="mt-0.5 size-3.5 accent-[#28CC95]"
+                checked={on}
+                onChange={() => onSelectMatch?.(normalizeCrossVenueMatch("kalshi", market))}
+              />
+              <span className="min-w-0 flex-1 space-y-0.5">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-medium text-foreground">{String(market.title || ticker)}</span>
+                  <MatchPills score={candidate.score} tier={candidate.tier} />
+                </span>
+                <span className="block font-mono text-[10px] text-muted-foreground">{ticker}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </aside>
+  );
+
+  if (pairReady) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+        <div className="grid min-h-0 flex-[1.2] gap-3 overflow-hidden lg:grid-cols-2">{seedCard}{partnerCard}</div>
+        <div className="min-h-0 flex-1 overflow-hidden">{matchPicker}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(22rem,30rem)_minmax(0,1fr)]">
+      {seedCard}
+      {matchPicker}
     </div>
   );
 }
@@ -808,12 +900,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     if (normalized) setSelectedMatch(normalized);
   }, []);
 
-  const manualPolymarketMatch = useCallback((payload) => {
-    const market = asPolyDemoMarket(payload) || payload;
-    const normalized = normalizeCrossVenueMatch("polymarket", { market });
-    if (normalized) setSelectedMatch(normalized);
-  }, []);
-
   useEffect(() => {
     if (step !== "match" || sourceVenue !== "polymarket" || !seed || !polyOutcome) return;
     void runMatch("polymarket", seed, polyOutcome);
@@ -1049,7 +1135,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
               error={matchError}
               emptyMessage={emptyMessage}
               onManualKalshi={manualKalshiMatch}
-              onManualPolymarket={manualPolymarketMatch}
             />
           ) : null}
           {step === "rules" ? (
