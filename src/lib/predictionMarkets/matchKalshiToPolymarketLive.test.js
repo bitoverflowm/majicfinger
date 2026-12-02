@@ -203,6 +203,21 @@ const kalshi15m = {
 }
 
 {
+  const woods = {
+    ticker: "KXPGATOUR-HEWC26-TWOO",
+    seriesTicker: "KXPGATOUR",
+    title: "Hero World Challenge",
+    eventTitle: "Hero World Challenge",
+    yesSubtitle: "Tiger Woods",
+    tags: ["Sports", "Golf"],
+  };
+  const woodsQueries = polymarketMatchQueriesFromKalshi(woods);
+  assert.equal(woodsQueries[0], "Tiger Woods");
+  assert.ok(woodsQueries.some((q) => /Hero World Challenge/i.test(q)));
+  assert.equal(preferredKalshiSearchText(woods), "Tiger Woods");
+}
+
+{
   const tennis = {
     ticker: "KXWTACHALLENGERMATCH-26SEP15ITOKNU-KNU",
     seriesTicker: "KXWTACHALLENGERMATCH",

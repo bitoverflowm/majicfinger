@@ -185,8 +185,22 @@ function MatchStep({
   const needsOutcome = sourceVenue === "polymarket" && outcomes.length > 1;
   const targetVenue = sourceVenue === "kalshi" ? "polymarket" : "kalshi";
 
+  const kalshiOutcome = String(
+    seed?.yesSubtitle ||
+      seed?.yes_sub_title ||
+      seed?.subtitle ||
+      (Array.isArray(seed?.outcomes) ? seed.outcomes[0] : "") ||
+      "",
+  ).trim();
+  const kalshiOutcomeShown =
+    sourceVenue === "kalshi" &&
+    kalshiOutcome &&
+    !/^(yes|no)$/i.test(kalshiOutcome) &&
+    kalshiOutcome.toLowerCase() !== String(seed?.title || "").trim().toLowerCase() &&
+    kalshiOutcome.toLowerCase() !== String(seed?.eventTitle || "").trim().toLowerCase();
+
   return (
-    <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
+    <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
       <section className="min-h-0 overflow-y-auto rounded-xl border border-border/70 p-4">
         <p
           className="text-[10px] font-semibold uppercase tracking-wide"
@@ -197,6 +211,9 @@ function MatchStep({
         <h3 className="mt-1 text-base font-semibold text-foreground">
           {seed?.title || seed?.question || seed?.ticker || "Selected market"}
         </h3>
+        {kalshiOutcomeShown ? (
+          <p className="mt-1 text-[12px] font-medium text-foreground/85">{kalshiOutcome}</p>
+        ) : null}
         {seed?.ticker ? (
           <p className="mt-1 font-mono text-[11px] text-muted-foreground">{seed.ticker}</p>
         ) : seed?.slug || seed?.conditionId ? (
@@ -571,9 +588,17 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
       setSelectedMatch(null);
       try {
         if (venue === "kalshi") {
+          const yesSubtitle = String(
+            market.yesSubtitle ||
+              market.yes_sub_title ||
+              market.subtitle ||
+              (Array.isArray(market.outcomes) ? market.outcomes[0] : "") ||
+              "",
+          ).trim();
           const result = await findPolymarketLiveMatchesForKalshi({
-            title: market.title || market.yes_sub_title,
+            title: market.title || market.yes_sub_title || yesSubtitle,
             eventTitle: market.eventTitle || market.event_title,
+            yesSubtitle: yesSubtitle || undefined,
             tags: market.tags,
             ticker: market.ticker,
             seriesTicker: market.seriesTicker || market.series_ticker,
@@ -661,12 +686,23 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
 
   const selectKalshi = useCallback(
     (market) => {
+      const yesSubtitle = String(
+        market?.yesSubtitle ||
+          market?.yes_sub_title ||
+          market?.subtitle ||
+          market?.raw?.subtitle ||
+          market?.raw?.yes_sub_title ||
+          (Array.isArray(market?.outcomes) ? market.outcomes[0] : "") ||
+          "",
+      ).trim();
       const normalized =
         market?.venue === "kalshi"
           ? {
               ticker: market.ticker || market.venueMarketId,
               title: market.question || market.title,
               eventTitle: market.eventTitle,
+              yesSubtitle: yesSubtitle || undefined,
+              outcomes: Array.isArray(market.outcomes) ? market.outcomes : yesSubtitle ? [yesSubtitle] : undefined,
               seriesTicker: market.seriesTicker,
               tags: market.tags,
               closeTime: market.endAt ? new Date(market.endAt).toISOString() : market.closeTime,
@@ -674,7 +710,10 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
               lastPriceDollars: Array.isArray(market.prices) ? market.prices[0] : null,
               rules_primary: market.raw?.rules_primary,
             }
-          : market;
+          : {
+              ...market,
+              yesSubtitle: market?.yesSubtitle || yesSubtitle || undefined,
+            };
       setSourceVenue("kalshi");
       setSeed(normalized);
       setPolyOutcome(null);
@@ -801,9 +840,14 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
 
   const pairSummary = useMemo(() => {
     if (!seed || !selectedMatch) return "";
+    const kalshiOutcome = String(seed.yesSubtitle || seed.yes_sub_title || "").trim();
     const left =
       sourceVenue === "kalshi"
-        ? seed.title || seed.ticker
+        ? kalshiOutcome &&
+          !/^(yes|no)$/i.test(kalshiOutcome) &&
+          kalshiOutcome.toLowerCase() !== String(seed.title || "").toLowerCase()
+          ? `${seed.title || seed.ticker} · ${kalshiOutcome}`
+          : seed.title || seed.ticker
         : polyOutcome?.outcome
           ? `${seed.title} · ${polyOutcome.outcome}`
           : seed.title;
@@ -906,8 +950,11 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
               Kalshi vs Polymarket
             </DialogTitle>
             <DialogDescription className="text-[12px] leading-snug text-muted-foreground">
-              Search anything like Polymarket or Kalshi market, series, event, ticker, or use our Markets
-              Explore to find a market
+              {step === "match"
+                ? `Compare your market to the available partner markets on ${
+                    sourceVenue === "kalshi" ? "Polymarket" : "Kalshi"
+                  }.`
+                : "Search anything like Polymarket or Kalshi market, series, event, ticker, or use our Markets Explore to find a market."}
             </DialogDescription>
           </div>
         </div>

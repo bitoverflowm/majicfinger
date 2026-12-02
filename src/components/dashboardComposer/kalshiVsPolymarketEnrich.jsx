@@ -208,9 +208,17 @@ export function KalshiVsPolymarketEnrichPanel({
     (async () => {
       try {
         if (sourceVenue === "kalshi") {
+          const yesSubtitle = String(
+            seedMarket.yesSubtitle ||
+              seedMarket.yes_sub_title ||
+              seedMarket.subtitle ||
+              (Array.isArray(seedMarket.outcomes) ? seedMarket.outcomes[0] : "") ||
+              "",
+          ).trim();
           const result = await findPolymarketLiveMatchesForKalshi({
-            title: seedMarket.title || seedMarket.yes_sub_title,
+            title: seedMarket.title || seedMarket.yes_sub_title || yesSubtitle,
             eventTitle: seedMarket.eventTitle || seedMarket.event_title,
+            yesSubtitle: yesSubtitle || undefined,
             tags: seedMarket.tags,
             ticker: seedMarket.ticker,
             seriesTicker: seedMarket.seriesTicker || seedMarket.series_ticker,

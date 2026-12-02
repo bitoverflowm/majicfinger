@@ -24,11 +24,32 @@ import {
  * @typedef {{
  *   title?: string;
  *   eventTitle?: string;
+ *   yesSubtitle?: string;
+ *   noSubtitle?: string;
  *   tags?: string[];
  *   ticker?: string;
  *   seriesTicker?: string;
  * }} KalshiMatchSource
  */
+
+/**
+ * Concrete YES outcome / candidate name (e.g. "Tiger Woods"), not bare Yes/No.
+ * @param {KalshiMatchSource} kalshi
+ * @returns {string}
+ */
+export function kalshiOutcomeLabelForMatch(kalshi) {
+  const source = kalshi && typeof kalshi === "object" ? kalshi : {};
+  const raw = str(
+    source.yesSubtitle ||
+      source.yes_sub_title ||
+      source.subtitle ||
+      (Array.isArray(source.outcomes) ? source.outcomes[0] : "") ||
+      "",
+  );
+  if (!raw) return "";
+  if (/^(yes|no)$/i.test(raw)) return "";
+  return raw;
+}
 
 /**
  * @typedef {{
@@ -161,6 +182,7 @@ export function cleanKalshiTextForPolymarketSearch(text) {
 export function preferredKalshiSearchText(kalshi) {
   const title = str(kalshi?.title);
   const eventTitle = str(kalshi?.eventTitle);
+  const outcome = kalshiOutcomeLabelForMatch(kalshi);
   const parts = title.split(/\s+[—–]\s+/);
   if (parts.length > 1) {
     const eventPart = str(parts[0]);
@@ -169,7 +191,11 @@ export function preferredKalshiSearchText(kalshi) {
     if (/\bvs\.?\b/i.test(eventPart) && eventPart.length >= 6) return eventPart;
     if (marketPart.length >= 12) return marketPart;
   }
-  return eventTitle || title;
+  // Named-candidate markets (golf/politics): prefer the person over a generic event title.
+  if (outcome && outcome.toLowerCase() !== eventTitle.toLowerCase() && outcome.toLowerCase() !== title.toLowerCase()) {
+    return outcome;
+  }
+  return eventTitle || title || outcome;
 }
 
 /**
@@ -201,6 +227,7 @@ export function polymarketMatchQueriesFromKalshi(kalshi) {
   const source = kalshi && typeof kalshi === "object" ? kalshi : {};
   const { asset, horizon } = inferKalshiAssetHorizon(source);
   const pattern = searchQueryForAssetHorizon(asset, horizon);
+  const outcome = kalshiOutcomeLabelForMatch(source);
   /** @type {string[]} */
   const queries = [];
   const push = (q) => {
@@ -211,15 +238,21 @@ export function polymarketMatchQueriesFromKalshi(kalshi) {
   };
   push(pattern);
   if (!pattern) {
+    // Lead with the candidate/outcome name so NL search finds "Tiger Woods", not only the event.
+    push(cleanKalshiTextForPolymarketSearch(outcome));
     push(cleanKalshiTextForPolymarketSearch(preferredKalshiSearchText(source)));
     const title = str(source.title);
+    const eventTitle = str(source.eventTitle);
+    if (outcome && eventTitle && eventTitle.toLowerCase() !== outcome.toLowerCase()) {
+      push(cleanKalshiTextForPolymarketSearch(`${outcome} ${eventTitle}`));
+    }
     const parts = title.split(/\s+[—–]\s+/);
     if (parts.length > 1) {
       push(cleanKalshiTextForPolymarketSearch(parts[0]));
       push(cleanKalshiTextForPolymarketSearch(parts[parts.length - 1]));
     }
-    if (source.eventTitle && str(source.eventTitle) !== title) {
-      push(cleanKalshiTextForPolymarketSearch(source.eventTitle));
+    if (eventTitle && eventTitle !== title && eventTitle.toLowerCase() !== outcome.toLowerCase()) {
+      push(cleanKalshiTextForPolymarketSearch(eventTitle));
     }
   }
   return queries;
@@ -370,7 +403,14 @@ export function scoreKalshiToPolymarketPair(kalshi, polymarket, opts = {}) {
   const source = kalshi && typeof kalshi === "object" ? kalshi : {};
   const market = polymarket && typeof polymarket === "object" ? polymarket : {};
   const kalshiHay = cleanKalshiTextForPolymarketSearch(
-    [source.title, source.eventTitle, source.ticker, source.seriesTicker, ...(Array.isArray(source.tags) ? source.tags : [])]
+    [
+      source.title,
+      source.eventTitle,
+      kalshiOutcomeLabelForMatch(source),
+      source.ticker,
+      source.seriesTicker,
+      ...(Array.isArray(source.tags) ? source.tags : []),
+    ]
       .filter(Boolean)
       .join(" "),
   );
