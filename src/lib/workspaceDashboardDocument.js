@@ -13,6 +13,20 @@ const MAX_SAVED_CELLS = ATHENA_SUBSCRIBER_QUERY_ROW_LIMIT * 32;
 /** Run sheet ids carry the market title and chart ids add a view suffix, so a short cap makes two charts share an id. */
 const MAX_BLOCK_ID = 200;
 
+/**
+ * True when the project/dashboard title is still a default placeholder.
+ * Place/search may auto-name only in that case; a user-set name must not be overwritten.
+ * @param {unknown} name
+ */
+export function isUntitledDashboardName(name) {
+  const text = String(name ?? "").trim();
+  if (!text) return true;
+  if (/^untitled$/i.test(text)) return true;
+  if (/^untitled\s+\d+$/i.test(text)) return true;
+  if (/^untitled\s+dashboard$/i.test(text)) return true;
+  return false;
+}
+
 export function emptyWorkspaceDashboard() {
   return {
     name: "Untitled",

@@ -31,6 +31,7 @@ import {
   crossVenueSummaryMarketFromParts,
   summaryRowFromMarket,
 } from "@/components/dashboardComposer/crossVenueMarketSummaryData";
+import { isUntitledDashboardName } from "@/lib/workspaceDashboardDocument";
 
 const CHART_PROBE_ROWS = 200;
 const PREVIEW_ROWS = 50;
@@ -578,9 +579,14 @@ export async function placeKalshiVsPolymarketFastTrack({
   );
   canvas?.startRealtimeMode?.(pageId || undefined);
   const titled = [kalshiMeta?.title || kalshiMeta?.ticker, polyPick?.title].filter(Boolean).join(" vs ");
-  if (titled && typeof canvas?.renameDashboard === "function") {
+  // Only auto-name when the project is still Untitled; never overwrite a user-set title.
+  if (titled) {
     try {
-      canvas.renameDashboard(titled.slice(0, 80));
+      if (typeof canvas?.renameDashboardIfUntitled === "function") {
+        canvas.renameDashboardIfUntitled(titled.slice(0, 80));
+      } else if (typeof canvas?.renameDashboard === "function" && isUntitledDashboardName(canvas?.dashboardName)) {
+        canvas.renameDashboard(titled.slice(0, 80));
+      }
     } catch {
       /* rename optional */
     }

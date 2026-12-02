@@ -103,7 +103,7 @@ import {
   rememberServerTabs,
   rememberTables,
 } from "@/components/dashboardComposer/dashboardSaveDiff";
-import { pageIdForTab, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
+import { isUntitledDashboardName, pageIdForTab, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
 import {
   estimateBlocksBytes,
   forgetOwnerSheetRecords,
@@ -1736,6 +1736,17 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     setDashboardName(String(next || "").trim().slice(0, 120) || "Untitled");
   }, []);
 
+  /** Place/search auto-title only when the project is still Untitled (never overwrite a user name). */
+  const renameDashboardIfUntitled = useCallback(
+    (next) => {
+      const current = String(liveRef.current?.dashboardName ?? dashboardName ?? "").trim();
+      if (!isUntitledDashboardName(current)) return false;
+      renameDashboard(next);
+      return true;
+    },
+    [dashboardName, renameDashboard],
+  );
+
   const saveNow = useCallback(async () => {
     const live = liveRef.current;
     writeLocalDashboard(live.store || "local", draftFromLive(live));
@@ -1769,6 +1780,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       setHandDown,
       dashboardName,
       renameDashboard,
+      renameDashboardIfUntitled,
       saveNow,
       deleteTab,
       clearTab,
@@ -1827,7 +1839,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       createChartFromBlock,
       generateChartsForSheets,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, armReplay, blocks, blocksByPage, clearTab, createChartFromBlock, dashboardName, deleteTab, dismissRun, duplicateBlock, endTour, focusBlock, focusSheetRow, generateChartsForSheets, getPageId, handDown, hasContent, leavePrompt, markTabSettled, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tool, tour, updateBlock],
+    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, armReplay, blocks, blocksByPage, clearTab, createChartFromBlock, dashboardName, deleteTab, dismissRun, duplicateBlock, endTour, focusBlock, focusSheetRow, generateChartsForSheets, getPageId, handDown, hasContent, leavePrompt, markTabSettled, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tool, tour, updateBlock],
   );
 
   return (

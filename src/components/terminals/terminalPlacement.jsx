@@ -61,7 +61,7 @@ export function TerminalPlacementHost() {
   const adoptTerminal = (terminalId) => {
     const terminal = findTerminal(terminalId);
     if (!terminal) return;
-    if (!canvas?.dashboardName || canvas.dashboardName === "Untitled") canvas?.renameDashboard?.(terminal.title);
+    canvas?.renameDashboardIfUntitled?.(terminal.title);
     if (!project?.id) return;
     project.update?.({ kind: "terminal" });
     void updateWorkspaceProject(project.id, { kind: "terminal" });

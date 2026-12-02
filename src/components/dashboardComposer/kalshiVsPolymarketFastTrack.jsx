@@ -894,7 +894,8 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
         }}
         overlayClassName="z-[560] bg-black/40"
         className={cn(
-          "relative z-[560] flex h-[min(900px,94vh)] w-[min(1180px,calc(100vw-1.5rem))] max-w-none flex-col gap-0 overflow-hidden border-border/70 p-0 shadow-xl sm:rounded-2xl",
+          // Shorter than 94vh so centered dialog keeps clear breathing room above the viewport bottom.
+          "relative z-[560] flex h-[min(860px,calc(100vh-5rem))] max-h-[calc(100vh-5rem)] w-[min(1180px,calc(100vw-1.5rem))] max-w-none flex-col gap-0 overflow-hidden border-border/70 p-0 shadow-xl sm:rounded-2xl",
         )}
       >
         <StepProgress step={step} />
