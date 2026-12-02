@@ -894,8 +894,9 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
         }}
         overlayClassName="z-[560] bg-black/40"
         className={cn(
-          // Shorter than 94vh so centered dialog keeps clear breathing room above the viewport bottom.
-          "relative z-[560] flex h-[min(860px,calc(100vh-5rem))] max-h-[calc(100vh-5rem)] w-[min(1180px,calc(100vw-1.5rem))] max-w-none flex-col gap-0 overflow-hidden border-border/70 p-0 shadow-xl sm:rounded-2xl",
+          // Keep base DialogContent `fixed` (do not pass `relative` — twMerge would drop it).
+          // 8rem vertical inset + slight top bias so the sheet clears the viewport bottom.
+          "z-[560] flex h-[min(800px,calc(100dvh-8rem))] max-h-[calc(100dvh-8rem)] w-[min(1180px,calc(100vw-1.5rem))] max-w-none flex-col gap-0 overflow-hidden border-border/70 p-0 shadow-xl top-[47%] sm:rounded-2xl",
         )}
       >
         <StepProgress step={step} />
