@@ -77,18 +77,11 @@ function MarketCard({ market: base, now, live, arrivedAt, resolvedOutcome, onPic
         <div className="min-w-0 flex-1">
           <p className="min-w-0 text-[13.5px] font-semibold leading-snug text-foreground">{heading}</p>
           {outcomeLabel ? (
-            <p className="mt-0.5 min-w-0 text-[12px] font-medium leading-snug text-foreground/80">
-              {outcomeLabel}
-              {Number.isFinite(price) ? (
-                <span className="ml-1.5 font-mono tabular-nums text-muted-foreground">{chance(price)}</span>
-              ) : null}
-            </p>
-          ) : Number.isFinite(price) ? (
-            <p className="mt-0.5 min-w-0 font-mono text-[12px] tabular-nums text-muted-foreground">{chance(price)}</p>
+            <p className="mt-0.5 min-w-0 text-[12px] font-medium leading-snug text-foreground/80">{outcomeLabel}</p>
           ) : null}
-          <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1">
+          <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
             {market.venue ? (
-              <VenueTag venue={market.venue} className="px-1 py-0 text-[8px] leading-none tracking-wide" />
+              <VenueTag venue={market.venue} className="px-1.5 py-1 text-[8px] leading-none tracking-wide" />
             ) : null}
             {showQuote ? (
               <>
@@ -101,7 +94,7 @@ function MarketCard({ market: base, now, live, arrivedAt, resolvedOutcome, onPic
                 {tags.slice(0, 3).map((tag) => (
                   <span
                     key={tag}
-                    className="shrink-0 rounded bg-muted px-1 py-px text-[9px] leading-[12px] text-muted-foreground"
+                    className="shrink-0 rounded bg-muted px-1.5 py-1 text-[9px] leading-none text-muted-foreground"
                   >
                     {tag}
                   </span>
