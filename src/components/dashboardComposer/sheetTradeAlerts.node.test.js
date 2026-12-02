@@ -40,6 +40,19 @@ test("kalshi live trades sheets are alert sources; price feeds are not", () => {
   );
 });
 
+test("polymarket getTradesByMarket / last_trade_price sheets are alert sources", () => {
+  const polyTrades = { type: "sheet", integrationId: "polymarket", table: "getTradesByMarket" };
+  assert.equal(realtimeTargetForBlock(polyTrades)?.endpoint, "last_trade_price");
+  assert.equal(isSheetTradeAlertSource(polyTrades), true);
+  assert.equal(
+    isSheetTradeAlertSource({ type: "sheet", integrationId: "polymarket", table: "last_trade_price" }),
+    true,
+  );
+  assert.equal(
+    isSheetTradeAlertSource({ type: "sheet", integrationId: "polymarket", table: "getOrderbooks" }),
+    false,
+  );
+});
 test("sheetTradeAlertKey prefers trade_id and falls back to a composite", () => {
   assert.equal(sheetTradeAlertKey({ trade_id: "abc" }), "trade:abc");
   assert.equal(

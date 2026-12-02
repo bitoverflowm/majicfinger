@@ -141,14 +141,23 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   }, [freshKeys]);
 
   useEffect(() => {
-    if (!editorRef.current || !records?.length || (!freshKeys.size && freshLevel === 0)) return;
+    // Capture once — alert/fresh rows can land while the DataEditor unmounts or
+    // before its imperative handle is ready (editorRef.current becomes null).
+    const editor = editorRef.current;
+    if (!editor || typeof editor.updateCells !== "function") return;
+    if (!records?.length || (!freshKeys.size && freshLevel === 0)) return;
     /** @type {Array<[number, number]>} */
     const cells = [];
     records.forEach((record, row) => {
       if (!freshKeys.has(recordRowKey(record, row))) return;
       for (let col = 0; col < columns.length; col += 1) cells.push([col, row]);
     });
-    if (cells.length) editorRef.current.updateCells(cells);
+    if (!cells.length) return;
+    try {
+      editor.updateCells(cells);
+    } catch {
+      /* Grid tore down mid-flash; ignore. */
+    }
   }, [columns.length, freshKeys, freshLevel, records]);
 
   useEffect(() => {

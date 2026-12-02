@@ -1488,12 +1488,23 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
 
   const startRealtimeMode = useCallback((targetPageId) => {
     const page = targetPageId || pageIdRef.current;
-    const sheets = (blocksByPageRef.current[page] || []).filter(
-      (block) => block?.type === "sheet" && realtimeTargetForBlock(block) && !sheetMarketClosed(block),
-    );
-    if (!sheets.length) return;
-    setRealtimeModeByPage((prev) => (prev[page] ? prev : { ...prev, [page]: true }));
-    for (const sheet of sheets) startSheetRealtime(sheet.id, page);
+    const arm = () => {
+      const sheets = (blocksByPageRef.current[page] || []).filter(
+        (block) => block?.type === "sheet" && realtimeTargetForBlock(block) && !sheetMarketClosed(block),
+      );
+      if (!sheets.length) return false;
+      setRealtimeModeByPage((prev) => (prev[page] ? prev : { ...prev, [page]: true }));
+      for (const sheet of sheets) startSheetRealtime(sheet.id, page);
+      return true;
+    };
+    if (arm()) return;
+    // Place/reveal may still be committing setBlocksByPage — retry after paint.
+    if (typeof requestAnimationFrame !== "function") return;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        arm();
+      });
+    });
   }, [startSheetRealtime]);
 
   const stopRealtimeMode = useCallback((targetPageId) => {

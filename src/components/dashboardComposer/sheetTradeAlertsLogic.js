@@ -11,7 +11,7 @@ export const SHEET_TRADE_ALERTS_PAUSE_EVENT = "lychee:sheet-trade-alerts-paused"
 
 /**
  * True when this sheet's realtime endpoint is a trade-fill feed we alert on.
- * Kalshi Live `trades` today; other integrations opt in by registering `trades`.
+ * Kalshi Live `trades` and Polymarket `last_trade_price` (getTradesByMarket).
  *
  * @param {object | null | undefined} block
  * @param {{ endpoint?: string } | null} [def]
@@ -19,7 +19,8 @@ export const SHEET_TRADE_ALERTS_PAUSE_EVENT = "lychee:sheet-trade-alerts-paused"
 export function isSheetTradeAlertSource(block, def = null) {
   const target = def || realtimeTargetForBlock(block);
   if (!target) return false;
-  return String(target.endpoint || "").toLowerCase() === "trades";
+  const endpoint = String(target.endpoint || "").toLowerCase();
+  return endpoint === "trades" || endpoint === "last_trade_price";
 }
 
 /**
