@@ -44,6 +44,7 @@ import { warRoomMarketId } from "@/lib/warRoom/ids";
  *   closed: boolean;
  *   winner: string;
  *   seriesTicker?: string;
+ *   seriesTitle?: string;
  *   ticker?: string;
  *   raw?: Record<string, unknown>;
  * }} DualVenueBrowseMarket
@@ -185,18 +186,36 @@ export function dualVenueFromPolymarketBrowse(market) {
 
 /**
  * Kalshi featured / tradable row → dual browse market.
+ * Prefer event/series matchup as `question`; keep yes_sub as the outcome label.
  * @param {Record<string, unknown>} row
  * @returns {DualVenueBrowseMarket | null}
  */
 export function dualVenueFromKalshiFeatured(row) {
   const ticker = String(row?.ticker || row?.marketTicker || "").trim().toUpperCase();
   if (!ticker) return null;
-  const title = String(row?.title || row?.subtitle || row?.yesSubtitle || ticker).trim() || ticker;
+  const yesSub = String(row?.yesSubtitle || row?.yes_sub_title || row?.subtitle || "").trim();
+  const eventTitle = String(row?.eventTitle || row?.event_title || "").trim();
+  const seriesTitle = String(row?.seriesTitle || row?.series_title || "").trim();
+  const rawTitle = String(row?.title || "").trim();
+  // Prefer event/series for the card heading; avoid promoting "Utah wins" to the title.
+  let question = eventTitle || seriesTitle || rawTitle || yesSub || ticker;
+  if (rawTitle && eventTitle && rawTitle.includes(" — ")) {
+    question = rawTitle; // already "Matchup — outcome" from composeKalshiFeaturedTitle
+  } else if (eventTitle) {
+    question = eventTitle;
+  } else if (seriesTitle && yesSub && rawTitle === yesSub) {
+    question = seriesTitle;
+  } else if (rawTitle) {
+    question = rawTitle;
+  }
   const last = toNum(row?.lastPriceDollars ?? row?.last_price_dollars);
-  const yesSub = String(row?.yesSubtitle || row?.yes_sub_title || "").trim();
   const tags = normalizeTags(row?.tags);
   const category = String(row?.category || "").trim();
   if (category && !tags.includes(category.toLowerCase())) tags.push(category.toLowerCase());
+  if (seriesTitle && !tags.some((tag) => tag.toLowerCase() === seriesTitle.toLowerCase())) {
+    // Short series titles (NBA, NFL) help league chips on cards.
+    if (seriesTitle.length <= 24) tags.push(seriesTitle);
+  }
   const base = blankBrowse(ticker);
   /** @type {DualVenueBrowseMarket} */
   return {
@@ -206,9 +225,10 @@ export function dualVenueFromKalshiFeatured(row) {
     venueMarketId: ticker,
     ticker,
     seriesTicker: String(row?.seriesTicker || row?.series_ticker || "").trim().toUpperCase() || undefined,
-    question: title,
+    seriesTitle: seriesTitle || undefined,
+    question,
     slug: ticker.toLowerCase(),
-    eventTitle: String(row?.eventTitle || row?.event_title || "").trim(),
+    eventTitle: eventTitle || (seriesTitle && seriesTitle !== question ? seriesTitle : ""),
     icon: String(row?.imageUrl || row?.image || "").trim() || "/landing/logos/kalshi.png",
     tags,
     tokenIds: [],
@@ -220,6 +240,72 @@ export function dualVenueFromKalshiFeatured(row) {
     closed: String(row?.status || "").toLowerCase() === "closed",
     raw: row,
   };
+}
+
+const LEAGUE_TAG_RE =
+  /^(nba|nfl|mlb|nhl|ncaaf|ncaab|ncaaw|mls|wnba|ufc|pga|atp|wta|epl|ucl|mlb|soccer|football|basketball|hockey|baseball)$/i;
+
+/**
+ * Card heading prefers event/matchup + league; outcome (e.g. "Utah wins") stays secondary.
+ * @param {Record<string, unknown> | null | undefined} market
+ * @returns {{ heading: string, outcome: string, league: string }}
+ */
+export function marketCardTitleParts(market) {
+  const question = String(market?.question || market?.slug || "").trim();
+  const eventTitle = String(market?.eventTitle || "").trim();
+  const seriesTitle = String(market?.seriesTitle || "").trim();
+  const firstOutcome = String(market?.outcomes?.[0] || "").trim();
+  const tags = Array.isArray(market?.tags) ? market.tags.map((tag) => String(tag || "").trim()).filter(Boolean) : [];
+
+  let league = "";
+  for (const tag of tags) {
+    if (LEAGUE_TAG_RE.test(tag)) {
+      league = tag.toUpperCase() === tag ? tag : tag.toUpperCase();
+      break;
+    }
+  }
+  if (!league && seriesTitle && seriesTitle.length <= 12 && LEAGUE_TAG_RE.test(seriesTitle)) {
+    league = seriesTitle.toUpperCase();
+  }
+
+  /** @param {string} text */
+  const looksLikeOutcome = (text) => {
+    const q = String(text || "").trim();
+    if (!q) return true;
+    if (/\bvs\.?\b/i.test(q)) return false;
+    if (q.includes(" — ")) return false;
+    if (/\b(wins?|beat|cover|over|under|spread|moneyline)\b/i.test(q) && q.length < 72) return true;
+    if (eventTitle && q.toLowerCase() !== eventTitle.toLowerCase() && q.length < 48) return true;
+    return false;
+  };
+
+  let heading = "";
+  let outcome = "";
+
+  if (question.includes(" — ")) {
+    const [left, ...rest] = question.split(" — ");
+    heading = left.trim();
+    outcome = rest.join(" — ").trim();
+  } else if (eventTitle && looksLikeOutcome(question)) {
+    heading = eventTitle;
+    outcome = question && question.toLowerCase() !== eventTitle.toLowerCase() ? question : firstOutcome;
+  } else if (eventTitle && question && question.toLowerCase() !== eventTitle.toLowerCase()) {
+    heading = eventTitle;
+    outcome = firstOutcome && !/^yes$/i.test(firstOutcome) ? firstOutcome : question;
+  } else {
+    heading = eventTitle || question || seriesTitle;
+    if (firstOutcome && !/^yes$/i.test(firstOutcome) && firstOutcome.toLowerCase() !== heading.toLowerCase()) {
+      outcome = firstOutcome;
+    }
+  }
+
+  if (!heading) heading = question || seriesTitle || "Market";
+  if (league && !heading.toLowerCase().includes(league.toLowerCase())) {
+    heading = `${heading} · ${league}`;
+  }
+  if (outcome && outcome.toLowerCase() === heading.toLowerCase()) outcome = "";
+
+  return { heading, outcome, league };
 }
 
 /**
@@ -403,9 +489,10 @@ export function dualVenueFromKalshiEmbeddingSuggestion(suggestion) {
       if (!ticker) return null;
       return dualVenueFromKalshiFeatured({
         ticker,
-        title: row.yes_subtitle || row.title || seriesTitle || ticker,
-        yesSubtitle: row.yes_subtitle,
+        title: row.title || eventTitle || seriesTitle || ticker,
+        yesSubtitle: row.yes_subtitle || row.yes_sub_title,
         eventTitle: eventTitle || seriesTitle,
+        seriesTitle,
         seriesTicker,
         category,
         lastPriceDollars: row.last_price_dollars,

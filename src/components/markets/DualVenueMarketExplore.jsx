@@ -468,6 +468,7 @@ export function DualVenueMarketExplore({
           <MarketBrowseCards
             {...tableProps}
             markets={shown}
+            loading={listLoading}
             resetKey={`${searching ? "search" : feed}|${category}|${showPolymarket ? "p" : ""}|${showKalshi ? "k" : ""}|${resetKey}`}
             empty={emptyText}
           />

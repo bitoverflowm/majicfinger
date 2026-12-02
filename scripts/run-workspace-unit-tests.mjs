@@ -83,6 +83,7 @@ import "@/components/dashboardComposer/sheetTradeAlerts.node.test.js";
 import "@/components/dashboardComposer/crossVenueTradesPull.node.test.js";
 import "@/components/dashboardComposer/integrationRunSheets.layout.test.js";
 import "@/lib/workspaceDashboardDocument.untitled.test.js";
+import "@/lib/markets/marketCardTitleParts.node.test.js";
 import "@/components/dashboardComposer/integrationProvenance.node.test.js";
 import "@/lib/kalshiPolymarketCompareDashboard.test.js";
 import "@/lib/parseSheetImportText.test.js";
