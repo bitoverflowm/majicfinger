@@ -3,37 +3,116 @@ function asNum(value) {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Prices for MarketStatsCard / formatCents are 0–1 fractions. */
+function asPrice01(value) {
+  const n = asNum(value);
+  if (n == null) return null;
+  // Kalshi sometimes returns cents (0–100); Polymarket/explore already use 0–1.
+  if (n > 1 && n <= 100) return n / 100;
+  return n;
+}
+
+function toMs(value) {
+  if (value == null || value === "") return null;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value < 1e12 ? Math.round(value * 1000) : Math.round(value);
+  }
+  const parsed = Date.parse(String(value));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function normalizeStatus(status, closed, closeMs) {
+  if (closed) return "closed";
+  if (closeMs != null && Number.isFinite(closeMs) && closeMs < Date.now()) return "closed";
+  const s = String(status || "").toLowerCase();
+  if (!s) return "open";
+  if (s === "closed" || s === "determined" || s === "finalized" || s === "settled") return "closed";
+  if (s === "unopened" || s === "upcoming" || s === "initialized") return "upcoming";
+  if (s === "active" || s === "open" || s === "initialized_open") return "open";
+  return s;
+}
+
+function firstOutcomeLabel(meta, fallback = "Yes") {
+  const fromOutcomes = Array.isArray(meta.outcomes)
+    ? meta.outcomes.map((row) => (typeof row === "string" ? row : String(row?.outcome || row?.label || ""))).filter(Boolean)
+    : [];
+  return (
+    String(meta.yes_sub_title || meta.yesSubtitle || meta.firstOutcome || fromOutcomes[0] || fallback).trim() ||
+    fallback
+  );
+}
+
+function secondOutcomeLabel(meta, first, fallback = "No") {
+  const fromOutcomes = Array.isArray(meta.outcomes)
+    ? meta.outcomes.map((row) => (typeof row === "string" ? row : String(row?.outcome || row?.label || ""))).filter(Boolean)
+    : [];
+  const second = String(meta.no_sub_title || meta.noSubtitle || meta.secondOutcome || fromOutcomes[1] || "").trim();
+  if (second) return second;
+  if (first && !/^(yes|no)$/i.test(first)) return `Not ${first}`;
+  return fallback;
+}
+
 /** Build the Markets Terminal–shaped object Place stamps onto a summary sheet row. */
 export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta } = {}) {
   const isKalshi = venue === "kalshi";
   if (isKalshi) {
     const meta = kalshiMeta || (match?.venue === "kalshi" ? match : seed) || {};
-    const ticker = String(meta.ticker || meta.marketTicker || "").trim();
-    const title = String(meta.title || meta.yes_sub_title || meta.label || ticker).trim();
-    const closeRaw = meta.closeTime || meta.close_time || meta.endDate;
-    const closeAt = closeRaw ? Date.parse(String(closeRaw)) : NaN;
-    const fromPrices = Array.isArray(meta.prices) ? asNum(meta.prices[0]) : null;
+    const ticker = String(meta.ticker || meta.marketTicker || meta.venueMarketId || "").trim();
+    const title = String(meta.title || meta.question || meta.yes_sub_title || meta.label || ticker).trim();
+    const closeMs =
+      toMs(meta.closeMs) ??
+      toMs(meta.closeAt) ??
+      toMs(meta.closeTime || meta.close_time || meta.endDate || meta.endAt);
+    const openMs =
+      toMs(meta.openMs) ?? toMs(meta.openTime || meta.open_time || meta.created_time || meta.createdTime);
+    const fromPrices = Array.isArray(meta.prices) ? asPrice01(meta.prices[0]) : null;
     const last =
-      asNum(meta.lastPriceDollars) ??
-      asNum(meta.last_price_dollars) ??
-      asNum(meta.yes_bid_dollars) ??
+      asPrice01(meta.lastPrice) ??
+      asPrice01(meta.lastPriceDollars) ??
+      asPrice01(meta.last_price_dollars) ??
+      asPrice01(meta.yes_bid_dollars) ??
       fromPrices ??
-      (asNum(meta.last_price) != null ? asNum(meta.last_price) / 100 : null) ??
-      (asNum(meta.yes_bid) != null ? asNum(meta.yes_bid) / 100 : null);
+      asPrice01(meta.last_price) ??
+      asPrice01(meta.yes_bid);
+    const first = firstOutcomeLabel(meta);
+    const second = secondOutcomeLabel(meta, first);
+    const bestBid =
+      asPrice01(meta.bestBid) ?? asPrice01(meta.yes_bid_dollars) ?? asPrice01(meta.yes_bid) ?? asPrice01(meta.yesBid);
+    const bestAsk =
+      asPrice01(meta.bestAsk) ?? asPrice01(meta.yes_ask_dollars) ?? asPrice01(meta.yes_ask) ?? asPrice01(meta.yesAsk);
+    const closed = Boolean(meta.closed) || String(meta.status || "").toLowerCase() === "closed";
     return {
       venue: "kalshi",
       question: title,
       title,
       ticker,
-      eventTitle: String(meta.eventTitle || meta.event_title || "").trim(),
-      firstOutcome: String(meta.yes_sub_title || meta.outcomes?.[0] || "Yes").trim() || "Yes",
-      secondOutcome: String(meta.no_sub_title || meta.outcomes?.[1] || "No").trim() || "No",
-      outcomes: [meta.yes_sub_title || meta.outcomes?.[0] || "Yes", meta.no_sub_title || meta.outcomes?.[1] || "No"],
+      slug: ticker.toLowerCase(),
+      eventTitle: String(meta.eventTitle || meta.event_title || meta.subtitle || "").trim(),
+      subtitle: String(meta.eventTitle || meta.event_title || meta.subtitle || "").trim(),
+      icon: String(meta.icon || meta.imageUrl || meta.image_url || meta.image || "").trim(),
+      firstOutcome: first,
+      secondOutcome: second,
+      outcomes: [first, second],
       price: last,
-      volume24h: asNum(meta.volume_24h) ?? asNum(meta.volume24h),
-      volume: asNum(meta.volume),
-      liquidity: asNum(meta.open_interest) ?? asNum(meta.liquidity),
-      closeAt: Number.isFinite(closeAt) ? closeAt : null,
+      lastPrice: last,
+      bestBid,
+      bestAsk,
+      volume24h: asNum(meta.volume_24h) ?? asNum(meta.volume24h) ?? asNum(meta.volume_24h_fp),
+      volume: asNum(meta.volume) ?? asNum(meta.volume_fp),
+      liquidity:
+        asNum(meta.liquidity) ??
+        asNum(meta.liquidity_dollars) ??
+        asNum(meta.open_interest) ??
+        asNum(meta.openInterest) ??
+        asNum(meta.open_interest_fp),
+      openInterest: asNum(meta.openInterest) ?? asNum(meta.open_interest) ?? asNum(meta.open_interest_fp),
+      openMs,
+      closeMs,
+      closeAt: closeMs,
+      status: normalizeStatus(meta.status, closed, closeMs),
+      closed,
+      winner: String(meta.winner || meta.result || "").trim(),
+      lastTradeSec: asNum(meta.lastTradeSec) ?? asNum(meta.last_trade_sec),
     };
   }
 
@@ -42,26 +121,88 @@ export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick,
     ? poly.outcomes.map((row) => (typeof row === "string" ? row : String(row?.outcome || row?.label || ""))).filter(Boolean)
     : [];
   const pairPrices = Array.isArray(poly.outcomePairs)
-    ? poly.outcomePairs.map((row) => asNum(row?.lastPrice)).filter((n) => n != null)
+    ? poly.outcomePairs.map((row) => asPrice01(row?.lastPrice)).filter((n) => n != null)
     : [];
-  const listPrices = Array.isArray(poly.prices) ? poly.prices.map(asNum).filter((n) => n != null) : [];
-  const closeRaw = poly.closeTime || poly.endDate || poly.endAt;
-  const closeAt = closeRaw ? Date.parse(String(closeRaw)) : NaN;
+  const listPrices = Array.isArray(poly.prices) ? poly.prices.map(asPrice01).filter((n) => n != null) : [];
+  const closeMs =
+    toMs(poly.closeMs) ??
+    toMs(poly.closeAt) ??
+    toMs(poly.closeTime || poly.endDate || poly.endAt || poly.closedTime);
+  const openMs = toMs(poly.openMs) ?? toMs(poly.openTime || poly.open_time || poly.startDate || poly.createdAt);
+  const firstPrice = pairPrices[0] ?? listPrices[0] ?? asPrice01(poly.lastPrice) ?? asPrice01(poly.price);
+  const secondPrice = pairPrices[1] ?? listPrices[1] ?? (firstPrice != null ? 1 - firstPrice : null);
+  const closed = Boolean(poly.closed) || String(poly.status || "").toLowerCase() === "closed";
+  const first = outcomes[0] || "Yes";
+  const second = outcomes[1] || "No";
   return {
     venue: "polymarket",
     question: String(poly.title || poly.question || poly.label || poly.slug || "").trim(),
     title: String(poly.title || poly.question || poly.label || poly.slug || "").trim(),
     slug: String(poly.slug || "").trim(),
     conditionId: String(poly.conditionId || poly.condition_id || "").trim(),
-    eventTitle: String(poly.eventTitle || "").trim(),
-    firstOutcome: outcomes[0] || "Yes",
-    secondOutcome: outcomes[1] || "No",
+    eventTitle: String(poly.eventTitle || poly.subtitle || "").trim(),
+    subtitle: String(poly.subtitle || poly.eventTitle || "").trim(),
+    icon: String(poly.icon || poly.imageUrl || poly.image || "").trim(),
+    firstOutcome: first,
+    secondOutcome: second,
     outcomes: outcomes.length ? outcomes : ["Yes", "No"],
-    price: pairPrices[0] ?? listPrices[0] ?? asNum(poly.lastPrice) ?? asNum(poly.price),
-    volume24h: asNum(poly.volume24h) ?? asNum(poly.volume_24h),
-    volume: asNum(poly.volume),
-    liquidity: asNum(poly.liquidity),
-    closeAt: Number.isFinite(closeAt) ? closeAt : null,
+    price: firstPrice,
+    lastPrice: asPrice01(poly.lastPrice) ?? firstPrice,
+    bestBid: asPrice01(poly.bestBid) ?? asPrice01(poly.best_bid),
+    bestAsk: asPrice01(poly.bestAsk) ?? asPrice01(poly.best_ask),
+    prices: [firstPrice, secondPrice],
+    volume24h: asNum(poly.volume24h) ?? asNum(poly.volume_24h) ?? asNum(poly.volume24hr),
+    volume: asNum(poly.volume) ?? asNum(poly.volumeNum),
+    liquidity: asNum(poly.liquidity) ?? asNum(poly.liquidityNum),
+    openMs,
+    closeMs,
+    closeAt: closeMs,
+    status: normalizeStatus(poly.status, closed, closeMs),
+    closed,
+    winner: String(poly.winner || "").trim(),
+    lastTradeSec: asNum(poly.lastTradeSec) ?? asNum(poly.last_trade_sec),
+  };
+}
+
+/**
+ * Map summary market → Markets Terminal `MarketStatsCard` meta
+ * (same shape as resolvePolymarketMarket / useLiveMarketStats).
+ */
+export function marketStatsMetaFromSummary(market) {
+  if (!market) return null;
+  const first = String(market.firstOutcome || market.outcomes?.[0] || "Yes").trim() || "Yes";
+  const second = String(market.secondOutcome || market.outcomes?.[1] || "No").trim() || "No";
+  const firstPrice = asPrice01(market.price ?? market.lastPrice ?? market.prices?.[0]);
+  const secondPrice =
+    asPrice01(market.prices?.[1]) ?? (firstPrice != null ? Math.max(0, Math.min(1, 1 - firstPrice)) : null);
+  const closeMs = toMs(market.closeMs) ?? toMs(market.closeAt);
+  const openMs = toMs(market.openMs);
+  const closed = Boolean(market.closed) || (closeMs != null && closeMs < Date.now());
+  const status = normalizeStatus(market.status, closed, closeMs);
+  return {
+    title: String(market.question || market.title || market.ticker || market.slug || "Market").trim(),
+    subtitle: String(market.subtitle || market.eventTitle || "").trim(),
+    icon: String(market.icon || market.imageUrl || "").trim(),
+    slug: String(market.slug || "").trim(),
+    conditionId: String(market.conditionId || "").trim(),
+    // MarketStatsCard shows slug || conditionId; for Kalshi put ticker there.
+    ...(market.venue === "kalshi" && market.ticker
+      ? { slug: String(market.ticker).trim(), conditionId: String(market.ticker).trim() }
+      : {}),
+    outcomes: [first, second],
+    prices: [firstPrice, secondPrice],
+    status,
+    winner: String(market.winner || "").trim(),
+    openMs,
+    closeMs,
+    closed,
+    lastPrice: asPrice01(market.lastPrice) ?? firstPrice,
+    bestBid: asPrice01(market.bestBid),
+    bestAsk: asPrice01(market.bestAsk),
+    volume: asNum(market.volume),
+    volume24h: asNum(market.volume24h),
+    liquidity: asNum(market.liquidity) ?? asNum(market.openInterest),
+    lastTradeSec: asNum(market.lastTradeSec) || 0,
   };
 }
 
@@ -72,13 +213,25 @@ export const CROSS_VENUE_SUMMARY_COLUMNS = [
   { id: "slug", title: "Slug", type: "text" },
   { id: "condition_id", title: "Condition id", type: "text" },
   { id: "event_title", title: "Event", type: "text" },
+  { id: "subtitle", title: "Subtitle", type: "text" },
+  { id: "icon", title: "Icon", type: "text" },
   { id: "first_outcome", title: "First outcome", type: "text" },
   { id: "second_outcome", title: "Second outcome", type: "text" },
   { id: "price", title: "Price", type: "number" },
+  { id: "last_price", title: "Last price", type: "number" },
+  { id: "best_bid", title: "Best bid", type: "number" },
+  { id: "best_ask", title: "Best ask", type: "number" },
   { id: "volume_24h", title: "24h volume", type: "number" },
   { id: "volume", title: "Volume", type: "number" },
   { id: "liquidity", title: "Liquidity", type: "number" },
+  { id: "open_interest", title: "Open interest", type: "number" },
+  { id: "open_ms", title: "Opened", type: "number" },
   { id: "close_at", title: "Closes", type: "number" },
+  { id: "close_ms", title: "Closes ms", type: "number" },
+  { id: "status", title: "Status", type: "text" },
+  { id: "closed", title: "Closed", type: "boolean" },
+  { id: "winner", title: "Winner", type: "text" },
+  { id: "last_trade_sec", title: "Last trade sec", type: "number" },
 ];
 
 export function summaryRowFromMarket(market) {
@@ -90,13 +243,25 @@ export function summaryRowFromMarket(market) {
     slug: market.slug || "",
     condition_id: market.conditionId || "",
     event_title: market.eventTitle || "",
+    subtitle: market.subtitle || market.eventTitle || "",
+    icon: market.icon || "",
     first_outcome: market.firstOutcome || market.outcomes?.[0] || "Yes",
     second_outcome: market.secondOutcome || market.outcomes?.[1] || "No",
     price: market.price,
+    last_price: market.lastPrice ?? market.price,
+    best_bid: market.bestBid,
+    best_ask: market.bestAsk,
     volume_24h: market.volume24h,
     volume: market.volume,
     liquidity: market.liquidity,
-    close_at: market.closeAt,
+    open_interest: market.openInterest,
+    open_ms: market.openMs,
+    close_at: market.closeAt ?? market.closeMs,
+    close_ms: market.closeMs ?? market.closeAt,
+    status: market.status || "",
+    closed: Boolean(market.closed),
+    winner: market.winner || "",
+    last_trade_sec: market.lastTradeSec || null,
   };
 }
 
@@ -106,6 +271,9 @@ export function marketFromSummarySheet(sheet) {
     (Array.isArray(sheet?.rows) && sheet.rows[0]) ||
     {};
   const venue = String(row.venue || sheet?.pull?.venue || "").trim() === "kalshi" ? "kalshi" : "polymarket";
+  const closeMs = asNum(row.close_ms ?? row.close_at ?? row.closeAt);
+  const openMs = asNum(row.open_ms ?? row.openMs);
+  const closed = row.closed === true || row.closed === "true" || String(row.status || "").toLowerCase() === "closed";
   return {
     venue,
     question: String(row.question || sheet?.title || "").trim(),
@@ -114,13 +282,25 @@ export function marketFromSummarySheet(sheet) {
     slug: String(row.slug || "").trim(),
     conditionId: String(row.condition_id || row.conditionId || "").trim(),
     eventTitle: String(row.event_title || row.eventTitle || "").trim(),
+    subtitle: String(row.subtitle || row.event_title || row.eventTitle || "").trim(),
+    icon: String(row.icon || "").trim(),
     firstOutcome: String(row.first_outcome || "Yes").trim() || "Yes",
     secondOutcome: String(row.second_outcome || "No").trim() || "No",
     outcomes: [row.first_outcome || "Yes", row.second_outcome || "No"],
     price: asNum(row.price),
+    lastPrice: asNum(row.last_price ?? row.price),
+    bestBid: asNum(row.best_bid ?? row.bestBid),
+    bestAsk: asNum(row.best_ask ?? row.bestAsk),
     volume24h: asNum(row.volume_24h ?? row.volume24h),
     volume: asNum(row.volume),
     liquidity: asNum(row.liquidity),
-    closeAt: asNum(row.close_at ?? row.closeAt),
+    openInterest: asNum(row.open_interest ?? row.openInterest),
+    openMs,
+    closeMs,
+    closeAt: closeMs,
+    status: normalizeStatus(row.status, closed, closeMs),
+    closed,
+    winner: String(row.winner || "").trim(),
+    lastTradeSec: asNum(row.last_trade_sec ?? row.lastTradeSec),
   };
 }

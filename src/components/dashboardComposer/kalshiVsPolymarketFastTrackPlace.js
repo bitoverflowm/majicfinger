@@ -31,6 +31,8 @@ import {
   crossVenueSummaryMarketFromParts,
   summaryRowFromMarket,
 } from "@/components/dashboardComposer/crossVenueMarketSummaryData";
+import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
+import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 import { isUntitledDashboardName } from "@/lib/workspaceDashboardDocument";
 
 const CHART_PROBE_ROWS = 200;
@@ -302,16 +304,56 @@ export async function placeKalshiVsPolymarketFastTrack({
     sheetCount += 1;
   };
 
+  /** Enrich Place summary with Markets Terminal resolve (bid/ask, vols, open/close). */
+  const enrichSummaryParts = async (venue) => {
+    if (venue === "polymarket" && polyPick) {
+      const conditionId = String(polyPick.conditionId || "").trim();
+      if (!conditionId) {
+        return crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta });
+      }
+      try {
+        const resolved = await resolvePolymarketMarket(conditionId);
+        return crossVenueSummaryMarketFromParts({
+          venue: "polymarket",
+          polyPick: {
+            ...polyPick,
+            ...resolved,
+            title: resolved.title || polyPick.title,
+            eventTitle: resolved.subtitle || polyPick.eventTitle,
+            imageUrl: resolved.icon || polyPick.imageUrl,
+          },
+        });
+      } catch {
+        return crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta });
+      }
+    }
+    if (venue === "kalshi" && kalshiMeta?.ticker) {
+      try {
+        const raw = await fetchKalshiLiveMarket({ marketTicker: kalshiMeta.ticker });
+        return crossVenueSummaryMarketFromParts({
+          venue: "kalshi",
+          kalshiMeta: {
+            ...kalshiMeta,
+            ...raw,
+            ticker: kalshiMeta.ticker,
+            title: kalshiMeta.title || raw.title || raw.yes_sub_title || kalshiMeta.ticker,
+            eventTitle: kalshiMeta.eventTitle || seed?.eventTitle || raw.event_title,
+            yes_sub_title: seed?.yesSubtitle || seed?.yes_sub_title || raw.yes_sub_title,
+            imageUrl: seed?.imageUrl || seed?.icon || raw.image_url,
+          },
+        });
+      } catch {
+        return crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta });
+      }
+    }
+    return crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta });
+  };
+
   /** Markets Terminal–style summary cards first (side-by-side half sheets). */
   const stageSummaryCard = async (venue) => {
     const childId = venue === "kalshi" ? "summary-kalshi" : "summary-poly";
-    const market = crossVenueSummaryMarketFromParts({
-      venue,
-      seed,
-      match,
-      polyPick,
-      kalshiMeta,
-    });
+    patch(childId, { status: "running", result: "Loading market summary" });
+    const market = await enrichSummaryParts(venue);
     const row = summaryRowFromMarket(market);
     if (!row || !(market.question || market.ticker || market.slug || market.conditionId)) {
       patch(childId, { status: "error", result: venue === "kalshi" ? "No Kalshi market" : "No Polymarket market" });

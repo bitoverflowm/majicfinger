@@ -3,6 +3,7 @@ import {
   CROSS_VENUE_SUMMARY_COLUMNS,
   crossVenueSummaryMarketFromParts,
   marketFromSummarySheet,
+  marketStatsMetaFromSummary,
   summaryRowFromMarket,
 } from "./crossVenueMarketSummaryData.js";
 import { normalizeTradeRowForShadcnLine } from "./sheetTradeLineNormalize.js";
@@ -16,14 +17,36 @@ const kalshi = crossVenueSummaryMarketFromParts({
     yes_sub_title: "Yes",
     no_sub_title: "No",
     last_price_dollars: 0.55,
+    yes_bid_dollars: 0.54,
+    yes_ask_dollars: 0.56,
     volume_24h: 12000,
     volume: 90000,
-    close_time: "2026-11-04T00:00:00Z",
+    liquidity_dollars: 35000,
+    open_time: "2026-11-01T08:00:00Z",
+    close_time: "2028-11-04T00:00:00Z",
+    status: "active",
+    image_url: "/landing/logos/kalshi.png",
   },
 });
 assert.equal(kalshi.venue, "kalshi");
 assert.equal(kalshi.ticker, "KXPRES-26-DJT");
 assert.equal(kalshi.price, 0.55);
+assert.equal(kalshi.bestBid, 0.54);
+assert.equal(kalshi.bestAsk, 0.56);
+assert.equal(kalshi.status, "open");
+assert.ok(Number.isFinite(kalshi.openMs));
+assert.ok(Number.isFinite(kalshi.closeMs));
+
+const kalshiStats = marketStatsMetaFromSummary(kalshi);
+assert.equal(kalshiStats.title, "Will Trump win?");
+assert.equal(kalshiStats.slug, "KXPRES-26-DJT");
+assert.equal(kalshiStats.bestBid, 0.54);
+assert.equal(kalshiStats.bestAsk, 0.56);
+assert.equal(kalshiStats.volume24h, 12000);
+assert.equal(kalshiStats.liquidity, 35000);
+assert.equal(kalshiStats.status, "open");
+assert.deepEqual(kalshiStats.outcomes, ["Yes", "No"]);
+assert.equal(kalshiStats.prices[0], 0.55);
 
 const poly = crossVenueSummaryMarketFromParts({
   venue: "polymarket",
@@ -32,16 +55,38 @@ const poly = crossVenueSummaryMarketFromParts({
     slug: "trump-2026",
     conditionId: "0xabc",
     outcomes: ["Yes", "No"],
+    prices: [0.415, 0.585],
+    bestBid: 0.41,
+    bestAsk: 0.42,
     volume24h: 44000,
-    endDate: "2026-11-04T00:00:00Z",
+    volume: 175600,
+    liquidity: 35100,
+    icon: "https://example.com/icon.png",
+    startDate: "2026-11-23T08:49:00Z",
+    endDate: "2028-02-01T10:44:00Z",
+    status: "open",
   },
 });
 assert.equal(poly.venue, "polymarket");
 assert.equal(poly.slug, "trump-2026");
+assert.equal(poly.bestBid, 0.41);
+assert.equal(poly.bestAsk, 0.42);
+assert.equal(poly.liquidity, 35100);
+
+const polyStats = marketStatsMetaFromSummary(poly);
+assert.equal(polyStats.title, "Will Trump win the 2026 election?");
+assert.equal(polyStats.bestBid, 0.41);
+assert.equal(polyStats.bestAsk, 0.42);
+assert.equal(polyStats.volume, 175600);
+assert.equal(polyStats.status, "open");
+assert.ok(Number.isFinite(polyStats.openMs));
+assert.ok(Number.isFinite(polyStats.closeMs));
 
 const row = summaryRowFromMarket(kalshi);
 assert.equal(row.venue, "kalshi");
 assert.equal(row.ticker, "KXPRES-26-DJT");
+assert.equal(row.best_bid, 0.54);
+assert.equal(row.open_ms, kalshi.openMs);
 assert.equal(CROSS_VENUE_SUMMARY_COLUMNS[0].id, "venue");
 
 const fromSheet = marketFromSummarySheet({
@@ -51,6 +96,8 @@ const fromSheet = marketFromSummarySheet({
 });
 assert.equal(fromSheet.venue, "kalshi");
 assert.equal(fromSheet.price, 0.55);
+assert.equal(fromSheet.bestBid, 0.54);
+assert.equal(fromSheet.status, "open");
 
 assert.deepEqual(
   chartSpecsForSheet({

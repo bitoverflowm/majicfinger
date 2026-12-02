@@ -22,6 +22,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { placeKalshiVsPolymarketFastTrack } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrackPlace";
+import {
+  CrossVenueMarketSummaryCard,
+  crossVenueSummaryMarketFromParts,
+} from "@/components/dashboardComposer/crossVenueMarketSummaryCard";
+import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
@@ -129,7 +134,14 @@ function asPolyDemoMarket(market) {
         : market.volume != null && Number.isFinite(Number(market.volume))
           ? Number(market.volume)
           : null,
-    imageUrl: String(market.imageUrl || market.image || "") || undefined,
+    volume: market.volume != null && Number.isFinite(Number(market.volume)) ? Number(market.volume) : null,
+    liquidity:
+      market.liquidity != null && Number.isFinite(Number(market.liquidity)) ? Number(market.liquidity) : null,
+    bestBid: market.bestBid != null && Number.isFinite(Number(market.bestBid)) ? Number(market.bestBid) : null,
+    bestAsk: market.bestAsk != null && Number.isFinite(Number(market.bestAsk)) ? Number(market.bestAsk) : null,
+    prices: Array.isArray(market.prices) ? market.prices : undefined,
+    imageUrl: String(market.imageUrl || market.image || market.icon || "") || undefined,
+    icon: String(market.icon || market.imageUrl || market.image || "") || undefined,
     outcomes,
     outcomePairs: outcomes,
     tokenIds: outcomes.map((row) => row.tokenId),
@@ -137,6 +149,9 @@ function asPolyDemoMarket(market) {
     eventTitle: String(market.eventTitle || "").trim() || undefined,
     tags: Array.isArray(market.tags) ? market.tags.map(String) : undefined,
     category: String(market.category || "").trim() || undefined,
+    status: market.closed ? "closed" : market.status || "open",
+    closed: Boolean(market.closed),
+    openTime: market.openTime || market.open_time || market.startDate,
     endDate: market.endDate || market.closeTime || (market.endAt ? new Date(market.endAt).toISOString() : undefined),
   };
 }
@@ -184,78 +199,117 @@ function MatchStep({
   const outcomes = sourceVenue === "polymarket" ? polyOutcomes(seed) : [];
   const needsOutcome = sourceVenue === "polymarket" && outcomes.length > 1;
   const targetVenue = sourceVenue === "kalshi" ? "polymarket" : "kalshi";
+  const [summaryMarket, setSummaryMarket] = useState(() =>
+    crossVenueSummaryMarketFromParts({ venue: sourceVenue, seed }),
+  );
+  const [summaryLive, setSummaryLive] = useState(false);
 
-  const kalshiOutcome = String(
-    seed?.yesSubtitle ||
-      seed?.yes_sub_title ||
-      seed?.subtitle ||
-      (Array.isArray(seed?.outcomes) ? seed.outcomes[0] : "") ||
-      "",
-  ).trim();
-  const kalshiOutcomeShown =
-    sourceVenue === "kalshi" &&
-    kalshiOutcome &&
-    !/^(yes|no)$/i.test(kalshiOutcome) &&
-    kalshiOutcome.toLowerCase() !== String(seed?.title || "").trim().toLowerCase() &&
-    kalshiOutcome.toLowerCase() !== String(seed?.eventTitle || "").trim().toLowerCase();
+  useEffect(() => {
+    const base = crossVenueSummaryMarketFromParts({ venue: sourceVenue, seed });
+    setSummaryMarket(base);
+    setSummaryLive(false);
+    if (!seed) return undefined;
+    const ac = new AbortController();
+    (async () => {
+      try {
+        if (sourceVenue === "polymarket") {
+          const conditionId = String(seed.conditionId || seed.condition_id || seed.venueMarketId || "").trim();
+          if (!conditionId) return;
+          const resolved = await resolvePolymarketMarket(conditionId, ac.signal);
+          if (ac.signal.aborted || !resolved) return;
+          setSummaryMarket(
+            crossVenueSummaryMarketFromParts({
+              venue: "polymarket",
+              polyPick: {
+                ...seed,
+                ...resolved,
+                title: resolved.title || seed.title,
+                eventTitle: resolved.subtitle || seed.eventTitle,
+                imageUrl: resolved.icon || seed.imageUrl,
+              },
+            }),
+          );
+          setSummaryLive(!resolved.closed);
+          return;
+        }
+        const ticker = String(seed.ticker || seed.venueMarketId || "").trim();
+        if (!ticker) return;
+        const raw = await fetchKalshiLiveMarket({ marketTicker: ticker, signal: ac.signal });
+        if (ac.signal.aborted || !raw) return;
+        setSummaryMarket(
+          crossVenueSummaryMarketFromParts({
+            venue: "kalshi",
+            kalshiMeta: {
+              ...seed,
+              ...raw,
+              ticker,
+              title: seed.title || raw.title || raw.yes_sub_title || ticker,
+              eventTitle: seed.eventTitle || raw.event_title,
+              yes_sub_title: seed.yesSubtitle || seed.yes_sub_title || raw.yes_sub_title,
+              imageUrl: seed.imageUrl || seed.icon || raw.image_url,
+            },
+          }),
+        );
+        setSummaryLive(String(raw.status || "").toLowerCase() === "active");
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+        // Keep explore/seed snapshot when live resolve fails.
+      }
+    })();
+    return () => ac.abort();
+  }, [seed, sourceVenue]);
 
   return (
-    <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
-      <section className="min-h-0 overflow-y-auto rounded-xl border border-border/70 p-4">
-        <p
-          className="text-[10px] font-semibold uppercase tracking-wide"
-          style={{ color: sourceVenue === "kalshi" ? KALSHI_GREEN : POLYMARKET_BLUE }}
-        >
-          {sourceVenue === "kalshi" ? "Kalshi selection" : "Polymarket selection"}
-        </p>
-        <h3 className="mt-1 text-base font-semibold text-foreground">
-          {seed?.title || seed?.question || seed?.ticker || "Selected market"}
-        </h3>
-        {kalshiOutcomeShown ? (
-          <p className="mt-1 text-[12px] font-medium text-foreground/85">{kalshiOutcome}</p>
-        ) : null}
-        {seed?.ticker ? (
-          <p className="mt-1 font-mono text-[11px] text-muted-foreground">{seed.ticker}</p>
-        ) : seed?.slug || seed?.conditionId ? (
-          <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-            {seed.slug || seed.conditionId}
+    <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(22rem,30rem)_minmax(0,1fr)]">
+      <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/70">
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <p
+            className="px-4 pt-3 text-[10px] font-semibold uppercase tracking-wide"
+            style={{ color: sourceVenue === "kalshi" ? KALSHI_GREEN : POLYMARKET_BLUE }}
+          >
+            {sourceVenue === "kalshi" ? "Kalshi selection" : "Polymarket selection"}
           </p>
-        ) : null}
-        <p className="mt-3 text-[12px] leading-relaxed text-amber-700 dark:text-amber-300">{DISCLAIMER}</p>
+          {summaryMarket ? (
+            <CrossVenueMarketSummaryCard market={summaryMarket} live={summaryLive} bare />
+          ) : null}
+          <div className="space-y-3 px-4 pb-4 pt-1">
+            <p className="text-[12px] leading-relaxed text-amber-700 dark:text-amber-300">{DISCLAIMER}</p>
 
-        {needsOutcome ? (
-          <div className="mt-4 space-y-2">
-            <p className="text-[12px] font-semibold text-foreground">Pick a specific outcome</p>
-            <p className="text-[11px] text-muted-foreground">
-              Maps cleaner to Kalshi’s usual single-outcome markets — avoid dual YES/NO framing.
-            </p>
-            <div className="space-y-1.5">
-              {outcomes.map((row) => {
-                const on = polyOutcome?.tokenId === row.tokenId;
-                return (
-                  <button
-                    key={row.tokenId}
-                    type="button"
-                    onClick={() => onPolyOutcome(row)}
-                    className={cn(
-                      "flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors",
-                      on
-                        ? "border-[#2E5CFF]/50 bg-[#2E5CFF]/10"
-                        : "border-border/70 bg-background hover:bg-muted/40",
-                    )}
-                  >
-                    <span className="text-[13px] font-medium text-foreground">{row.outcome}</span>
-                    <span className="text-[11px] text-muted-foreground">{formatCents(row.lastPrice)}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {needsOutcome ? (
+              <div className="space-y-2">
+                <p className="text-[12px] font-semibold text-foreground">Pick a specific outcome</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Maps cleaner to Kalshi’s usual single-outcome markets — avoid dual YES/NO framing.
+                </p>
+                <div className="space-y-1.5">
+                  {outcomes.map((row) => {
+                    const on = polyOutcome?.tokenId === row.tokenId;
+                    return (
+                      <button
+                        key={row.tokenId}
+                        type="button"
+                        onClick={() => onPolyOutcome(row)}
+                        className={cn(
+                          "flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors",
+                          on
+                            ? "border-[#2E5CFF]/50 bg-[#2E5CFF]/10"
+                            : "border-border/70 bg-background hover:bg-muted/40",
+                        )}
+                      >
+                        <span className="text-[13px] font-medium text-foreground">{row.outcome}</span>
+                        <span className="text-[11px] text-muted-foreground">{formatCents(row.lastPrice)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
+            {sourceVenue === "polymarket" && needsOutcome && !polyOutcome ? (
+              <p className="text-[12px] text-muted-foreground">Select an outcome to load Kalshi matches.</p>
+            ) : null}
           </div>
-        ) : null}
-
-        {sourceVenue === "polymarket" && needsOutcome && !polyOutcome ? (
-          <p className="mt-4 text-[12px] text-muted-foreground">Select an outcome to load Kalshi matches.</p>
-        ) : null}
+        </div>
       </section>
 
       <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/70">
@@ -702,12 +756,24 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
               title: market.question || market.title,
               eventTitle: market.eventTitle,
               yesSubtitle: yesSubtitle || undefined,
+              yes_sub_title: yesSubtitle || undefined,
               outcomes: Array.isArray(market.outcomes) ? market.outcomes : yesSubtitle ? [yesSubtitle] : undefined,
               seriesTicker: market.seriesTicker,
               tags: market.tags,
+              openTime: market.openTime || market.open_time || market.raw?.open_time,
               closeTime: market.endAt ? new Date(market.endAt).toISOString() : market.closeTime,
               volume24h: market.volume24h,
+              volume: market.volume,
+              liquidity: market.liquidity,
+              openInterest: market.openInterest,
+              bestBid: market.bestBid,
+              bestAsk: market.bestAsk,
+              prices: Array.isArray(market.prices) ? market.prices : undefined,
               lastPriceDollars: Array.isArray(market.prices) ? market.prices[0] : null,
+              icon: market.icon || market.imageUrl,
+              imageUrl: market.imageUrl || market.icon,
+              status: market.closed ? "closed" : market.status || "active",
+              closed: Boolean(market.closed),
               rules_primary: market.raw?.rules_primary,
             }
           : {
