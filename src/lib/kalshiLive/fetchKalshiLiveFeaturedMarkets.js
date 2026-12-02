@@ -820,6 +820,96 @@ async function fetchSeries(seriesTicker) {
 }
 
 /**
+ * Fill missing eventTitle / imageUrl / composed title from GET /events + /metadata.
+ * Used by DualVenue explore so tradable/series paths (no event join) still show
+ * matchups like "Minnesota vs Indiana" and real event art instead of "NBA Game" + logo.
+ *
+ * @param {FeaturedKalshiMarket[]} markets
+ * @param {{ concurrency?: number }} [opts]
+ * @returns {Promise<FeaturedKalshiMarket[]>}
+ */
+export async function enrichKalshiFeaturedWithEventMetadata(markets, opts = {}) {
+  const list = Array.isArray(markets) ? markets.filter((row) => row && typeof row === "object") : [];
+  if (!list.length) return [];
+
+  const eventTickers = [
+    ...new Set(
+      list
+        .filter((row) => !String(row.eventTitle || "").trim() || !String(row.imageUrl || "").trim())
+        .map((row) =>
+          String(row.eventTicker || row.raw?.event_ticker || "")
+            .trim()
+            .toUpperCase(),
+        )
+        .filter(Boolean),
+    ),
+  ];
+  if (!eventTickers.length) return list;
+
+  const concurrency = Math.max(1, Math.min(12, Math.floor(Number(opts.concurrency) || 8)));
+  /** @type {Map<string, Record<string, unknown> | null>} */
+  const eventByTicker = new Map();
+  /** @type {Map<string, Record<string, unknown> | null>} */
+  const metadataByEvent = new Map();
+
+  for (let i = 0; i < eventTickers.length; i += concurrency) {
+    const chunk = eventTickers.slice(i, i + concurrency);
+    await Promise.all(
+      chunk.map(async (eventTicker) => {
+        const [event, metadata] = await Promise.all([
+          fetchEvent(eventTicker),
+          fetchEventMetadata(eventTicker),
+        ]);
+        eventByTicker.set(eventTicker, event);
+        metadataByEvent.set(eventTicker, metadata);
+      }),
+    );
+  }
+
+  return list.map((row) => {
+    const ticker = String(row.ticker || "").trim().toUpperCase();
+    const eventTicker = String(row.eventTicker || row.raw?.event_ticker || "")
+      .trim()
+      .toUpperCase();
+    const event = eventByTicker.get(eventTicker) || null;
+    const eventTitle = String(event?.title || event?.sub_title || "").trim();
+    const imageUrl =
+      String(row.imageUrl || "").trim() ||
+      imageFromEventMetadata(metadataByEvent.get(eventTicker), ticker) ||
+      "";
+    const marketLike =
+      row.raw && typeof row.raw === "object"
+        ? row.raw
+        : {
+            ticker,
+            title: row.title,
+            yes_sub_title: row.subtitle,
+          };
+    const composed = event ? composeKalshiFeaturedTitle(marketLike, event) : "";
+    const titleIsOutcomeOnly =
+      String(row.title || "").trim() &&
+      String(row.subtitle || "").trim() &&
+      String(row.title || "").trim().toLowerCase() === String(row.subtitle || "").trim().toLowerCase();
+    const nextTitle =
+      (composed && (titleIsOutcomeOnly || !String(row.eventTitle || "").trim()) ? composed : "") ||
+      String(row.title || "").trim();
+
+    if (!eventTitle && !imageUrl) return row;
+
+    return {
+      ...row,
+      eventTitle: String(row.eventTitle || "").trim() || eventTitle || undefined,
+      title: nextTitle || row.title,
+      imageUrl: imageUrl || row.imageUrl || undefined,
+      seriesTicker:
+        String(row.seriesTicker || event?.series_ticker || "")
+          .trim()
+          .toUpperCase() || row.seriesTicker,
+    };
+  });
+}
+
+/**
  * @returns {Promise<FeaturedKalshiMarket[]>}
  */
 async function loadDiscoveryFeaturedPool() {

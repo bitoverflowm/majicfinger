@@ -1,5 +1,6 @@
 import { rejectIfAnonymousRateLimited } from "@/lib/kalshiLive/anonymousIpRateLimit";
 import {
+  enrichKalshiFeaturedWithEventMetadata,
   fetchKalshiLiveDiscoveryFeaturedMarkets,
   fetchKalshiLiveMarketsBySeriesCategories,
   fetchKalshiLiveTradableMarkets,
@@ -106,6 +107,8 @@ async function loadPolymarketHalf({ feed, category, limit }) {
 }
 
 async function loadKalshiHalf({ feed, category, limit }) {
+  /** @type {Awaited<ReturnType<typeof fetchKalshiLiveTradableMarkets>>} */
+  let rows = [];
   if (category) {
     const seriesCats = kalshiCategoriesForExploreCategory(category);
     if (seriesCats.length) {
@@ -113,18 +116,23 @@ async function loadKalshiHalf({ feed, category, limit }) {
         categories: seriesCats,
         limit,
       }).catch(() => []);
-      if (byCat.length) return byCat;
+      if (byCat.length) rows = byCat;
     }
   }
-  if (feed === "new" || feed === "closed") {
+  if (!rows.length && (feed === "new" || feed === "closed")) {
     // Kalshi discovery pool is the densest open set we have client-reachable today.
-    return fetchKalshiLiveDiscoveryFeaturedMarkets({ limit }).catch(() => []);
+    rows = await fetchKalshiLiveDiscoveryFeaturedMarkets({ limit }).catch(() => []);
   }
-  if (feed === "volume" || feed === "liquidity" || feed === "trending" || feed === "competitive") {
-    const tradable = await fetchKalshiLiveTradableMarkets({ limit, wait: true }).catch(() => []);
-    if (tradable.length) return tradable;
+  if (!rows.length && (feed === "volume" || feed === "liquidity" || feed === "trending" || feed === "competitive")) {
+    rows = await fetchKalshiLiveTradableMarkets({ limit, wait: true }).catch(() => []);
   }
-  const tradable = await fetchKalshiLiveTradableMarkets({ limit, wait: false }).catch(() => []);
-  if (tradable.length) return tradable;
-  return fetchKalshiLiveDiscoveryFeaturedMarkets({ limit }).catch(() => []);
+  if (!rows.length) {
+    rows = await fetchKalshiLiveTradableMarkets({ limit, wait: false }).catch(() => []);
+  }
+  if (!rows.length) {
+    rows = await fetchKalshiLiveDiscoveryFeaturedMarkets({ limit }).catch(() => []);
+  }
+  // Tradable / by-category paths skip event joins; enrich the explore slice so
+  // MarketCards get real matchup titles + event images instead of "NBA Game" + logo.
+  return enrichKalshiFeaturedWithEventMetadata(rows.slice(0, limit)).catch(() => rows.slice(0, limit));
 }

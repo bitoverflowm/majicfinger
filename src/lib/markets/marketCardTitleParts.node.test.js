@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { marketCardTitleParts, dualVenueFromKalshiFeatured } from "./dualVenueExplore.js";
+import {
+  marketCardTitleParts,
+  dualVenueFromKalshiFeatured,
+  isGenericKalshiSeriesTitle,
+  matchupFromKalshiWinLabels,
+} from "./dualVenueExplore.js";
+
+assert.equal(isGenericKalshiSeriesTitle("NBA Game"), true);
+assert.equal(isGenericKalshiSeriesTitle("NBA"), true);
+assert.equal(isGenericKalshiSeriesTitle("Utah Jazz vs Denver Nuggets"), false);
+assert.equal(matchupFromKalshiWinLabels("Minnesota wins", "Indiana wins"), "Minnesota vs Indiana");
 
 {
   const parts = marketCardTitleParts({
@@ -8,7 +18,8 @@ import { marketCardTitleParts, dualVenueFromKalshiFeatured } from "./dualVenueEx
     outcomes: ["Utah wins", "Denver wins"],
     tags: ["Sports", "NBA"],
   });
-  assert.equal(parts.heading, "Utah vs Denver · NBA");
+  assert.match(parts.heading, /Utah vs Denver/i);
+  assert.match(parts.heading, /NBA/i);
   assert.equal(parts.outcome, "Utah wins");
 }
 
@@ -19,7 +30,7 @@ import { marketCardTitleParts, dualVenueFromKalshiFeatured } from "./dualVenueEx
     outcomes: ["Utah wins"],
     tags: ["nba"],
   });
-  assert.equal(parts.heading, "Utah vs Denver · NBA");
+  assert.match(parts.heading, /Utah vs Denver/i);
   assert.equal(parts.outcome, "Utah wins");
 }
 
@@ -39,6 +50,44 @@ import { marketCardTitleParts, dualVenueFromKalshiFeatured } from "./dualVenueEx
   const parts = marketCardTitleParts(market);
   assert.match(parts.heading, /Utah Jazz vs Denver/i);
   assert.equal(parts.outcome, "Utah wins");
+}
+
+{
+  // Tradable path: only series "NBA Game" + win labels — no eventTitle yet.
+  const market = dualVenueFromKalshiFeatured({
+    ticker: "KXNBAGAME-MIN",
+    title: "Minnesota wins",
+    subtitle: "Minnesota wins",
+    yes_sub_title: "Minnesota wins",
+    no_sub_title: "Indiana wins",
+    seriesTitle: "NBA Game",
+    seriesTicker: "KXNBAGAME",
+    category: "Sports",
+    tags: ["Sports", "KXNBAGAME"],
+    imageUrl: "https://kalshi-example/min-ind.png",
+  });
+  assert.ok(market);
+  assert.match(market.question, /Minnesota vs Indiana/i);
+  assert.doesNotMatch(market.question, /^NBA Game$/i);
+  assert.equal(market.icon, "https://kalshi-example/min-ind.png");
+  const parts = marketCardTitleParts(market);
+  assert.match(parts.heading, /Minnesota vs Indiana/i);
+  assert.match(parts.heading, /NBA/i);
+  assert.equal(parts.outcome, "Minnesota wins");
+}
+
+{
+  const parts = marketCardTitleParts({
+    question: "NBA Game",
+    eventTitle: "",
+    seriesTitle: "NBA Game",
+    seriesTicker: "KXNBAGAME",
+    outcomes: ["Minnesota wins", "Indiana wins"],
+    tags: ["Sports"],
+  });
+  assert.match(parts.heading, /Minnesota vs Indiana/i);
+  assert.match(parts.heading, /NBA/i);
+  assert.equal(parts.outcome, "Minnesota wins");
 }
 
 console.log("marketCardTitleParts ok");

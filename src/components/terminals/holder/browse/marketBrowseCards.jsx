@@ -185,9 +185,9 @@ function MarketCardSkeleton() {
           <Skeleton className="h-3.5 w-[92%]" />
           <Skeleton className="h-3.5 w-[70%]" />
           <Skeleton className="h-3 w-24" />
-          <div className="flex gap-1 pt-0.5">
-            <Skeleton className="h-3 w-12 rounded" />
-            <Skeleton className="h-3 w-10 rounded" />
+          <div className="flex gap-1.5 pt-0.5">
+            <Skeleton className="h-4 w-14 rounded" />
+            <Skeleton className="h-4 w-12 rounded" />
           </div>
         </div>
       </div>

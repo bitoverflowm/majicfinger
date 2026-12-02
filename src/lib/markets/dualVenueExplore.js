@@ -190,32 +190,96 @@ export function dualVenueFromPolymarketBrowse(market) {
  * @param {Record<string, unknown>} row
  * @returns {DualVenueBrowseMarket | null}
  */
+/** Series titles like "NBA Game" / bare "NBA" — not a real matchup. */
+export function isGenericKalshiSeriesTitle(title) {
+  const t = String(title || "").trim();
+  if (!t) return true;
+  if (/^(nba|nfl|mlb|nhl|wnba|mls|ncaaf|ncaab|ncaaw|ufc|pga|atp|wta|epl|ucl)\s*(game|games|match|matches)?$/i.test(t)) {
+    return true;
+  }
+  return false;
+}
+
+/** "Minnesota wins" + "Indiana wins" → "Minnesota vs Indiana". */
+export function matchupFromKalshiWinLabels(yesLabel, noLabel) {
+  const strip = (value) => {
+    const m = String(value || "")
+      .trim()
+      .match(/^(.+?)\s+wins?$/i);
+    return m ? m[1].trim() : "";
+  };
+  const yes = strip(yesLabel);
+  const no = strip(noLabel);
+  if (yes && no && yes.toLowerCase() !== no.toLowerCase()) return `${yes} vs ${no}`;
+  return "";
+}
+
+/** Prefer league abbrev from "NBA Game" / series ticker KXNBAGAME. */
+function leagueFromSeriesHints(seriesTitle, seriesTicker) {
+  const fromTitle = String(seriesTitle || "")
+    .trim()
+    .match(/^(nba|nfl|mlb|nhl|wnba|mls|ncaaf|ncaab|ncaaw|ufc|pga|atp|wta|epl|ucl)\b/i);
+  if (fromTitle) return fromTitle[1].toUpperCase();
+  const fromTicker = String(seriesTicker || "")
+    .trim()
+    .toUpperCase()
+    .match(/^KX(NBA|NFL|MLB|NHL|WNBA|MLS|NCAAF|NCAAB|NCAAW|UFC|PGA|ATP|WTA|EPL|UCL)/);
+  if (fromTicker) return fromTicker[1];
+  return "";
+}
+
 export function dualVenueFromKalshiFeatured(row) {
   const ticker = String(row?.ticker || row?.marketTicker || "").trim().toUpperCase();
   if (!ticker) return null;
-  const yesSub = String(row?.yesSubtitle || row?.yes_sub_title || row?.subtitle || "").trim();
-  const eventTitle = String(row?.eventTitle || row?.event_title || "").trim();
+  const raw = row?.raw && typeof row.raw === "object" ? row.raw : row;
+  const yesSub = String(
+    row?.yesSubtitle || row?.yes_sub_title || row?.subtitle || raw?.yes_sub_title || "",
+  ).trim();
+  const noSub = String(row?.noSubtitle || row?.no_sub_title || raw?.no_sub_title || "").trim();
+  const eventTitleRaw = String(row?.eventTitle || row?.event_title || "").trim();
+  const eventTitle = eventTitleRaw && !isGenericKalshiSeriesTitle(eventTitleRaw) ? eventTitleRaw : "";
   const seriesTitle = String(row?.seriesTitle || row?.series_title || "").trim();
+  const seriesTicker = String(row?.seriesTicker || row?.series_ticker || raw?.series_ticker || "")
+    .trim()
+    .toUpperCase();
   const rawTitle = String(row?.title || "").trim();
-  // Prefer event/series for the card heading; avoid promoting "Utah wins" to the title.
-  let question = eventTitle || seriesTitle || rawTitle || yesSub || ticker;
+  const winMatchup = matchupFromKalshiWinLabels(yesSub, noSub);
+  const leagueHint = leagueFromSeriesHints(seriesTitle, seriesTicker);
+
+  // Prefer real event/matchup; never promote generic "NBA Game" or "Utah wins" alone.
+  let question = "";
   if (rawTitle && eventTitle && rawTitle.includes(" — ")) {
     question = rawTitle; // already "Matchup — outcome" from composeKalshiFeaturedTitle
   } else if (eventTitle) {
     question = eventTitle;
-  } else if (seriesTitle && yesSub && rawTitle === yesSub) {
-    question = seriesTitle;
-  } else if (rawTitle) {
+  } else if (winMatchup) {
+    question = leagueHint ? `${leagueHint}: ${winMatchup}` : winMatchup;
+  } else if (rawTitle && rawTitle !== yesSub && !isGenericKalshiSeriesTitle(rawTitle)) {
     question = rawTitle;
+  } else if (seriesTitle && !isGenericKalshiSeriesTitle(seriesTitle)) {
+    question = seriesTitle;
+  } else {
+    question = yesSub || rawTitle || ticker;
   }
+
   const last = toNum(row?.lastPriceDollars ?? row?.last_price_dollars);
   const tags = normalizeTags(row?.tags);
   const category = String(row?.category || "").trim();
   if (category && !tags.includes(category.toLowerCase())) tags.push(category.toLowerCase());
-  if (seriesTitle && !tags.some((tag) => tag.toLowerCase() === seriesTitle.toLowerCase())) {
-    // Short series titles (NBA, NFL) help league chips on cards.
-    if (seriesTitle.length <= 24) tags.push(seriesTitle);
+  if (leagueHint && !tags.some((tag) => tag.toLowerCase() === leagueHint.toLowerCase())) {
+    tags.push(leagueHint);
+  } else if (seriesTitle && !isGenericKalshiSeriesTitle(seriesTitle) && seriesTitle.length <= 24) {
+    if (!tags.some((tag) => tag.toLowerCase() === seriesTitle.toLowerCase())) tags.push(seriesTitle);
   }
+  const icon =
+    String(
+      row?.imageUrl ||
+        row?.image ||
+        row?.featured_image_url ||
+        raw?.image_url ||
+        raw?.featured_image_url ||
+        "",
+    ).trim() || "/landing/logos/kalshi.png";
   const base = blankBrowse(ticker);
   /** @type {DualVenueBrowseMarket} */
   return {
@@ -224,15 +288,15 @@ export function dualVenueFromKalshiFeatured(row) {
     venue: "kalshi",
     venueMarketId: ticker,
     ticker,
-    seriesTicker: String(row?.seriesTicker || row?.series_ticker || "").trim().toUpperCase() || undefined,
+    seriesTicker: seriesTicker || undefined,
     seriesTitle: seriesTitle || undefined,
     question,
     slug: ticker.toLowerCase(),
-    eventTitle: eventTitle || (seriesTitle && seriesTitle !== question ? seriesTitle : ""),
-    icon: String(row?.imageUrl || row?.image || "").trim() || "/landing/logos/kalshi.png",
+    eventTitle: eventTitle || (winMatchup && winMatchup !== question ? winMatchup : "") || "",
+    icon,
     tags,
     tokenIds: [],
-    outcomes: yesSub ? [yesSub, `Not ${yesSub}`] : ["Yes", "No"],
+    outcomes: yesSub ? [yesSub, noSub || `Not ${yesSub}`] : ["Yes", "No"],
     prices: last != null ? [last, 1 - last] : [],
     endAt: toMs(row?.closeTime || row?.close_time),
     volume24h: toNum(row?.volume24h ?? row?.volume_24h),
@@ -243,7 +307,7 @@ export function dualVenueFromKalshiFeatured(row) {
 }
 
 const LEAGUE_TAG_RE =
-  /^(nba|nfl|mlb|nhl|ncaaf|ncaab|ncaaw|mls|wnba|ufc|pga|atp|wta|epl|ucl|mlb|soccer|football|basketball|hockey|baseball)$/i;
+  /^(nba|nfl|mlb|nhl|ncaaf|ncaab|ncaaw|mls|wnba|ufc|pga|atp|wta|epl|ucl|soccer|football|basketball|hockey|baseball)$/i;
 
 /**
  * Card heading prefers event/matchup + league; outcome (e.g. "Utah wins") stays secondary.
@@ -252,10 +316,14 @@ const LEAGUE_TAG_RE =
  */
 export function marketCardTitleParts(market) {
   const question = String(market?.question || market?.slug || "").trim();
-  const eventTitle = String(market?.eventTitle || "").trim();
+  const eventTitleRaw = String(market?.eventTitle || "").trim();
+  const eventTitle = eventTitleRaw && !isGenericKalshiSeriesTitle(eventTitleRaw) ? eventTitleRaw : "";
   const seriesTitle = String(market?.seriesTitle || "").trim();
   const firstOutcome = String(market?.outcomes?.[0] || "").trim();
+  const secondOutcome = String(market?.outcomes?.[1] || "").trim();
   const tags = Array.isArray(market?.tags) ? market.tags.map((tag) => String(tag || "").trim()).filter(Boolean) : [];
+  const winMatchup = matchupFromKalshiWinLabels(firstOutcome, secondOutcome);
+  const leagueFromSeries = leagueFromSeriesHints(seriesTitle, market?.seriesTicker);
 
   let league = "";
   for (const tag of tags) {
@@ -264,6 +332,7 @@ export function marketCardTitleParts(market) {
       break;
     }
   }
+  if (!league && leagueFromSeries) league = leagueFromSeries;
   if (!league && seriesTitle && seriesTitle.length <= 12 && LEAGUE_TAG_RE.test(seriesTitle)) {
     league = seriesTitle.toUpperCase();
   }
@@ -272,8 +341,10 @@ export function marketCardTitleParts(market) {
   const looksLikeOutcome = (text) => {
     const q = String(text || "").trim();
     if (!q) return true;
+    if (isGenericKalshiSeriesTitle(q)) return true;
     if (/\bvs\.?\b/i.test(q)) return false;
     if (q.includes(" — ")) return false;
+    if (/^[A-Z]{2,5}:\s+.+\s+vs\s+/i.test(q)) return false;
     if (/\b(wins?|beat|cover|over|under|spread|moneyline)\b/i.test(q) && q.length < 72) return true;
     if (eventTitle && q.toLowerCase() !== eventTitle.toLowerCase() && q.length < 48) return true;
     return false;
@@ -292,15 +363,24 @@ export function marketCardTitleParts(market) {
   } else if (eventTitle && question && question.toLowerCase() !== eventTitle.toLowerCase()) {
     heading = eventTitle;
     outcome = firstOutcome && !/^yes$/i.test(firstOutcome) ? firstOutcome : question;
+  } else if (winMatchup && (looksLikeOutcome(question) || isGenericKalshiSeriesTitle(question))) {
+    heading = league ? `${league}: ${winMatchup}` : winMatchup;
+    outcome = firstOutcome && !/^yes$/i.test(firstOutcome) ? firstOutcome : "";
   } else {
-    heading = eventTitle || question || seriesTitle;
+    heading = eventTitle || (isGenericKalshiSeriesTitle(question) ? winMatchup : "") || question || seriesTitle;
     if (firstOutcome && !/^yes$/i.test(firstOutcome) && firstOutcome.toLowerCase() !== heading.toLowerCase()) {
       outcome = firstOutcome;
     }
   }
 
-  if (!heading) heading = question || seriesTitle || "Market";
-  if (league && !heading.toLowerCase().includes(league.toLowerCase())) {
+  if (!heading || isGenericKalshiSeriesTitle(heading)) {
+    heading = winMatchup || question || seriesTitle || "Market";
+    if (isGenericKalshiSeriesTitle(heading) && winMatchup) heading = winMatchup;
+  }
+  // Prefer "NBA: Team vs Team" when league is known and heading is bare matchup.
+  if (league && /\bvs\.?\b/i.test(heading) && !heading.toLowerCase().includes(league.toLowerCase())) {
+    if (!/^[A-Z]{2,5}:\s+/i.test(heading)) heading = `${league}: ${heading}`;
+  } else if (league && !heading.toLowerCase().includes(league.toLowerCase()) && !/\bvs\.?\b/i.test(heading)) {
     heading = `${heading} · ${league}`;
   }
   if (outcome && outcome.toLowerCase() === heading.toLowerCase()) outcome = "";
