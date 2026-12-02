@@ -13,6 +13,7 @@ import {
   demoChartCssVar,
   type DemoChartColorTokenId,
 } from "@/components/hubs/kalshiLiveDemo/demoChartColors";
+import { centsPriceAxis } from "@/components/hubs/kalshiLiveDemo/centsPriceAxis";
 import { HubKalshiLiveDemoTradeSeriesLegend } from "@/components/hubs/kalshiLiveDemo/HubKalshiLiveDemoTradeSeriesLegend";
 import { cn } from "@/lib/utils";
 
@@ -218,6 +219,18 @@ export const HubKalshiLiveDemoTradesChart = forwardRef<
     [series, hidden],
   );
 
+  /** Fit Y to the plotted band (tight ~1¢ ranges) instead of a fixed 0–100¢ axis. */
+  const yAxis = useMemo(() => {
+    const values: number[] = [];
+    for (const point of data) {
+      for (const item of visibleSeries) {
+        const v = Number(point[item.key]);
+        if (Number.isFinite(v)) values.push(v);
+      }
+    }
+    return centsPriceAxis(values);
+  }, [data, visibleSeries]);
+
   if (!data.length || !series.length) {
     return (
       <div
@@ -273,8 +286,8 @@ export const HubKalshiLiveDemoTradesChart = forwardRef<
             axisLine={false}
             width={44}
             tickMargin={6}
-            domain={[0, 100]}
-            ticks={[0, 25, 50, 75, 100]}
+            domain={yAxis.domain}
+            ticks={yAxis.ticks}
             allowDataOverflow
             tickFormatter={(v) => formatCents(Number(v))}
           />
