@@ -45,6 +45,50 @@ assert.ok(outcomeLabelsMatch("Tiger Woods wins", "Tiger Woods"));
   assert.equal(no, "Not Tiger Woods");
 }
 
+// Kalshi NFL moneylines stamp yes_sub_title === no_sub_title ("Miami"/"Miami").
+{
+  const [yes, no] = kalshiOutcomePair({
+    ticker: "KXNFLGAME-26DEC06MIADEN-MIA",
+    title: "Miami wins",
+    yes_sub_title: "Miami",
+    no_sub_title: "Miami",
+    eventTitle: "Miami vs Denver MIA vs DEN (Dec 6)",
+  });
+  assert.equal(yes, "Miami");
+  assert.equal(no, "Denver");
+  assert.notEqual(yes, no);
+}
+
+{
+  const [yes, no] = kalshiOutcomePair({
+    ticker: "KXNFLGAME-26DEC06MIADEN-DEN",
+    title: "Denver wins",
+    yes_sub_title: "Denver",
+    no_sub_title: "Denver",
+    eventTitle: "Miami vs Denver MIA vs DEN (Dec 6)",
+  });
+  assert.equal(yes, "Denver");
+  assert.equal(no, "Miami");
+}
+
+{
+  const market = crossVenueSummaryMarketFromParts({
+    venue: "kalshi",
+    kalshiMeta: {
+      ticker: "KXNFLGAME-26DEC06MIADEN-MIA",
+      title: "Miami wins",
+      yes_sub_title: "Miami",
+      no_sub_title: "Miami",
+      eventTitle: "Miami vs Denver MIA vs DEN (Dec 6)",
+      last_price_dollars: 0.09,
+      yes_bid_dollars: 0.08,
+      yes_ask_dollars: 0.1,
+      status: "active",
+    },
+  });
+  assert.deepEqual(market.outcomes, ["Miami", "Denver"]);
+}
+
 {
   const market = crossVenueSummaryMarketFromParts({
     venue: "kalshi",

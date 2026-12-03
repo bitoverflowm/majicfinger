@@ -42,6 +42,15 @@ export function sidesFromVsMatchup(...texts) {
       .replace(/\s*\([^)]*\)\s*$/g, "")
       .replace(/\s+BO\d+\s*$/i, "")
       .trim();
+    // Kalshi sports events: "Miami vs Denver MIA vs DEN" — keep city names, drop trailing abbrev pair.
+    const withAbbrevs = cleaned.match(
+      /^(.+?)\s+vs\.?\s+(.+?)\s+[A-Z0-9]{2,4}\s+vs\.?\s+[A-Z0-9]{2,4}\s*$/i,
+    );
+    if (withAbbrevs) {
+      const a = withAbbrevs[1].trim();
+      const b = withAbbrevs[2].trim();
+      if (a && b && a.toLowerCase() !== b.toLowerCase()) return [a, b];
+    }
     const m = cleaned.match(/^(.+?)\s+vs\.?\s+(.+)$/i);
     if (!m) continue;
     const a = m[1].trim();
@@ -49,6 +58,47 @@ export function sidesFromVsMatchup(...texts) {
     if (a && b && a.toLowerCase() !== b.toLowerCase()) return [a, b];
   }
   return null;
+}
+
+/**
+ * From tickers like `KXNFLGAME-26DEC06MIADEN-MIA`, return the other side's city/code label
+ * when the event title names both teams.
+ */
+export function complementFromKalshiGameTicker(ticker, yesLabel, ...matchupTexts) {
+  const t = str(ticker).toUpperCase();
+  if (!t || !/-/.test(t)) return "";
+  const parts = t.split("-");
+  if (parts.length < 3) return "";
+  const side = parts[parts.length - 1];
+  const mid = parts[parts.length - 2];
+  // Strip leading date token (26DEC06) from the packed away+home codes.
+  const packed = mid.replace(/^[0-9]{2}[A-Z]{3}[0-9]{2}/, "");
+  if (!packed || packed.length < 4 || !side) return "";
+
+  let otherCode = "";
+  if (packed.endsWith(side) && packed.length > side.length) {
+    otherCode = packed.slice(0, packed.length - side.length);
+  } else if (packed.startsWith(side) && packed.length > side.length) {
+    otherCode = packed.slice(side.length);
+  } else if (packed.length % 2 === 0) {
+    const half = packed.length / 2;
+    const a = packed.slice(0, half);
+    const b = packed.slice(half);
+    if (side === a) otherCode = b;
+    else if (side === b) otherCode = a;
+  }
+  if (!otherCode || otherCode === side) return "";
+
+  const sides = sidesFromVsMatchup(...matchupTexts);
+  if (sides) {
+    const needle = str(yesLabel).toLowerCase();
+    const [a, b] = sides;
+    if (needle && (a.toLowerCase().includes(needle) || needle.includes(a.toLowerCase()))) return b;
+    if (needle && (b.toLowerCase().includes(needle) || needle.includes(b.toLowerCase()))) return a;
+    // Selected ticker side often matches one city via abbrev in the title's trailing pair.
+    return b;
+  }
+  return otherCode;
 }
 
 /**
@@ -69,10 +119,20 @@ export function complementSideFromMatchup(first, ...texts) {
 
 /**
  * Kalshi MarketStatsCard labels: selected YES outcome + complement (not generic Yes/No when known).
+ * Sports moneylines often stamp yes_sub_title === no_sub_title (both "Miami") — never return that.
  * @returns {[string, string]}
  */
 export function kalshiOutcomePair(meta = {}) {
   const outcomes = outcomeList(meta);
+  const matchupTexts = [
+    meta.eventTitle,
+    meta.event_title,
+    meta.subtitle,
+    meta.title,
+    meta.question,
+  ];
+  const ticker = meta.ticker || meta.marketTicker || meta.venueMarketId || "";
+
   const yesRaw = pickConcreteOutcomeLabel(
     meta.yes_sub_title,
     meta.yesSubtitle,
@@ -80,7 +140,7 @@ export function kalshiOutcomePair(meta = {}) {
     outcomes[0],
     "Yes",
   );
-  const yes = yesRaw || "Yes";
+  let yes = yesRaw || "Yes";
 
   let no = pickConcreteOutcomeLabel(
     meta.no_sub_title,
@@ -89,16 +149,12 @@ export function kalshiOutcomePair(meta = {}) {
     outcomes[1],
   );
 
-  if (!no || (isGenericYesNoLabel(no) && !isGenericYesNoLabel(yes))) {
-    const fromVs = complementSideFromMatchup(
-      yes,
-      meta.eventTitle,
-      meta.event_title,
-      meta.subtitle,
-      meta.title,
-      meta.question,
-    );
-    if (fromVs) {
+  const needsComplement =
+    !no || isGenericYesNoLabel(no) || outcomeLabelsMatch(yes, no) || (isGenericYesNoLabel(no) && !isGenericYesNoLabel(yes));
+
+  if (needsComplement) {
+    const fromVs = complementSideFromMatchup(yes, ...matchupTexts);
+    if (fromVs && !outcomeLabelsMatch(fromVs, yes)) {
       no = fromVs;
     } else {
       const winMatchup = matchupFromKalshiWinLabels(
@@ -106,22 +162,30 @@ export function kalshiOutcomePair(meta = {}) {
         meta.no_sub_title || meta.noSubtitle || "",
       );
       const fromWin = complementSideFromMatchup(yes, winMatchup);
-      if (fromWin) no = fromWin;
-      else if (!isGenericYesNoLabel(yes)) no = `Not ${yes}`;
-      else no = "No";
+      if (fromWin && !outcomeLabelsMatch(fromWin, yes)) {
+        no = fromWin;
+      } else {
+        const fromTicker = complementFromKalshiGameTicker(ticker, yes, ...matchupTexts);
+        if (fromTicker && !outcomeLabelsMatch(fromTicker, yes)) no = fromTicker;
+        else if (!no || outcomeLabelsMatch(yes, no)) no = "";
+      }
     }
   }
 
-  // Stamped Yes/No with a sports event title → use matchup sides.
-  if (isGenericYesNoLabel(yes) && isGenericYesNoLabel(no)) {
-    const sides = sidesFromVsMatchup(
-      meta.eventTitle,
-      meta.event_title,
-      meta.subtitle,
-      meta.title,
-      meta.question,
-    );
+  // Stamped Yes/No with a sports event title → use matchup sides (order from title).
+  if (isGenericYesNoLabel(yes) && (!no || isGenericYesNoLabel(no))) {
+    const sides = sidesFromVsMatchup(...matchupTexts);
     if (sides) return sides;
+  }
+
+  // Still missing a distinct No after matchup/ticker — keep a concrete Yes with "Not …",
+  // or Yes/No when both sides would otherwise be the same team string (Kalshi sports stamp).
+  if (!no) {
+    no = !isGenericYesNoLabel(yes) ? `Not ${yes}` : "No";
+  }
+  // Exact key equality only — `outcomeLabelsMatch` treats "Not Miami" as Miami via includes.
+  if (normalizeOutcomeKey(yes) === normalizeOutcomeKey(no)) {
+    return ["Yes", "No"];
   }
 
   return [yes, no];
