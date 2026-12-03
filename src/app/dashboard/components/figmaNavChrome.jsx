@@ -45,8 +45,12 @@ import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanv
 import { canvasGridMetrics } from "@/components/dashboardComposer/clipLayout";
 import { pageIdForTab } from "@/lib/workspaceDashboardDocument";
 import { TAB_MARGIN_SIDES, resolveTabMargins } from "@/lib/workspaceTabMargins";
-import { realtimeAssets } from "@/lib/realtime/sheetRealtime";
-import { showRealtimeMenu, tabHasLiveMarket } from "@/components/dashboardComposer/realtimeMode";
+import {
+  pageRealtimeChromeTone,
+  pageRealtimeFeeds,
+  showRealtimeMenu,
+  tabHasLiveMarket,
+} from "@/components/dashboardComposer/realtimeMode";
 import { DASHBOARD_FREE_TEXT_PLACEHOLDER } from "@/lib/dashboardFreeTextTheme";
 import { cn } from "@/lib/utils";
 
@@ -460,13 +464,21 @@ const SIDE_PANELS = [
   { id: "tab", label: "Tab properties", icon: SlidersHorizontal },
 ];
 
-function RightSidePanel() {
-  const [panel, setPanel] = useState("realtime");
+function feedToneDotClass(tone) {
+  if (tone === "live") return "bg-emerald-500 motion-safe:animate-pulse";
+  if (tone === "paused") return "bg-amber-500";
+  if (tone === "error") return "bg-rose-500";
+  return "bg-neutral-300 dark:bg-neutral-600";
+}
+
+function RightSidePanel({ panel, onPanelChange }) {
   const canvas = useWorkspaceCanvas();
-  const liveCount = useMemo(
-    () => realtimeAssets(canvas?.blocksByPage || {}, canvas?.realtimeById || {}).length,
-    [canvas?.blocksByPage, canvas?.realtimeById],
+  const pageId = canvas?.pageId || "";
+  const feeds = useMemo(
+    () => pageRealtimeFeeds(pageId, canvas?.blocksByPage?.[pageId] || [], canvas?.realtimeById || {}),
+    [canvas?.blocksByPage, canvas?.realtimeById, pageId],
   );
+  const liveCount = feeds.filter((feed) => feed.running).length;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -479,7 +491,7 @@ function RightSidePanel() {
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setPanel(id)}
+              onClick={() => onPanelChange?.(id)}
               className={cn(
                 "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors",
                 active
@@ -494,44 +506,71 @@ function RightSidePanel() {
           );
         })}
       </div>
-      {panel === "tab" ? <TabPropertiesPanel /> : <RealtimeSidePanel />}
+      {panel === "tab" ? <TabPropertiesPanel /> : <RealtimeSidePanel feeds={feeds} />}
     </div>
   );
 }
 
-function RealtimeSidePanel() {
+function RealtimeSidePanel({ feeds }) {
   const canvas = useWorkspaceCanvas();
-  const assets = useMemo(
-    () => realtimeAssets(canvas?.blocksByPage || {}, canvas?.realtimeById || {}),
-    [canvas?.blocksByPage, canvas?.realtimeById],
-  );
+  const pageId = canvas?.pageId;
+  const modeOn = !!(pageId && canvas?.realtimeModeByPage?.[pageId]);
+  const list = Array.isArray(feeds) ? feeds : [];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center gap-1 border-b border-black/[0.06] px-2 py-1.5 dark:border-white/10">
+        <button
+          type="button"
+          disabled={canvas?.readOnly || (!modeOn && !list.some((feed) => !feed.closed))}
+          onClick={() => {
+            if (modeOn) canvas?.stopRealtimeMode?.(pageId);
+            else canvas?.startRealtimeMode?.(pageId);
+          }}
+          className="inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md bg-black/[0.04] px-2 text-[12px] font-medium text-neutral-800 hover:bg-black/[0.07] disabled:opacity-50 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-white/[0.1]"
+        >
+          {modeOn ? <Square className="size-3" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
+          {modeOn ? "Stop all on this tab" : "Start all on this tab"}
+        </button>
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-2">
-        {assets.length ? (
-          assets.map((asset) => (
-            <button
-              key={`${asset.pageId}-${asset.kind}-${asset.id}`}
-              type="button"
-              onClick={() => canvas?.revealBlock?.(asset.id, asset.pageId)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+        {list.length ? (
+          list.map((feed) => (
+            <div
+              key={`${feed.pageId}-${feed.id}`}
+              className="flex w-full items-center gap-1 rounded-md px-1 py-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
             >
-              {asset.kind === "chart" ? (
-                <BarChart3 className="size-3.5 shrink-0 text-neutral-500" aria-hidden />
-              ) : (
+              <button
+                type="button"
+                onClick={() => canvas?.revealBlock?.(feed.id, feed.pageId)}
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left"
+              >
                 <Table2 className="size-3.5 shrink-0 text-neutral-500" aria-hidden />
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12px] font-medium text-neutral-800 dark:text-neutral-100">{asset.title}</span>
-                <span className="block truncate text-[11px] text-neutral-500">{asset.detail}</span>
-              </span>
-              <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />
-            </button>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12px] font-medium text-neutral-800 dark:text-neutral-100">{feed.title}</span>
+                  <span className="block truncate text-[11px] text-neutral-500">
+                    {feed.status || feed.detail}
+                  </span>
+                </span>
+                <span className={cn("size-1.5 shrink-0 rounded-full", feedToneDotClass(feed.tone))} aria-hidden />
+              </button>
+              <button
+                type="button"
+                disabled={canvas?.readOnly || feed.closed}
+                aria-label={feed.running ? `Stop ${feed.title}` : `Start ${feed.title}`}
+                onClick={() => {
+                  if (feed.running) canvas?.stopSheetRealtime?.(feed.id);
+                  else canvas?.startSheetRealtime?.(feed.id, feed.pageId);
+                }}
+                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-neutral-600 hover:bg-black/[0.06] disabled:opacity-40 dark:text-neutral-300 dark:hover:bg-white/[0.08]"
+              >
+                {feed.running ? <Square className="size-3" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
+              </button>
+            </div>
           ))
         ) : (
           <p className="px-2 py-1 text-[12px] leading-relaxed text-neutral-500">
-            Sheets you start from the dashboard show up here while they are pulling.
+            No live feeds on this tab yet. Place a market sheet, then start realtime from here.
           </p>
         )}
       </div>
@@ -683,18 +722,19 @@ function ReplayTabButton({ onLocked }) {
   );
 }
 
-function RealtimeModeButton({ onLocked }) {
+function RealtimeModeButton({ onLocked, onOpenFeeds }) {
   const canvas = useWorkspaceCanvas();
   const ctx = useMyStateV2();
+  const pageId = canvas?.pageId || "";
   const tabs = (Array.isArray(ctx?.workspaceStartTabs) ? ctx.workspaceStartTabs : []).map((tab) => {
-    const pageId = pageIdForTab(tab.id);
+    const tabPageId = pageIdForTab(tab.id);
     return {
       id: tab.id,
       name: String(tab.name || "").trim() || "Tab",
-      pageId,
-      current: pageId === canvas?.pageId,
-      on: !!canvas?.realtimeModeByPage?.[pageId],
-      canStart: tabHasLiveMarket(canvas?.blocksByPage?.[pageId]),
+      pageId: tabPageId,
+      current: tabPageId === pageId,
+      on: !!canvas?.realtimeModeByPage?.[tabPageId],
+      canStart: tabHasLiveMarket(canvas?.blocksByPage?.[tabPageId]),
     };
   });
   const current = tabs.find((tab) => tab.current);
@@ -702,25 +742,57 @@ function RealtimeModeButton({ onLocked }) {
   const menu = !onLocked && showRealtimeMenu(tabs);
   const runningElsewhere = tabs.filter((tab) => tab.on);
   const idle = tabs.filter((tab) => !tab.on && tab.canStart);
+  const feeds = useMemo(
+    () => pageRealtimeFeeds(pageId, canvas?.blocksByPage?.[pageId] || [], canvas?.realtimeById || {}),
+    [canvas?.blocksByPage, canvas?.realtimeById, pageId],
+  );
+  const tone = pageRealtimeChromeTone({
+    modeOn: on,
+    canStart: !!current?.canStart,
+    sessions: feeds.map((feed) => feed.session),
+  });
 
-  const idleHint = !on && !current?.canStart && !onLocked ? "no live markets in your current tab" : "";
-  const playLabel = on ? "Stop live data on this tab" : idleHint || "Start live data on this tab";
+  const toneLabel =
+    tone === "live"
+      ? "Realtime healthy · open feeds"
+      : tone === "error"
+        ? "Realtime error · open feeds"
+        : tone === "paused"
+          ? "Realtime paused · open feeds"
+          : current?.canStart
+            ? "Open realtime feeds"
+            : "no live markets in your current tab";
+
   return (
     <div className="flex items-center">
-      <ChromeTip label={playLabel}>
+      <ChromeTip label={onLocked ? "Realtime data" : toneLabel}>
       <button
         type="button"
-        aria-label={on ? "Stop realtime mode" : idleHint || "Realtime mode"}
+        aria-label={toneLabel}
         aria-pressed={on}
-        disabled={!onLocked && !on && !current?.canStart}
         onClick={() => {
           if (onLocked) onLocked();
-          else if (on) canvas?.stopRealtimeMode?.(canvas.pageId);
-          else canvas?.startRealtimeMode?.(canvas?.pageId);
+          else onOpenFeeds?.();
         }}
-        className={cn(CHROME_ICON, on && "text-emerald-600 dark:text-emerald-400")}
+        className={cn(
+          CHROME_ICON,
+          "relative",
+          tone === "live" && "text-emerald-600 dark:text-emerald-400",
+          tone === "paused" && "text-amber-600 dark:text-amber-400",
+          tone === "error" && "text-rose-600 dark:text-rose-400",
+        )}
       >
-        {on ? <Square className="size-3.5" aria-hidden /> : <Play className="size-4" aria-hidden />}
+        <Radio className="size-4" aria-hidden />
+        {tone !== "idle" ? (
+          <span
+            className={cn(
+              "absolute right-1 top-1 size-1.5 rounded-full",
+              feedToneDotClass(tone),
+              tone === "live" && "ring-2 ring-emerald-400/50",
+            )}
+            aria-hidden
+          />
+        ) : null}
       </button>
       </ChromeTip>
       {menu ? (
@@ -751,7 +823,7 @@ function RealtimeModeButton({ onLocked }) {
   );
 }
 
-function RightChromeControls({ onLogout, expanded }) {
+function RightChromeControls({ onLogout, expanded, onOpenRealtimeFeeds }) {
   const user = useUser();
   const router = useRouter();
   const landingDemo = !!useMyStateV2()?.landingDemo;
@@ -808,7 +880,7 @@ function RightChromeControls({ onLogout, expanded }) {
         <ProvenanceMapButton />
       </ChromeTip>
       <ReplayTabButton onLocked={lockedAs("Replaying queries")} />
-      <RealtimeModeButton onLocked={lockedAs("Realtime data")} />
+      <RealtimeModeButton onLocked={lockedAs("Realtime data")} onOpenFeeds={onOpenRealtimeFeeds} />
       <ChromeTip label="Switch between light and dark">
         <AnimatedThemeToggler className="inline-flex size-7 items-center justify-center rounded-md text-neutral-700 hover:bg-black/[0.05] dark:text-neutral-200 dark:hover:bg-white/10 [&_svg]:size-4" />
       </ChromeTip>
@@ -975,9 +1047,14 @@ export default function FigmaNavChrome({ onLogout, dashboardName: fixedName }) {
   const project = useWorkspaceProject();
   const expanded = !!ctx?.navChromeExpanded;
   const setExpanded = ctx?.setNavChromeExpanded;
+  const [rightPanel, setRightPanel] = useState("realtime");
   const dashboardName = fixedName || canvas?.dashboardName || "Untitled";
 
   const toggle = () => setExpanded?.(!expanded);
+  const openRealtimeFeeds = () => {
+    setRightPanel("realtime");
+    setExpanded?.(true);
+  };
 
   return (
     <>
@@ -1020,9 +1097,13 @@ export default function FigmaNavChrome({ onLogout, dashboardName: fixedName }) {
             expanded ? "min-h-10 py-1 border-b border-black/[0.06] dark:border-white/10" : "h-10",
           )}
         >
-          <RightChromeControls onLogout={onLogout} expanded={expanded} />
+          <RightChromeControls
+            onLogout={onLogout}
+            expanded={expanded}
+            onOpenRealtimeFeeds={openRealtimeFeeds}
+          />
         </div>
-        {expanded ? <RightSidePanel /> : null}
+        {expanded ? <RightSidePanel panel={rightPanel} onPanelChange={setRightPanel} /> : null}
       </aside>
     </>
   );

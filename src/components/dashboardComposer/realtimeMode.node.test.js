@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
-import { showRealtimeMenu, tabHasLiveMarket } from "./realtimeMode.js";
-import { attachJoinRegistry, cellsFromQueryRows, polymarketReplayPick, repairSheetQuery, sheetReplayKind, sheetReplayRequest } from "./replayTabQueries.js";
+import { feedSessionTone, pageRealtimeChromeTone, showRealtimeMenu, tabHasLiveMarket } from "./realtimeMode.js";
+import {
+  attachJoinRegistry,
+  cellsFromQueryRows,
+  isLifetimeTradeReplay,
+  polymarketReplayPick,
+  repairSheetQuery,
+  sheetReplayKind,
+  sheetReplayRequest,
+} from "./replayTabQueries.js";
 import { recordsFromRows } from "./integrationRunSheets.js";
 import { sheetRecords } from "@/lib/visualizations/datasetDescriptor.js";
 import { sanitizeWorkspaceDashboard } from "@/lib/workspaceDashboardDocument.js";
@@ -18,9 +28,30 @@ assert.equal(
 );
 assert.equal(
   tabHasLiveMarket([
-    { type: "sheet", integrationId: "polymarket", table: "getBatchPricesHistory", pull: { closed: false, closeAt: Date.parse("2026-11-01T00:00:00Z") } },
+    { type: "sheet", integrationId: "polymarket", table: "getBatchPricesHistory", pull: { closed: false, closeAt: Date.parse("2027-11-01T00:00:00Z") } },
   ]),
   true,
+);
+
+assert.equal(feedSessionTone({ running: true, status: "Receiving data" }), "live");
+assert.equal(feedSessionTone({ running: true, status: "Reconnecting" }), "paused");
+assert.equal(feedSessionTone({ running: false, status: "The price stream closed." }), "error");
+assert.equal(feedSessionTone({ closed: true, running: false, status: "Market closed" }), "paused");
+assert.equal(pageRealtimeChromeTone({ modeOn: true, sessions: [{ running: true, status: "Receiving data" }] }), "live");
+assert.equal(pageRealtimeChromeTone({ modeOn: false, canStart: true, sessions: [] }), "paused");
+assert.equal(
+  pageRealtimeChromeTone({
+    modeOn: true,
+    sessions: [
+      { running: false, status: "The live pull failed" },
+      { running: true, status: "Receiving data" },
+    ],
+  }),
+  "error",
+);
+assert.equal(
+  pageRealtimeChromeTone({ modeOn: true, sessions: [{ running: false, status: "Trade history load failed" }] }),
+  "error",
 );
 
 const history = {
@@ -35,6 +66,54 @@ assert.equal(
   sheetReplayKind({ type: "sheet", provenance: { kind: "compose", lake: "kalshi", table: "trades" } }),
   "compose",
 );
+
+const placePolyTrades = {
+  type: "sheet",
+  integrationId: "polymarket",
+  table: "getTradesByMarket",
+  rowCount: 11,
+  enrichment: {
+    operation: "kalshiVsPolymarket",
+    detail: { historyMode: "lifetime", tradeVenue: "polymarket" },
+  },
+  pull: {
+    table: "getTradesByMarket",
+    historyMode: "lifetime",
+    conditionId: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ticker: "fed-decision",
+    chartView: "trade-line",
+  },
+};
+assert.equal(isLifetimeTradeReplay(placePolyTrades), true);
+assert.equal(sheetReplayKind(placePolyTrades), "polymarket");
+assert.equal(sheetReplayRequest(placePolyTrades).rowLimit, 0);
+assert.equal(sheetReplayRequest(placePolyTrades).historyMode, "lifetime");
+assert.equal(
+  polymarketReplayPick(placePolyTrades).conditionId,
+  "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+);
+
+const savedLifetime = {
+  type: "sheet",
+  integrationId: "polymarket",
+  table: "getTradesByMarket",
+  rowCount: 11,
+  pull: {
+    table: "getTradesByMarket",
+    historyMode: "lifetime",
+    conditionId: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  },
+};
+assert.equal(isLifetimeTradeReplay(savedLifetime), true);
+assert.equal(sheetReplayRequest(savedLifetime).rowLimit, 0);
+
+// Replay-all must call the a53af769 lifetime recipe path, not truncated live quotes.
+const replaySrc = readFileSync(fileURLToPath(new URL("./replayTabQueries.js", import.meta.url)), "utf8");
+assert.match(replaySrc, /pullPolymarketTradeHistory/);
+assert.match(replaySrc, /planPolymarketTradeSources/);
+assert.match(replaySrc, /pullKalshiTradeHistory/);
+assert.match(replaySrc, /replayPolymarketLifetimeTrades/);
+assert.ok(replaySrc.includes('table === "getTradesByMarket" && isLifetimeTradeReplay(block)'));
 
 const cells = cellsFromQueryRows(
   [

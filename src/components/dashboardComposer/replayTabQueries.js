@@ -1,12 +1,26 @@
 import { displayCell, recordsFromRows } from "@/components/dashboardComposer/integrationRunSheets";
 import { loadKalshiLiveDirect, loadKalshiLiveEventMarkets, loadKalshiLiveMarketByTicker, loadKalshiLiveMarketsForScope } from "@/components/dashboardComposer/integrationBuildCatalog";
 import { loadPolymarketLiveTable, loadPolymarketTraderJoin, polymarketTraderEntities, polymarketTraderJoinSheetTitle } from "@/components/dashboardComposer/polymarketLiveBuild";
+import {
+  planTradeSources as planKalshiTradeSources,
+  loadKalshiCutoffs,
+  pullKalshiTradeHistory,
+  toMs as kalshiToMs,
+} from "@/components/dashboardComposer/recipes/kalshiTradeHistorySource";
+import {
+  planTradeSources as planPolymarketTradeSources,
+  pullPolymarketTradeHistory,
+  toMs as polymarketToMs,
+} from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
+import { RECIPE_TRADE_ROW_LIMIT } from "@/lib/dataLake/recipeLakeAccess";
 import { defaultPolymarketQuoteFilters } from "@/lib/polymarketLive/polymarketQuoteQuery";
 import { defaultPolymarketBiggestWinnersFilters } from "@/lib/polymarketLive/biggestWinnersCompose";
 import { defaultPolymarketLeaderboardFilters } from "@/lib/polymarketLive/traderLeaderboardCompose";
 import { sheetAssetIds } from "@/lib/realtime/sheetRealtime";
 import { backfillTraderQueries } from "@/lib/workspaceDashboardDocument";
 import { rehydrateSheetFromProvenance } from "@/lib/rehydrateSheetFromProvenance";
+
+const CONDITION_ID = /^0x[a-fA-F0-9]{64}$/;
 
 function rowValue(row, column) {
   if (!row || typeof row !== "object") return "";
@@ -29,13 +43,38 @@ export function cellsFromQueryRows(columns, rows) {
   return cells;
 }
 
+function sheetTable(block) {
+  return String(block?.table || block?.pull?.table || block?.provenance?.table || "");
+}
+
+/**
+ * Place / cross-venue trade sheets keep lifetime history (same policy as a53af769).
+ * Detected via pull.historyMode or the kalshiVsPolymarket enrichment stamp.
+ */
+export function isLifetimeTradeReplay(block) {
+  if (!block || block.type !== "sheet") return false;
+  const table = sheetTable(block);
+  const integration = String(block.integrationId || block.provenance?.integrationId || "");
+  const tradeSheet =
+    (integration === "polymarket" && table === "getTradesByMarket")
+    || (integration === "kalshiLive" && table === "trades");
+  if (!tradeSheet) return false;
+  const historyMode = String(
+    block.pull?.historyMode || block.enrichment?.detail?.historyMode || "",
+  ).trim();
+  const enrichmentOp = String(block.enrichment?.operation || "").trim();
+  return historyMode === "lifetime" || enrichmentOp === "kalshiVsPolymarket";
+}
+
 /** compose = Athena provenance. polymarket and kalshiLive = the live builders. */
 export function sheetReplayKind(block) {
-  if (!block || block.type !== "sheet" || block.enrichment) return "";
+  if (!block || block.type !== "sheet") return "";
+  // Place lifetime trades stamp enrichment; they still replay as live pulls.
+  if (block.enrichment && !isLifetimeTradeReplay(block)) return "";
   const provenance = block.provenance;
   if (provenance?.kind === "compose" && provenance.lake && provenance.table) return "compose";
   const integration = String(block.integrationId || provenance?.integrationId || "");
-  const table = String(block.table || block.pull?.table || provenance?.table || "");
+  const table = sheetTable(block);
   if (integration === "polymarket" && table) return "polymarket";
   if (integration === "kalshiLive" && table) return "kalshiLive";
   return "";
@@ -45,16 +84,23 @@ export function sheetReplayKind(block) {
 export function polymarketReplayPick(block) {
   const pull = block?.pull || {};
   const ticker = String(pull.ticker || "").trim();
+  const conditionId = String(pull.conditionId || pull.condition_id || "").trim();
   const tokenIds = sheetAssetIds(block);
-  if (!ticker && !tokenIds.length) return null;
+  if (!ticker && !tokenIds.length && !CONDITION_ID.test(conditionId)) return null;
   const outcome = String(pull.outcome || "").trim();
   const rawTitle = String(block?.pull?.marketTitle || block?.title || "").split("·").pop()?.trim() || "";
   const title = /^(price history|token price history|trade history|order book|orderbook|tick size|open interest|top holders|market price|midpoint|spreads|last trade)$/i.test(rawTitle)
     ? ""
     : rawTitle;
+  const resolvedCondition =
+    (CONDITION_ID.test(conditionId) && conditionId)
+    || (CONDITION_ID.test(ticker) && ticker)
+    || "";
+  const slug = /^\d+$/.test(ticker) || CONDITION_ID.test(ticker) ? "" : ticker;
   return {
-    slug: /^\d+$/.test(ticker) ? "" : ticker,
+    slug,
     entityId: /^\d+$/.test(ticker) ? ticker : "",
+    ...(resolvedCondition ? { conditionId: resolvedCondition } : {}),
     tokenIds,
     ...(outcome ? { outcomes: [outcome] } : {}),
     title,
@@ -64,6 +110,8 @@ export function polymarketReplayPick(block) {
     startedAt: pull.openAt || null,
     endedAt: pull.acceptingOrders === true ? null : pull.closeAt || null,
     closesAt: pull.closeAt || null,
+    openMs: polymarketToMs(pull.openAt),
+    closeMs: polymarketToMs(pull.closeAt),
   };
 }
 
@@ -186,13 +234,21 @@ function countedRows(block) {
  * The request a saved sheet should replay.
  * The query is the request. A trader sheet with no saved limit uses the plan row limit.
  * A parent sheet replays the row count already stored on its query.
+ * Lifetime Place trade sheets ignore the truncated saved preview count (often ~11–50).
  */
 export function sheetReplayRequest(block) {
   const stored = block?.query && typeof block.query === "object" ? block.query : {};
   const table = String(block?.table || block?.pull?.table || "");
   const storedLimit = Math.floor(Number(stored.rowLimit) || 0);
   const traderSheet = TRADER_REPLAY_TABLES.has(table);
-  const rowLimit = storedLimit > 0 ? storedLimit : traderSheet ? 0 : countedRows(block);
+  const lifetime = isLifetimeTradeReplay(block);
+  const rowLimit = lifetime
+    ? 0
+    : storedLimit > 0
+      ? storedLimit
+      : traderSheet
+        ? 0
+        : countedRows(block);
   let filters = stored.filters && typeof stored.filters === "object" ? stored.filters : null;
   if (!filters && table === "getTraderLeaderboard") {
     const inferred = {};
@@ -214,11 +270,99 @@ export function sheetReplayRequest(block) {
     filters,
     sortKeys: Array.isArray(stored.sortKeys) ? stored.sortKeys : [],
     address: /^0x[a-fA-F0-9]{40}$/.test(rawAddress) ? rawAddress : "",
+    ...(lifetime ? { historyMode: "lifetime" } : {}),
   };
 }
 
-async function replayPolymarket(block, planLimit) {
+function polymarketLifetimeMeta(block) {
+  const pull = block?.pull || {};
+  const pick = polymarketReplayPick(block) || {};
+  const conditionId = String(pull.conditionId || pick.conditionId || "").trim();
+  const tokens = Array.isArray(pull.tokens) && pull.tokens.length
+    ? pull.tokens.map(String)
+    : Array.isArray(pick.tokenIds)
+      ? pick.tokenIds.map(String)
+      : [];
+  return {
+    conditionId,
+    marketId: pick.entityId || "",
+    title: String(pull.marketTitle || pick.title || block?.title || "").trim(),
+    slug: String(pick.slug || (!CONDITION_ID.test(String(pull.ticker || "")) ? pull.ticker : "") || "").trim(),
+    eventSlug: String(pull.eventSlug || "").trim(),
+    tokenIds: tokens,
+    outcomes: Array.isArray(pick.outcomes) && pick.outcomes.length
+      ? pick.outcomes.map(String)
+      : pull.outcome
+        ? [String(pull.outcome)]
+        : ["Yes", "No"],
+    openMs: Number(pick.openMs) || polymarketToMs(pull.openAt) || 0,
+    closeMs: Number(pick.closeMs) || polymarketToMs(pull.closeAt) || 0,
+    closed: pull.closed === true || pick.closed === true,
+  };
+}
+
+/**
+ * Same path as Place backfill (`a53af769` → `pullPolymarketTradeHistory`).
+ * Skips the truncated recent live window used by `loadPolymarketLiveTable`.
+ */
+async function replayPolymarketLifetimeTrades(block, onPhase) {
+  const meta = polymarketLifetimeMeta(block);
+  if (!CONDITION_ID.test(meta.conditionId)) {
+    throw new Error("Polymarket lifetime trades need a condition id.");
+  }
+  const plan = planPolymarketTradeSources(meta);
+  const pulled = await pullPolymarketTradeHistory(meta, plan, {
+    onProgress: (text) => {
+      const match = String(text || "").match(/([\d,]+)\s+trades?/i);
+      const count = match ? Number(String(match[1]).replace(/,/g, "")) : NaN;
+      onPhase?.(Number.isFinite(count) ? { rowCount: count } : { text });
+    },
+    onRows: (partial) => {
+      const count = Array.isArray(partial?.rows) ? partial.rows.length : 0;
+      if (count) onPhase?.({ rowCount: count });
+    },
+  });
+  return (pulled?.rows || []).slice(0, RECIPE_TRADE_ROW_LIMIT);
+}
+
+function kalshiLifetimeMeta(block) {
+  const pull = block?.pull || {};
+  const ticker = String(pull.ticker || "").trim();
+  return {
+    ticker,
+    title: String(pull.marketTitle || block?.title || ticker).trim(),
+    openMs: kalshiToMs(pull.openAt) || 0,
+    closeMs: kalshiToMs(pull.closeAt) || 0,
+    status: String(pull.status || "").toLowerCase(),
+    home: "live",
+  };
+}
+
+/** Same path as Place Kalshi backfill (`a53af769` → `pullKalshiTradeHistory`). */
+async function replayKalshiLifetimeTrades(block, onPhase) {
+  const meta = kalshiLifetimeMeta(block);
+  if (!meta.ticker) throw new Error("Kalshi lifetime trades need a ticker.");
+  const cutoffs = await loadKalshiCutoffs();
+  const plan = planKalshiTradeSources(meta, cutoffs);
+  const pulled = await pullKalshiTradeHistory(meta, plan, {
+    onProgress: (text) => {
+      const match = String(text || "").match(/([\d,]+)\s+trades?/i);
+      const count = match ? Number(String(match[1]).replace(/,/g, "")) : NaN;
+      onPhase?.(Number.isFinite(count) ? { rowCount: count } : { text });
+    },
+    onRows: (partial) => {
+      const count = Array.isArray(partial?.rows) ? partial.rows.length : 0;
+      if (count) onPhase?.({ rowCount: count });
+    },
+  });
+  return (pulled?.rows || []).slice(0, RECIPE_TRADE_ROW_LIMIT);
+}
+
+async function replayPolymarket(block, planLimit, onPhase) {
   const table = String(block.table || block.pull?.table || "");
+  if (table === "getTradesByMarket" && isLifetimeTradeReplay(block)) {
+    return replayPolymarketLifetimeTrades(block, onPhase);
+  }
   const request = sheetReplayRequest(block);
   const pick = polymarketReplayPick(block);
   const picks = [];
@@ -241,8 +385,11 @@ async function replayPolymarket(block, planLimit) {
   return packed?.rows || [];
 }
 
-async function replayKalshi(block, planLimit) {
+async function replayKalshi(block, planLimit, onPhase) {
   const table = String(block.table || block.pull?.table || "");
+  if (table === "trades" && isLifetimeTradeReplay(block)) {
+    return replayKalshiLifetimeTrades(block, onPhase);
+  }
   const pull = block.pull || {};
   const asked = sheetReplayRequest(block).rowLimit;
   const limit = asked > 0 ? Math.min(asked, planLimit) : planLimit;
@@ -283,8 +430,8 @@ async function replayCompose(block, planLimit, onPhase) {
 async function rowsForSheet(block, planLimit, onPhase) {
   const kind = sheetReplayKind(block);
   if (kind === "compose") return replayCompose(block, planLimit, onPhase);
-  if (kind === "polymarket") return replayPolymarket(block, planLimit);
-  if (kind === "kalshiLive") return replayKalshi(block, planLimit);
+  if (kind === "polymarket") return replayPolymarket(block, planLimit, onPhase);
+  if (kind === "kalshiLive") return replayKalshi(block, planLimit, onPhase);
   return [];
 }
 
@@ -446,7 +593,11 @@ export async function replayTabSheets(blocks, { planLimit, reporter, onSheet }) 
         reporter.miss(block.id, "This query returned no rows, so the sheet was left unchanged.");
         continue;
       }
-      const usedLimit = request.rowLimit > 0 ? Math.min(request.rowLimit, limit) : limit;
+      const usedLimit = isLifetimeTradeReplay(prepared)
+        ? RECIPE_TRADE_ROW_LIMIT
+        : request.rowLimit > 0
+          ? Math.min(request.rowLimit, limit)
+          : limit;
       publish(block.id, block.columns, rows, {
         ...(block.table ? { table: block.table } : {}),
         rowLimit: usedLimit,
@@ -454,6 +605,7 @@ export async function replayTabSheets(blocks, { planLimit, reporter, onSheet }) 
         ...(request.sortKeys.length ? { sortKeys: request.sortKeys } : {}),
         ...(request.address ? { address: request.address } : {}),
         ...(prepared.query.parentSheetId ? { parentSheetId: prepared.query.parentSheetId } : {}),
+        ...(request.historyMode ? { historyMode: request.historyMode } : {}),
       });
       reporter.succeed(block.id, { result: `${rows.length.toLocaleString()} rows` });
     } catch (error) {
