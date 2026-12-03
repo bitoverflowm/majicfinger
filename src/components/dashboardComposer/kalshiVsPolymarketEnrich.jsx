@@ -13,6 +13,7 @@ import {
   normalizeCrossVenueMatch,
   normalizePolymarketManualSuggestion,
 } from "@/components/dashboardComposer/crossVenueMatchNormalize";
+import { matchCandidateDisplayParts } from "@/components/dashboardComposer/matchCandidateDisplay";
 import { polymarketLiveMarketJoins } from "@/components/dashboardComposer/polymarketLiveBuild";
 import { CodeComparison } from "@/components/magicui/code-comparison";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
@@ -30,6 +31,7 @@ import { polymarketRealtimeMarketKey } from "@/lib/polymarketLive/polymarketReal
 import { cn } from "@/lib/utils";
 
 export { normalizeCrossVenueMatch, normalizePolymarketManualSuggestion } from "@/components/dashboardComposer/crossVenueMatchNormalize";
+export { matchCandidateDisplayParts } from "@/components/dashboardComposer/matchCandidateDisplay";
 
 const DISCLAIMER = "Our engine can make mistakes, please check resolution rules";
 const SEARCH_HINT = "If none of these look right, just search here";
@@ -65,6 +67,35 @@ export function MatchPills({ score, tier }) {
         {matchTierLabel(tier)}
       </span>
     </>
+  );
+}
+
+/** Candidate row copy: title, matchup, outcome, open/close (Kalshi + Polymarket). */
+export function MatchCandidateDetails({ venue, market, score, tier, relatedNote }) {
+  const parts = matchCandidateDisplayParts(venue, market);
+  const dateLine = [parts.openLabel && `Open ${parts.openLabel}`, parts.closeLabel && `Close ${parts.closeLabel}`]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <span className="min-w-0 flex-1 space-y-0.5">
+      <span className="flex flex-wrap items-center gap-1.5">
+        <span className="text-xs font-medium text-foreground">{parts.title}</span>
+        {score != null || tier ? <MatchPills score={score} tier={tier} /> : null}
+      </span>
+      {parts.matchup ? (
+        <span className="block text-[11px] leading-snug text-foreground/85">{parts.matchup}</span>
+      ) : null}
+      {parts.outcome ? (
+        <span className="block text-[11px] text-muted-foreground">Outcome · {parts.outcome}</span>
+      ) : null}
+      {dateLine ? <span className="block text-[10px] text-muted-foreground">{dateLine}</span> : null}
+      {venue === "kalshi" && parts.ticker ? (
+        <span className="block font-mono text-[10px] text-muted-foreground">{parts.ticker}</span>
+      ) : null}
+      {relatedNote ? (
+        <span className="block text-[11px] text-amber-700 dark:text-amber-300">{relatedNote}</span>
+      ) : null}
+    </span>
   );
 }
 
@@ -457,17 +488,17 @@ export function KalshiVsPolymarketEnrichPanel({
                       checked={on}
                       onChange={() => onSelectMatch?.(normalizeCrossVenueMatch("polymarket", { market }))}
                     />
-                    <span className="min-w-0 flex-1 space-y-0.5">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-medium text-foreground">{String(market.title || market.slug || "Market")}</span>
-                        <MatchPills score={candidate.score} tier={candidate.tier} />
-                      </span>
-                      {candidate.tier === "related" ? (
-                        <span className="block text-[11px] text-amber-700 dark:text-amber-300">
-                          Related only — compare resolution rules before joining.
-                        </span>
-                      ) : null}
-                    </span>
+                    <MatchCandidateDetails
+                      venue="polymarket"
+                      market={market}
+                      score={candidate.score}
+                      tier={candidate.tier}
+                      relatedNote={
+                        candidate.tier === "related"
+                          ? "Related only — compare resolution rules before joining."
+                          : undefined
+                      }
+                    />
                   </label>
                 );
               }
@@ -489,18 +520,17 @@ export function KalshiVsPolymarketEnrichPanel({
                     checked={on}
                     onChange={() => onSelectMatch?.(normalizeCrossVenueMatch("kalshi", market))}
                   />
-                  <span className="min-w-0 flex-1 space-y-0.5">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-medium text-foreground">{String(market.title || ticker)}</span>
-                      <MatchPills score={candidate.score} tier={candidate.tier} />
-                    </span>
-                    <span className="block font-mono text-[10px] text-muted-foreground">{ticker}</span>
-                    {candidate.tier === "related" ? (
-                      <span className="block text-[11px] text-amber-700 dark:text-amber-300">
-                        Related only — compare resolution rules before joining.
-                      </span>
-                    ) : null}
-                  </span>
+                  <MatchCandidateDetails
+                    venue="kalshi"
+                    market={market}
+                    score={candidate.score}
+                    tier={candidate.tier}
+                    relatedNote={
+                      candidate.tier === "related"
+                        ? "Related only — compare resolution rules before joining."
+                        : undefined
+                    }
+                  />
                 </label>
               );
             })}

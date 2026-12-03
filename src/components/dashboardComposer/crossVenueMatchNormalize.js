@@ -13,13 +13,22 @@ export function normalizeCrossVenueMatch(venue, payload) {
   if (venue === "kalshi") {
     const ticker = String(payload?.ticker || payload?.marketTicker || "").trim();
     if (!ticker) return null;
+    const yesSubtitle = String(
+      payload?.yesSubtitle || payload?.yes_sub_title || "",
+    ).trim();
+    const eventTitle = String(
+      payload?.eventTitle || payload?.event_title || payload?.suggestionTitle || "",
+    ).trim();
     return {
       venue: "kalshi",
       ticker,
-      title: String(payload?.title || payload?.yesSubtitle || ticker).trim(),
-      label: String(payload?.title || payload?.yesSubtitle || ticker).trim().slice(0, 80),
-      eventTitle: String(payload?.eventTitle || "").trim(),
+      title: String(payload?.title || yesSubtitle || eventTitle || ticker).trim(),
+      label: String(payload?.title || yesSubtitle || eventTitle || ticker).trim().slice(0, 80),
+      eventTitle,
       seriesTicker: String(payload?.seriesTicker || "").trim(),
+      seriesTitle: String(payload?.seriesTitle || "").trim(),
+      yesSubtitle: yesSubtitle || undefined,
+      noSubtitle: String(payload?.noSubtitle || payload?.no_sub_title || "").trim() || undefined,
       openTime: payload?.openTime || payload?.open_time,
       closeTime: payload?.closeTime || payload?.close_time,
       status: payload?.status,
@@ -48,6 +57,11 @@ export function normalizeCrossVenueMatch(venue, payload) {
               ? market.clobTokenIds.map(String)
               : [],
           outcomes: Array.isArray(market.outcomes) ? market.outcomes.map(String) : [],
+          eventTitle: String(market.eventTitle || market.event_title || "").trim(),
+          openTime: market.openTime || market.open_time || market.startDate,
+          closeTime: market.closeTime || market.close_time || market.endDate || market.endDateIso,
+          openMs: market.openMs,
+          closeMs: market.closeMs,
         }
       : null);
   if (!pick?.conditionId && !pick?.slug && !pick?.entityId && !(pick?.tokenIds || []).length) return null;
@@ -58,6 +72,10 @@ export function normalizeCrossVenueMatch(venue, payload) {
     conditionId: pick.conditionId,
     slug: pick.slug,
     key: String(pick.conditionId || pick.entityId || pick.slug || pick.id || "").trim(),
+    eventTitle: String(pick.eventTitle || market?.eventTitle || "").trim(),
+    openTime: pick.openTime || market?.openTime || market?.startDate,
+    closeTime: pick.closeTime || market?.closeTime || market?.endDate || market?.endDateIso,
+    outcomes: Array.isArray(pick.outcomes) ? pick.outcomes : [],
     pick,
     rules: String(payload?.rules || market?.description || "").trim(),
   };

@@ -9,7 +9,7 @@ import { PolymarketLiveSearch } from "@/components/connectData/polymarketLive/Po
 import { KALSHI_LIVE_MARKET_JOINS } from "@/components/dashboardComposer/integrationBuildCatalog";
 import {
   LiveJoinList,
-  MatchPills,
+  MatchCandidateDetails,
   normalizeCrossVenueMatch,
 } from "@/components/dashboardComposer/kalshiVsPolymarketEnrich";
 import {
@@ -494,19 +494,17 @@ function MatchStep({
                   checked={on}
                   onChange={() => onSelectMatch?.(normalizeCrossVenueMatch("polymarket", { market }))}
                 />
-                <span className="min-w-0 flex-1 space-y-0.5">
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-medium text-foreground">
-                      {String(market.title || market.slug || "Market")}
-                    </span>
-                    <MatchPills score={candidate.score} tier={candidate.tier} />
-                  </span>
-                  {candidate.tier === "related" ? (
-                    <span className="block text-[11px] text-amber-700 dark:text-amber-300">
-                      Related only — compare resolution rules before placing.
-                    </span>
-                  ) : null}
-                </span>
+                <MatchCandidateDetails
+                  venue="polymarket"
+                  market={market}
+                  score={candidate.score}
+                  tier={candidate.tier}
+                  relatedNote={
+                    candidate.tier === "related"
+                      ? "Related only — compare resolution rules before placing."
+                      : undefined
+                  }
+                />
               </label>
             );
           }
@@ -528,13 +526,12 @@ function MatchStep({
                 checked={on}
                 onChange={() => onSelectMatch?.(normalizeCrossVenueMatch("kalshi", market))}
               />
-              <span className="min-w-0 flex-1 space-y-0.5">
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-medium text-foreground">{String(market.title || ticker)}</span>
-                  <MatchPills score={candidate.score} tier={candidate.tier} />
-                </span>
-                <span className="block font-mono text-[10px] text-muted-foreground">{ticker}</span>
-              </span>
+              <MatchCandidateDetails
+                venue="kalshi"
+                market={market}
+                score={candidate.score}
+                tier={candidate.tier}
+              />
             </label>
           );
         })}

@@ -73,6 +73,22 @@ function marketWithOutcomePairs(raw) {
   };
 }
 
+function eventTitleFromPolymarketSuggestion(suggestion, raw) {
+  const nestedEvent =
+    Array.isArray(raw?.events) && raw.events[0] && typeof raw.events[0] === "object"
+      ? raw.events[0]
+      : null;
+  return String(
+    suggestion?.subtitle ||
+      suggestion?.eventTitle ||
+      raw?.eventTitle ||
+      raw?.event_title ||
+      nestedEvent?.title ||
+      nestedEvent?.ticker ||
+      "",
+  ).trim();
+}
+
 /** @param {Record<string, unknown>} suggestion */
 export function polymarketRealtimeMarketFromSuggestion(suggestion) {
   const ref = orderbooksMarketRefFromSuggestion(suggestion);
@@ -81,13 +97,18 @@ export function polymarketRealtimeMarketFromSuggestion(suggestion) {
     suggestion?.raw && typeof suggestion.raw === "object"
       ? /** @type {Record<string, unknown>} */ (suggestion.raw)
       : {};
+  const eventTitle = eventTitleFromPolymarketSuggestion(suggestion, raw);
   return marketWithOutcomePairs({
     ...raw,
     ...ref,
     title: ref.title || suggestion.title || raw.question || "Market",
-    eventId: suggestion.parentEventId || "",
-    eventSlug: suggestion.parentEventSlug || "",
-    eventTitle: suggestion.subtitle || "",
+    eventId: suggestion.parentEventId || raw.eventId || "",
+    eventSlug: suggestion.parentEventSlug || raw.eventSlug || "",
+    eventTitle,
+    startDate: raw.startDate || raw.start_date || suggestion.startDate || "",
+    endDate: raw.endDate || raw.endDateIso || raw.end_date || suggestion.endDate || "",
+    openTime: raw.startDate || raw.start_date || raw.createdAt || "",
+    closeTime: raw.endDate || raw.endDateIso || raw.closedTime || raw.end_date || "",
   });
 }
 
@@ -98,6 +119,7 @@ export function polymarketRealtimeMarketsFromEventSuggestion(suggestion) {
       ? /** @type {Record<string, unknown>} */ (suggestion.raw)
       : {};
   const markets = Array.isArray(raw.markets) ? raw.markets : [];
+  const eventTitle = String(suggestion.title || raw.title || "Event").trim();
   return markets
     .filter((market) => market?.closed !== true && market?.closed !== "true")
     .map((market) => {
@@ -109,7 +131,11 @@ export function polymarketRealtimeMarketsFromEventSuggestion(suggestion) {
         title: ref.title || market.question || market.groupItemTitle || "Market",
         eventId: suggestion.id || raw.id || "",
         eventSlug: suggestion.slug || raw.slug || "",
-        eventTitle: suggestion.title || raw.title || "Event",
+        eventTitle,
+        startDate: market.startDate || market.start_date || raw.startDate || "",
+        endDate: market.endDate || market.endDateIso || market.end_date || raw.endDate || "",
+        openTime: market.startDate || market.start_date || raw.startDate || "",
+        closeTime: market.endDate || market.endDateIso || market.closedTime || raw.endDate || "",
       });
     })
     .filter(Boolean);

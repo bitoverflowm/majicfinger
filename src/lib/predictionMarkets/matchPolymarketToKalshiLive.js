@@ -31,6 +31,7 @@ import { impliedChancePctFromMarketRow } from "@/lib/kalshiLive/eventCandlestick
  *   seriesTicker?: string;
  *   category?: string;
  *   status?: string;
+ *   openTime?: string;
  *   closeTime?: string;
  *   yesSubtitle?: string;
  *   noSubtitle?: string;
@@ -38,6 +39,7 @@ import { impliedChancePctFromMarketRow } from "@/lib/kalshiLive/eventCandlestick
  *   volume?: number | null;
  *   suggestionTitle?: string;
  *   eventTitle?: string;
+ *   seriesTitle?: string;
  *   raw: Record<string, unknown>;
  * }} KalshiMatchCandidateMarket
  */
@@ -342,28 +344,48 @@ export function flattenKalshiEmbeddingSuggestionsToMarkets(suggestions) {
       seen.add(marketTicker);
 
       const yesSub = str(row.yes_sub_title || row.yes_subtitle || row.subtitle);
+      const noSub = str(row.no_sub_title || row.no_subtitle);
       // Prefer the full market title when present. yes_subtitle alone ("David Lisnard")
       // collapses election contracts and tanks Jaccard vs Polymarket win questions.
       const rowTitle = str(row.title);
       const title = rowTitle || yesSub || suggestionTitle || marketTicker;
+      const openTime =
+        str(row.open_time || row.open_ts || row.created_time || row.openTime) || undefined;
       const closeTime =
         str(
           row.expected_expiration_ts ||
             row.expected_expiration_time ||
             row.close_time ||
-            row.close_ts,
+            row.close_ts ||
+            row.closeTime,
         ) || undefined;
+      // Event/matchup: nested event_title, else series/event suggestion title when it looks like a matchup.
+      const resolvedEventTitle =
+        eventTitle ||
+        str(row.event_title || row.eventTitle) ||
+        (suggestionTitle && /\bvs\.?\b/i.test(suggestionTitle) ? suggestionTitle : "") ||
+        suggestionTitle ||
+        undefined;
+      const seriesTitle = str(
+        suggestion?.seriesTitle ||
+          suggestion?.raw?.series_title ||
+          row.series_title ||
+          row.seriesTitle ||
+          "",
+      );
 
       out.push({
         marketTicker,
         title,
         eventTicker: eventTicker || undefined,
         seriesTicker: seriesTicker || undefined,
+        seriesTitle: seriesTitle || undefined,
         category: category || undefined,
         status: str(row.status) || undefined,
+        openTime,
         closeTime,
         yesSubtitle: yesSub || undefined,
-        noSubtitle: str(row.no_sub_title || row.no_subtitle) || undefined,
+        noSubtitle: noSub || undefined,
         chancePct: impliedChancePctFromMarketRow(row),
         volume:
           row.volume_fp != null && Number.isFinite(Number(row.volume_fp))
@@ -372,7 +394,7 @@ export function flattenKalshiEmbeddingSuggestionsToMarkets(suggestions) {
               ? Number(row.volume)
               : null,
         suggestionTitle: suggestionTitle || undefined,
-        eventTitle: eventTitle || undefined,
+        eventTitle: resolvedEventTitle || undefined,
         raw: row,
       });
     }
