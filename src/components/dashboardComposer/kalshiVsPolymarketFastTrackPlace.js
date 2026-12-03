@@ -33,7 +33,11 @@ import {
   crossVenueSummaryMarketFromParts,
   summaryRowFromMarket,
 } from "@/components/dashboardComposer/crossVenueMarketSummaryData";
-import { alignPolymarketSummaryToPrimary } from "@/components/dashboardComposer/crossVenueOutcomeAlign";
+import {
+  alignPolymarketSummaryToPrimary,
+  outcomeLabelsMatch,
+  pickConcreteOutcomeLabel,
+} from "@/components/dashboardComposer/crossVenueOutcomeAlign";
 import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 import { isUntitledDashboardName } from "@/lib/workspaceDashboardDocument";
@@ -239,17 +243,34 @@ export async function placeKalshiVsPolymarketFastTrack({
       /* keep unresolved pick */
     }
   }
-  // Prefer the Match-step outcome; otherwise default binary Polymarket tape to Yes.
-  if (!selectedPolyTokenId && polyPick) {
+
+  const alignPrimaryLabel = pickConcreteOutcomeLabel(
+    selectedPolyOutcome,
+    seed?.yesSubtitle,
+    seed?.yes_sub_title,
+    kalshiMeta?.yesSubtitle,
+    kalshiMeta?.yes_sub_title,
+    match?.yesSubtitle,
+    match?.yes_sub_title,
+  );
+
+  // Prefer Match outcome / Kalshi YES label; else Gamma Yes; else first token.
+  if (polyPick) {
     const outcomes = Array.isArray(polyPick.outcomes) ? polyPick.outcomes.map(String) : [];
     const tokens = Array.isArray(polyPick.tokenIds) ? polyPick.tokenIds.map(String) : [];
-    const yesIndex = outcomes.findIndex((label) => /^yes$/i.test(String(label || "").trim()));
-    if (yesIndex >= 0 && tokens[yesIndex]) {
-      selectedPolyTokenId = tokens[yesIndex];
-      selectedPolyOutcome = outcomes[yesIndex] || "Yes";
-    } else if (tokens.length === 2 && (!outcomes.length || outcomes.length === 2)) {
-      selectedPolyTokenId = tokens[0];
-      selectedPolyOutcome = outcomes[0] || "Yes";
+    if (selectedPolyTokenId) {
+      const byToken = tokens.findIndex((token) => token === selectedPolyTokenId);
+      if (byToken >= 0 && outcomes[byToken]) selectedPolyOutcome = outcomes[byToken];
+    } else {
+      let idx = alignPrimaryLabel
+        ? outcomes.findIndex((label) => outcomeLabelsMatch(label, alignPrimaryLabel))
+        : -1;
+      if (idx < 0) idx = outcomes.findIndex((label) => /^yes$/i.test(String(label || "").trim()));
+      if (idx < 0 && tokens.length) idx = 0;
+      if (idx >= 0 && tokens[idx]) {
+        selectedPolyTokenId = tokens[idx];
+        selectedPolyOutcome = outcomes[idx] || alignPrimaryLabel || "Yes";
+      }
     }
   }
 
@@ -309,18 +330,10 @@ export async function placeKalshiVsPolymarketFastTrack({
     sheetCount += 1;
   };
 
-  const alignPrimaryLabel = String(
-    selectedPolyOutcome ||
-      seed?.yesSubtitle ||
-      seed?.yes_sub_title ||
-      kalshiMeta?.yesSubtitle ||
-      kalshiMeta?.yes_sub_title ||
-      "",
-  ).trim();
-
   const withPolyPrimaryAlign = (market) => {
     if (!market || market.venue !== "polymarket") return market;
-    return alignPolymarketSummaryToPrimary(market, alignPrimaryLabel).market;
+    const label = selectedPolyOutcome || alignPrimaryLabel;
+    return alignPolymarketSummaryToPrimary(market, label).market;
   };
 
   /** Enrich Place summary with Markets Terminal resolve (bid/ask, vols, open/close). */

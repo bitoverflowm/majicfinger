@@ -31,26 +31,39 @@ export function pickConcreteOutcomeLabel(...candidates) {
   return fallbacks[0] || "";
 }
 
+/** Parse "A vs B" / "A vs. B (BO3)" → [A, B]. */
+export function sidesFromVsMatchup(...texts) {
+  for (const text of texts) {
+    const raw = str(text);
+    if (!raw || !/\bvs\.?\b/i.test(raw)) continue;
+    const head = raw.includes(" — ") ? raw.split(" — ")[0].trim() : raw;
+    const cleaned = head
+      .replace(/^[^:]*:\s+/u, "")
+      .replace(/\s*\([^)]*\)\s*$/g, "")
+      .replace(/\s+BO\d+\s*$/i, "")
+      .trim();
+    const m = cleaned.match(/^(.+?)\s+vs\.?\s+(.+)$/i);
+    if (!m) continue;
+    const a = m[1].trim();
+    const b = m[2].replace(/\s+BO\d+\s*$/i, "").trim();
+    if (a && b && a.toLowerCase() !== b.toLowerCase()) return [a, b];
+  }
+  return null;
+}
+
 /**
  * From "A vs B" / "A vs. B (BO3)" text, return the side that is not `first`.
  */
 export function complementSideFromMatchup(first, ...texts) {
   const needle = str(first).toLowerCase();
   if (!needle || isGenericYesNoLabel(needle)) return "";
-  for (const text of texts) {
-    const raw = str(text);
-    if (!raw || !/\bvs\.?\b/i.test(raw)) continue;
-    const head = raw.includes(" — ") ? raw.split(" — ")[0].trim() : raw;
-    const cleaned = head.replace(/\s*\([^)]*\)\s*$/g, "").trim();
-    const m = cleaned.match(/^(.+?)\s+vs\.?\s+(.+)$/i);
-    if (!m) continue;
-    const a = m[1].trim();
-    const b = m[2].trim();
-    const aKey = a.toLowerCase();
-    const bKey = b.toLowerCase();
-    if (aKey === needle || aKey.includes(needle) || needle.includes(aKey)) return b;
-    if (bKey === needle || bKey.includes(needle) || needle.includes(bKey)) return a;
-  }
+  const sides = sidesFromVsMatchup(...texts);
+  if (!sides) return "";
+  const [a, b] = sides;
+  const aKey = a.toLowerCase();
+  const bKey = b.toLowerCase();
+  if (aKey === needle || aKey.includes(needle) || needle.includes(aKey)) return b;
+  if (bKey === needle || bKey.includes(needle) || needle.includes(bKey)) return a;
   return "";
 }
 
@@ -99,6 +112,18 @@ export function kalshiOutcomePair(meta = {}) {
     }
   }
 
+  // Stamped Yes/No with a sports event title → use matchup sides.
+  if (isGenericYesNoLabel(yes) && isGenericYesNoLabel(no)) {
+    const sides = sidesFromVsMatchup(
+      meta.eventTitle,
+      meta.event_title,
+      meta.subtitle,
+      meta.title,
+      meta.question,
+    );
+    if (sides) return sides;
+  }
+
   return [yes, no];
 }
 
@@ -142,6 +167,11 @@ export function flipSummaryMarketSides(market) {
     firstOutcome: second,
     secondOutcome: first,
     outcomes: [second, first],
+    // Keep Gamma/listing order for the manual switch highlight.
+    outcomeOptions:
+      Array.isArray(market.outcomeOptions) && market.outcomeOptions.length >= 2
+        ? market.outcomeOptions
+        : [first, second],
     prices: [next0, next1],
     price: next0,
     lastPrice: next0,

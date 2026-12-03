@@ -65,6 +65,19 @@ assert.equal(kalshiStats.prices[0], 0.55);
     },
   });
   assert.deepEqual(sports.outcomes, ["MOUZ", "100 Thieves"]);
+
+  // Canvas reload must re-derive concrete labels (not stuck on stamped Yes/No).
+  const stamped = summaryRowFromMarket(sports);
+  stamped.first_outcome = "Yes";
+  stamped.second_outcome = "No";
+  stamped.yes_sub_title = "Yes";
+  stamped.no_sub_title = "No";
+  const fromSheet = marketFromSummarySheet({
+    title: "Kalshi · MOUZ",
+    records: [stamped],
+    pull: { venue: "kalshi", chartView: "market-summary" },
+  });
+  assert.deepEqual(fromSheet.outcomes, ["MOUZ", "100 Thieves"]);
 }
 
 const poly = crossVenueSummaryMarketFromParts({

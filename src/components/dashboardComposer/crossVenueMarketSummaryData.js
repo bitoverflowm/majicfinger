@@ -74,6 +74,10 @@ export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick,
       firstOutcome: first,
       secondOutcome: second,
       outcomes: [first, second],
+      yesSubtitle: first,
+      noSubtitle: second,
+      yes_sub_title: first,
+      no_sub_title: second,
       price: last,
       lastPrice: last,
       bestBid,
@@ -115,6 +119,7 @@ export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick,
   const closed = Boolean(poly.closed) || String(poly.status || "").toLowerCase() === "closed";
   const first = outcomes[0] || "Yes";
   const second = outcomes[1] || "No";
+  const listed = outcomes.length ? outcomes : ["Yes", "No"];
   return {
     venue: "polymarket",
     question: String(poly.title || poly.question || poly.label || poly.slug || "").trim(),
@@ -126,7 +131,11 @@ export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick,
     icon: String(poly.icon || poly.imageUrl || poly.image || "").trim(),
     firstOutcome: first,
     secondOutcome: second,
-    outcomes: outcomes.length ? outcomes : ["Yes", "No"],
+    outcomes: listed,
+    /** Stable Gamma order for the Match primary switch (survives flip). */
+    outcomeOptions: Array.isArray(poly.outcomeOptions) && poly.outcomeOptions.length >= 2
+      ? poly.outcomeOptions.map(String)
+      : [...listed],
     price: firstPrice,
     lastPrice: asPrice01(poly.lastPrice) ?? firstPrice,
     bestBid: asPrice01(poly.bestBid) ?? asPrice01(poly.best_bid),
@@ -198,6 +207,8 @@ export const CROSS_VENUE_SUMMARY_COLUMNS = [
   { id: "icon", title: "Icon", type: "text" },
   { id: "first_outcome", title: "First outcome", type: "text" },
   { id: "second_outcome", title: "Second outcome", type: "text" },
+  { id: "yes_sub_title", title: "Yes subtitle", type: "text" },
+  { id: "no_sub_title", title: "No subtitle", type: "text" },
   { id: "price", title: "Price", type: "number" },
   { id: "last_price", title: "Last price", type: "number" },
   { id: "best_bid", title: "Best bid", type: "number" },
@@ -228,6 +239,8 @@ export function summaryRowFromMarket(market) {
     icon: market.icon || "",
     first_outcome: market.firstOutcome || market.outcomes?.[0] || "Yes",
     second_outcome: market.secondOutcome || market.outcomes?.[1] || "No",
+    yes_sub_title: market.yesSubtitle || market.yes_sub_title || market.firstOutcome || "",
+    no_sub_title: market.noSubtitle || market.no_sub_title || market.secondOutcome || "",
     price: market.price,
     last_price: market.lastPrice ?? market.price,
     best_bid: market.bestBid,
@@ -255,19 +268,40 @@ export function marketFromSummarySheet(sheet) {
   const closeMs = asNum(row.close_ms ?? row.close_at ?? row.closeAt);
   const openMs = asNum(row.open_ms ?? row.openMs);
   const closed = row.closed === true || row.closed === "true" || String(row.status || "").toLowerCase() === "closed";
+  const eventTitle = String(row.event_title || row.eventTitle || "").trim();
+  const question = String(row.question || sheet?.title || "").trim();
+  let firstOutcome = String(row.first_outcome || "Yes").trim() || "Yes";
+  let secondOutcome = String(row.second_outcome || "No").trim() || "No";
+  if (venue === "kalshi") {
+    [firstOutcome, secondOutcome] = kalshiOutcomePair({
+      yes_sub_title: row.yes_sub_title || row.yesSubtitle || row.first_outcome,
+      no_sub_title: row.no_sub_title || row.noSubtitle || row.second_outcome,
+      yesSubtitle: row.yes_sub_title || row.yesSubtitle,
+      noSubtitle: row.no_sub_title || row.noSubtitle,
+      firstOutcome: row.first_outcome,
+      secondOutcome: row.second_outcome,
+      outcomes: [row.first_outcome, row.second_outcome].filter(Boolean),
+      eventTitle,
+      event_title: eventTitle,
+      title: question,
+      question,
+    });
+  }
   return {
     venue,
-    question: String(row.question || sheet?.title || "").trim(),
-    title: String(row.question || sheet?.title || "").trim(),
+    question,
+    title: question,
     ticker: String(row.ticker || "").trim(),
     slug: String(row.slug || "").trim(),
     conditionId: String(row.condition_id || row.conditionId || "").trim(),
-    eventTitle: String(row.event_title || row.eventTitle || "").trim(),
+    eventTitle,
     subtitle: String(row.subtitle || row.event_title || row.eventTitle || "").trim(),
     icon: String(row.icon || "").trim(),
-    firstOutcome: String(row.first_outcome || "Yes").trim() || "Yes",
-    secondOutcome: String(row.second_outcome || "No").trim() || "No",
-    outcomes: [row.first_outcome || "Yes", row.second_outcome || "No"],
+    firstOutcome,
+    secondOutcome,
+    outcomes: [firstOutcome, secondOutcome],
+    yesSubtitle: String(row.yes_sub_title || row.yesSubtitle || firstOutcome || "").trim(),
+    noSubtitle: String(row.no_sub_title || row.noSubtitle || secondOutcome || "").trim(),
     price: asNum(row.price),
     lastPrice: asNum(row.last_price ?? row.price),
     bestBid: asNum(row.best_bid ?? row.bestBid),

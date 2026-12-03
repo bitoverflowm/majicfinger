@@ -247,17 +247,21 @@ async function resolveSummaryForVenue(venue, source, signal) {
 }
 
 /** Segmented Yes/No (or team) primary switch under a Poly MarketStatsCard. */
-function PolyPrimaryOutcomeSwitch({ market, onSelect }) {
-  const outcomes = Array.isArray(market?.outcomes) ? market.outcomes.map(String).filter(Boolean) : [];
-  if (outcomes.length < 2) return null;
-  const first = outcomes[0];
-  const second = outcomes[1];
+function PolyPrimaryOutcomeSwitch({ market, selected, onSelect }) {
+  const listed =
+    Array.isArray(market?.outcomeOptions) && market.outcomeOptions.length >= 2
+      ? market.outcomeOptions.map(String).filter(Boolean)
+      : Array.isArray(market?.outcomes)
+        ? market.outcomes.map(String).filter(Boolean)
+        : [];
+  if (listed.length < 2) return null;
+  const active = String(selected || market?.firstOutcome || listed[0] || "").trim();
   return (
     <div className="px-4 pb-3">
       <p className="mb-1.5 text-[11px] text-muted-foreground">Primary outcome (align with Kalshi)</p>
       <div className="flex gap-1 rounded-lg border border-border/70 bg-muted/20 p-0.5">
-        {[first, second].map((label) => {
-          const on = label === first;
+        {listed.slice(0, 2).map((label) => {
+          const on = label === active;
           return (
             <button
               key={label}
@@ -452,7 +456,11 @@ function MatchStep({
         </p>
         {summaryMarket ? <CrossVenueMarketSummaryCard market={summaryMarket} live={summaryLive} bare /> : null}
         {pairReady && summaryMarket?.venue === "polymarket" && showPolyPrimarySwitch ? (
-          <PolyPrimaryOutcomeSwitch market={summaryMarket} onSelect={onPolyPrimarySelect} />
+          <PolyPrimaryOutcomeSwitch
+            market={summaryMarket}
+            selected={manualPolyPrimary || summaryMarket.firstOutcome}
+            onSelect={onPolyPrimarySelect}
+          />
         ) : null}
         {!pairReady ? (
           <div className="space-y-3 px-4 pb-4 pt-1">
@@ -513,7 +521,11 @@ function MatchStep({
           </div>
         )}
         {partnerMarket?.venue === "polymarket" && showPolyPrimarySwitch ? (
-          <PolyPrimaryOutcomeSwitch market={partnerMarket} onSelect={onPolyPrimarySelect} />
+          <PolyPrimaryOutcomeSwitch
+            market={partnerMarket}
+            selected={manualPolyPrimary || partnerMarket.firstOutcome}
+            onSelect={onPolyPrimarySelect}
+          />
         ) : null}
         {polyAlignStatus === "ambiguous" && partnerMarket?.venue === "polymarket" ? (
           <p className="px-4 pb-2 text-[11px] text-amber-700 dark:text-amber-300">
