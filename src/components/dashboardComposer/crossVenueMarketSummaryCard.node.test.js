@@ -49,6 +49,24 @@ assert.equal(kalshiStats.status, "open");
 assert.deepEqual(kalshiStats.outcomes, ["Yes", "No"]);
 assert.equal(kalshiStats.prices[0], 0.55);
 
+// Prefer concrete selected/complement labels over bare Yes/No when present.
+{
+  const sports = crossVenueSummaryMarketFromParts({
+    venue: "kalshi",
+    kalshiMeta: {
+      ticker: "KXCS2-MOUZ",
+      title: "Will MOUZ win?",
+      yes_sub_title: "Yes",
+      no_sub_title: "No",
+      outcomes: ["MOUZ", "100 Thieves"],
+      eventTitle: "MOUZ vs 100 Thieves BO3",
+      last_price_dollars: 0.7,
+      status: "active",
+    },
+  });
+  assert.deepEqual(sports.outcomes, ["MOUZ", "100 Thieves"]);
+}
+
 const poly = crossVenueSummaryMarketFromParts({
   venue: "polymarket",
   polyPick: {

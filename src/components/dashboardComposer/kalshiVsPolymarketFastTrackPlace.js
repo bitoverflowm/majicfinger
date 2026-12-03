@@ -33,6 +33,7 @@ import {
   crossVenueSummaryMarketFromParts,
   summaryRowFromMarket,
 } from "@/components/dashboardComposer/crossVenueMarketSummaryData";
+import { alignPolymarketSummaryToPrimary } from "@/components/dashboardComposer/crossVenueOutcomeAlign";
 import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 import { isUntitledDashboardName } from "@/lib/workspaceDashboardDocument";
@@ -308,27 +309,47 @@ export async function placeKalshiVsPolymarketFastTrack({
     sheetCount += 1;
   };
 
+  const alignPrimaryLabel = String(
+    selectedPolyOutcome ||
+      seed?.yesSubtitle ||
+      seed?.yes_sub_title ||
+      kalshiMeta?.yesSubtitle ||
+      kalshiMeta?.yes_sub_title ||
+      "",
+  ).trim();
+
+  const withPolyPrimaryAlign = (market) => {
+    if (!market || market.venue !== "polymarket") return market;
+    return alignPolymarketSummaryToPrimary(market, alignPrimaryLabel).market;
+  };
+
   /** Enrich Place summary with Markets Terminal resolve (bid/ask, vols, open/close). */
   const enrichSummaryParts = async (venue) => {
     if (venue === "polymarket" && polyPick) {
       const conditionId = String(polyPick.conditionId || "").trim();
       if (!conditionId) {
-        return crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta });
+        return withPolyPrimaryAlign(
+          crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta }),
+        );
       }
       try {
         const resolved = await resolvePolymarketMarket(conditionId);
-        return crossVenueSummaryMarketFromParts({
-          venue: "polymarket",
-          polyPick: {
-            ...polyPick,
-            ...resolved,
-            title: resolved.title || polyPick.title,
-            eventTitle: resolved.subtitle || polyPick.eventTitle,
-            imageUrl: resolved.icon || polyPick.imageUrl,
-          },
-        });
+        return withPolyPrimaryAlign(
+          crossVenueSummaryMarketFromParts({
+            venue: "polymarket",
+            polyPick: {
+              ...polyPick,
+              ...resolved,
+              title: resolved.title || polyPick.title,
+              eventTitle: resolved.subtitle || polyPick.eventTitle,
+              imageUrl: resolved.icon || polyPick.imageUrl,
+            },
+          }),
+        );
       } catch {
-        return crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta });
+        return withPolyPrimaryAlign(
+          crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta }),
+        );
       }
     }
     if (venue === "kalshi" && kalshiMeta?.ticker) {
@@ -342,7 +363,25 @@ export async function placeKalshiVsPolymarketFastTrack({
             ticker: kalshiMeta.ticker,
             title: kalshiMeta.title || raw.title || raw.yes_sub_title || kalshiMeta.ticker,
             eventTitle: kalshiMeta.eventTitle || seed?.eventTitle || raw.event_title,
-            yes_sub_title: seed?.yesSubtitle || seed?.yes_sub_title || raw.yes_sub_title,
+            yes_sub_title:
+              seed?.yesSubtitle ||
+              seed?.yes_sub_title ||
+              kalshiMeta.yesSubtitle ||
+              kalshiMeta.yes_sub_title ||
+              raw.yes_sub_title,
+            no_sub_title:
+              seed?.noSubtitle ||
+              seed?.no_sub_title ||
+              kalshiMeta.noSubtitle ||
+              kalshiMeta.no_sub_title ||
+              raw.no_sub_title,
+            yesSubtitle:
+              seed?.yesSubtitle ||
+              seed?.yes_sub_title ||
+              kalshiMeta.yesSubtitle ||
+              raw.yes_sub_title,
+            noSubtitle:
+              seed?.noSubtitle || seed?.no_sub_title || kalshiMeta.noSubtitle || raw.no_sub_title,
             imageUrl: seed?.imageUrl || seed?.icon || raw.image_url,
           },
         });
@@ -350,7 +389,9 @@ export async function placeKalshiVsPolymarketFastTrack({
         return crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta });
       }
     }
-    return crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta });
+    return venue === "polymarket"
+      ? withPolyPrimaryAlign(crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta }))
+      : crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta });
   };
 
   /** Markets Terminal–style summary cards first (side-by-side half sheets). */

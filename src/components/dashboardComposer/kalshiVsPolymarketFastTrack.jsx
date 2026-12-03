@@ -29,6 +29,12 @@ import {
   CrossVenueMarketSummaryCard,
   crossVenueSummaryMarketFromParts,
 } from "@/components/dashboardComposer/crossVenueMarketSummaryCard";
+import {
+  alignPolymarketSummaryToPrimary,
+  flipSummaryMarketSides,
+  isGenericYesNoLabel,
+  primaryOutcomeLabelForAlign,
+} from "@/components/dashboardComposer/crossVenueOutcomeAlign";
 import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useMyStateV2 } from "@/context/stateContextV2";
@@ -226,6 +232,9 @@ async function resolveSummaryForVenue(venue, source, signal) {
           title: source.title || raw.title || raw.yes_sub_title || ticker,
           eventTitle: source.eventTitle || raw.event_title,
           yes_sub_title: source.yesSubtitle || source.yes_sub_title || raw.yes_sub_title,
+          no_sub_title: source.noSubtitle || source.no_sub_title || raw.no_sub_title,
+          yesSubtitle: source.yesSubtitle || source.yes_sub_title || raw.yes_sub_title,
+          noSubtitle: source.noSubtitle || source.no_sub_title || raw.no_sub_title,
           imageUrl: source.imageUrl || source.icon || raw.image_url,
         },
       }),
@@ -235,6 +244,37 @@ async function resolveSummaryForVenue(venue, source, signal) {
     if (err?.name === "AbortError") throw err;
     return { market: base, live: false };
   }
+}
+
+/** Segmented Yes/No (or team) primary switch under a Poly MarketStatsCard. */
+function PolyPrimaryOutcomeSwitch({ market, onSelect }) {
+  const outcomes = Array.isArray(market?.outcomes) ? market.outcomes.map(String).filter(Boolean) : [];
+  if (outcomes.length < 2) return null;
+  const first = outcomes[0];
+  const second = outcomes[1];
+  return (
+    <div className="px-4 pb-3">
+      <p className="mb-1.5 text-[11px] text-muted-foreground">Primary outcome (align with Kalshi)</p>
+      <div className="flex gap-1 rounded-lg border border-border/70 bg-muted/20 p-0.5">
+        {[first, second].map((label) => {
+          const on = label === first;
+          return (
+            <button
+              key={label}
+              type="button"
+              onClick={() => onSelect?.(label)}
+              className={cn(
+                "min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-[12px] font-medium transition-colors",
+                on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 function matchSourceFromSelected(selectedMatch) {
@@ -266,10 +306,52 @@ function MatchStep({
   const [summaryLive, setSummaryLive] = useState(false);
   const [partnerMarket, setPartnerMarket] = useState(null);
   const [partnerLive, setPartnerLive] = useState(false);
+  const [polyAlignStatus, setPolyAlignStatus] = useState("skipped");
+  const [manualPolyPrimary, setManualPolyPrimary] = useState(null);
+
+  const alignTarget = useMemo(
+    () =>
+      primaryOutcomeLabelForAlign({
+        sourceVenue,
+        seed,
+        polyOutcome,
+        selectedMatch,
+      }),
+    [polyOutcome, seed, selectedMatch, sourceVenue],
+  );
+
+  const applyPolyAlign = useCallback(
+    (market, { honorManual = true } = {}) => {
+      if (!market || market.venue !== "polymarket") {
+        setPolyAlignStatus("skipped");
+        return market;
+      }
+      if (honorManual && manualPolyPrimary) {
+        const first = String(market.firstOutcome || market.outcomes?.[0] || "").trim();
+        const second = String(market.secondOutcome || market.outcomes?.[1] || "").trim();
+        if (first === manualPolyPrimary) {
+          setPolyAlignStatus("aligned");
+          return market;
+        }
+        if (second === manualPolyPrimary) {
+          setPolyAlignStatus("aligned");
+          return flipSummaryMarketSides(market);
+        }
+      }
+      const { market: next, status } = alignPolymarketSummaryToPrimary(market, alignTarget);
+      setPolyAlignStatus(status);
+      return next;
+    },
+    [alignTarget, manualPolyPrimary],
+  );
+
+  useEffect(() => {
+    setManualPolyPrimary(null);
+  }, [seed, selectedMatch, sourceVenue, polyOutcome?.tokenId]);
 
   useEffect(() => {
     const base = crossVenueSummaryMarketFromParts({ venue: sourceVenue, seed });
-    setSummaryMarket(base);
+    setSummaryMarket(sourceVenue === "polymarket" ? applyPolyAlign(base) : base);
     setSummaryLive(false);
     if (!seed) return undefined;
     const ac = new AbortController();
@@ -277,14 +359,16 @@ function MatchStep({
       try {
         const next = await resolveSummaryForVenue(sourceVenue, seed, ac.signal);
         if (ac.signal.aborted) return;
-        if (next.market) setSummaryMarket(next.market);
+        if (next.market) {
+          setSummaryMarket(sourceVenue === "polymarket" ? applyPolyAlign(next.market) : next.market);
+        }
         setSummaryLive(next.live);
       } catch (err) {
         if (err?.name === "AbortError") return;
       }
     })();
     return () => ac.abort();
-  }, [seed, sourceVenue]);
+  }, [applyPolyAlign, seed, sourceVenue]);
 
   useEffect(() => {
     if (!selectedMatch) {
@@ -294,21 +378,60 @@ function MatchStep({
     }
     const source = matchSourceFromSelected(selectedMatch);
     const venue = selectedMatch.venue === "kalshi" ? "kalshi" : "polymarket";
-    setPartnerMarket(crossVenueSummaryMarketFromParts({ venue, ...(venue === "kalshi" ? { kalshiMeta: source } : { polyPick: source }) }));
+    const base = crossVenueSummaryMarketFromParts({
+      venue,
+      ...(venue === "kalshi" ? { kalshiMeta: source } : { polyPick: source }),
+    });
+    setPartnerMarket(venue === "polymarket" ? applyPolyAlign(base) : base);
     setPartnerLive(false);
     const ac = new AbortController();
     (async () => {
       try {
         const next = await resolveSummaryForVenue(venue, source, ac.signal);
         if (ac.signal.aborted) return;
-        if (next.market) setPartnerMarket(next.market);
+        if (next.market) {
+          setPartnerMarket(venue === "polymarket" ? applyPolyAlign(next.market) : next.market);
+        }
         setPartnerLive(next.live);
       } catch (err) {
         if (err?.name === "AbortError") return;
       }
     })();
     return () => ac.abort();
-  }, [selectedMatch]);
+  }, [applyPolyAlign, selectedMatch]);
+
+  const onPolyPrimarySelect = useCallback(
+    (label) => {
+      setManualPolyPrimary(label);
+      const flipIfNeeded = (market) => {
+        if (!market || market.venue !== "polymarket") return market;
+        const first = String(market.firstOutcome || market.outcomes?.[0] || "").trim();
+        if (first === label) return market;
+        const second = String(market.secondOutcome || market.outcomes?.[1] || "").trim();
+        if (second === label) return flipSummaryMarketSides(market);
+        return market;
+      };
+      setSummaryMarket((prev) => (prev?.venue === "polymarket" ? flipIfNeeded(prev) : prev));
+      setPartnerMarket((prev) => (prev?.venue === "polymarket" ? flipIfNeeded(prev) : prev));
+      setPolyAlignStatus("aligned");
+    },
+    [],
+  );
+
+  const showPolyPrimarySwitch = useMemo(() => {
+    const polyMarket =
+      summaryMarket?.venue === "polymarket"
+        ? summaryMarket
+        : partnerMarket?.venue === "polymarket"
+          ? partnerMarket
+          : null;
+    if (!polyMarket) return false;
+    const labels = Array.isArray(polyMarket.outcomes) ? polyMarket.outcomes.map(String).filter(Boolean) : [];
+    if (labels.length < 2) return false;
+    if (polyAlignStatus === "ambiguous") return true;
+    if (!alignTarget || isGenericYesNoLabel(alignTarget)) return true;
+    return labels.some((label) => !isGenericYesNoLabel(label));
+  }, [alignTarget, partnerMarket, polyAlignStatus, summaryMarket]);
 
   const selectPolymarketSuggestion = useCallback(
     (suggestion) => {
@@ -328,6 +451,9 @@ function MatchStep({
           {sourceVenue === "kalshi" ? "Kalshi selection" : "Polymarket selection"}
         </p>
         {summaryMarket ? <CrossVenueMarketSummaryCard market={summaryMarket} live={summaryLive} bare /> : null}
+        {pairReady && summaryMarket?.venue === "polymarket" && showPolyPrimarySwitch ? (
+          <PolyPrimaryOutcomeSwitch market={summaryMarket} onSelect={onPolyPrimarySelect} />
+        ) : null}
         {!pairReady ? (
           <div className="space-y-3 px-4 pb-4 pt-1">
             <p className="text-[12px] leading-relaxed text-amber-700 dark:text-amber-300">{DISCLAIMER}</p>
@@ -386,6 +512,14 @@ function MatchStep({
             Loading match details…
           </div>
         )}
+        {partnerMarket?.venue === "polymarket" && showPolyPrimarySwitch ? (
+          <PolyPrimaryOutcomeSwitch market={partnerMarket} onSelect={onPolyPrimarySelect} />
+        ) : null}
+        {polyAlignStatus === "ambiguous" && partnerMarket?.venue === "polymarket" ? (
+          <p className="px-4 pb-2 text-[11px] text-amber-700 dark:text-amber-300">
+            Couldn’t auto-match the Polymarket primary to the Kalshi outcome — pick the matching side.
+          </p>
+        ) : null}
         <p className="px-4 pb-4 pt-1 text-[12px] leading-relaxed text-amber-700 dark:text-amber-300">
           {DISCLAIMER}
         </p>

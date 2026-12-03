@@ -1,3 +1,5 @@
+import { kalshiOutcomePair } from "@/components/dashboardComposer/crossVenueOutcomeAlign";
+
 function asNum(value) {
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
@@ -32,26 +34,6 @@ function normalizeStatus(status, closed, closeMs) {
   return s;
 }
 
-function firstOutcomeLabel(meta, fallback = "Yes") {
-  const fromOutcomes = Array.isArray(meta.outcomes)
-    ? meta.outcomes.map((row) => (typeof row === "string" ? row : String(row?.outcome || row?.label || ""))).filter(Boolean)
-    : [];
-  return (
-    String(meta.yes_sub_title || meta.yesSubtitle || meta.firstOutcome || fromOutcomes[0] || fallback).trim() ||
-    fallback
-  );
-}
-
-function secondOutcomeLabel(meta, first, fallback = "No") {
-  const fromOutcomes = Array.isArray(meta.outcomes)
-    ? meta.outcomes.map((row) => (typeof row === "string" ? row : String(row?.outcome || row?.label || ""))).filter(Boolean)
-    : [];
-  const second = String(meta.no_sub_title || meta.noSubtitle || meta.secondOutcome || fromOutcomes[1] || "").trim();
-  if (second) return second;
-  if (first && !/^(yes|no)$/i.test(first)) return `Not ${first}`;
-  return fallback;
-}
-
 /** Build the Markets Terminal–shaped object Place stamps onto a summary sheet row. */
 export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta } = {}) {
   const isKalshi = venue === "kalshi";
@@ -74,8 +56,7 @@ export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick,
       fromPrices ??
       asPrice01(meta.last_price) ??
       asPrice01(meta.yes_bid);
-    const first = firstOutcomeLabel(meta);
-    const second = secondOutcomeLabel(meta, first);
+    const [first, second] = kalshiOutcomePair(meta);
     const bestBid =
       asPrice01(meta.bestBid) ?? asPrice01(meta.yes_bid_dollars) ?? asPrice01(meta.yes_bid) ?? asPrice01(meta.yesBid);
     const bestAsk =
