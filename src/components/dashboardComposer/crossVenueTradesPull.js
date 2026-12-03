@@ -274,9 +274,9 @@ export async function pullCrossVenueRecentTrades({
 }
 
 /**
- * Deeper / historical backfill after recent sheets are staged. Sequential Poly then Kalshi.
- * Continues live paging to `backfillLimit` when the recent window was truncated; for markets
- * that need the lake (closed / pre-cutoff), uses the usual trade-history recipes and caps rows.
+ * Lifetime trade backfill after recent sheets are staged. Sequential Poly then Kalshi.
+ * Always uses the trade-history recipes (Live ± lake) up to `backfillLimit`, so open markets
+ * get full lifetime — not only closed/historical plans or a truncated recent window.
  */
 export async function backfillCrossVenueTrades({
   recent,
@@ -304,9 +304,11 @@ export async function backfillCrossVenueTrades({
       closed: Boolean(polyPick.closed),
     };
     const plan = planPolymarketTradeSources(meta);
+    // Skip only when Live-only plan already held every live page (no lake half to merge).
+    const polyComplete = plan.kind === "live" && !polyRecent.truncated;
     try {
-      if (plan.kind === "historical") {
-        onProgress?.("Backfilling Polymarket historical trades", "polymarket-trades");
+      if (!polyComplete) {
+        onProgress?.("Loading Polymarket lifetime trades", "polymarket-trades");
         const pulled = await pullPolymarketTradeHistory(meta, plan, {
           onProgress: (text) => onProgress?.(text, "polymarket-trades"),
           onRows: (partial) =>
@@ -323,13 +325,6 @@ export async function backfillCrossVenueTrades({
         };
         out.push(capped);
         onRows?.("polymarket", capped);
-      } else if (polyRecent.truncated && polyRecent.rows.length < cap) {
-        onProgress?.("Continuing Polymarket Live toward the sheet cap", "polymarket-trades");
-        const deeper = await pullPolymarketRecentLive(polyPick, cap, (text) =>
-          onProgress?.(text, "polymarket-trades"),
-        );
-        out.push(deeper);
-        onRows?.("polymarket", deeper);
       }
     } catch (err) {
       onProgress?.(err instanceof Error ? err.message : "Polymarket backfill failed", "polymarket-trades");
@@ -339,9 +334,12 @@ export async function backfillCrossVenueTrades({
   const kalshiRecent = (recent || []).find((item) => item.venue === "kalshi");
   if (kalshiMeta?.ticker && kalshiRecent) {
     const plan = planKalshiTradeSources(kalshiMeta, null);
+    const kalshiComplete = plan.kind === "live" && !kalshiRecent.truncated;
     try {
-      if (plan.kind === "v1" || plan.kind === "v2") {
-        onProgress?.("Backfilling Kalshi historical trades", "kalshi-trades");
+      if (!kalshiComplete) {
+        onProgress?.("Loading Kalshi lifetime trades", "kalshi-trades");
+        // Recipe handles live / live+v2 / v1 / v2. Cross-venue meta is usually home:live →
+        // pages the full live tape to the recipe cap (not just the recent window).
         const pulled = await pullKalshiTradeHistory(kalshiMeta, plan, {
           onProgress: (text) => onProgress?.(text, "kalshi-trades"),
           onRows: (partial) =>
@@ -358,13 +356,6 @@ export async function backfillCrossVenueTrades({
         };
         out.push(capped);
         onRows?.("kalshi", capped);
-      } else if (kalshiRecent.truncated && kalshiRecent.rows.length < cap) {
-        onProgress?.("Continuing Kalshi Live toward the sheet cap", "kalshi-trades");
-        const deeper = await pullKalshiRecentLive(kalshiMeta, cap, (text) =>
-          onProgress?.(text, "kalshi-trades"),
-        );
-        out.push(deeper);
-        onRows?.("kalshi", deeper);
       }
     } catch (err) {
       onProgress?.(err instanceof Error ? err.message : "Kalshi backfill failed", "kalshi-trades");

@@ -219,7 +219,7 @@ export async function placeKalshiVsPolymarketFastTrack({
       doneLabel: "Sheets on the canvas",
       failLabel: "Place failed",
       readyDetail:
-        "Side-by-side Markets Terminal summary cards, trade-line charts above taller Glide tapes, live mode on.",
+        "Side-by-side Markets Terminal summary cards, lifetime trades (Poly history+WS, Kalshi poll-append), trade-line charts above Glide tapes, live mode on.",
     },
   );
   close?.();
