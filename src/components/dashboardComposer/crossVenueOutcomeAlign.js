@@ -145,6 +145,8 @@ export function outcomeLabelsMatch(a, b) {
 }
 
 function asPrice01(value) {
+  // Number(null) === 0 — missing prices must stay null ("—"), not 0¢.
+  if (value == null || value === "") return null;
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
   if (n > 1 && n <= 100) return n / 100;

@@ -1,6 +1,8 @@
 import { kalshiOutcomePair } from "@/components/dashboardComposer/crossVenueOutcomeAlign";
 
 function asNum(value) {
+  // Number(null) === 0 — treat missing as null so MarketStatsCard shows "—" not "0¢".
+  if (value == null || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
@@ -12,6 +14,25 @@ function asPrice01(value) {
   // Kalshi sometimes returns cents (0–100); Polymarket/explore already use 0–1.
   if (n > 1 && n <= 100) return n / 100;
   return n;
+}
+
+/** Gamma list rows often keep `outcomePrices` as a JSON string, not `prices`. */
+function polyOutcomePrices01(poly) {
+  const fromList = Array.isArray(poly?.prices) ? poly.prices : null;
+  if (fromList?.length) {
+    return fromList.map(asPrice01).filter((n) => n != null);
+  }
+  const raw = poly?.outcomePrices ?? poly?.outcome_prices;
+  if (Array.isArray(raw)) return raw.map(asPrice01).filter((n) => n != null);
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.map(asPrice01).filter((n) => n != null);
+    } catch {
+      /* ignore */
+    }
+  }
+  return [];
 }
 
 function toMs(value) {
@@ -108,14 +129,15 @@ export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick,
   const pairPrices = Array.isArray(poly.outcomePairs)
     ? poly.outcomePairs.map((row) => asPrice01(row?.lastPrice)).filter((n) => n != null)
     : [];
-  const listPrices = Array.isArray(poly.prices) ? poly.prices.map(asPrice01).filter((n) => n != null) : [];
+  const listPrices = polyOutcomePrices01(poly);
   const closeMs =
     toMs(poly.closeMs) ??
     toMs(poly.closeAt) ??
     toMs(poly.closeTime || poly.endDate || poly.endAt || poly.closedTime);
   const openMs = toMs(poly.openMs) ?? toMs(poly.openTime || poly.open_time || poly.startDate || poly.createdAt);
-  const firstPrice = pairPrices[0] ?? listPrices[0] ?? asPrice01(poly.lastPrice) ?? asPrice01(poly.price);
-  const secondPrice = pairPrices[1] ?? listPrices[1] ?? (firstPrice != null ? 1 - firstPrice : null);
+  // Prefer Gamma outcomePrices / prices over sparse outcomePair lastPrice (often null → was 0¢).
+  const firstPrice = listPrices[0] ?? pairPrices[0] ?? asPrice01(poly.lastPrice) ?? asPrice01(poly.price);
+  const secondPrice = listPrices[1] ?? pairPrices[1] ?? (firstPrice != null ? 1 - firstPrice : null);
   const closed = Boolean(poly.closed) || String(poly.status || "").toLowerCase() === "closed";
   const first = outcomes[0] || "Yes";
   const second = outcomes[1] || "No";

@@ -65,6 +65,42 @@ import {
 }
 
 {
+  const markets = polymarketRealtimeMarketsFromEventSuggestion({
+    entity: "event",
+    id: "cs2",
+    title: "Counter-Strike: BetBoom Team vs Legacy (BO3) - PGL Major Singapore Stage 3",
+    raw: {
+      markets: [
+        {
+          id: "map1",
+          conditionId: "0xmap",
+          question: "Counter-Strike: BetBoom Team vs Legacy - Map 1 Winner",
+          outcomes: '["BetBoom Team","Legacy"]',
+          outcomePrices: '["0.01","0.99"]',
+          clobTokenIds: '["t1","t2"]',
+          bestBid: 0.01,
+          bestAsk: 0.02,
+        },
+        {
+          id: "bo3",
+          conditionId: "0xbo3",
+          question: "Counter-Strike: BetBoom Team vs Legacy (BO3) - PGL Major Singapore Stage 3",
+          outcomes: '["BetBoom Team","Legacy"]',
+          outcomePrices: '["0.585","0.415"]',
+          clobTokenIds: '["b1","b2"]',
+          bestBid: 0.58,
+          bestAsk: 0.59,
+        },
+      ],
+    },
+  });
+  assert.equal(markets[0].conditionId, "0xbo3", "series moneyline sorts before Map 1");
+  assert.deepEqual(markets[0].prices, [0.585, 0.415]);
+  assert.equal(markets[0].outcomePairs[0].lastPrice, 0.585);
+  console.log("ok event expansion prefers BO3 moneyline and stamps outcomePrices");
+}
+
+{
   const previous = [{ id: "m1", selectedTokenIds: ["yes"] }];
   const incoming = [{ id: "m1", selectedTokenIds: ["yes", "no"] }, { id: "m2" }];
   assert.deepEqual(mergePolymarketRealtimeMarkets(previous, incoming), [

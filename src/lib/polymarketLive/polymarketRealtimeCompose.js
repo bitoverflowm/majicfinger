@@ -51,6 +51,38 @@ export function polymarketRealtimeMarketKey(market) {
 }
 
 /** @param {unknown} raw */
+function parsePriceList(raw) {
+  const list = parseOutcomeList(raw);
+  return list
+    .map((value) => {
+      if (value == null || value === "") return null;
+      const n = Number(value);
+      return Number.isFinite(n) ? n : null;
+    })
+    .filter((n) => n != null);
+}
+
+/**
+ * Series / BO3 moneyline vs map / O-U / handicap props.
+ * Match + MarketStatsCard should prefer the moneyline when expanding an event.
+ */
+export function isPolymarketSeriesMoneylineMarket(question, eventTitle = "") {
+  const q = String(question || "").trim();
+  if (!q) return false;
+  if (/\bMap\s*\d/i.test(q)) return false;
+  if (/\b(O\/U|Over\s*\/\s*Under|Handicap|Total Rounds|Games Total)\b/i.test(q)) return false;
+  const e = String(eventTitle || "").trim();
+  if (e && (q === e || q.startsWith(e) || e.startsWith(q.replace(/\s*-\s*PGL.*$/i, "").trim()))) return true;
+  if (/\bBO\d+\b/i.test(q) && /\bvs\.?\b/i.test(q)) return true;
+  return false;
+}
+
+function moneylineRank(market, eventTitle) {
+  const question = String(market?.question || market?.title || market?.groupItemTitle || "").trim();
+  return isPolymarketSeriesMoneylineMarket(question, eventTitle) ? 0 : 1;
+}
+
+/** @param {unknown} raw */
 function marketWithOutcomePairs(raw) {
   if (!raw || typeof raw !== "object") return null;
   const source = /** @type {Record<string, unknown>} */ (raw);
@@ -58,9 +90,11 @@ function marketWithOutcomePairs(raw) {
     source.tokenIds || source.clobTokenIds || source.clob_token_ids || source.tokenId,
   );
   const outcomes = parseOutcomeList(source.outcomes || source.outcome);
+  const prices = parsePriceList(source.prices ?? source.outcomePrices ?? source.outcome_prices);
   const pairs = tokenIds.map((tokenId, index) => ({
     tokenId,
     outcome: outcomes[index] || `Outcome ${index + 1}`,
+    ...(prices[index] != null ? { lastPrice: prices[index] } : {}),
   }));
   const key = polymarketRealtimeMarketKey({ ...source, tokenIds });
   if (!key || !pairs.length) return null;
@@ -68,6 +102,7 @@ function marketWithOutcomePairs(raw) {
     ...source,
     tokenIds,
     outcomes,
+    ...(prices.length ? { prices } : {}),
     outcomePairs: pairs,
     selectedTokenIds: pairs.map((pair) => pair.tokenId),
   };
@@ -138,7 +173,9 @@ export function polymarketRealtimeMarketsFromEventSuggestion(suggestion) {
         closeTime: market.endDate || market.endDateIso || market.closedTime || raw.endDate || "",
       });
     })
-    .filter(Boolean);
+    .filter(Boolean)
+    // Series / BO3 moneyline first so Match/manual event pick is not Map 1 / prop (~0¢ or wrong tape).
+    .sort((a, b) => moneylineRank(a, eventTitle) - moneylineRank(b, eventTitle));
 }
 
 /**

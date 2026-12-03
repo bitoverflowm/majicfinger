@@ -114,6 +114,43 @@ assert.equal(polyStats.status, "open");
 assert.ok(Number.isFinite(polyStats.openMs));
 assert.ok(Number.isFinite(polyStats.closeMs));
 
+// Gamma event rows expose outcomePrices (JSON string) + bestBid, not `prices`.
+// Missing prices must not become 0¢ via Number(null) while Bid/Ask stay real.
+{
+  const fromGamma = crossVenueSummaryMarketFromParts({
+    venue: "polymarket",
+    polyPick: {
+      title: "Counter-Strike: BetBoom Team vs Legacy (BO3) - PGL Major Singapore Stage 3",
+      outcomes: ["BetBoom Team", "Legacy"],
+      outcomePrices: '["0.585","0.415"]',
+      bestBid: 0.58,
+      bestAsk: 0.59,
+      conditionId: "0xbo3",
+    },
+  });
+  assert.deepEqual(fromGamma.prices, [0.585, 0.415]);
+  assert.equal(fromGamma.bestBid, 0.58);
+  const stats = marketStatsMetaFromSummary(fromGamma);
+  assert.deepEqual(stats.prices, [0.585, 0.415]);
+  assert.notEqual(stats.prices[0], 0);
+  assert.notEqual(stats.prices[1], 0);
+
+  const missing = marketStatsMetaFromSummary(
+    crossVenueSummaryMarketFromParts({
+      venue: "polymarket",
+      polyPick: {
+        title: "No prices yet",
+        outcomes: ["BetBoom Team", "Legacy"],
+        bestBid: 0.55,
+        bestAsk: 0.56,
+      },
+    }),
+  );
+  assert.equal(missing.prices[0], null);
+  assert.equal(missing.prices[1], null);
+  assert.equal(missing.bestBid, 0.55);
+}
+
 const row = summaryRowFromMarket(kalshi);
 assert.equal(row.venue, "kalshi");
 assert.equal(row.ticker, "KXPRES-26-DJT");

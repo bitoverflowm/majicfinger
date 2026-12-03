@@ -107,11 +107,28 @@ function polyOutcomes(market) {
       ? market.clobTokenIds.map(String)
       : [];
   const labels = rawOutcomes.map((row) => String(row || "").trim()).filter(Boolean);
-  return tokens.map((tokenId, index) => ({
-    tokenId,
-    outcome: labels[index] || (index === 0 ? "Yes" : index === 1 ? "No" : `Outcome ${index + 1}`),
-    lastPrice: null,
-  }));
+  const priceList = (() => {
+    if (Array.isArray(market?.prices) && market.prices.length) return market.prices;
+    const raw = market?.outcomePrices ?? market?.outcome_prices;
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === "string" && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  })();
+  return tokens.map((tokenId, index) => {
+    const n = Number(priceList[index]);
+    return {
+      tokenId,
+      outcome: labels[index] || (index === 0 ? "Yes" : index === 1 ? "No" : `Outcome ${index + 1}`),
+      lastPrice: Number.isFinite(n) ? n : null,
+    };
+  });
 }
 
 function asPolyDemoMarket(market) {
@@ -127,6 +144,7 @@ function asPolyDemoMarket(market) {
   const id = gammaId || conditionId || slug;
   const title = String(market.title || market.question || slug || conditionId || id).trim();
   if (!id || !title || !outcomes.length) return null;
+  const stampedPrices = outcomes.map((row) => row.lastPrice).filter((n) => n != null && Number.isFinite(n));
   return {
     id,
     entityId: gammaId || undefined,
@@ -145,7 +163,11 @@ function asPolyDemoMarket(market) {
       market.liquidity != null && Number.isFinite(Number(market.liquidity)) ? Number(market.liquidity) : null,
     bestBid: market.bestBid != null && Number.isFinite(Number(market.bestBid)) ? Number(market.bestBid) : null,
     bestAsk: market.bestAsk != null && Number.isFinite(Number(market.bestAsk)) ? Number(market.bestAsk) : null,
-    prices: Array.isArray(market.prices) ? market.prices : undefined,
+    prices: Array.isArray(market.prices) && market.prices.length
+      ? market.prices
+      : stampedPrices.length
+        ? stampedPrices
+        : undefined,
     imageUrl: String(market.imageUrl || market.image || market.icon || "") || undefined,
     icon: String(market.icon || market.imageUrl || market.image || "") || undefined,
     outcomes,
