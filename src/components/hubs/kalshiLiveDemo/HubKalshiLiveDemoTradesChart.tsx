@@ -77,12 +77,18 @@ function LivePulseDot({
 }
 
 function parseTradeTime(row: Record<string, unknown>): number | null {
-  const raw = row.created_time ?? row.created_ts ?? row.ts;
+  // Prefer ms `created_time` from normalizeTradeRowForShadcnLine; fall back to Poly ISO/unix.
+  const raw = row.created_time ?? row.observed_at ?? row.created_ts ?? row.timestamp ?? row.ts;
   if (raw == null || raw === "") return null;
   if (typeof raw === "number" && Number.isFinite(raw)) {
     return raw < 1e12 ? raw * 1000 : raw;
   }
-  const ms = Date.parse(String(raw));
+  const text = String(raw).trim();
+  if (/^\d+(\.\d+)?$/.test(text)) {
+    const n = Number(text);
+    if (Number.isFinite(n)) return n < 1e12 ? n * 1000 : n;
+  }
+  const ms = Date.parse(text);
   return Number.isFinite(ms) ? ms : null;
 }
 

@@ -318,11 +318,17 @@ async function liveTrades(meta, limit, onProgress, { since = 0, signal, onPage }
   const rows = [];
   let cursor = "";
   let reachedSince = false;
-  const end = freshTradesEnd();
+  // Fresh `end` each page so Polymarket's URL cache cannot stall paging mid-tape.
   while (rows.length < limit) {
+    const end = freshTradesEnd();
     const body = await polymarketGet(
       "getTradesByMarket",
-      { condition: meta.conditionId, limit: String(LIVE_PAGE_SIZE), end, ...(cursor ? { cursor } : {}) },
+      {
+        condition: meta.conditionId,
+        limit: String(Math.min(LIVE_PAGE_SIZE, limit - rows.length)),
+        end,
+        ...(cursor ? { cursor } : {}),
+      },
       signal,
       {
         retries: 6,
@@ -341,8 +347,10 @@ async function liveTrades(meta, limit, onProgress, { since = 0, signal, onPage }
     }
     onProgress?.(`Read ${rows.length.toLocaleString()} trades from Polymarket Live`);
     onPage?.(rows);
-    cursor = String(root?.pagination?.next_cursor || "").trim();
-    if (reachedSince || !cursor || !page.length) break;
+    const next = String(root?.pagination?.next_cursor || root?.next_cursor || "").trim();
+    // Stop on empty page, end of tape, or a stuck cursor that would loop forever.
+    if (reachedSince || !next || !page.length || next === cursor) break;
+    cursor = next;
   }
   return { rows: rows.slice(0, limit), truncated: rows.length >= limit && Boolean(cursor) && !reachedSince };
 }

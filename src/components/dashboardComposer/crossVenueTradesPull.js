@@ -134,11 +134,16 @@ async function pullPolymarketRecentLive(polyPick, limit, onProgress) {
   };
   const rows = [];
   let cursor = "";
-  const end = freshTradesEnd();
   while (rows.length < limit) {
+    const end = freshTradesEnd();
     const body = await polymarketGet(
       "getTradesByMarket",
-      { condition: conditionId, limit: String(Math.min(LIVE_PAGE, limit - rows.length)), end, ...(cursor ? { cursor } : {}) },
+      {
+        condition: conditionId,
+        limit: String(Math.min(LIVE_PAGE, limit - rows.length)),
+        end,
+        ...(cursor ? { cursor } : {}),
+      },
       undefined,
       {
         retries: POLY_RETRIES,
@@ -153,8 +158,9 @@ async function pullPolymarketRecentLive(polyPick, limit, onProgress) {
       if (rows.length >= limit) break;
     }
     onProgress?.(`Polymarket Live · ${rows.length.toLocaleString()} trades`);
-    cursor = String(root?.pagination?.next_cursor || "").trim();
-    if (!cursor || !page.length) break;
+    const next = String(root?.pagination?.next_cursor || root?.next_cursor || "").trim();
+    if (!next || !page.length || next === cursor) break;
+    cursor = next;
   }
   return {
     venue: "polymarket",
@@ -304,8 +310,11 @@ export async function backfillCrossVenueTrades({
       closed: Boolean(polyPick.closed),
     };
     const plan = planPolymarketTradeSources(meta);
-    // Skip only when Live-only plan already held every live page (no lake half to merge).
-    const polyComplete = plan.kind === "live" && !polyRecent.truncated;
+    // Recent windows are capped (e.g. 500). `!truncated` only means we exhausted *within
+    // that window* — still run the lifetime recipe unless we already hold the recipe cap.
+    // Skipping on any short non-truncated recent left Place stuck at ~tens of Poly rows.
+    const recentCount = Array.isArray(polyRecent.rows) ? polyRecent.rows.length : 0;
+    const polyComplete = !polyRecent.truncated && recentCount >= cap;
     try {
       if (!polyComplete) {
         onProgress?.("Loading Polymarket lifetime trades", "polymarket-trades");
@@ -334,7 +343,8 @@ export async function backfillCrossVenueTrades({
   const kalshiRecent = (recent || []).find((item) => item.venue === "kalshi");
   if (kalshiMeta?.ticker && kalshiRecent) {
     const plan = planKalshiTradeSources(kalshiMeta, null);
-    const kalshiComplete = plan.kind === "live" && !kalshiRecent.truncated;
+    const recentCount = Array.isArray(kalshiRecent.rows) ? kalshiRecent.rows.length : 0;
+    const kalshiComplete = !kalshiRecent.truncated && recentCount >= cap;
     try {
       if (!kalshiComplete) {
         onProgress?.("Loading Kalshi lifetime trades", "kalshi-trades");

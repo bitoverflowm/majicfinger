@@ -139,11 +139,12 @@ test("trade polls merge by trade_id instead of replacing history", () => {
     { trade_id: "d", created_time: 4_000, yes_price_dollars: 0.43 },
   ];
   const merged = mergeTradeRecordsById(existing, polled);
+  // Newest first so live rows land at the top (highlight + Place tape).
   assert.deepEqual(
     merged.map((row) => row.trade_id),
-    ["a", "b", "c", "d"],
+    ["d", "c", "b", "a"],
   );
-  assert.equal(merged[3].yes_price_dollars, 0.43);
+  assert.equal(merged[0].yes_price_dollars, 0.43);
   // A fresh poll window alone must not drop the older sheet history.
   assert.equal(mergeTradeRecordsById(existing, polled).length, 4);
 });

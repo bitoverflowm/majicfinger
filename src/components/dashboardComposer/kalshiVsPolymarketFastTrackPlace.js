@@ -484,9 +484,19 @@ export async function placeKalshiVsPolymarketFastTrack({
       if (rows.length > PREVIEW_ROWS) {
         rememberTradeSheet(id, label, columns, displayMatrix(columns, rows), PLACE_TRADE_LIFETIME_CAP, accountId);
       }
-      const polyTokens = selectedPolyTokenId
-        ? [selectedPolyTokenId]
-        : item.pick?.tokenIds || polyPick?.tokenIds || [];
+      // Subscribe WS to every outcome token so live rows can stamp Outcome; chart still filters via quoteOutcome.
+      const polyTokens = (
+        item.pick?.tokenIds ||
+        polyPick?.tokenIds ||
+        (selectedPolyTokenId ? [selectedPolyTokenId] : [])
+      )
+        .map(String)
+        .filter(Boolean);
+      const polyOutcomes = Array.isArray(item.pick?.outcomes)
+        ? item.pick.outcomes.map(String)
+        : Array.isArray(polyPick?.outcomes)
+          ? polyPick.outcomes.map(String)
+          : [];
       const conditionId = String(item.pick?.conditionId || polyPick?.conditionId || "").trim();
       await stageSheet({
         id,
@@ -508,6 +518,7 @@ export async function placeKalshiVsPolymarketFastTrack({
             phase,
             ...(conditionId ? { conditionId } : {}),
             historyMode: "lifetime",
+            ...(polyOutcomes.length ? { outcomes: polyOutcomes } : {}),
           },
         },
         pull:
@@ -519,6 +530,7 @@ export async function placeKalshiVsPolymarketFastTrack({
                 chartView: "trade-line",
                 historyMode: "lifetime",
                 ...(conditionId ? { conditionId } : {}),
+                ...(polyOutcomes.length ? { outcomes: polyOutcomes } : {}),
                 ...(selectedPolyTokenId ? { tokenId: selectedPolyTokenId } : {}),
                 ...(selectedPolyOutcome ? { outcome: selectedPolyOutcome, quoteOutcome: selectedPolyOutcome } : {}),
                 ...lifePull(item.pick || polyPick || {}),

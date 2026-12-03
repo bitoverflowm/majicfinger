@@ -334,7 +334,8 @@ export function prependLiveTradeRecords(existing, added) {
 }
 
 function tradeRecordTimeMs(row) {
-  const raw = row?.created_time ?? row?.createdTime ?? row?.timestamp ?? row?.time;
+  // Prefer ISO observed_at / created_time before bare unix timestamp strings or locale `time`.
+  const raw = row?.observed_at ?? row?.created_time ?? row?.createdTime ?? row?.timestamp ?? row?.time;
   if (raw == null || raw === "") return 0;
   const n = Number(raw);
   if (Number.isFinite(n) && n > 1e9) {
@@ -349,7 +350,7 @@ function tradeRecordTimeMs(row) {
 /**
  * Upsert polled trades onto the sheet's history by trade_id.
  * Keeps every prior row so play continues the same series instead of replacing it
- * with the latest poll window.
+ * with the latest poll window. Newest first so live Kalshi rows prepend like Poly WS.
  * @param {object[]} existing
  * @param {object[]} incoming
  * @returns {object[]}
@@ -378,8 +379,9 @@ export function mergeTradeRecordsById(existing, incoming) {
   merged.sort((a, b) => {
     const ta = tradeRecordTimeMs(a);
     const tb = tradeRecordTimeMs(b);
-    if (ta !== tb) return ta - tb;
-    return String(a.trade_id || "").localeCompare(String(b.trade_id || ""));
+    // Newest first — Place / Live trade sheets and Glide highlights expect prepend.
+    if (ta !== tb) return tb - ta;
+    return String(b.trade_id || "").localeCompare(String(a.trade_id || ""));
   });
   return merged;
 }
@@ -441,8 +443,9 @@ const FIELD_ALIASES = {
   asset_id: ["token_id"],
   p: ["price", "last_trade_price"],
   price: ["p"],
-  timestamp: ["time", "t"],
-  time: ["timestamp"],
+  timestamp: ["time", "t", "observed_at", "created_time"],
+  time: ["timestamp", "observed_at"],
+  observed_at: ["timestamp", "time", "created_time"],
   side: ["last_trade_side"],
 };
 

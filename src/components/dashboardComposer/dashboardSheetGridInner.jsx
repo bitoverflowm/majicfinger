@@ -99,16 +99,27 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       : rowCountOf(cells);
 
   const seenKeysRef = useRef(null);
+  const headKeyRef = useRef("");
+  const lengthRef = useRef(0);
   const [freshKeys, setFreshKeys] = useState(() => new Set());
   const [freshLevel, setFreshLevel] = useState(0);
+  /** Prepend shifts every row index — Glide caches by position, so damage a head window. */
+  const [damageHead, setDamageHead] = useState(0);
 
   useEffect(() => {
     if (!records?.length) {
       seenKeysRef.current = null;
+      headKeyRef.current = "";
+      lengthRef.current = 0;
       return;
     }
     const nextKeys = new Set(records.map((record, index) => recordRowKey(record, index)));
+    const headKey = recordRowKey(records[0], 0);
     const prior = seenKeysRef.current;
+    const headChanged = Boolean(headKey) && headKey !== headKeyRef.current;
+    const grew = records.length > lengthRef.current;
+    headKeyRef.current = headKey;
+    lengthRef.current = records.length;
     if (!prior) {
       seenKeysRef.current = nextKeys;
       return;
@@ -118,6 +129,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       if (!prior.has(key)) arrived.push(key);
     }
     seenKeysRef.current = nextKeys;
+    if (headChanged || grew) setDamageHead((n) => n + 1);
     if (!arrived.length) return;
     setFreshKeys(new Set(arrived));
   }, [records]);
@@ -145,20 +157,28 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     // before its imperative handle is ready (editorRef.current becomes null).
     const editor = editorRef.current;
     if (!editor || typeof editor.updateCells !== "function") return;
-    if (!records?.length || (!freshKeys.size && freshLevel === 0)) return;
+    if (!records?.length) return;
+    if (!freshKeys.size && freshLevel === 0 && !damageHead) return;
     /** @type {Array<[number, number]>} */
     const cells = [];
+    const damageRows = new Set();
+    // Live prepend (Poly WS / Kalshi newest-first) shifts indices — refresh the visible head.
+    if (damageHead) {
+      for (let row = 0; row < Math.min(records.length, 120); row += 1) damageRows.add(row);
+    }
     records.forEach((record, row) => {
-      if (!freshKeys.has(recordRowKey(record, row))) return;
-      for (let col = 0; col < columns.length; col += 1) cells.push([col, row]);
+      if (freshKeys.has(recordRowKey(record, row))) damageRows.add(row);
     });
+    for (const row of damageRows) {
+      for (let col = 0; col < columns.length; col += 1) cells.push([col, row]);
+    }
     if (!cells.length) return;
     try {
       editor.updateCells(cells);
     } catch {
       /* Grid tore down mid-flash; ignore. */
     }
-  }, [columns.length, freshKeys, freshLevel, records]);
+  }, [columns.length, damageHead, freshKeys, freshLevel, records]);
 
   useEffect(() => {
     const el = frameRef.current;

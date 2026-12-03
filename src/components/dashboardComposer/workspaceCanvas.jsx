@@ -1992,6 +1992,36 @@ function liveSession(canvas, blockId) {
   return canvas.realtimeById[realtimeSessionKey(canvas.pageId, blockId)] || null;
 }
 
+/**
+ * Bust `memo(BlockContent)` when a sheet's live tape changes.
+ * Chart blocks keep stable props while their source session updates — without a
+ * signature prop, memo skips and trade-line charts freeze even as alerts fire.
+ */
+function liveFeedSignature(session) {
+  if (!session?.running) return "";
+  const records = session.liveRecords;
+  if (Array.isArray(records) && records.length) {
+    const head = records[0] || {};
+    const headKey = [
+      head.trade_id,
+      head.transaction_hash,
+      head.observed_at,
+      head.created_time,
+      head.timestamp,
+      head.price ?? head.yes_price_dollars ?? head.yes_price,
+      head.size ?? head.count_fp,
+    ]
+      .map((part) => String(part ?? "").trim())
+      .filter(Boolean)
+      .join("|");
+    return `r:${records.length}:${headKey}`;
+  }
+  if (session.liveCells && typeof session.liveCells === "object") {
+    return `c:${Object.keys(session.liveCells).length}:${session.status || ""}`;
+  }
+  return `s:${session.status || "live"}`;
+}
+
 function MarketLifeBar({ sheet, session, enabled }) {
   const life = sheetLife(sheet);
   const streaming = !!session?.running;
@@ -2220,7 +2250,8 @@ function ChartSkeleton() {
   );
 }
 
-function BlockBody({ block, onChange, booting }) {
+function BlockBody({ block, onChange, booting, liveSig: _liveSig }) {
+  void _liveSig;
   if (block.type === "text") {
     if (booting) return <TextSkeleton />;
     return (
@@ -2577,6 +2608,8 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
   canvasRef.current = canvas;
   const changeContent = useCallback((patch) => onChangeRef.current(patch), []);
   const fitContent = useCallback((h) => canvasRef.current?.fitBlock?.(blockRef.current.id, h), []);
+  const liveSourceId = block.type === "chart" ? block.sourceSheetId : block.id;
+  const liveSig = liveFeedSignature(liveSession(canvas, liveSourceId));
   const [menuOpen, setMenuOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [resizing, setResizing] = useState(false);
@@ -3132,7 +3165,12 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
           {terminalPanel ? (
             <PanelContent block={block} booting={booting} onFit={fitContent} />
           ) : (
-            <BlockContent block={block} onChange={changeContent} booting={booting || !dataReady} />
+            <BlockContent
+              block={block}
+              onChange={changeContent}
+              booting={booting || !dataReady}
+              liveSig={liveSig}
+            />
           )}
         </div>
       )}

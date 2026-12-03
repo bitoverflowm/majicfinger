@@ -229,6 +229,8 @@ function tradeHistoryLooksTruncated(block, history) {
   // Sanitize caps saved trade previews near 50 — reopen must re-page lifetime history.
   if (have > 0 && have <= 60) return true;
   if (!have) return true;
+  // Place lifetime sheets: if pull still says truncated, re-page before attaching WS.
+  if (block?.pull?.historyMode === "lifetime" && block?.pull?.truncated === true) return true;
   return false;
 }
 
@@ -495,26 +497,35 @@ function startPolymarketSocket(block, def, handlers) {
     } catch {
       return;
     }
-    const records = polymarketRecords(def.endpoint, msg);
+    const records = polymarketRecords(def.endpoint, msg, block);
     if (!records.length) return;
+    const projected = liveRecordsFromRows(block.columns, records);
+    if (tradeFeed) {
+      // Lifetime history must stay intact; new WS trades prepend (newest-first).
+      // Do not bail when a single-tick cells map is empty — still upsert the tape.
+      if (!projected.length) {
+        if (!wrote) handlers.onFatal("This sheet does not have columns for that live feed yet.");
+        return;
+      }
+      wrote = true;
+      if (!history) history = [];
+      history = prependLiveTradeRecords(history, projected);
+      cells = cellsFromRecords(block.columns, history);
+      handlers.onRecords?.(history, { commit: true });
+      handlers.onStatus("Receiving data");
+      handlers.onCells(cells);
+      return;
+    }
     const added = cellsFromRecords(block.columns, records);
     if (!Object.keys(added).length) {
       if (!wrote) handlers.onFatal("This sheet does not have columns for that live feed yet.");
       return;
     }
     wrote = true;
-    if (tradeFeed) {
-      // Lifetime history must stay intact; new WS trades prepend (newest-first).
-      if (!history) history = [];
-      history = prependLiveTradeRecords(history, liveRecordsFromRows(block.columns, records));
-      cells = cellsFromRecords(block.columns, history);
-      handlers.onRecords?.(history, { commit: true });
-    } else {
-      cells = appendLiveCells(cells, added, 120, protectedThrough);
-      if (history) {
-        history = appendLiveRecords(history, liveRecordsFromRows(block.columns, records), 120, historyFloor);
-        handlers.onRecords?.(history);
-      }
+    cells = appendLiveCells(cells, added, 120, protectedThrough);
+    if (history) {
+      history = appendLiveRecords(history, projected, 120, historyFloor);
+      handlers.onRecords?.(history);
     }
     handlers.onStatus("Receiving data");
     handlers.onCells(cells);
@@ -525,10 +536,51 @@ function startPolymarketSocket(block, def, handlers) {
   return { stop };
 }
 
-function polymarketRecords(endpoint, msg) {
+/** Map WS asset_id → outcome label using pull tokens / stamped history rows. */
+function polymarketOutcomeForAsset(block, assetId) {
+  const id = String(assetId || "").trim();
+  if (!id) return "";
+  const named = String(block?.pull?.outcome || block?.pull?.quoteOutcome || "").trim();
+  const tokens = Array.isArray(block?.pull?.tokens)
+    ? block.pull.tokens.map((token) => String(token || "").trim()).filter(Boolean)
+    : [];
+  if (named && tokens.length === 1 && tokens[0] === id) return named;
+  const outcomes = Array.isArray(block?.pull?.outcomes)
+    ? block.pull.outcomes.map(String)
+    : Array.isArray(block?.enrichment?.detail?.outcomes)
+      ? block.enrichment.detail.outcomes.map(String)
+      : [];
+  if (tokens.length && outcomes.length) {
+    const index = tokens.findIndex((token) => token === id);
+    if (index >= 0 && outcomes[index]) return String(outcomes[index]).trim();
+  }
+  for (const row of Array.isArray(block?.records) ? block.records : []) {
+    const token = String(row?.token_id || row?.asset_id || "").trim();
+    const outcome = String(row?.outcome || "").trim();
+    if (token === id && outcome) return outcome;
+  }
+  return named || "";
+}
+
+function polymarketTradeTimestampMs(msg) {
+  const raw = msg?.timestamp ?? msg?.last_trade_timestamp ?? msg?.t;
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 0) {
+    if (n > 1e17) return Math.floor(n / 1e6);
+    if (n > 1e14) return Math.floor(n / 1e3);
+    return n > 1e12 ? Math.floor(n) : Math.floor(n * 1000);
+  }
+  return Date.now();
+}
+
+/**
+ * Normalize Polymarket WS events onto the same sheet columns as `tradeSheetRow` history
+ * (observed_at, outcome, token_id, timestamp, …).
+ */
+function polymarketRecords(endpoint, msg, block) {
   if (!msg || typeof msg !== "object") return [];
   const at = msg.timestamp ? Number(msg.timestamp) : Date.now();
-  const time = new Date(Number.isFinite(at) ? at : Date.now()).toLocaleTimeString();
+  const time = new Date(Number.isFinite(at) ? (at > 1e12 ? at : at * 1000) : Date.now()).toLocaleTimeString();
   if (endpoint === "price_change" && msg.event_type === "price_change" && Array.isArray(msg.price_changes)) {
     return msg.price_changes.map((change) => ({
       asset_id: change.asset_id,
@@ -541,7 +593,22 @@ function polymarketRecords(endpoint, msg) {
     }));
   }
   if (endpoint === "last_trade_price" && msg.event_type === "last_trade_price") {
-    return [{ asset_id: msg.asset_id, price: msg.price, size: msg.size, side: msg.side, time }];
+    const assetId = String(msg.asset_id || "").trim();
+    const ms = polymarketTradeTimestampMs(msg);
+    const seconds = Math.floor(ms / 1000);
+    return [
+      {
+        asset_id: assetId,
+        token_id: assetId,
+        price: msg.price,
+        size: msg.size,
+        side: msg.side,
+        timestamp: String(seconds),
+        observed_at: new Date(ms).toISOString(),
+        outcome: polymarketOutcomeForAsset(block, assetId),
+        time,
+      },
+    ];
   }
   if (endpoint === "book" && msg.event_type === "book") {
     return [{ asset_id: msg.asset_id, market: msg.market, bids: JSON.stringify(msg.bids || []), asks: JSON.stringify(msg.asks || []), time }];
