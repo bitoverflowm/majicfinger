@@ -296,7 +296,9 @@ function cleanPull(pull) {
   const venue = cleanText(pull.venue, 40).trim().toLowerCase();
   const tokenId = cleanText(pull.tokenId || pull.token_id, 120).trim();
   const quoteOutcome = cleanText(pull.quoteOutcome, 80).trim();
-  if (!table || (!lake && !ticker && !tokens.length && !eventTicker && !seriesTicker && !eventTickers.length && !seriesTickers.length && !wallet && !streamSymbol)) {
+  const conditionId = cleanText(pull.conditionId || pull.condition_id, 100).trim();
+  const historyMode = cleanText(pull.historyMode, 40).trim();
+  if (!table || (!lake && !ticker && !tokens.length && !eventTicker && !seriesTicker && !eventTickers.length && !seriesTickers.length && !wallet && !streamSymbol && !conditionId)) {
     return null;
   }
   const limit = Math.floor(num(pull.limit, 0));
@@ -317,6 +319,8 @@ function cleanPull(pull) {
     ...(outcome ? { outcome } : {}),
     ...(quoteOutcome ? { quoteOutcome } : {}),
     ...(tokenId ? { tokenId } : {}),
+    ...(conditionId ? { conditionId } : {}),
+    ...(historyMode === "lifetime" ? { historyMode } : {}),
     ...(chartView ? { chartView } : {}),
     ...(venue === "kalshi" || venue === "polymarket" ? { venue } : {}),
     ...(status ? { status } : {}),

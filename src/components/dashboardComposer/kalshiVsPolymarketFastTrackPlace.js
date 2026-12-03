@@ -13,10 +13,12 @@ import { stampRunSheets } from "@/components/dashboardComposer/integrationProven
 import { claimSheetId, displayMatrix, recordsFromRows } from "@/components/dashboardComposer/integrationRunSheets";
 import {
   CROSS_VENUE_RECENT_LIVE_CAP,
+  backfillCrossVenueTrades,
   pullCrossVenueRecentTrades,
   resolveCrossVenueTradeMarkets,
   wantsCrossVenueTrades,
 } from "@/components/dashboardComposer/crossVenueTradesPull";
+import { RECIPE_TRADE_ROW_LIMIT } from "@/lib/dataLake/recipeLakeAccess";
 import {
   ensurePolymarketMarketPick,
   loadPolymarketLiveJoin,
@@ -37,9 +39,11 @@ import { isUntitledDashboardName } from "@/lib/workspaceDashboardDocument";
 
 const CHART_PROBE_ROWS = 200;
 const PREVIEW_ROWS = 50;
-/** Cap heavy joins so Place stays interactive (token history was hanging 5+ minutes). */
+/** Cap heavy non-trade joins so Place stays interactive (token history was hanging 5+ minutes). */
 const PLACE_SHEET_CAP = 400;
+/** First paint: recent window, then lifetime backfill up to the recipe row limit. */
 const PLACE_TRADE_RECENT = Math.min(CROSS_VENUE_RECENT_LIVE_CAP, 500);
+const PLACE_TRADE_LIFETIME_CAP = RECIPE_TRADE_ROW_LIMIT;
 const HEAVY_POLY_JOINS = new Set(["getTokenPriceHistory", "getBatchPricesHistory", "getTradesByMarket"]);
 
 /** Wide 2-col Place layout: charts above taller trade sheets, healthy canvas margins. */
@@ -393,6 +397,9 @@ export async function placeKalshiVsPolymarketFastTrack({
   await stageSummaryCard("kalshi");
   await stageSummaryCard("polymarket");
 
+  /** @type {Record<string, string>} */
+  const stagedTradeIds = {};
+
   if (tradeJoins) {
     if (polyPick) patch("polymarket-trades", { status: "running", result: "Pulling recent trades" });
     else patch("polymarket-trades", { status: "error", result: "No Polymarket market" });
@@ -406,25 +413,27 @@ export async function placeKalshiVsPolymarketFastTrack({
       onProgress: (text, childId) => patch(childId, { status: "running", result: text }),
     });
 
-    for (const item of recent) {
+    const stageTradeSheet = async (item, phase) => {
       const childId = item.venue === "polymarket" ? "polymarket-trades" : "kalshi-trades";
       if (item.error && !item.rows.length) {
         patch(childId, { status: "error", result: item.error });
-        continue;
+        return;
       }
       const label = item.label || "market";
       const slugBase = slugPart(
         item.venue === "kalshi" ? item.ticker || label : item.pick?.conditionId || item.pick?.slug || label,
       );
-      const id = claim(`run-xvenue-${item.table}-${slugBase}`);
+      const id = stagedTradeIds[item.venue] || claim(`run-xvenue-${item.table}-${slugBase}`);
+      stagedTradeIds[item.venue] = id;
       const rows = item.rows || [];
-      const columns = orderTradeColumns(item.columns, item.venue);
+      const columns = orderTradeColumns(item.columns || [], item.venue);
       if (rows.length > PREVIEW_ROWS) {
-        rememberTradeSheet(id, label, columns, displayMatrix(columns, rows), PLACE_SHEET_CAP, accountId);
+        rememberTradeSheet(id, label, columns, displayMatrix(columns, rows), PLACE_TRADE_LIFETIME_CAP, accountId);
       }
       const polyTokens = selectedPolyTokenId
         ? [selectedPolyTokenId]
-        : item.pick?.tokenIds || [];
+        : item.pick?.tokenIds || polyPick?.tokenIds || [];
+      const conditionId = String(item.pick?.conditionId || polyPick?.conditionId || "").trim();
       await stageSheet({
         id,
         title: crossVenueJoinSheetTitle(item.venue, "Trades", label),
@@ -439,31 +448,77 @@ export async function placeKalshiVsPolymarketFastTrack({
         integrationId: item.integrationId,
         enrichment: {
           operation: "kalshiVsPolymarket",
-          detail: { ...enrichDetail, tradeVenue: item.venue, phase: "recent" },
+          detail: {
+            ...enrichDetail,
+            tradeVenue: item.venue,
+            phase,
+            ...(conditionId ? { conditionId } : {}),
+            historyMode: "lifetime",
+          },
         },
         pull:
           item.venue === "polymarket"
             ? {
-                ticker: item.pick?.slug || item.pick?.conditionId,
+                ticker: item.pick?.slug || conditionId || item.pick?.conditionId,
                 table: item.table,
                 tokens: polyTokens,
                 chartView: "trade-line",
+                historyMode: "lifetime",
+                ...(conditionId ? { conditionId } : {}),
                 ...(selectedPolyTokenId ? { tokenId: selectedPolyTokenId } : {}),
                 ...(selectedPolyOutcome ? { outcome: selectedPolyOutcome, quoteOutcome: selectedPolyOutcome } : {}),
-                ...lifePull(item.pick || {}),
+                ...lifePull(item.pick || polyPick || {}),
               }
             : {
                 ticker: item.ticker,
                 table: item.table,
                 chartView: "trade-line",
+                historyMode: "lifetime",
                 ...lifePull(item.meta || match),
               },
         summary: `${item.integrationId === "polymarket" ? "Polymarket Live" : "Kalshi Live"} · Trades · ${label} · cross-venue`,
       });
       patch(childId, {
-        status: "success",
-        result: `${rows.length.toLocaleString()} recent rows`,
+        status: phase === "backfill" ? "running" : "success",
+        result:
+          phase === "backfill"
+            ? `${rows.length.toLocaleString()} lifetime rows`
+            : `${rows.length.toLocaleString()} recent rows${item.truncated ? " · loading lifetime…" : ""}`,
       });
+    };
+
+    for (const item of recent) {
+      await stageTradeSheet(item, "recent");
+    }
+
+    // Full lifetime history (Poly Live±Historical / Kalshi Live±lake), then WS/poll merge on play.
+    // Same policy on dashboard reopen via realtime hydrate — no cron.
+    if (Object.keys(stagedTradeIds).length) {
+      await backfillCrossVenueTrades({
+        recent,
+        polyPick,
+        kalshiMeta,
+        backfillLimit: PLACE_TRADE_LIFETIME_CAP,
+        onProgress: (text, childId) => patch(childId, { status: "running", result: text }),
+        onRows: async (venue, partial) => {
+          await stageTradeSheet(
+            {
+              ...partial,
+              venue,
+              pick: venue === "polymarket" ? polyPick : undefined,
+              ticker: venue === "kalshi" ? kalshiMeta?.ticker : undefined,
+              meta: venue === "kalshi" ? kalshiMeta : undefined,
+              table: partial.table || (venue === "kalshi" ? "trades" : "getTradesByMarket"),
+              integrationId: partial.integrationId || (venue === "kalshi" ? "kalshiLive" : "polymarket"),
+            },
+            "backfill",
+          );
+        },
+      });
+      for (const venue of Object.keys(stagedTradeIds)) {
+        const childId = venue === "polymarket" ? "polymarket-trades" : "kalshi-trades";
+        patch(childId, { status: "success", result: "Lifetime trades ready" });
+      }
     }
   }
 

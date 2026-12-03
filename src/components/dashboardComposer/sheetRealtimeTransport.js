@@ -18,6 +18,7 @@ import {
   cellsFromRecords,
   liveRecordsFromRows,
   mergeTradeRecordsById,
+  prependLiveTradeRecords,
   patchPriceCells,
   patchPriceRecords,
   priceSymbolsForSheet,
@@ -220,6 +221,36 @@ function startPricePairStream(block, def, handlers, symbol) {
   return { stop };
 }
 
+/** Saved dashboards keep ~50 trade rows; Place lifetime sheets can be much longer. */
+function tradeHistoryLooksTruncated(block, history) {
+  const have = Array.isArray(history) ? history.length : 0;
+  const rowCount = Math.floor(Number(block?.rowCount) || 0);
+  if (rowCount > have + 5) return true;
+  // Sanitize caps saved trade previews near 50 — reopen must re-page lifetime history.
+  if (have > 0 && have <= 60) return true;
+  if (!have) return true;
+  return false;
+}
+
+async function fetchKalshiTradeHistoryPages(apiRoute, ticker, signal, onPage) {
+  const rows = [];
+  let cursor = "";
+  for (;;) {
+    const params = new URLSearchParams({
+      ticker,
+      limit: "1000",
+    });
+    if (cursor) params.set("cursor", cursor);
+    const json = await getJson(`${apiRoute}?${params}`, signal);
+    const page = (Array.isArray(json.trades) ? json.trades : []).map((row) => normalizeKalshiLiveTradeRow(row));
+    rows.push(...page);
+    onPage?.(rows.length);
+    cursor = String(json?.cursor || "").trim();
+    if (!cursor || !page.length) break;
+  }
+  return rows;
+}
+
 function startKalshiPoll(block, def, handlers) {
   const ticker = sheetMarketTicker(block);
   const series = sheetField(block, ["series_ticker"], /^series ticker$/i);
@@ -245,6 +276,7 @@ function startKalshiPoll(block, def, handlers) {
     def.endpoint === "trades" && Array.isArray(block.records) && block.records.length
       ? block.records.map((row) => ({ ...row }))
       : null;
+  let tradeHydrated = false;
   const stop = () => {
     if (stopped) return;
     stopped = true;
@@ -255,18 +287,36 @@ function startKalshiPoll(block, def, handlers) {
   const tick = async () => {
     if (stopped) return;
     try {
-      const rows = await fetchKalshiRows(def, { ticker, series, eventTicker }, abort.signal);
-      if (stopped) return;
       if (def.endpoint === "trades") {
-        const incoming = liveRecordsFromRows(block.columns, rows);
-        tradeHistory = mergeTradeRecordsById(tradeHistory || [], incoming);
-        handlers.onRecords?.(tradeHistory);
-        handlers.onCells(cellsFromRecords(block.columns, tradeHistory));
+        if (!tradeHydrated && tradeHistoryLooksTruncated(block, tradeHistory)) {
+          handlers.onStatus("Loading trade history");
+          const lifetime = await fetchKalshiTradeHistoryPages(def.apiRoute, ticker, abort.signal, (count) => {
+            if (!stopped) handlers.onStatus(`Loading trade history · ${count.toLocaleString()}`);
+          });
+          if (stopped) return;
+          const incoming = liveRecordsFromRows(block.columns, lifetime);
+          tradeHistory = mergeTradeRecordsById(tradeHistory || [], incoming);
+          tradeHydrated = true;
+          handlers.onRecords?.(tradeHistory, { commit: true });
+          handlers.onCells(cellsFromRecords(block.columns, tradeHistory));
+          handlers.onStatus("Receiving data");
+        } else {
+          tradeHydrated = true;
+          const rows = await fetchKalshiRows(def, { ticker, series, eventTicker }, abort.signal);
+          if (stopped) return;
+          const incoming = liveRecordsFromRows(block.columns, rows);
+          tradeHistory = mergeTradeRecordsById(tradeHistory || [], incoming);
+          handlers.onRecords?.(tradeHistory, { commit: true });
+          handlers.onCells(cellsFromRecords(block.columns, tradeHistory));
+          handlers.onStatus("Receiving data");
+        }
       } else {
+        const rows = await fetchKalshiRows(def, { ticker, series, eventTicker }, abort.signal);
+        if (stopped) return;
         handlers.onRecords?.(liveRecordsFromRows(block.columns, rows));
         handlers.onCells(cellsFromRecords(block.columns, rows));
+        handlers.onStatus("Receiving data");
       }
-      handlers.onStatus("Receiving data");
     } catch (err) {
       if (stopped || err?.name === "AbortError") return;
       handlers.onStatus(err instanceof Error ? err.message : "The live pull failed");
@@ -322,6 +372,48 @@ async function fetchKalshiRows(def, { ticker, series, eventTicker }, signal) {
   throw new Error("This endpoint is marked realtime, but this sheet cannot start a pull yet.");
 }
 
+function isPolymarketTradeFeed(def) {
+  return def?.endpoint === "last_trade_price" || def?.endpoint === "trades" || String(def?.endpoint || "") === "getTradesByMarket";
+}
+
+function polymarketConditionIdFromBlock(block) {
+  const candidates = [
+    block?.pull?.conditionId,
+    block?.pull?.condition_id,
+    block?.enrichment?.detail?.conditionId,
+    block?.pull?.ticker,
+  ];
+  for (const raw of candidates) {
+    const value = String(raw || "").trim();
+    if (/^0x[a-fA-F0-9]{64}$/.test(value)) return value;
+  }
+  return "";
+}
+
+async function hydratePolymarketTradeHistory(block, signal, onProgress) {
+  const condition = polymarketConditionIdFromBlock(block);
+  if (!condition) return null;
+  const { planTradeSources, pullPolymarketTradeHistory, toMs } = await import(
+    "@/components/dashboardComposer/recipes/polymarketTradeHistorySource"
+  );
+  const meta = {
+    conditionId: condition,
+    marketId: block?.enrichment?.detail?.marketId || "",
+    title: String(block?.title || "").replace(/^Trades\s*·\s*/i, "").replace(/^Polymarket\s*·\s*/i, "").trim(),
+    slug: String(block?.pull?.ticker || "").trim(),
+    tokenIds: Array.isArray(block?.pull?.tokens) ? block.pull.tokens.map(String) : [],
+    outcomes: ["Yes", "No"],
+    openMs: toMs(block?.pull?.openAt) || 0,
+    closeMs: toMs(block?.pull?.closeAt) || 0,
+    closed: Boolean(block?.pull?.closed),
+  };
+  const plan = planTradeSources(meta);
+  return pullPolymarketTradeHistory(meta, plan, {
+    signal,
+    onProgress,
+  });
+}
+
 function startPolymarketSocket(block, def, handlers) {
   const assetIds = sheetAssetIds(block);
   if (!assetIds.length || typeof WebSocket === "undefined" || !def.socketUrl) {
@@ -333,12 +425,15 @@ function startPolymarketSocket(block, def, handlers) {
   const protectedThrough = maxRow(block.cells);
   let history = Array.isArray(block.records) && block.records.length ? block.records.map((row) => ({ ...row })) : null;
   const historyFloor = history ? history.length - 1 : -1;
+  const tradeFeed = isPolymarketTradeFeed(def);
   let ping = 0;
   let wrote = false;
+  const abort = new AbortController();
   const ws = new WebSocket(def.socketUrl);
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    abort.abort();
     window.clearInterval(ping);
     try {
       ws.close();
@@ -347,8 +442,8 @@ function startPolymarketSocket(block, def, handlers) {
     }
   };
 
-  ws.onopen = () => {
-    if (stopped) return;
+  const openSocket = () => {
+    if (stopped || ws.readyState !== WebSocket.OPEN) return;
     ws.send(
       JSON.stringify({
         assets_ids: assetIds,
@@ -357,10 +452,40 @@ function startPolymarketSocket(block, def, handlers) {
         custom_feature_enabled: def.endpoint === "best_bid_ask",
       }),
     );
-    handlers.onStatus("Connected, waiting for trades");
+    handlers.onStatus(tradeFeed ? "Connected, waiting for trades" : "Connected, waiting for trades");
     ping = window.setInterval(() => {
       if (ws.readyState === WebSocket.OPEN) ws.send("PING");
     }, 10000);
+  };
+
+  ws.onopen = () => {
+    if (stopped) return;
+    if (!tradeFeed || !tradeHistoryLooksTruncated(block, history)) {
+      openSocket();
+      return;
+    }
+    // Reopen / truncated preview: load full lifetime history, then attach WS (no cron).
+    handlers.onStatus("Loading trade history");
+    void hydratePolymarketTradeHistory(block, abort.signal, (text) => {
+      if (!stopped) handlers.onStatus(text || "Loading trade history");
+    })
+      .then((pulled) => {
+        if (stopped) return;
+        const rows = Array.isArray(pulled?.rows) ? pulled.rows : [];
+        if (rows.length) {
+          // Lifetime pull is newest-first; keep any already-live WS rows in front.
+          history = prependLiveTradeRecords(liveRecordsFromRows(block.columns, rows), []);
+          cells = cellsFromRecords(block.columns, history);
+          handlers.onRecords?.(history, { commit: true });
+          handlers.onCells(cells);
+        }
+        openSocket();
+      })
+      .catch((err) => {
+        if (stopped || err?.name === "AbortError") return;
+        handlers.onStatus(err instanceof Error ? err.message : "Trade history load failed");
+        openSocket();
+      });
   };
   ws.onmessage = (event) => {
     if (stopped || event.data === "PONG") return;
@@ -378,10 +503,18 @@ function startPolymarketSocket(block, def, handlers) {
       return;
     }
     wrote = true;
-    cells = appendLiveCells(cells, added, 120, protectedThrough);
-    if (history) {
-      history = appendLiveRecords(history, liveRecordsFromRows(block.columns, records), 120, historyFloor);
-      handlers.onRecords?.(history);
+    if (tradeFeed) {
+      // Lifetime history must stay intact; new WS trades prepend (newest-first).
+      if (!history) history = [];
+      history = prependLiveTradeRecords(history, liveRecordsFromRows(block.columns, records));
+      cells = cellsFromRecords(block.columns, history);
+      handlers.onRecords?.(history, { commit: true });
+    } else {
+      cells = appendLiveCells(cells, added, 120, protectedThrough);
+      if (history) {
+        history = appendLiveRecords(history, liveRecordsFromRows(block.columns, records), 120, historyFloor);
+        handlers.onRecords?.(history);
+      }
     }
     handlers.onStatus("Receiving data");
     handlers.onCells(cells);

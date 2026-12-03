@@ -5,6 +5,7 @@ import {
   cellsFromRecords,
   liveRecordsFromRows,
   mergeTradeRecordsById,
+  prependLiveTradeRecords,
   patchPriceCells,
   patchPriceRecords,
   priceSymbolsForSheet,
@@ -145,4 +146,20 @@ test("trade polls merge by trade_id instead of replacing history", () => {
   assert.equal(merged[3].yes_price_dollars, 0.43);
   // A fresh poll window alone must not drop the older sheet history.
   assert.equal(mergeTradeRecordsById(existing, polled).length, 4);
+});
+
+test("polymarket WS trades prepend without truncating lifetime history", () => {
+  const history = Array.from({ length: 200 }, (_, i) => ({
+    trade_id: `h${i}`,
+    created_time: 1_000_000 - i,
+    price: 0.4,
+  }));
+  const live = [{ trade_id: "live-1", created_time: 1_000_100, price: 0.41 }];
+  const next = prependLiveTradeRecords(history, live);
+  assert.equal(next[0].trade_id, "live-1");
+  assert.equal(next.length, 201);
+  assert.equal(next[1].trade_id, "h0");
+  assert.equal(next[200].trade_id, "h199");
+  // Duplicate live id is ignored.
+  assert.equal(prependLiveTradeRecords(next, live).length, 201);
 });

@@ -287,6 +287,52 @@ export function appendLiveRecords(existing, added, cap = 120, protectThrough = -
   return head.concat(tail.length > limit ? tail.slice(tail.length - limit) : tail);
 }
 
+function tradeLiveDedupeKey(row) {
+  if (!row || typeof row !== "object") return "";
+  const tradeId = String(row.trade_id || "").trim();
+  if (tradeId) return `id:${tradeId}`;
+  const hash = String(row.transaction_hash || "").trim();
+  if (hash) {
+    return `tx:${hash}|${row.proxy_wallet || ""}|${row.token_id || row.asset_id || ""}|${row.side || ""}`;
+  }
+  const t = tradeRecordTimeMs(row);
+  const price = row.price ?? row.yes_price_dollars ?? row.yes_price ?? "";
+  const size = row.size ?? row.count_fp ?? "";
+  const asset = row.asset_id || row.token_id || row.ticker || "";
+  if (!t && price === "" && size === "") return "";
+  return `soft:${t}|${price}|${size}|${asset}|${row.side || ""}`;
+}
+
+/**
+ * Prepend live trade rows onto a newest-first history without truncating prior rows.
+ * Used by Polymarket WS last_trade_price so lifetime Place history stays intact.
+ * @param {object[]} existing
+ * @param {object[]} added
+ */
+export function prependLiveTradeRecords(existing, added) {
+  const base = Array.isArray(existing) ? existing : [];
+  const incoming = Array.isArray(added) ? added.filter((row) => row && typeof row === "object") : [];
+  if (!incoming.length) return base.slice();
+  const seen = new Set();
+  /** @type {object[]} */
+  const out = [];
+  for (const row of incoming) {
+    const key = tradeLiveDedupeKey(row);
+    if (key) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    out.push({ ...row });
+  }
+  for (const row of base) {
+    const key = tradeLiveDedupeKey(row);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    out.push({ ...row });
+  }
+  return out;
+}
+
 function tradeRecordTimeMs(row) {
   const raw = row?.created_time ?? row?.createdTime ?? row?.timestamp ?? row?.time;
   if (raw == null || raw === "") return 0;
