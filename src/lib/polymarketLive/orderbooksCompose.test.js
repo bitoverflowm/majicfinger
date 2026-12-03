@@ -8,6 +8,8 @@ import {
   orderbooksMarketRefFromSuggestion,
   parseOutcomeList,
   parseTokenIdList,
+  resolvePolymarketLiveOutcome,
+  sameClobTokenId,
 } from "./orderbooksCompose.js";
 
 function test(name, fn) {
@@ -39,6 +41,20 @@ test("coerceOutcomeLabel never returns [object Object]", () => {
   assert.equal(coerceOutcomeLabel({}), "");
   assert.deepEqual(parseOutcomeList([{ name: "Yes" }, { name: "No" }]), ["Yes", "No"]);
   assert.deepEqual(parseOutcomeList('["Yes","No"]'), ["Yes", "No"]);
+});
+
+test("resolvePolymarketLiveOutcome maps WS asset to Yes/No even without tape labels", () => {
+  const yes = "237516888681682419363661221890540274440560418161583982018526626399820057715";
+  const no = "32840769350051469510832097607643596811096907748250855109802105273343354766044";
+  const pull = { tokens: [yes, no], outcomes: '["Yes","No"]' };
+  assert.equal(resolvePolymarketLiveOutcome(pull, yes, []), "Yes");
+  assert.equal(resolvePolymarketLiveOutcome(pull, no, []), "No");
+  assert.equal(
+    resolvePolymarketLiveOutcome({ tokens: [yes, no] }, yes, [{ token_id: yes, outcome: "Yes" }]),
+    "Yes",
+  );
+  assert.equal(resolvePolymarketLiveOutcome({ tokens: [yes, no] }, no, []), "No");
+  assert.equal(sameClobTokenId(yes, yes), true);
 });
 
 test("compose defaults include side and meta layout", () => {

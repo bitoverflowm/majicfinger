@@ -12,7 +12,7 @@ import {
 import { flattenKalshiLiveCandlestickGroups } from "@/lib/kalshiLive/normalizeCandlestickRow";
 import { normalizeKalshiLiveOrderbook } from "@/lib/kalshiLive/normalizeOrderbookRow";
 import { normalizeKalshiLiveTradeRow } from "@/lib/kalshiLive/normalizeTradeRow";
-import { coerceOutcomeLabel, parseOutcomeList } from "@/lib/polymarketLive/orderbooksCompose";
+import { parseOutcomeList, resolvePolymarketLiveOutcome } from "@/lib/polymarketLive/orderbooksCompose";
 import {
   appendLiveCells,
   appendLiveRecords,
@@ -478,7 +478,10 @@ function startPolymarketSocket(block, def, handlers) {
         const rows = Array.isArray(pulled?.rows) ? pulled.rows : [];
         if (rows.length) {
           // Lifetime pull is newest-first; keep any already-live WS rows in front.
-          history = prependLiveTradeRecords(liveRecordsFromRows(block.columns, rows), []);
+          history = backfillPolymarketOutcomes(
+            block,
+            prependLiveTradeRecords(liveRecordsFromRows(block.columns, rows), history || []),
+          );
           cells = cellsFromRecords(block.columns, history);
           handlers.onRecords?.(history, { commit: true });
           handlers.onCells(cells);
@@ -517,7 +520,7 @@ function startPolymarketSocket(block, def, handlers) {
       }
       wrote = true;
       if (!history) history = [];
-      history = prependLiveTradeRecords(history, projected);
+      history = backfillPolymarketOutcomes(block, prependLiveTradeRecords(history, projected));
       cells = cellsFromRecords(block.columns, history);
       handlers.onRecords?.(history, { commit: true });
       handlers.onStatus("Receiving data");
@@ -546,30 +549,34 @@ function startPolymarketSocket(block, def, handlers) {
 
 /** Map WS asset_id → outcome label using pull tokens / stamped history rows. */
 function polymarketOutcomeForAsset(block, assetId, rows) {
-  const id = String(assetId || "").trim();
-  if (!id) return "";
-  const named = coerceOutcomeLabel(block?.pull?.outcome || block?.pull?.quoteOutcome);
-  const tokens = Array.isArray(block?.pull?.tokens)
-    ? block.pull.tokens.map((token) => String(token || "").trim()).filter(Boolean)
-    : [];
-  if (named && tokens.length === 1 && tokens[0] === id) return named;
-  const outcomes = parseOutcomeList(
-    Array.isArray(block?.pull?.outcomes) && block.pull.outcomes.length
-      ? block.pull.outcomes
-      : block?.enrichment?.detail?.outcomes,
-  );
-  if (tokens.length && outcomes.length) {
-    const index = tokens.findIndex((token) => token === id);
-    const label = coerceOutcomeLabel(outcomes[index]);
-    if (index >= 0 && label) return label;
-  }
   const tape = Array.isArray(rows) && rows.length ? rows : Array.isArray(block?.records) ? block.records : [];
-  for (const row of tape) {
-    const token = String(row?.token_id || row?.asset_id || "").trim();
-    const outcome = coerceOutcomeLabel(row?.outcome);
-    if (token === id && outcome) return outcome;
-  }
-  return named || "";
+  const pullTokens = Array.isArray(block?.pull?.tokens) ? block.pull.tokens : [];
+  const assets = sheetAssetIds(block);
+  const tokens = [...new Set([...pullTokens.map((token) => String(token || "").trim()).filter(Boolean), ...assets])];
+  return resolvePolymarketLiveOutcome(
+    { ...(block?.pull || {}), tokens },
+    assetId,
+    tape,
+    block?.enrichment?.detail?.outcomes,
+  );
+}
+
+/** Fill blank Outcome cells on live/history rows once tokens can be resolved. */
+function backfillPolymarketOutcomes(block, rows) {
+  const tape = Array.isArray(rows) ? rows : [];
+  if (!tape.length) return tape;
+  let changed = false;
+  const next = tape.map((row) => {
+    if (!row || typeof row !== "object") return row;
+    if (String(row.outcome || "").trim() && String(row.outcome).trim() !== "[object Object]") return row;
+    const id = String(row.token_id || row.asset_id || "").trim();
+    if (!id) return row;
+    const label = resolvePolymarketLiveOutcome(block?.pull, id, tape, block?.enrichment?.detail?.outcomes);
+    if (!label) return row;
+    changed = true;
+    return { ...row, outcome: label };
+  });
+  return changed ? next : tape;
 }
 
 function polymarketTradeTimestampMs(msg) {

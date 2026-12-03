@@ -309,6 +309,94 @@ export function parseOutcomeList(value) {
     .filter(Boolean);
 }
 
+/** Compare CLOB token ids without losing precision on long digit strings. */
+export function sameClobTokenId(a, b) {
+  const x = String(a ?? "").trim();
+  const y = String(b ?? "").trim();
+  if (!x || !y) return false;
+  if (x === y) return true;
+  if (!/^\d+$/.test(x) || !/^\d+$/.test(y)) return false;
+  try {
+    return BigInt(x) === BigInt(y);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolve a WS asset_id to a non-empty outcome label (Yes/No or name).
+ * Prefers pull.outcomes + pull.tokens, then labels already on the trade tape,
+ * then binary Yes/No by token index.
+ *
+ * @param {{
+ *   tokens?: unknown[];
+ *   outcomes?: unknown;
+ *   quoteOutcome?: unknown;
+ *   side?: unknown;
+ *   outcome?: unknown;
+ * } | null | undefined} pull
+ * @param {string} assetId
+ * @param {object[] | null | undefined} rows
+ * @param {unknown} [enrichmentOutcomes]
+ * @returns {string}
+ */
+export function resolvePolymarketLiveOutcome(pull, assetId, rows, enrichmentOutcomes) {
+  const id = String(assetId || "").trim();
+  if (!id) return "";
+
+  const tokens = (Array.isArray(pull?.tokens) ? pull.tokens : [])
+    .map((token) => String(token ?? "").trim())
+    .filter(Boolean);
+  const listed = parseOutcomeList(pull?.outcomes ?? enrichmentOutcomes);
+  const tape = Array.isArray(rows) ? rows : [];
+
+  /** @type {Map<string, string>} */
+  const fromTape = new Map();
+  for (const row of tape) {
+    const token = String(row?.token_id || row?.asset_id || "").trim();
+    const label = coerceOutcomeLabel(row?.outcome);
+    if (!token || !label) continue;
+    if (![...fromTape.keys()].some((key) => sameClobTokenId(key, token))) fromTape.set(token, label);
+  }
+  for (const [token, label] of fromTape) {
+    if (sameClobTokenId(token, id)) return label;
+  }
+
+  let index = tokens.findIndex((token) => sameClobTokenId(token, id));
+  if (index < 0) {
+    // Tokens sometimes only exist on the tape (reload before pull.tokens hydrate).
+    const seen = [];
+    for (const row of tape) {
+      const token = String(row?.token_id || row?.asset_id || "").trim();
+      if (!token || seen.some((item) => sameClobTokenId(item, token))) continue;
+      seen.push(token);
+    }
+    index = seen.findIndex((token) => sameClobTokenId(token, id));
+    if (index >= 0 && listed[index]) return listed[index];
+    if (index >= 0 && seen.length === 2) return index === 0 ? "Yes" : "No";
+  } else {
+    if (listed[index]) return listed[index];
+    const inferred = coerceOutcomeLabel(
+      tape.find((row) => sameClobTokenId(row?.token_id || row?.asset_id, id))?.outcome,
+    );
+    if (inferred) return inferred;
+    if (tokens.length === 2) return index === 0 ? "Yes" : "No";
+    if (tokens.length === 1) {
+      return (
+        coerceOutcomeLabel(pull?.quoteOutcome) ||
+        coerceOutcomeLabel(pull?.side) ||
+        coerceOutcomeLabel(pull?.outcome) ||
+        "Yes"
+      );
+    }
+  }
+
+  // Last resort: sole non-empty label on the tape.
+  const uniq = [...new Set([...fromTape.values()])];
+  if (uniq.length === 1) return uniq[0];
+  return "";
+}
+
 /**
  * @param {import("@/lib/polymarketLive/polymarketPublicSearch").PolymarketPublicSearchSuggestion | null | undefined} suggestion
  * @returns {PolymarketOrderbooksMarketRef | null}
