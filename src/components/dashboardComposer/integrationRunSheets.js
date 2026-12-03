@@ -16,6 +16,13 @@ export function asDate(value) {
 export function displayCell(value, column) {
   const type = column?.type;
   if (value == null || value === "") return "";
+  if (typeof value === "object") {
+    const row = /** @type {Record<string, unknown>} */ (Array.isArray(value) ? value[0] : value);
+    if (!row || typeof row !== "object") return "";
+    const label = row.title ?? row.name ?? row.outcome ?? row.label ?? "";
+    const text = String(label ?? "").trim();
+    return text && text !== "[object Object]" ? text : "";
+  }
   if (type === "boolean") return value === true || value === "true" || value === "True" ? "Yes" : "No";
   if (type === "date") {
     const date = asDate(value);
@@ -33,7 +40,8 @@ export function displayCell(value, column) {
     }
     return String(Math.round(n * 10000) / 10000);
   }
-  return String(value);
+  const text = String(value);
+  return text === "[object Object]" ? "" : text;
 }
 
 export function displayMatrix(columns, rows) {

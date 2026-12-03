@@ -24,12 +24,24 @@ export const POLYMARKET_FILL_AMOUNTS = new Set(["maker_amount", "taker_amount", 
  * @returns {string[]}
  */
 export function marketOutcomes(value) {
-  if (Array.isArray(value)) return value.map((item) => String(item ?? "").trim()).filter(Boolean);
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => {
+        if (item != null && typeof item === "object" && !Array.isArray(item)) {
+          const row = /** @type {Record<string, unknown>} */ (item);
+          const label = row.title ?? row.name ?? row.outcome ?? row.label ?? "";
+          return String(label ?? "").trim();
+        }
+        const text = String(item ?? "").trim();
+        return text === "[object Object]" ? "" : text;
+      })
+      .filter(Boolean);
+  }
   const raw = String(value ?? "").trim();
-  if (!raw) return [];
+  if (!raw || raw === "[object Object]") return [];
   try {
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return parsed.map((item) => String(item ?? "").trim()).filter(Boolean);
+    if (Array.isArray(parsed)) return marketOutcomes(parsed);
   } catch {
     // Some exports keep the list unquoted.
   }
@@ -37,7 +49,7 @@ export function marketOutcomes(value) {
     .replace(/^\[|\]$/g, "")
     .split(",")
     .map((item) => item.trim().replace(/^["']|["']$/g, ""))
-    .filter(Boolean);
+    .filter((item) => item && item !== "[object Object]");
 }
 
 function units(value) {

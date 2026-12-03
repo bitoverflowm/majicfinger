@@ -70,6 +70,7 @@ export async function runPolymarketTradeHistory({ meta, plan, canvas, close, acc
             ...(lake ? { lake: "polymarket" } : {}),
             ticker: handle,
             tokens: meta.tokenIds,
+            ...(Array.isArray(meta.outcomes) && meta.outcomes.length ? { outcomes: meta.outcomes.map(String).filter(Boolean) } : {}),
             table: pulled.table,
             limit,
             recipe: RECIPE_POLYMARKET_TRADE_HISTORY,

@@ -241,27 +241,71 @@ export function parseTokenIdList(value) {
 }
 
 /**
+ * Human outcome label for sheet cells / WS rows. Never returns "[object Object]".
+ * Objects may carry title/name/outcome/label; JSON strings are parsed when needed.
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function coerceOutcomeLabel(value) {
+  if (value == null || value === "") return "";
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text || text === "[object Object]") return "";
+    if ((text.startsWith("[") || text.startsWith("{")) && (text.endsWith("]") || text.endsWith("}"))) {
+      try {
+        return coerceOutcomeLabel(JSON.parse(text));
+      } catch {
+        return "";
+      }
+    }
+    return text;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const label = coerceOutcomeLabel(item);
+      if (label) return label;
+    }
+    return "";
+  }
+  if (typeof value === "object") {
+    const row = /** @type {Record<string, unknown>} */ (value);
+    return coerceOutcomeLabel(
+      row.title ?? row.name ?? row.outcome ?? row.label ?? row.yes_sub_title ?? row.groupItemTitle ?? "",
+    );
+  }
+  return "";
+}
+
+/**
  * @param {unknown} value
  * @returns {string[]}
  */
 export function parseOutcomeList(value) {
   if (value == null) return [];
   if (Array.isArray(value)) {
-    return value.map((v) => String(v ?? "").trim()).filter(Boolean);
+    return value.map((v) => coerceOutcomeLabel(v)).filter(Boolean);
+  }
+  if (typeof value === "object") {
+    const label = coerceOutcomeLabel(value);
+    return label ? [label] : [];
   }
   const s = String(value).trim();
-  if (!s) return [];
+  if (!s || s === "[object Object]") return [];
   try {
     const parsed = JSON.parse(s);
     if (Array.isArray(parsed)) {
-      return parsed.map((v) => String(v ?? "").trim()).filter(Boolean);
+      return parsed.map((v) => coerceOutcomeLabel(v)).filter(Boolean);
     }
+    const label = coerceOutcomeLabel(parsed);
+    if (label) return [label];
   } catch {
     /* csv */
   }
   return s
     .split(",")
-    .map((part) => part.trim())
+    .map((part) => coerceOutcomeLabel(part))
     .filter(Boolean);
 }
 

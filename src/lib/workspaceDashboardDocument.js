@@ -105,6 +105,25 @@ function cleanTokenList(tokens) {
   return out;
 }
 
+/** Outcome labels may arrive as plain strings or { title|name|outcome|label }. */
+function cleanOutcomeList(values) {
+  if (!Array.isArray(values)) return [];
+  const out = [];
+  for (const value of values) {
+    let text = "";
+    if (value != null && typeof value === "object" && !Array.isArray(value)) {
+      const row = /** @type {Record<string, unknown>} */ (value);
+      text = cleanText(row.title ?? row.name ?? row.outcome ?? row.label ?? "", 80).trim();
+    } else {
+      text = cleanText(value, 80).trim();
+    }
+    if (!text || text === "[object Object]" || out.includes(text)) continue;
+    out.push(text);
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
 function cleanTickerList(value) {
   if (!Array.isArray(value)) return [];
   return value.map((item) => cleanText(item, 80).trim()).filter(Boolean).slice(0, 40);
@@ -279,6 +298,7 @@ function cleanPull(pull) {
   const table = cleanText(pull.table, 40).trim();
   const ticker = cleanText(pull.ticker, 180).trim();
   const tokens = cleanTokenList(pull.tokens);
+  const outcomes = cleanOutcomeList(pull.outcomes);
   const eventTicker = cleanText(pull.eventTicker, 80).trim();
   const seriesTicker = cleanText(pull.seriesTicker, 80).trim();
   const eventTickers = cleanTickerList(pull.eventTickers);
@@ -309,6 +329,7 @@ function cleanPull(pull) {
     ...(marketTitle ? { marketTitle } : {}),
     ...(side ? { side } : {}),
     ...(tokens.length ? { tokens } : {}),
+    ...(outcomes.length ? { outcomes } : {}),
     ...(eventTicker ? { eventTicker } : {}),
     ...(seriesTicker ? { seriesTicker } : {}),
     ...(eventTickers.length ? { eventTickers } : {}),
@@ -316,8 +337,8 @@ function cleanPull(pull) {
     ...(limit > 0 ? { limit: Math.min(limit, MAX_SAVED_ROWS) } : {}),
     ...(pull.closed === true || pull.closed === false ? { closed: pull.closed === true } : {}),
     ...(pull.acceptingOrders === true || pull.acceptingOrders === false ? { acceptingOrders: pull.acceptingOrders } : {}),
-    ...(outcome ? { outcome } : {}),
-    ...(quoteOutcome ? { quoteOutcome } : {}),
+    ...(outcome && outcome !== "[object Object]" ? { outcome } : {}),
+    ...(quoteOutcome && quoteOutcome !== "[object Object]" ? { quoteOutcome } : {}),
     ...(tokenId ? { tokenId } : {}),
     ...(conditionId ? { conditionId } : {}),
     ...(historyMode === "lifetime" ? { historyMode } : {}),

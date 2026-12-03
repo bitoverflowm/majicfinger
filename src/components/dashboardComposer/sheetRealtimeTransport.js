@@ -12,6 +12,7 @@ import {
 import { flattenKalshiLiveCandlestickGroups } from "@/lib/kalshiLive/normalizeCandlestickRow";
 import { normalizeKalshiLiveOrderbook } from "@/lib/kalshiLive/normalizeOrderbookRow";
 import { normalizeKalshiLiveTradeRow } from "@/lib/kalshiLive/normalizeTradeRow";
+import { coerceOutcomeLabel, parseOutcomeList } from "@/lib/polymarketLive/orderbooksCompose";
 import {
   appendLiveCells,
   appendLiveRecords,
@@ -398,13 +399,14 @@ async function hydratePolymarketTradeHistory(block, signal, onProgress) {
   const { planTradeSources, pullPolymarketTradeHistory, toMs } = await import(
     "@/components/dashboardComposer/recipes/polymarketTradeHistorySource"
   );
+  const outcomes = parseOutcomeList(block?.pull?.outcomes || block?.enrichment?.detail?.outcomes);
   const meta = {
     conditionId: condition,
     marketId: block?.enrichment?.detail?.marketId || "",
     title: String(block?.title || "").replace(/^Trades\s*·\s*/i, "").replace(/^Polymarket\s*·\s*/i, "").trim(),
     slug: String(block?.pull?.ticker || "").trim(),
     tokenIds: Array.isArray(block?.pull?.tokens) ? block.pull.tokens.map(String) : [],
-    outcomes: ["Yes", "No"],
+    outcomes: outcomes.length ? outcomes : ["Yes", "No"],
     openMs: toMs(block?.pull?.openAt) || 0,
     closeMs: toMs(block?.pull?.closeAt) || 0,
     closed: Boolean(block?.pull?.closed),
@@ -491,13 +493,19 @@ function startPolymarketSocket(block, def, handlers) {
   };
   ws.onmessage = (event) => {
     if (stopped || event.data === "PONG") return;
-    let msg;
+    let payload;
     try {
-      msg = JSON.parse(event.data);
+      payload = JSON.parse(event.data);
     } catch {
       return;
     }
-    const records = polymarketRecords(def.endpoint, msg, block);
+    const messages = Array.isArray(payload) ? payload : [payload];
+    /** @type {object[]} */
+    const records = [];
+    for (const msg of messages) {
+      if (!msg || typeof msg !== "object" || Array.isArray(msg)) continue;
+      records.push(...polymarketRecords(def.endpoint, msg, block, history));
+    }
     if (!records.length) return;
     const projected = liveRecordsFromRows(block.columns, records);
     if (tradeFeed) {
@@ -537,26 +545,28 @@ function startPolymarketSocket(block, def, handlers) {
 }
 
 /** Map WS asset_id → outcome label using pull tokens / stamped history rows. */
-function polymarketOutcomeForAsset(block, assetId) {
+function polymarketOutcomeForAsset(block, assetId, rows) {
   const id = String(assetId || "").trim();
   if (!id) return "";
-  const named = String(block?.pull?.outcome || block?.pull?.quoteOutcome || "").trim();
+  const named = coerceOutcomeLabel(block?.pull?.outcome || block?.pull?.quoteOutcome);
   const tokens = Array.isArray(block?.pull?.tokens)
     ? block.pull.tokens.map((token) => String(token || "").trim()).filter(Boolean)
     : [];
   if (named && tokens.length === 1 && tokens[0] === id) return named;
-  const outcomes = Array.isArray(block?.pull?.outcomes)
-    ? block.pull.outcomes.map(String)
-    : Array.isArray(block?.enrichment?.detail?.outcomes)
-      ? block.enrichment.detail.outcomes.map(String)
-      : [];
+  const outcomes = parseOutcomeList(
+    Array.isArray(block?.pull?.outcomes) && block.pull.outcomes.length
+      ? block.pull.outcomes
+      : block?.enrichment?.detail?.outcomes,
+  );
   if (tokens.length && outcomes.length) {
     const index = tokens.findIndex((token) => token === id);
-    if (index >= 0 && outcomes[index]) return String(outcomes[index]).trim();
+    const label = coerceOutcomeLabel(outcomes[index]);
+    if (index >= 0 && label) return label;
   }
-  for (const row of Array.isArray(block?.records) ? block.records : []) {
+  const tape = Array.isArray(rows) && rows.length ? rows : Array.isArray(block?.records) ? block.records : [];
+  for (const row of tape) {
     const token = String(row?.token_id || row?.asset_id || "").trim();
-    const outcome = String(row?.outcome || "").trim();
+    const outcome = coerceOutcomeLabel(row?.outcome);
     if (token === id && outcome) return outcome;
   }
   return named || "";
@@ -577,8 +587,8 @@ function polymarketTradeTimestampMs(msg) {
  * Normalize Polymarket WS events onto the same sheet columns as `tradeSheetRow` history
  * (observed_at, outcome, token_id, timestamp, …).
  */
-function polymarketRecords(endpoint, msg, block) {
-  if (!msg || typeof msg !== "object") return [];
+function polymarketRecords(endpoint, msg, block, rows) {
+  if (!msg || typeof msg !== "object" || Array.isArray(msg)) return [];
   const at = msg.timestamp ? Number(msg.timestamp) : Date.now();
   const time = new Date(Number.isFinite(at) ? (at > 1e12 ? at : at * 1000) : Date.now()).toLocaleTimeString();
   if (endpoint === "price_change" && msg.event_type === "price_change" && Array.isArray(msg.price_changes)) {
@@ -605,7 +615,7 @@ function polymarketRecords(endpoint, msg, block) {
         side: msg.side,
         timestamp: String(seconds),
         observed_at: new Date(ms).toISOString(),
-        outcome: polymarketOutcomeForAsset(block, assetId),
+        outcome: polymarketOutcomeForAsset(block, assetId, rows),
         time,
       },
     ];

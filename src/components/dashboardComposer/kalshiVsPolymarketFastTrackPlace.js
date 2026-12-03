@@ -492,11 +492,22 @@ export async function placeKalshiVsPolymarketFastTrack({
       )
         .map(String)
         .filter(Boolean);
-      const polyOutcomes = Array.isArray(item.pick?.outcomes)
-        ? item.pick.outcomes.map(String)
-        : Array.isArray(polyPick?.outcomes)
-          ? polyPick.outcomes.map(String)
-          : [];
+      const polyOutcomes = (
+        Array.isArray(item.pick?.outcomes) && item.pick.outcomes.length
+          ? item.pick.outcomes
+          : Array.isArray(polyPick?.outcomes)
+            ? polyPick.outcomes
+            : []
+      )
+        .map((label) => {
+          if (label != null && typeof label === "object" && !Array.isArray(label)) {
+            const row = /** @type {Record<string, unknown>} */ (label);
+            return String(row.title ?? row.name ?? row.outcome ?? row.label ?? "").trim();
+          }
+          const text = String(label ?? "").trim();
+          return text === "[object Object]" ? "" : text;
+        })
+        .filter(Boolean);
       const conditionId = String(item.pick?.conditionId || polyPick?.conditionId || "").trim();
       await stageSheet({
         id,

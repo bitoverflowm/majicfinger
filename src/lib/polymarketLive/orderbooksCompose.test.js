@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 
 import {
+  coerceOutcomeLabel,
   expandOrderBookSummaryToRows,
   normalizePolymarketOrderbooksComposeState,
   normalizePolymarketOrderbooksSide,
   orderbooksMarketRefFromSuggestion,
+  parseOutcomeList,
   parseTokenIdList,
 } from "./orderbooksCompose.js";
 
@@ -28,6 +30,15 @@ test("orderbooks side normalizes", () => {
 test("parseTokenIdList accepts json string and csv", () => {
   assert.deepEqual(parseTokenIdList('["111","222"]'), ["111", "222"]);
   assert.deepEqual(parseTokenIdList("111, 222"), ["111", "222"]);
+});
+
+test("coerceOutcomeLabel never returns [object Object]", () => {
+  assert.equal(coerceOutcomeLabel({ name: "Yes" }), "Yes");
+  assert.equal(coerceOutcomeLabel({ title: "Marine Le Pen" }), "Marine Le Pen");
+  assert.equal(coerceOutcomeLabel("[object Object]"), "");
+  assert.equal(coerceOutcomeLabel({}), "");
+  assert.deepEqual(parseOutcomeList([{ name: "Yes" }, { name: "No" }]), ["Yes", "No"]);
+  assert.deepEqual(parseOutcomeList('["Yes","No"]'), ["Yes", "No"]);
 });
 
 test("compose defaults include side and meta layout", () => {

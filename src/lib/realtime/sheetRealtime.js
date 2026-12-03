@@ -397,7 +397,13 @@ export function liveRecordsFromRows(columns, rows) {
         const value = recordValue(row, column);
         if (typeof value === "number" && Number.isFinite(value)) record[id] = value;
         else if (typeof value === "boolean") record[id] = value;
-        else if (typeof value === "string" && value.trim()) record[id] = value;
+        else if (typeof value === "string" && value.trim() && value.trim() !== "[object Object]") record[id] = value.trim();
+        else if (value && typeof value === "object") {
+          const obj = /** @type {Record<string, unknown>} */ (Array.isArray(value) ? value[0] : value);
+          const label = obj && typeof obj === "object" ? obj.title ?? obj.name ?? obj.outcome ?? obj.label ?? "" : "";
+          const text = String(label ?? "").trim();
+          if (text && text !== "[object Object]") record[id] = text;
+        }
       }
       return record;
     })
@@ -473,6 +479,13 @@ function titleCase(id) {
 
 function formatLiveCell(value, column) {
   if (value == null || value === "") return "";
+  if (typeof value === "object") {
+    const row = /** @type {Record<string, unknown>} */ (Array.isArray(value) ? value[0] : value);
+    if (!row || typeof row !== "object") return "";
+    const label = row.title ?? row.name ?? row.outcome ?? row.label ?? "";
+    const text = String(label ?? "").trim();
+    return text && text !== "[object Object]" ? text : "";
+  }
   if (typeof value === "boolean" || column?.type === "boolean") return value === true || value === "true" ? "Yes" : "No";
   if (column?.type === "date" || column?.type === "timestamp") {
     const date = asDate(value);
@@ -483,7 +496,8 @@ function formatLiveCell(value, column) {
     if (!Number.isFinite(n)) return String(value);
     return formatPrice(n);
   }
-  return String(value);
+  const text = String(value);
+  return text === "[object Object]" ? "" : text;
 }
 
 function formatPrice(value) {
