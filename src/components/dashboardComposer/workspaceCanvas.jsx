@@ -58,7 +58,7 @@ import { CrossVenueMarketSummarySheetBody } from "@/components/dashboardComposer
 import { Switch } from "@/components/ui/switch";
 import { defaultOrderBookCharts, isOrderBookSheet } from "@/components/dashboardComposer/orderBookLadder";
 import { columnKey, describeSheet } from "@/lib/visualizations/datasetDescriptor";
-import { chartSpecsForSheet } from "@/lib/visualizations/sheetCharts";
+import { chartSpecsForSheet, isMarketCardSheet, presentationForRunSheet } from "@/lib/visualizations/sheetCharts";
 import { hasVisualTable, resolveVisualization, visualPresentationLabel } from "@/lib/visualizations/presetRegistry";
 import { layoutRunCharts, layoutRunSheets } from "@/components/dashboardComposer/integrationRunSheets";
 import {
@@ -1158,6 +1158,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         const sameData = columnKey(prior.columns) === columnKey(block.columns) && (prior.rowCount || 0) === (block.rowCount || 0);
         const filled = sameData && (block.records?.length || 0) > (prior.records?.length || 0);
         const { filling: _priorFilling, ...settledPrior } = prior;
+        const presentation = presentationForRunSheet(block) || presentationForRunSheet(prior);
         return {
           ...(sameData ? settledPrior : block),
           ...(filled ? { records: block.records, cells: block.cells } : {}),
@@ -1175,7 +1176,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           ...(block.table ? { table: block.table } : {}),
           ...(block.title ? { title: block.title } : {}),
           ...(block.filling ? { filling: block.filling } : {}),
-          ...(block.presentation ? { presentation: block.presentation } : {}),
+          ...(presentation ? { presentation } : {}),
           ...(block.visualReady ? { visualReady: block.visualReady } : {}),
           ...(block.enrichment ? { enrichment: block.enrichment } : {}),
         };
@@ -2121,7 +2122,7 @@ function SheetBlockBody({ block, onChange, booting }) {
   const shownCount = shownRowCount(view);
   const label = useTradeSheetLabel(usesHistoricalTradeSheet(block) ? block.id : "", shownCount);
   const dataset = booting ? null : describeSheet(view);
-  const marketCard = block.presentation === "market-card";
+  const marketCard = isMarketCardSheet(block) || isMarketCardSheet(view);
   const visual = !marketCard && block.presentation === "visual" && hasVisualTable(dataset);
   if (marketCard) {
     return (

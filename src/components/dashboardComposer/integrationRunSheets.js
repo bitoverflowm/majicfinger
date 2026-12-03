@@ -1,4 +1,5 @@
 import { stampDataset } from "@/lib/visualizations/datasetDescriptor";
+import { presentationForRunSheet } from "@/lib/visualizations/sheetCharts";
 
 export function asDate(value) {
   if (value == null || value === "") return null;
@@ -159,6 +160,7 @@ export function layoutRunSheets(sheets, options = {}) {
     const depth = branch === 3 ? 3 : branch === 2 ? 2 : branch === 1 ? 1 : 0;
     const inset = nest * depth;
     const childW = Math.max(280, Math.floor((fullW - inset - gap) / 2));
+    const presentation = presentationForRunSheet(sheet);
     const block = {
       id: sheet.id || newId("run"),
       type: "sheet",
@@ -180,7 +182,7 @@ export function layoutRunSheets(sheets, options = {}) {
       ...(sheet.query ? { query: sheet.query } : {}),
       ...(sheet.provenance ? { provenance: sheet.provenance } : {}),
       ...(sheet.filling ? { filling: sheet.filling } : {}),
-      ...(sheet.presentation ? { presentation: sheet.presentation } : {}),
+      ...(presentation ? { presentation } : {}),
       ...(sheet.enrichment ? { enrichment: sheet.enrichment } : {}),
       pulledAt: Number(sheet.pulledAt) || Date.now(),
     };

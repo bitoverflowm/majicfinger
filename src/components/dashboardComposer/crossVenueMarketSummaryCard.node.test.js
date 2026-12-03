@@ -7,7 +7,8 @@ import {
   summaryRowFromMarket,
 } from "./crossVenueMarketSummaryData.js";
 import { normalizeTradeRowForShadcnLine } from "./sheetTradeLineNormalize.js";
-import { chartSpecsForSheet } from "@/lib/visualizations/sheetCharts.js";
+import { chartSpecsForSheet, isMarketCardSheet, presentationForRunSheet } from "@/lib/visualizations/sheetCharts.js";
+import { sanitizeWorkspaceDashboard } from "@/lib/workspaceDashboardDocument.js";
 
 const kalshi = crossVenueSummaryMarketFromParts({
   venue: "kalshi",
@@ -110,6 +111,50 @@ assert.deepEqual(
   [],
   "summary cards stay on the sheet body",
 );
+
+assert.equal(
+  isMarketCardSheet({ presentation: "market-card", table: "market-summary" }),
+  true,
+);
+assert.equal(
+  isMarketCardSheet({ pull: { chartView: "market-summary", table: "market-summary", ticker: "KX" } }),
+  true,
+  "pull.chartView alone still marks a summary card",
+);
+assert.equal(presentationForRunSheet({ table: "market-summary" }), "market-card");
+assert.equal(presentationForRunSheet({ presentation: "visual", table: "trades" }), "visual");
+
+// Dashboard sanitize used to drop presentation: "market-card" → Glide on reload.
+{
+  const saved = sanitizeWorkspaceDashboard({
+    tabs: [{ id: "welcome", name: "Welcome" }],
+    blocks: {
+      welcome: [
+        {
+          id: "run-xvenue-summary-kalshi",
+          type: "sheet",
+          title: "Kalshi · Will Trump win?",
+          presentation: "market-card",
+          table: "market-summary",
+          integrationId: "kalshiLive",
+          columns: CROSS_VENUE_SUMMARY_COLUMNS,
+          records: [row],
+          pull: {
+            table: "market-summary",
+            ticker: "KXPRES-26-DJT",
+            chartView: "market-summary",
+            venue: "kalshi",
+          },
+        },
+      ],
+    },
+  });
+  const block = saved.blocks.welcome[0];
+  assert.equal(block.presentation, "market-card");
+  assert.equal(block.pull.chartView, "market-summary");
+  assert.equal(block.pull.venue, "kalshi");
+  assert.equal(isMarketCardSheet(block), true);
+}
 
 assert.deepEqual(
   chartSpecsForSheet({

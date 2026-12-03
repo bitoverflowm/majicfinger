@@ -292,6 +292,10 @@ function cleanPull(pull) {
   const openAt = cleanTime(pull.openAt);
   const closeAt = cleanTime(pull.closeAt);
   const streamSymbol = pull.mode === "stream" ? cleanText(pull.symbol, 40).trim().toLowerCase() : "";
+  const chartView = isSavedChartView(pull.chartView) ? String(pull.chartView) : "";
+  const venue = cleanText(pull.venue, 40).trim().toLowerCase();
+  const tokenId = cleanText(pull.tokenId || pull.token_id, 120).trim();
+  const quoteOutcome = cleanText(pull.quoteOutcome, 80).trim();
   if (!table || (!lake && !ticker && !tokens.length && !eventTicker && !seriesTicker && !eventTickers.length && !seriesTickers.length && !wallet && !streamSymbol)) {
     return null;
   }
@@ -311,6 +315,10 @@ function cleanPull(pull) {
     ...(pull.closed === true || pull.closed === false ? { closed: pull.closed === true } : {}),
     ...(pull.acceptingOrders === true || pull.acceptingOrders === false ? { acceptingOrders: pull.acceptingOrders } : {}),
     ...(outcome ? { outcome } : {}),
+    ...(quoteOutcome ? { quoteOutcome } : {}),
+    ...(tokenId ? { tokenId } : {}),
+    ...(chartView ? { chartView } : {}),
+    ...(venue === "kalshi" || venue === "polymarket" ? { venue } : {}),
     ...(status ? { status } : {}),
     ...(wallet ? { address: wallet } : {}),
     ...(wallet && pull.kind === "profile" ? { kind: "profile" } : {}),
@@ -489,7 +497,11 @@ function cleanBlock(block) {
     ...(query ? { query } : {}),
     ...(provenance ? { provenance } : {}),
     ...(chart ? { chart } : {}),
-    ...(block.presentation === "visual" || block.presentation === "sheet" ? { presentation: block.presentation } : {}),
+    ...(block.presentation === "visual" ||
+    block.presentation === "sheet" ||
+    block.presentation === "market-card"
+      ? { presentation: block.presentation }
+      : {}),
     ...(block.visualReady ? { visualReady: true } : {}),
     ...(Array.isArray(block.visualHidden) && block.visualHidden.length
       ? { visualHidden: block.visualHidden.slice(0, 12).map((id) => cleanText(id, 40)).filter(Boolean) }

@@ -9,6 +9,29 @@ import { isPriceStreamSheet } from "@/lib/priceStreams";
 const SHEET_ONLY = new Set(["", "table", "activity", "scatter", "visual-table"]);
 
 /**
+ * Place Kalshi/Poly market summaries render Markets Terminal MarketStatsCard
+ * instead of Glide. Prefer stamped `presentation`; fall back to pull/table.
+ * @param {object | null | undefined} sheet
+ */
+export function isMarketCardSheet(sheet) {
+  if (!sheet || typeof sheet !== "object") return false;
+  if (String(sheet.presentation || "").trim() === "market-card") return true;
+  if (String(sheet.pull?.chartView || "").trim() === "market-summary") return true;
+  const tableId = String(sheet.table || sheet.pull?.table || "").trim();
+  return tableId === "market-summary";
+}
+
+/**
+ * Presentation to stamp when laying out a run sheet (keeps summary cards rich).
+ * @param {object | null | undefined} sheet
+ */
+export function presentationForRunSheet(sheet) {
+  const presentation = String(sheet?.presentation || "").trim();
+  if (presentation) return presentation;
+  return isMarketCardSheet(sheet) ? "market-card" : "";
+}
+
+/**
  * The default chart blocks for one sheet.
  * Activity and order books open their pair. A table-only sheet opens none.
  * @param {object | null | undefined} sheet
@@ -24,7 +47,7 @@ export function chartSpecsForSheet(sheet, forcedView) {
   const base = String(sheet?.title || "Sheet").replace(/\s+chart$/, "").trim() || "Sheet";
   const requested = String(forcedView || sheet?.pull?.chartView || "").trim();
   // Markets Terminal summary cards live on the sheet body (presentation), not as chart blocks.
-  if (sheet?.presentation === "market-card" || requested === "market-summary") {
+  if (isMarketCardSheet(sheet) || requested === "market-summary") {
     return [];
   }
   if ((!requested && isPriceStreamSheet(sheet)) || requested === "liveline") {
