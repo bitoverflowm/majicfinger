@@ -191,7 +191,8 @@ function FormulaBar({ phase, typed, runKey }: { phase: number; typed: number; ru
           </>
         ) : (
           <span className="truncate">
-            <span className="text-[#2f6fed]">SUM</span>(Contracts) · <span className="text-[#a855f7]">AVERAGE</span>(Size)
+            <span className="text-[#2f6fed]">SUM</span>(Contracts) · <span className="text-[#a855f7]">SUMIF</span>
+            {`(Outcome,"yes",Size)`} · % · ×
           </span>
         )}
       </div>

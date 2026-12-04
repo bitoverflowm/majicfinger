@@ -212,6 +212,9 @@ export function calculationCellReferences(formula, { sheetId, columns, cells, ro
 
 export const CALCULATION_FORMULA_EXAMPLES = [
   "= SUM(Size)",
+  "= Price * Size",
+  "= Size / SUM(Size)",
+  "= SUMIF('Trades'!Outcome,\"yes\",'Trades'!Size)",
   "= SUM(Size WHERE Outcome = B1)",
-  "= SUM(Price * Size WHERE Outcome = B1)",
+  "= XLOOKUP(B1,'Trades'!Ticker,'Trades'!Size,\"\")",
 ];

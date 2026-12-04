@@ -6,42 +6,91 @@
  */
 
 export const FORMULA_FUNCTIONS = [
-  { name: "SUM", format: "SUM(value1, value2, ...)", description: "Adds every value you list." },
-  { name: "AVERAGE", format: "AVERAGE(value1, value2, ...)", description: "Average of the values you list." },
-  { name: "MIN", format: "MIN(value1, value2, ...)", description: "The smallest value." },
-  { name: "MAX", format: "MAX(value1, value2, ...)", description: "The largest value." },
-  { name: "ROUND", format: "ROUND(value, digits)", description: "Rounds a value. Digits is optional and defaults to 0." },
-  { name: "ABS", format: "ABS(value)", description: "Turns a negative value positive." },
-  { name: "IF", format: "IF(condition, when true, when false)", description: "Returns one result when the condition is true, and the other when it is false." },
-  { name: "AND", format: "AND(condition1, condition2, ...)", description: "True only when every condition is true." },
-  { name: "OR", format: "OR(condition1, condition2, ...)", description: "True when any condition is true." },
-  { name: "NOT", format: "NOT(condition)", description: "Flips true and false." },
-  { name: "CONCAT", format: "CONCAT(value1, value2, ...)", description: "Joins text into one value." },
+  { name: "SUM", format: "SUM(value1, value2, ...)", description: "Adds every value you list.", category: "Math" },
+  { name: "AVERAGE", format: "AVERAGE(value1, value2, ...)", description: "Average of the values you list.", category: "Math" },
+  { name: "MIN", format: "MIN(value1, value2, ...)", description: "The smallest value.", category: "Math" },
+  { name: "MAX", format: "MAX(value1, value2, ...)", description: "The largest value.", category: "Math" },
+  { name: "ROUND", format: "ROUND(value, digits)", description: "Rounds a value. Digits is optional and defaults to 0.", category: "Math" },
+  { name: "ABS", format: "ABS(value)", description: "Turns a negative value positive.", category: "Math" },
+  { name: "IF", format: "IF(condition, when true, when false)", description: "Returns one result when the condition is true, and the other when it is false.", category: "Logic" },
+  { name: "AND", format: "AND(condition1, condition2, ...)", description: "True only when every condition is true.", category: "Logic" },
+  { name: "OR", format: "OR(condition1, condition2, ...)", description: "True when any condition is true.", category: "Logic" },
+  { name: "NOT", format: "NOT(condition)", description: "Flips true and false.", category: "Logic" },
+  { name: "CONCAT", format: "CONCAT(value1, value2, ...)", description: "Joins text into one value.", category: "Text" },
 ];
 
 /**
- * Showcase-only Excel-style names (Formualizer / help landing). Not wired into the
- * legacy columnFormula parser — keep WHERE sugar until P5 migrates.
+ * Showcase Excel-style names (Formualizer / Equations help). Not wired into the
+ * legacy columnFormula parser — WHERE sugar stays supported until P5 migrates.
+ * Prefer click-as-pointer refs in examples: 'Sheet'!Column.
  */
 export const FORMULA_CATALOG_EXTRA = [
-  { name: "SUMIF", format: "SUMIF(range, criteria, sum_range)", description: "Adds values that match a condition — prefer this over Lychee WHERE sugar on the Formualizer path." },
-  { name: "COUNTIF", format: "COUNTIF(range, criteria)", description: "Counts cells that match a condition." },
-  { name: "PRODUCT", format: "PRODUCT(value1, value2, ...)", description: "Multiplies the values you list." },
-  { name: "PERCENT", format: "A1/B1", description: "Share or rate: divide part by whole (format the cell as % in the sheet UI when needed)." },
-  { name: "GROUP", format: "SUMIF(group_col, group, value_col)", description: "Group-related totals: one SUMIF (or COUNTIF) per group key." },
+  // Math & aggregates
+  { name: "PRODUCT", format: "PRODUCT(value1, value2, ...)", description: "Multiplies the values you list.", category: "Math" },
+  { name: "SUMPRODUCT", format: "SUMPRODUCT(array1, array2, ...)", description: "Multiplies matching items across ranges, then adds the products (handy for Price × Size).", category: "Math" },
+  { name: "COUNT", format: "COUNT(value1, value2, ...)", description: "Counts how many of the values are numbers.", category: "Math" },
+  { name: "COUNTA", format: "COUNTA(value1, value2, ...)", description: "Counts non-blank cells.", category: "Math" },
+  { name: "MOD", format: "MOD(number, divisor)", description: "Remainder after division.", category: "Math" },
+  { name: "POWER", format: "POWER(number, power)", description: "Raises a number to a power (same idea as ^).", category: "Math" },
+  { name: "SQRT", format: "SQRT(number)", description: "Square root.", category: "Math" },
+  { name: "INT", format: "INT(number)", description: "Rounds down to the nearest integer.", category: "Math" },
+  // Conditional / group-by style
+  { name: "SUMIF", format: "SUMIF(range, criteria, sum_range)", description: "Adds values that match a condition — prefer this over Lychee WHERE sugar on the Formualizer path.", category: "Conditional" },
+  { name: "SUMIFS", format: "SUMIFS(sum_range, criteria_range1, criteria1, …)", description: "Adds values that match every condition you list.", category: "Conditional" },
+  { name: "COUNTIF", format: "COUNTIF(range, criteria)", description: "Counts cells that match a condition.", category: "Conditional" },
+  { name: "COUNTIFS", format: "COUNTIFS(criteria_range1, criteria1, …)", description: "Counts rows that match every condition you list.", category: "Conditional" },
+  { name: "AVERAGEIF", format: "AVERAGEIF(range, criteria, average_range)", description: "Averages values that match a condition.", category: "Conditional" },
+  { name: "AVERAGEIFS", format: "AVERAGEIFS(average_range, criteria_range1, criteria1, …)", description: "Averages values that match every condition you list.", category: "Conditional" },
+  { name: "GROUP", format: "SUMIF('Trades'!Outcome,\"yes\",'Trades'!Size)", description: "Group-related totals: one SUMIF (or COUNTIF) per group key — click the group column and the value column into the formula.", category: "Conditional" },
+  // Logic extras
+  { name: "IFS", format: "IFS(condition1, value1, …)", description: "Returns the value for the first true condition.", category: "Logic" },
+  { name: "IFERROR", format: "IFERROR(value, when_error)", description: "Returns a fallback when the inner formula errors.", category: "Logic" },
+  { name: "SWITCH", format: "SWITCH(expression, value1, result1, …)", description: "Picks a result that matches the expression.", category: "Logic" },
+  // Lookup / spill
+  { name: "XLOOKUP", format: "XLOOKUP(lookup_value, lookup_array, return_array, [if_not_found])", description: "Looks up a key and returns the aligned value (preferred over VLOOKUP).", category: "Lookup" },
+  { name: "VLOOKUP", format: "VLOOKUP(lookup_value, table_array, col_index, [range_lookup])", description: "Classic vertical lookup; prefer XLOOKUP when you can.", category: "Lookup" },
+  { name: "FILTER", format: "FILTER(array, include, [if_empty])", description: "Returns only rows that match a condition (spills).", category: "Lookup" },
+  { name: "UNIQUE", format: "UNIQUE(array)", description: "Distinct values from a range (spills).", category: "Lookup" },
+  { name: "SORT", format: "SORT(array, [sort_index], [sort_order])", description: "Sorts a range or FILTER/UNIQUE result (spills).", category: "Lookup" },
+  // Text
+  { name: "TEXTJOIN", format: "TEXTJOIN(delimiter, ignore_empty, text1, …)", description: "Joins text with a delimiter between pieces.", category: "Text" },
+  { name: "LEFT", format: "LEFT(text, [num_chars])", description: "First characters of a text value.", category: "Text" },
+  { name: "RIGHT", format: "RIGHT(text, [num_chars])", description: "Last characters of a text value.", category: "Text" },
+  { name: "MID", format: "MID(text, start, num_chars)", description: "A slice of text starting at a position.", category: "Text" },
+  { name: "LEN", format: "LEN(text)", description: "Number of characters.", category: "Text" },
+  { name: "TRIM", format: "TRIM(text)", description: "Strips extra spaces.", category: "Text" },
+  { name: "UPPER", format: "UPPER(text)", description: "Uppercase.", category: "Text" },
+  { name: "LOWER", format: "LOWER(text)", description: "Lowercase.", category: "Text" },
 ];
+
+/** Ordered category labels for Equations help / Function dock. */
+export const FORMULA_CATALOG_CATEGORIES = ["Math", "Conditional", "Logic", "Lookup", "Text", "Patterns"];
 
 const FUNCTIONS = new Set(FORMULA_FUNCTIONS.map((item) => item.name));
 
+/**
+ * Full help catalog: built-in parser functions + Formualizer showcase extras.
+ * Arithmetic / percentage / WHERE patterns live in FORMULA_REFERENCE_NOTES.
+ */
+export function listFormulaEquationsCatalog() {
+  return [...FORMULA_FUNCTIONS, ...FORMULA_CATALOG_EXTRA];
+}
+
 export const FORMULA_REFERENCE_NOTES = [
-  { format: "Yes price + No price", description: "Uses the named column on this row. Names match the sheet, not A1 or B1." },
-  { format: "Yes price[2]", description: "One cell. The number is the row on the left of the sheet." },
-  { format: "B2", description: "Same as B[2] when the column is named with letters, like A / B / C." },
-  { format: "'Other sheet'!Yes price", description: "A column on another sheet in this preview, or a sheet already on the dashboard." },
-  { format: "'Other sheet'!Yes price[2]", description: "One cell on another sheet." },
-  { format: "SUM(Size WHERE Outcome = B2)", description: "Totals Size on rows where Outcome matches the value in B2. Join more filters with AND." },
-  { format: "SUM(Price * Size WHERE Outcome = B2)", description: "Multiplies Price × Size on each matching row, then sums." },
-  { format: "SUMIF(Outcome,\"yes\",Size)", description: "Excel-style conditional sum (Formualizer / MCP). Same idea as WHERE, without Lychee sugar." },
+  { format: "Yes price + No price", description: "Addition on this row. Click columns to drop names in — names match the sheet.", category: "Patterns" },
+  { format: "Price * Size", description: "Multiplication on this row (notional / dollars).", category: "Patterns" },
+  { format: "Size / Contracts", description: "Division — share, rate, or per-unit size.", category: "Patterns" },
+  { format: "Size / SUM(Size)", description: "Percentage of total: part ÷ whole (format the cell as % when you want a percent display).", category: "Patterns" },
+  { format: "'Trades'!Size * 0.01", description: "Scale a whole column (e.g. cents → dollars). Click the sheet column to insert 'Sheet'!Column.", category: "Patterns" },
+  { format: "Yes price[2]", description: "One cell. The number is the row on the left of the sheet.", category: "Patterns" },
+  { format: "B2", description: "Same as B[2] when the column is named with letters, like A / B / C.", category: "Patterns" },
+  { format: "'Other sheet'!Yes price", description: "A column on another sheet in this preview, or a sheet already on the dashboard.", category: "Patterns" },
+  { format: "'Other sheet'!Yes price[2]", description: "One cell on another sheet.", category: "Patterns" },
+  { format: "SUM(Size WHERE Outcome = B2)", description: "Still supported: totals Size on rows where Outcome matches B2. Join more filters with AND. Prefer SUMIF on the Formualizer path when you can.", category: "Patterns" },
+  { format: "SUM(Price * Size WHERE Outcome = B2)", description: "Still supported: multiplies Price × Size on each matching row, then sums.", category: "Patterns" },
+  { format: "SUMIF('Trades'!Outcome,\"yes\",'Trades'!Size)", description: "Excel-style conditional sum (Formualizer / MCP). Same idea as WHERE, without Lychee sugar — click columns to fill the ranges.", category: "Patterns" },
+  { format: "XLOOKUP(B2,'Trades'!Ticker,'Trades'!Size,\"\")", description: "Look up a ticker’s size from another sheet; empty string if missing.", category: "Patterns" },
+  { format: "FILTER('Trades'!Size,'Trades'!Outcome=\"yes\")", description: "Spill only Size rows whose Outcome is yes.", category: "Patterns" },
 ];
 
 const KEYWORDS = new Set(["WHERE", "AND"]);
