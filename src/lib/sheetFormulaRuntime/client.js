@@ -12,6 +12,26 @@ export {
 } from "./flag.js";
 
 export {
+  FORMULA_RECALC_LIVE,
+  FORMULA_RECALC_SNAPSHOT,
+  parseFormulaRecalcMode,
+  normalizeFormulaRecalcMode,
+  getCellFormulaRecalcMode,
+  setCellFormulaRecalcMode,
+  cleanFormulaModes,
+  promptFormulaRecalcMode,
+  formulaHasWhereSugar,
+} from "./formulaModes.js";
+
+export {
+  shouldUseSheetFormulaDisplay,
+  getCachedFormulaDisplay,
+  clearCachedFormulaDisplay,
+  scheduleSheetFormulaDisplay,
+  resetSheetFormulaDisplayForTests,
+} from "./display.js";
+
+export {
   scheduleSheetFormulaShadow,
   resetSheetFormulaShadowForTests,
   sheetsForShadowCompare,

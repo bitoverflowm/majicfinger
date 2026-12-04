@@ -1,10 +1,11 @@
 /**
- * Feature flags for the Formualizer sheet formula runtime (P0+) and P1 shadow dual-run.
- * Default off — existing columnFormula.js remains the display path until cutover.
+ * Feature flags for the Formualizer sheet formula runtime (P0+).
+ * Default off — existing columnFormula.js remains the display path when unset.
  *
  * Flip runtime on: NEXT_PUBLIC_SHEET_FORMULA_RUNTIME=1 (or true/on/yes)
+ *   → P2: Function-dock / blank Add-data sheets paint Formualizer display values.
  * Flip shadow on:  NEXT_PUBLIC_SHEET_FORMULA_SHADOW=1 (or true/on/yes)
- * Shadow also runs when the runtime flag is on (dual-run logging without UI cutover).
+ * Shadow also runs when the runtime flag is on (dual-run mismatch logging).
  */
 
 function readEnv(name) {

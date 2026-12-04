@@ -9,6 +9,7 @@ import {
   SHEET_FORMULA_RUNTIME_FLAG,
   SHEET_FORMULA_SHADOW_FLAG,
 } from "./flag.js";
+import { getSharedSheetFormulaRuntime, resetSharedSheetFormulaRuntimeForTests } from "./sharedRuntime.js";
 
 const NUMERIC_EPS = 1e-9;
 
@@ -235,24 +236,9 @@ export function sheetsForShadowCompare(sheets) {
   };
 }
 
-/** Browser debounce + singleton runtime for Glide paint path. */
-let shadowRuntimePromise = null;
+/** Browser debounce for dual-run logging (shares Formualizer Worker with display cutover). */
 let shadowTimer = null;
 let shadowSeq = 0;
-
-async function getSharedShadowRuntime() {
-  if (!shadowRuntimePromise) {
-    const mode =
-      typeof window !== "undefined" && typeof Worker !== "undefined" ? "browser" : "node";
-    shadowRuntimePromise = loadCreateRuntime()
-      .then((createSheetFormulaRuntime) => createSheetFormulaRuntime({ force: true, mode }))
-      .catch((err) => {
-        shadowRuntimePromise = null;
-        throw err;
-      });
-  }
-  return shadowRuntimePromise;
-}
 
 /**
  * Fire-and-forget dual-run for the open dashboard tab.
@@ -287,7 +273,7 @@ export function scheduleSheetFormulaShadow(options = {}) {
     shadowTimer = null;
     void (async () => {
       try {
-        const runtime = await getSharedShadowRuntime();
+        const runtime = await getSharedSheetFormulaRuntime({ force: true });
         if (seq !== shadowSeq) return;
         const report = await shadowCompareSheets({
           sheets,
@@ -309,20 +295,12 @@ export function scheduleSheetFormulaShadow(options = {}) {
   return { scheduled: true, sheetIds };
 }
 
-/** Test helper — drop the shared browser runtime. */
+/** Test helper — drop the shared browser runtime + shadow debounce. */
 export async function resetSheetFormulaShadowForTests() {
   shadowSeq += 1;
   if (shadowTimer) {
     clearTimeout(shadowTimer);
     shadowTimer = null;
   }
-  if (shadowRuntimePromise) {
-    try {
-      const runtime = await shadowRuntimePromise;
-      await runtime.dispose();
-    } catch {
-      /* ignore */
-    }
-    shadowRuntimePromise = null;
-  }
+  await resetSharedSheetFormulaRuntimeForTests();
 }

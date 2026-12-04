@@ -19,8 +19,15 @@ import {
   isCalculationSheet,
 } from "@/lib/calculationSheet";
 import {
+  formulaHasWhereSugar,
+  getCachedFormulaDisplay,
+  isSheetFormulaRuntimeEnabled,
   isSheetFormulaShadowEnabled,
+  promptFormulaRecalcMode,
+  scheduleSheetFormulaDisplay,
   scheduleSheetFormulaShadow,
+  setCellFormulaRecalcMode,
+  shouldUseSheetFormulaDisplay,
 } from "@/lib/sheetFormulaRuntime/client";
 
 const ROW_COUNT = 24;
@@ -128,8 +135,57 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       : rowCountOf(cells);
 
   const tabSheets = useMemo(() => formulaSheetsFromBlocks(canvas?.blocks || []), [canvas?.blocks]);
+  const formulaDisplayCutover = shouldUseSheetFormulaDisplay(block);
+  const [formulaDisplayTick, setFormulaDisplayTick] = useState(0);
 
-  // P1 shadow dual-run: Formualizer vs columnFormula (display still from columnFormula).
+  const formulaModesBySheetId = useMemo(() => {
+    /** @type {Record<string, Record<string, string>>} */
+    const out = {};
+    for (const item of canvas?.blocks || []) {
+      if (!item?.id || !item?.formulaModes) continue;
+      out[String(item.id)] = item.formulaModes;
+    }
+    if (block?.id && block?.formulaModes) out[String(block.id)] = block.formulaModes;
+    return out;
+  }, [block?.formulaModes, block?.id, canvas?.blocks]);
+
+  // P2: Formualizer display values for calc / blank sheets when runtime flag is on.
+  useEffect(() => {
+    if (!formulaDisplayCutover || !block?.id || !formulasEnabled) return undefined;
+    const scheduled = scheduleSheetFormulaDisplay({
+      sheets: tabSheets,
+      sheetId: block.id,
+      formulaModesBySheetId,
+      onReady: (updated) => {
+        setFormulaDisplayTick((tick) => tick + 1);
+        const editor = editorRef.current;
+        if (!editor || typeof editor.updateCells !== "function") return;
+        const damage = (updated || [])
+          .filter((cell) => cell.sheetId === block.id)
+          .map((cell) => /** @type {[number, number]} */ ([cell.col, cell.row]));
+        if (!damage.length) return;
+        try {
+          editor.updateCells(damage);
+        } catch {
+          /* Grid tore down mid-refresh; ignore. */
+        }
+      },
+    });
+    return () => {
+      void scheduled;
+    };
+  }, [
+    block?.cells,
+    block?.formulaModes,
+    block?.id,
+    block?.role,
+    formulaDisplayCutover,
+    formulaModesBySheetId,
+    formulasEnabled,
+    tabSheets,
+  ]);
+
+  // P1 shadow dual-run: Formualizer vs columnFormula (logs only; P2 owns display when flag on).
   useEffect(() => {
     if (!isSheetFormulaShadowEnabled()) return;
     if (!block?.id || !formulasEnabled) return;
@@ -409,10 +465,33 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     [cells, columns, fullSheet, records],
   );
 
+  const resolveFormulaModesPatch = useCallback(
+    (col, row, value) => {
+      if (!isSheetFormulaRuntimeEnabled() || !formulaDisplayCutover) return null;
+      const trimmed = String(value ?? "").trim();
+      if (!trimmed.startsWith("=") || formulaHasWhereSugar(trimmed)) {
+        const nextModes = setCellFormulaRecalcMode(block?.formulaModes, col, row, null);
+        const prior = block?.formulaModes;
+        const priorKeys = prior && typeof prior === "object" ? Object.keys(prior) : [];
+        const nextKeys = Object.keys(nextModes);
+        if (priorKeys.length === nextKeys.length && nextKeys.every((key) => prior?.[key] === nextModes[key])) {
+          return null;
+        }
+        return nextModes;
+      }
+      const mode = promptFormulaRecalcMode({
+        existing: block?.formulaModes?.[`${col},${row}`],
+      });
+      return setCellFormulaRecalcMode(block?.formulaModes, col, row, mode || "live");
+    },
+    [block?.formulaModes, formulaDisplayCutover],
+  );
+
   const writeStoredCell = useCallback(
     (col, row, text) => {
       if (!Number.isInteger(col) || !Number.isInteger(row)) return;
       const value = String(text ?? "");
+      const formulaModesPatch = resolveFormulaModesPatch(col, row, value);
       if (fullSheet) {
         const line = fullSheet.rows[row];
         if (line) line[col] = value;
@@ -433,16 +512,22 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
           record[id] = /^(yes|true)$/i.test(value);
         } else record[id] = value;
         next[row] = record;
-        onChange?.({ records: next });
+        onChange?.({
+          records: next,
+          ...(formulaModesPatch ? { formulaModes: formulaModesPatch } : {}),
+        });
         return;
       }
       const key = `${col},${row}`;
       const next = { ...(cells || {}) };
       if (value) next[key] = value;
       else delete next[key];
-      onChange?.({ cells: next });
+      onChange?.({
+        cells: next,
+        ...(formulaModesPatch ? { formulaModes: formulaModesPatch } : {}),
+      });
     },
-    [cells, columns, fullSheet, onChange, records],
+    [cells, columns, fullSheet, onChange, records, resolveFormulaModesPatch],
   );
 
   const openFormulaBar = useCallback(
@@ -534,14 +619,23 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       let displayData = data;
       let themeOverride;
       if (isFormula) {
-        const evaluated = evaluateCalculationCell(rawStored, {
-          sheetId: block.id,
-          columns,
-          sheets: tabSheets,
-          ...(records ? { rows: records } : { cells }),
-        });
-        displayData = evaluated.error ? rawStored : evaluated.display;
-        if (evaluated.error) themeOverride = { bgCell: dark ? "#3f1d1d" : "#fee2e2" };
+        const useRuntimeDisplay =
+          formulaDisplayCutover && !formulaHasWhereSugar(rawStored);
+        const cached = useRuntimeDisplay ? getCachedFormulaDisplay(block.id, col, row) : null;
+        if (cached) {
+          displayData = cached.error ? rawStored : cached.display;
+          if (cached.error) themeOverride = { bgCell: dark ? "#3f1d1d" : "#fee2e2" };
+        } else {
+          // Flag off, WHERE sugar, or cache miss → columnFormula compatibility path.
+          const evaluated = evaluateCalculationCell(rawStored, {
+            sheetId: block.id,
+            columns,
+            sheets: tabSheets,
+            ...(records ? { rows: records } : { cells }),
+          });
+          displayData = evaluated.error ? rawStored : evaluated.display;
+          if (evaluated.error) themeOverride = { bgCell: dark ? "#3f1d1d" : "#fee2e2" };
+        }
       }
       if (!themeOverride && referenced.cells.has(`${col},${row}`)) {
         themeOverride = REF_THEME[dark ? "dark" : "light"];
@@ -572,6 +666,8 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       cells,
       columns,
       dark,
+      formulaDisplayCutover,
+      formulaDisplayTick,
       freshKeys,
       freshLevel,
       fullSheet,

@@ -1,9 +1,10 @@
 /**
- * sheetFormulaRuntime — Formualizer-backed calculation adapter (P0).
+ * sheetFormulaRuntime — Formualizer-backed calculation adapter (P0–P2).
  *
  * - JSON / blocks remain the source of truth; this mirrors them into Formualizer.
  * - Browser: WASM in a Web Worker. Node: same API without a Worker (MCP-ready).
- * - Feature-flagged; does not replace columnFormula.js until a later phase.
+ * - Feature-flagged. P2 cutover paints calc/blank sheets from Formualizer when
+ *   NEXT_PUBLIC_SHEET_FORMULA_RUNTIME is on; flag off keeps columnFormula display.
  */
 
 import { isSheetFormulaRuntimeEnabled, SHEET_FORMULA_RUNTIME_FLAG } from "./flag.js";
@@ -30,6 +31,27 @@ export {
   scheduleSheetFormulaShadow,
   resetSheetFormulaShadowForTests,
 } from "./shadow.js";
+export {
+  FORMULA_RECALC_LIVE,
+  FORMULA_RECALC_SNAPSHOT,
+  parseFormulaRecalcMode,
+  normalizeFormulaRecalcMode,
+  getCellFormulaRecalcMode,
+  setCellFormulaRecalcMode,
+  cleanFormulaModes,
+  promptFormulaRecalcMode,
+  formulaHasWhereSugar,
+} from "./formulaModes.js";
+export {
+  shouldUseSheetFormulaDisplay,
+  getCachedFormulaDisplay,
+  clearCachedFormulaDisplay,
+  buildSheetFormulaDisplayMap,
+  applyFormulaDisplayEntries,
+  scheduleSheetFormulaDisplay,
+  resetSheetFormulaDisplayForTests,
+} from "./display.js";
+export { getSharedSheetFormulaRuntime, resetSharedSheetFormulaRuntimeForTests } from "./sharedRuntime.js";
 
 /**
  * @typedef {'node' | 'browser'} SheetFormulaRuntimeMode
