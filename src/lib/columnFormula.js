@@ -19,6 +19,18 @@ export const FORMULA_FUNCTIONS = [
   { name: "CONCAT", format: "CONCAT(value1, value2, ...)", description: "Joins text into one value." },
 ];
 
+/**
+ * Showcase-only Excel-style names (Formualizer / help landing). Not wired into the
+ * legacy columnFormula parser — keep WHERE sugar until P5 migrates.
+ */
+export const FORMULA_CATALOG_EXTRA = [
+  { name: "SUMIF", format: "SUMIF(range, criteria, sum_range)", description: "Adds values that match a condition — prefer this over Lychee WHERE sugar on the Formualizer path." },
+  { name: "COUNTIF", format: "COUNTIF(range, criteria)", description: "Counts cells that match a condition." },
+  { name: "PRODUCT", format: "PRODUCT(value1, value2, ...)", description: "Multiplies the values you list." },
+  { name: "PERCENT", format: "A1/B1", description: "Share or rate: divide part by whole (format the cell as % in the sheet UI when needed)." },
+  { name: "GROUP", format: "SUMIF(group_col, group, value_col)", description: "Group-related totals: one SUMIF (or COUNTIF) per group key." },
+];
+
 const FUNCTIONS = new Set(FORMULA_FUNCTIONS.map((item) => item.name));
 
 export const FORMULA_REFERENCE_NOTES = [
@@ -29,6 +41,7 @@ export const FORMULA_REFERENCE_NOTES = [
   { format: "'Other sheet'!Yes price[2]", description: "One cell on another sheet." },
   { format: "SUM(Size WHERE Outcome = B2)", description: "Totals Size on rows where Outcome matches the value in B2. Join more filters with AND." },
   { format: "SUM(Price * Size WHERE Outcome = B2)", description: "Multiplies Price × Size on each matching row, then sums." },
+  { format: "SUMIF(Outcome,\"yes\",Size)", description: "Excel-style conditional sum (Formualizer / MCP). Same idea as WHERE, without Lychee sugar." },
 ];
 
 const KEYWORDS = new Set(["WHERE", "AND"]);
