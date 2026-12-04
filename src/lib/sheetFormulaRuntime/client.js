@@ -32,6 +32,13 @@ export {
 } from "./display.js";
 
 export {
+  liveRecordsFingerprint,
+  overlayLiveRecordsOntoFormulaSheets,
+  scheduleLiveFormulaIncremental,
+  resetLiveFormulaIncrementalForTests,
+} from "./liveIncremental.js";
+
+export {
   scheduleSheetFormulaShadow,
   resetSheetFormulaShadowForTests,
   sheetsForShadowCompare,
