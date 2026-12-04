@@ -18,9 +18,10 @@
     "test:sheet-formula-display": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.display.test.js",
     "test:sheet-formula-names": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.names.test.js",
     "test:sheet-formula-live": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.live.test.js",
+    "test:mcp-sheet-formulas": "node --import ./scripts/register-alias.mjs ./src/lib/mcp/sheetFormulas.test.js",
     "backfill:chart-bundles": "node --import ./scripts/register-alias.mjs ./scripts/backfill-published-chart-bundles.mjs",
     "stripe:reconcile": "node scripts/reconcile-stripe-entitlements.cjs",
-    "test:mcp-unit": "node scripts/mcp-smoke-unit.mjs && node --import ./scripts/register-alias.mjs scripts/mcp-access-unit.mjs && node scripts/x-jarvis-smoke.mjs",
+    "test:mcp-unit": "node scripts/mcp-smoke-unit.mjs && node --import ./scripts/register-alias.mjs scripts/mcp-access-unit.mjs && node scripts/x-jarvis-smoke.mjs && npm run test:mcp-sheet-formulas",
     "jarvis:eval": "node scripts/jarvis-eval.mjs",
     "jarvis:ask": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs ./scripts/jarvis-ask.mjs",
     "x-news:dry-run": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs ./scripts/x-news-dry-run.mjs"
