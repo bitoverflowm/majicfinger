@@ -500,6 +500,7 @@ function cleanBlock(block) {
     id,
     type,
     ...(block.source ? { source: cleanText(block.source, 40) } : {}),
+    ...(type === "sheet" && cleanText(block.role, 40) === "calculation" ? { role: "calculation" } : {}),
     ...(type === "terminal" && block.terminal ? { terminal: cleanText(block.terminal, 40) } : {}),
     ...(type === "terminal" && block.panel ? { panel: cleanText(block.panel, 60) } : {}),
     ...(type === "terminal" && block.fit ? { fit: true } : {}),

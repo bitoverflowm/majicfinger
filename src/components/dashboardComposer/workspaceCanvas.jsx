@@ -104,6 +104,7 @@ import {
   rememberTables,
 } from "@/components/dashboardComposer/dashboardSaveDiff";
 import { isUntitledDashboardName, pageIdForTab, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
+import { createCalculationSheetFields, isCalculationSheet } from "@/lib/calculationSheet";
 import {
   estimateBlocksBytes,
   forgetOwnerSheetRecords,
@@ -193,6 +194,7 @@ const RICH_TABLE_WIDTH = 780;
 
 const BLOCK_SIZE = {
   sheet: { w: 560, h: 360 },
+  function: { w: 640, h: 320 },
   source: { w: 280, h: 112 },
   chart: { w: 440, h: 260 },
   text: { w: 320, h: 88 },
@@ -200,6 +202,7 @@ const BLOCK_SIZE = {
 
 const BLOCK_COPY = {
   sheet: { title: "Data sheet", body: "" },
+  function: { title: "Calculation", body: "" },
   source: { title: "Data source", body: "Connect a source" },
   chart: { title: "Chart", body: "" },
   text: { title: "", body: "Text" },
@@ -1196,6 +1199,95 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     setRevealNonce((nonce) => nonce + 1);
   }, []);
 
+  const [formulaSession, setFormulaSession] = useState(null);
+  const formulaSessionRef = useRef(null);
+  formulaSessionRef.current = formulaSession;
+
+  const writeFormulaCell = useCallback(
+    (session, text) => {
+      if (!session?.sheetId) return;
+      const key = `${session.col},${session.row}`;
+      setBlocksByPage((state) => {
+        const list = state[pageId] || [];
+        return {
+          ...state,
+          [pageId]: list.map((item) => {
+            if (item.id !== session.sheetId) return item;
+            const cells = { ...(item.cells || {}) };
+            const value = String(text ?? "");
+            if (value) cells[key] = value;
+            else delete cells[key];
+            return { ...item, cells };
+          }),
+        };
+      });
+    },
+    [pageId],
+  );
+
+  const beginFormulaEdit = useCallback(
+    (next) => {
+      if (!next?.sheetId || !Number.isInteger(next.col) || !Number.isInteger(next.row)) return;
+      const prev = formulaSessionRef.current;
+      if (
+        prev &&
+        (prev.sheetId !== next.sheetId || prev.col !== next.col || prev.row !== next.row)
+      ) {
+        writeFormulaCell(prev, prev.text);
+      }
+      const text = String(next.text ?? "");
+      setFormulaSession((current) => ({
+        sheetId: next.sheetId,
+        col: next.col,
+        row: next.row,
+        text,
+        originalText: Object.prototype.hasOwnProperty.call(next, "originalText")
+          ? String(next.originalText ?? "")
+          : text,
+        caret: Number.isInteger(next.caret) ? next.caret : text.length,
+        focusToken: (current?.focusToken || 0) + 1,
+      }));
+    },
+    [writeFormulaCell],
+  );
+
+  const updateFormulaDraft = useCallback((text, caret) => {
+    setFormulaSession((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        text: String(text ?? ""),
+        caret: Number.isInteger(caret) ? caret : String(text ?? "").length,
+      };
+    });
+  }, []);
+
+  const insertFormulaReference = useCallback((snippet) => {
+    const piece = String(snippet || "");
+    if (!piece) return;
+    setFormulaSession((prev) => {
+      if (!prev) return prev;
+      const caret = Number.isInteger(prev.caret) ? prev.caret : prev.text.length;
+      const text = `${prev.text.slice(0, caret)}${piece}${prev.text.slice(caret)}`;
+      return {
+        ...prev,
+        text,
+        caret: caret + piece.length,
+        focusToken: (prev.focusToken || 0) + 1,
+      };
+    });
+  }, []);
+
+  const endFormulaEdit = useCallback(
+    (commit = true) => {
+      const session = formulaSessionRef.current;
+      if (!session) return;
+      writeFormulaCell(session, commit ? session.text : session.originalText);
+      setFormulaSession(null);
+    },
+    [writeFormulaCell],
+  );
+
   const addBlock = useCallback(
     (type) => {
       // Homepage explore: no freeform Add sheet / Chart / Text on the guest canvas.
@@ -1209,15 +1301,23 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         const list = prev[pageId] || [];
         const n = list.length;
         const bottom = list.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), 0);
+        const calculation = type === "function" ? createCalculationSheetFields() : null;
         const block = {
           id,
-          type,
+          type: calculation ? "sheet" : type,
           x: below ? canvasGridMetrics().x0 : 32 + (n % 4) * 24,
           y: below ? bottom + CLIP.gap * 3 : 72 + (n % 5) * 24,
           w: size.w,
           h: size.h,
-          title: copy.title,
+          title: calculation?.title || copy.title,
           body: copy.body,
+          ...(calculation
+            ? {
+                role: calculation.role,
+                columns: calculation.columns,
+                cells: calculation.cells,
+              }
+            : {}),
         };
         return { ...prev, [pageId]: [...list, block] };
       });
@@ -1850,8 +1950,13 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       removeBlock,
       createChartFromBlock,
       generateChartsForSheets,
+      formulaSession,
+      beginFormulaEdit,
+      updateFormulaDraft,
+      insertFormulaReference,
+      endFormulaEdit,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, armReplay, blocks, blocksByPage, clearTab, createChartFromBlock, dashboardName, deleteTab, dismissRun, duplicateBlock, endTour, focusBlock, focusSheetRow, generateChartsForSheets, getPageId, handDown, hasContent, leavePrompt, markTabSettled, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tool, tour, updateBlock],
+    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, armReplay, beginFormulaEdit, blocks, blocksByPage, clearTab, createChartFromBlock, dashboardName, deleteTab, dismissRun, duplicateBlock, endFormulaEdit, endTour, focusBlock, focusSheetRow, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
@@ -2167,11 +2272,16 @@ function SheetBlockBody({ block, onChange, booting }) {
         <Table2 className="size-3.5 text-muted-foreground" aria-hidden />
         <EditableText
           value={block.title}
-          placeholder="Data sheet"
+          placeholder={isCalculationSheet(block) ? "Calculation" : "Data sheet"}
           onChange={(title) => onChange({ title })}
           className="w-fit max-w-[40%] shrink-0 truncate text-[13px] font-semibold text-foreground"
         />
         <SheetMarketCaption block={block} />
+        {isCalculationSheet(block) ? (
+          <span className="min-w-0 truncate text-[11px] text-muted-foreground">
+            Type = for formulas · click tab columns to insert refs
+          </span>
+        ) : null}
         {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
         {tradeAlertsOn ? (
           <SheetTradeAlertsToggle paused={tradeAlerts.paused} onChange={tradeAlerts.setPaused} />

@@ -24,9 +24,14 @@ const FUNCTIONS = new Set(FORMULA_FUNCTIONS.map((item) => item.name));
 export const FORMULA_REFERENCE_NOTES = [
   { format: "Yes price + No price", description: "Uses the named column on this row. Names match the sheet, not A1 or B1." },
   { format: "Yes price[2]", description: "One cell. The number is the row on the left of the sheet." },
+  { format: "B2", description: "Same as B[2] when the column is named with letters, like A / B / C." },
   { format: "'Other sheet'!Yes price", description: "A column on another sheet in this preview, or a sheet already on the dashboard." },
   { format: "'Other sheet'!Yes price[2]", description: "One cell on another sheet." },
+  { format: "SUM(Size WHERE Outcome = B2)", description: "Totals Size on rows where Outcome matches the value in B2. Join more filters with AND." },
+  { format: "SUM(Price * Size WHERE Outcome = B2)", description: "Multiplies Price × Size on each matching row, then sums." },
 ];
+
+const KEYWORDS = new Set(["WHERE", "AND"]);
 
 function formulaValue(column, raw) {
   if (raw == null || raw === "") return null;
@@ -47,17 +52,33 @@ function titlesMatch(input, index, title) {
   const prev = index > 0 ? input[index - 1] : "";
   const next = input[index + title.length] || "";
   if (/[A-Za-z0-9_]/.test(prev)) return false;
-  if (next && next !== "!" && next !== "[" && /[A-Za-z0-9_]/.test(next)) return false;
+  if (next && next !== "!" && next !== "[" && /[A-Za-z0-9_]/.test(next)) {
+    // Letter columns may use A1 shorthand: B2 → column B, row 2.
+    if (/^[A-Za-z]+$/.test(title) && /[0-9]/.test(next)) {
+      let k = index + title.length;
+      while (/[0-9]/.test(input[k] || "")) k += 1;
+      if (k > index + title.length && !/[A-Za-z_]/.test(input[k] || "")) return true;
+    }
+    return false;
+  }
   return true;
 }
 
 function readCellRow(input, index) {
-  if (input[index] !== "[") return { row: null, next: index };
-  const end = input.indexOf("]", index + 1);
-  if (end < 0) throw new Error("A cell reference is missing its closing bracket.");
-  const row = Number(input.slice(index + 1, end).trim());
-  if (!Number.isInteger(row) || row < 1) throw new Error("A cell reference needs a row number, like Yes price[2].");
-  return { row, next: end + 1 };
+  if (input[index] === "[") {
+    const end = input.indexOf("]", index + 1);
+    if (end < 0) throw new Error("A cell reference is missing its closing bracket.");
+    const row = Number(input.slice(index + 1, end).trim());
+    if (!Number.isInteger(row) || row < 1) throw new Error("A cell reference needs a row number, like Yes price[2].");
+    return { row, next: end + 1 };
+  }
+  if (/[0-9]/.test(input[index] || "")) {
+    let j = index;
+    while (/[0-9]/.test(input[j] || "")) j += 1;
+    const row = Number(input.slice(index, j));
+    if (Number.isInteger(row) && row >= 1) return { row, next: j };
+  }
+  return { row: null, next: index };
 }
 
 function findSheet(input, index, sheets) {
@@ -245,6 +266,21 @@ function parseExpression(tokens) {
     return parsePrimary();
   }
 
+  function parseWhereClause(expr) {
+    if (!(peek()?.type === "id" && peek().name === "WHERE")) return expr;
+    eat();
+    const filters = [parseComparison()];
+    while (peek()?.type === "id" && peek().name === "AND") {
+      eat();
+      filters.push(parseComparison());
+    }
+    return { type: "filtered", expr, filters };
+  }
+
+  function parseCallArg() {
+    return parseWhereClause(parseComparison());
+  }
+
   function parsePrimary() {
     const token = peek();
     if (!token || token.type === "eof") throw new Error("The equation is incomplete.");
@@ -254,7 +290,7 @@ function parseExpression(tokens) {
     }
     if (token.type === "op" && token.value === "(") {
       eat();
-      const inner = parseComparison();
+      const inner = parseCallArg();
       if (peek()?.value !== ")") throw new Error("A parenthesis is missing.");
       eat();
       return inner;
@@ -263,7 +299,7 @@ function parseExpression(tokens) {
       let phrase = token.value;
       let name = token.name;
       eat();
-      while (peek()?.type === "id") {
+      while (peek()?.type === "id" && !KEYWORDS.has(peek().name) && !FUNCTIONS.has(peek().name)) {
         const next = eat();
         phrase += ` ${next.value}`;
         name += ` ${next.name}`;
@@ -272,10 +308,10 @@ function parseExpression(tokens) {
         eat();
         const args = [];
         if (peek()?.value !== ")") {
-          args.push(parseComparison());
+          args.push(parseCallArg());
           while (peek()?.value === ",") {
             eat();
-            args.push(parseComparison());
+            args.push(parseCallArg());
           }
         }
         if (peek()?.value !== ")") throw new Error("A parenthesis is missing.");
@@ -288,7 +324,7 @@ function parseExpression(tokens) {
     throw new Error("Enter your equation, like = Yes Price + No Price.");
   }
 
-  const ast = parseComparison();
+  const ast = parseCallArg();
   if (peek()?.type !== "eof") throw new Error("There's extra text after the equation.");
   return ast;
 }
@@ -324,13 +360,105 @@ function isTruthy(value) {
   return false;
 }
 
+function presentValue(value) {
+  return value != null && value !== "";
+}
+
 function flattenCallValues(values) {
   const flat = [];
   for (const value of values) {
-    if (Array.isArray(value)) flat.push(...value);
-    else flat.push(value);
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (presentValue(item)) flat.push(item);
+      }
+    } else if (presentValue(value)) {
+      flat.push(value);
+    }
   }
   return flat;
+}
+
+function broadcastLength(left, right) {
+  if (Array.isArray(left) && Array.isArray(right)) return Math.max(left.length, right.length);
+  if (Array.isArray(left)) return left.length;
+  if (Array.isArray(right)) return right.length;
+  return 0;
+}
+
+function atIndex(value, index) {
+  return Array.isArray(value) ? value[index] : value;
+}
+
+function mapPair(left, right, map) {
+  const length = broadcastLength(left, right);
+  if (!length) return map(left, right);
+  return Array.from({ length }, (_, index) => map(atIndex(left, index), atIndex(right, index)));
+}
+
+function applyBinary(op, left, right) {
+  if (op === "+") {
+    const leftText = !Array.isArray(left) && typeof left === "string" && !isNumeric(left);
+    const rightText = !Array.isArray(right) && typeof right === "string" && !isNumeric(right);
+    if ((leftText || rightText) && !Array.isArray(left) && !Array.isArray(right)) {
+      return `${left ?? ""}${right ?? ""}`;
+    }
+    if (Array.isArray(left) || Array.isArray(right)) {
+      return mapPair(left, right, (a, b) => {
+        const aText = typeof a === "string" && !isNumeric(a);
+        const bText = typeof b === "string" && !isNumeric(b);
+        if (aText || bText) return `${a ?? ""}${b ?? ""}`;
+        return asNumber(a) + asNumber(b);
+      });
+    }
+    return asNumber(left) + asNumber(right);
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return mapPair(left, right, (a, b) => {
+      if (!presentValue(a) || !presentValue(b)) return null;
+      const x = asNumber(a);
+      const y = asNumber(b);
+      if (op === "-") return x - y;
+      if (op === "*") return x * y;
+      if (op === "/") return y === 0 ? null : x / y;
+      if (op === "^") return x ** y;
+      return null;
+    });
+  }
+  const a = asNumber(left);
+  const b = asNumber(right);
+  if (op === "-") return a - b;
+  if (op === "*") return a * b;
+  if (op === "/") return b === 0 ? null : a / b;
+  if (op === "^") return a ** b;
+  return null;
+}
+
+function applyCompare(op, left, right) {
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return mapPair(left, right, (a, b) => (compare(op, a, b) ? 1 : 0));
+  }
+  return compare(op, left, right) ? 1 : 0;
+}
+
+function applyFilter(exprValue, filters) {
+  const masks = filters.map((filter) => {
+    if (!Array.isArray(filter)) return null;
+    return filter.map((value) => isTruthy(value));
+  });
+  if (!masks.length || masks.some((mask) => !mask)) {
+    throw new Error("WHERE needs column comparisons so every source row can be checked.");
+  }
+  const length = Math.max(Array.isArray(exprValue) ? exprValue.length : 0, ...masks.map((mask) => mask.length));
+  if (!Array.isArray(exprValue)) {
+    throw new Error("WHERE filters a column or row-wise expression, like Size or Price * Size.");
+  }
+  const out = [];
+  for (let index = 0; index < length; index += 1) {
+    if (!masks.every((mask) => mask[index])) continue;
+    const value = exprValue[index];
+    if (presentValue(value)) out.push(value);
+  }
+  return out;
 }
 
 function evalCall(node, scope) {
@@ -377,26 +505,18 @@ function evalNode(node, scope) {
   if (node.type === "num" || node.type === "str") return node.value;
   if (node.type === "ref") return scope[node.index] ?? null;
   if (node.type === "unary") {
-    const value = asNumber(evalNode(node.value, scope));
-    return node.op === "-" ? -value : value;
+    const value = evalNode(node.value, scope);
+    if (Array.isArray(value)) return value.map((item) => (node.op === "-" ? -asNumber(item) : asNumber(item)));
+    return node.op === "-" ? -asNumber(value) : asNumber(value);
   }
-  if (node.type === "binary") {
-    const left = evalNode(node.left, scope);
-    const right = evalNode(node.right, scope);
-    if (node.op === "+") {
-      const leftText = typeof left === "string" && !isNumeric(left);
-      const rightText = typeof right === "string" && !isNumeric(right);
-      if (leftText || rightText) return `${left ?? ""}${right ?? ""}`;
-      return asNumber(left) + asNumber(right);
-    }
-    const a = asNumber(left);
-    const b = asNumber(right);
-    if (node.op === "-") return a - b;
-    if (node.op === "*") return a * b;
-    if (node.op === "/") return b === 0 ? null : a / b;
-    if (node.op === "^") return a ** b;
+  if (node.type === "binary") return applyBinary(node.op, evalNode(node.left, scope), evalNode(node.right, scope));
+  if (node.type === "cmp") return applyCompare(node.op, evalNode(node.left, scope), evalNode(node.right, scope));
+  if (node.type === "filtered") {
+    return applyFilter(
+      evalNode(node.expr, scope),
+      node.filters.map((filter) => evalNode(filter, scope)),
+    );
   }
-  if (node.type === "cmp") return compare(node.op, evalNode(node.left, scope), evalNode(node.right, scope)) ? 1 : 0;
   if (node.type === "call") return evalCall(node, scope);
   return null;
 }
@@ -443,9 +563,8 @@ export function evaluateCellFormula(formula, options = {}) {
     const scope = refs.map((ref) => {
       const sourceRows = sheetRows(options.sheets, ref.sheetId, rows);
       if (ref.row == null) {
-        return sourceRows
-          .map((row) => formulaValue(ref.column, row?.[ref.column.id]))
-          .filter((value) => value != null && value !== "");
+        // Keep row alignment so WHERE filters and Price * Size stay on the same trades.
+        return sourceRows.map((row) => formulaValue(ref.column, row?.[ref.column.id]));
       }
       const sourceRow = sourceRows[ref.row - 1];
       return formulaValue(ref.column, sourceRow?.[ref.column.id]);
