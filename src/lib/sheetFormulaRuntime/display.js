@@ -1,8 +1,11 @@
 /**
- * P2 display cutover — Formualizer computed values for calc / blank sheets.
+ * P2/P4 display cutover — Formualizer computed values for calc / blank sheets.
  *
  * Glide stays sync: paint reads a cache; async hydrate/recalc fills the cache
  * and callers damage cells via onReady.
+ *
+ * P4: when only live tape rows change, scheduleSheetFormulaDisplay routes to
+ * incremental patch + live/hot refresh instead of full-workbook rehydrate.
  */
 
 import { formatCalculationDisplay, isCalculationSheet } from "@/lib/calculationSheet";
@@ -33,9 +36,18 @@ const displayCache = new Map();
 let displaySeq = 0;
 let displayTimer = null;
 let lastWorkbookFingerprint = "";
+/** @type {string} */
+let lastStructureFingerprint = "";
+/** @type {import('./hydrate.js').FormulaSheet[] | null} */
+let lastDisplaySheets = null;
 
 function cacheKey(sheetId, col, row) {
   return `${sheetId}:${col},${row}`;
+}
+
+/** Test helper — expose the paint cache for incremental refresh. */
+export function getFormulaDisplayCacheForTests() {
+  return displayCache;
 }
 
 /**
@@ -271,14 +283,17 @@ export function applyFormulaDisplayEntries(entries) {
 
 /**
  * Browser debounce: hydrate Formualizer and refresh the paint cache.
+ * When only live record bodies change (P4), patch rows + refresh live/hot
+ * dependents instead of loadFromSheets on every trade.
  *
  * @param {{
  *   sheets: import('./hydrate.js').FormulaSheet[],
  *   sheetId?: string,
  *   formulaModesBySheetId?: Record<string, Record<string, string>>,
  *   debounceMs?: number,
- *   onReady?: (updated: Array<{ sheetId: string, col: number, row: number }>) => void,
+ *   onReady?: (updated: Array<{ sheetId: string, col: number, row: number }>, meta?: { incremental?: boolean }) => void,
  *   force?: boolean,
+ *   forceFull?: boolean,
  * }} options
  */
 export function scheduleSheetFormulaDisplay(options = {}) {
@@ -304,17 +319,45 @@ export function scheduleSheetFormulaDisplay(options = {}) {
       try {
         const runtime = await getSharedSheetFormulaRuntime({ force: true });
         if (seq !== displaySeq) return;
-        const report = await buildSheetFormulaDisplayMap({
-          sheets,
-          sheetIds,
-          formulaModesBySheetId: options.formulaModesBySheetId,
-          runtime,
-          force: true,
-        });
+
+        const {
+          fingerprintWorkbookStructure,
+          applyLiveIncrementalRecalc,
+        } = await import("./liveIncremental.js");
+        const structure = `${fingerprintWorkbookStructure(sheets)}|${fingerprintModes(options.formulaModesBySheetId)}|${sheetIds.join(",")}`;
+        const canIncremental =
+          options.forceFull !== true &&
+          lastDisplaySheets &&
+          structure === lastStructureFingerprint &&
+          displayCache.size > 0;
+
+        let report;
+        let incremental = false;
+        if (canIncremental) {
+          report = await applyLiveIncrementalRecalc({
+            runtime,
+            previousSheets: lastDisplaySheets,
+            sheets,
+            sheetIds,
+            formulaModesBySheetId: options.formulaModesBySheetId,
+            priorCache: displayCache,
+          });
+          incremental = true;
+        } else {
+          report = await buildSheetFormulaDisplayMap({
+            sheets,
+            sheetIds,
+            formulaModesBySheetId: options.formulaModesBySheetId,
+            runtime,
+            force: true,
+          });
+        }
         if (seq !== displaySeq) return;
         lastWorkbookFingerprint = fingerprint;
+        lastStructureFingerprint = structure;
+        lastDisplaySheets = sheets;
         const updated = applyFormulaDisplayEntries(report.entries || []);
-        options.onReady?.(updated);
+        options.onReady?.(updated, { incremental });
       } catch (err) {
         console.warn(
           `[sheetFormulaDisplay] refresh failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -335,5 +378,7 @@ export async function resetSheetFormulaDisplayForTests() {
   }
   displayCache.clear();
   lastWorkbookFingerprint = "";
+  lastStructureFingerprint = "";
+  lastDisplaySheets = null;
   await resetSharedSheetFormulaRuntimeForTests();
 }

@@ -1,5 +1,5 @@
 /**
- * sheetFormulaRuntime — Formualizer-backed calculation adapter (P0–P3).
+ * sheetFormulaRuntime — Formualizer-backed calculation adapter (P0–P4).
  *
  * - JSON / blocks remain the source of truth; this mirrors them into Formualizer.
  * - Browser: WASM in a Web Worker. Node: same API without a Worker (MCP-ready).
@@ -7,6 +7,8 @@
  *   NEXT_PUBLIC_SHEET_FORMULA_RUNTIME is on; flag off keeps columnFormula display.
  * - P3 expands Lychee column-title / cross-sheet pointer refs to Excel A1 and
  *   hydrates the whole-dashboard workbook (same project, all tabs).
+ * - P4 patches live append/prepend rows into the Worker workbook and refreshes
+ *   only live/hot formula dependents (snapshot/static skipped).
  */
 
 import { isSheetFormulaRuntimeEnabled, SHEET_FORMULA_RUNTIME_FLAG } from "./flag.js";
@@ -60,7 +62,21 @@ export {
   applyFormulaDisplayEntries,
   scheduleSheetFormulaDisplay,
   resetSheetFormulaDisplayForTests,
+  getFormulaDisplayCacheForTests,
 } from "./display.js";
+export {
+  classifyLiveRecordMutation,
+  liveRecordsFingerprint,
+  overlayLiveRecordsOntoFormulaSheets,
+  fingerprintWorkbookStructure,
+  fingerprintLiveSheetData,
+  recordsToValueGrid,
+  applyLiveSheetRowPatch,
+  refreshLiveFormulaDisplays,
+  applyLiveIncrementalRecalc,
+  scheduleLiveFormulaIncremental,
+  resetLiveFormulaIncrementalForTests,
+} from "./liveIncremental.js";
 export { getSharedSheetFormulaRuntime, resetSharedSheetFormulaRuntimeForTests } from "./sharedRuntime.js";
 
 /**
@@ -247,7 +263,88 @@ function createRuntime(engine) {
     },
 
     /**
-     * Runtime hook for live vs snapshot (UX later). Marks a cell dirty for the next recalc.
+     * Bulk-write literal values into a sheet (0-based startRow). Used by P4 live
+     * append/prepend so we do not full-rehydrate the workbook on every trade.
+     * `null` clears a cell. When dirtyColumns is set, marks the first written
+     * cell of each column dirty (column-range dependents for SUM / SUMIF).
+     *
+     * @param {{
+     *   sheetId: string,
+     *   startRow?: number,
+     *   values: Array<Array<string | number | boolean | null>>,
+     *   clearThroughRow?: number,
+     *   dirtyColumns?: boolean,
+     * }} options
+     */
+    async writeSheetValues({ sheetId, startRow = 0, values, clearThroughRow, dirtyColumns = true }) {
+      const sheetName = resolveSheetName(sheetId);
+      const row0 = Number(startRow);
+      if (!Number.isInteger(row0) || row0 < 0) {
+        throw new Error("sheetFormulaRuntime.writeSheetValues expects 0-based startRow");
+      }
+      const grid = Array.isArray(values) ? values : [];
+      await engine.ensureSheet(sheetName);
+
+      let wroteCells = 0;
+      let clearedCells = 0;
+      const colCount = Math.max(0, ...grid.map((row) => (Array.isArray(row) ? row.length : 0)));
+
+      if (grid.length && colCount > 0) {
+        if (typeof engine.setValues === "function") {
+          await engine.setValues(sheetName, row0 + 1, 1, grid);
+          for (const row of grid) {
+            for (const cell of row || []) {
+              if (cell == null) clearedCells += 1;
+              else wroteCells += 1;
+            }
+          }
+        } else {
+          for (let r = 0; r < grid.length; r += 1) {
+            const row = grid[r] || [];
+            for (let c = 0; c < row.length; c += 1) {
+              await engine.setValue(sheetName, row0 + 1 + r, c + 1, row[c]);
+              if (row[c] == null) clearedCells += 1;
+              else wroteCells += 1;
+            }
+          }
+        }
+        if (dirtyColumns) {
+          for (let c = 0; c < colCount; c += 1) {
+            dirtyKeys.add(dirtyKey(sheetName, row0, c));
+          }
+        }
+      }
+
+      // Shrink: clear surplus rows left over from a longer prior tape.
+      const clearTo = Number(clearThroughRow);
+      if (Number.isInteger(clearTo) && clearTo >= row0 + grid.length && colCount > 0) {
+        const clearStart = row0 + grid.length;
+        const clearRows = clearTo - clearStart + 1;
+        if (clearRows > 0) {
+          const empty = Array.from({ length: clearRows }, () => Array.from({ length: colCount }, () => null));
+          if (typeof engine.setValues === "function") {
+            await engine.setValues(sheetName, clearStart + 1, 1, empty);
+          } else {
+            for (let r = 0; r < empty.length; r += 1) {
+              for (let c = 0; c < colCount; c += 1) {
+                await engine.setValue(sheetName, clearStart + 1 + r, c + 1, null);
+              }
+            }
+          }
+          clearedCells += clearRows * colCount;
+          if (dirtyColumns) {
+            for (let c = 0; c < colCount; c += 1) {
+              dirtyKeys.add(dirtyKey(sheetName, clearStart, c));
+            }
+          }
+        }
+      }
+
+      return { wroteCells, clearedCells, dirtyCount: dirtyKeys.size };
+    },
+
+    /**
+     * Marks a cell dirty for the next recalc (live vs snapshot UX).
      */
     markDirty({ sheetId, col, row }) {
       const sheetName = resolveSheetName(sheetId);
@@ -265,8 +362,9 @@ function createRuntime(engine) {
     },
 
     /**
-     * Recalculate. P0 always runs evaluateAll (Formualizer tracks its own dirty graph).
-     * Returns dirty-hook stats for later live/snapshot UX.
+     * Recalculate. Formualizer tracks its own dirty graph from setValue writes;
+     * we always call evaluateAll so dependents of live appends refresh.
+     * Returns dirty-hook stats for live/snapshot UX.
      */
     async recalc({ all = true } = {}) {
       const pending = dirtyKeys.size;

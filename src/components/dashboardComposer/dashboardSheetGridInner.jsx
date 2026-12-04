@@ -24,6 +24,8 @@ import {
   getCachedFormulaDisplay,
   isSheetFormulaRuntimeEnabled,
   isSheetFormulaShadowEnabled,
+  liveRecordsFingerprint,
+  overlayLiveRecordsOntoFormulaSheets,
   promptFormulaRecalcMode,
   scheduleSheetFormulaDisplay,
   scheduleSheetFormulaShadow,
@@ -139,16 +141,29 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const tabSheets = useMemo(() => formulaSheetsFromBlocks(canvas?.blocks || []), [canvas?.blocks]);
   // P3: whole-dashboard workbook (all tabs) so cross-tab column refs resolve in Formualizer.
   // Point-and-click still inserts formulaReferenceText pointer style; titles match this map.
+  // P4: overlay in-memory liveRecords from realtime sessions (not Mongo) so SUMIF/SUM
+  // over Kalshi/Polymarket tapes update as trades arrive.
   const workbookSheets = useMemo(() => {
     const byPage = canvas?.blocksByPage;
+    let sheets;
     if (byPage && typeof byPage === "object" && Object.keys(byPage).length) {
       const tabOrder = (Array.isArray(canvas?.tabs) ? canvas.tabs : [])
         .map((tab) => tab?.id)
         .filter(Boolean);
-      return formulaSheetsFromDashboard(byPage, { tabOrder });
+      sheets = formulaSheetsFromDashboard(byPage, { tabOrder });
+    } else {
+      sheets = tabSheets;
     }
-    return tabSheets;
-  }, [canvas?.blocksByPage, canvas?.tabs, tabSheets]);
+    return overlayLiveRecordsOntoFormulaSheets(sheets, canvas?.realtimeById);
+  }, [canvas?.blocksByPage, canvas?.realtimeById, canvas?.tabs, tabSheets]);
+  const liveTapeSignature = useMemo(() => {
+    const sessions = canvas?.realtimeById;
+    if (!sessions || typeof sessions !== "object") return "";
+    return Object.entries(sessions)
+      .map(([key, session]) => `${key}:${liveRecordsFingerprint(session?.liveRecords)}`)
+      .sort()
+      .join("|");
+  }, [canvas?.realtimeById]);
   const formulaDisplayCutover = shouldUseSheetFormulaDisplay(block);
   const [formulaDisplayTick, setFormulaDisplayTick] = useState(0);
 
@@ -168,13 +183,17 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     return out;
   }, [block?.formulaModes, block?.id, canvas?.blocks, canvas?.blocksByPage]);
 
-  // P2/P3: Formualizer display values for calc / blank sheets when runtime flag is on.
+  // P2/P3/P4: Formualizer display values for calc / blank sheets when runtime flag is on.
+  // Live tape overlays change workbookSheets / liveTapeSignature; scheduler patches
+  // incrementally when only record bodies change (no full-grid recompute storm).
   useEffect(() => {
     if (!formulaDisplayCutover || !block?.id || !formulasEnabled) return undefined;
     const scheduled = scheduleSheetFormulaDisplay({
       sheets: workbookSheets,
       sheetId: block.id,
       formulaModesBySheetId,
+      // Live feeds can burst — keep debounce short so SUMIF tracks trades.
+      debounceMs: liveTapeSignature ? 40 : 80,
       onReady: (updated) => {
         setFormulaDisplayTick((tick) => tick + 1);
         const editor = editorRef.current;
@@ -201,6 +220,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     formulaDisplayCutover,
     formulaModesBySheetId,
     formulasEnabled,
+    liveTapeSignature,
     workbookSheets,
   ]);
 

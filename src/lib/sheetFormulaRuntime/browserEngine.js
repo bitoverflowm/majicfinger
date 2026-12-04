@@ -65,6 +65,20 @@ export async function createBrowserFormulaEngine() {
       await client.setFormula(sheet, row, col, formula);
     },
 
+    async setValues(sheet, startRow, startCol, values) {
+      const grid = Array.isArray(values) ? values : [];
+      if (typeof client.setValues === "function") {
+        await client.setValues(sheet, startRow, startCol, grid);
+        return;
+      }
+      for (let r = 0; r < grid.length; r += 1) {
+        const row = grid[r] || [];
+        for (let c = 0; c < row.length; c += 1) {
+          await client.setValue(sheet, startRow + r, startCol + c, row[c]);
+        }
+      }
+    },
+
     async evaluateAll() {
       await client.evaluateAll();
     },
