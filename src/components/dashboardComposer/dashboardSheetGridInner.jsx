@@ -283,11 +283,14 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
           ? displayCell(records[row]?.[column?.id], column)
           : String(cells?.[`${col},${row}`] ?? "");
       const editingCell = editingHere && formulaSession?.col === col && formulaSession?.row === row;
-      let value = rawStored;
+      // Overlay edits `data`; keep formulas/raw text there. `displayData` shows evaluated results.
+      let data = rawStored;
+      let displayData = rawStored;
       let themeOverride;
       if (calculation && !fullSheet && !records) {
         if (editingCell) {
-          value = formulaDraft;
+          data = formulaDraft;
+          displayData = formulaDraft;
           themeOverride = { bgCell: dark ? "#0d99ff33" : "#d7ebff" };
         } else if (String(rawStored).trim().startsWith("=")) {
           const evaluated = evaluateCalculationCell(rawStored, {
@@ -296,7 +299,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
             cells,
             sheets: tabSheets,
           });
-          value = evaluated.error ? rawStored : evaluated.display;
+          displayData = evaluated.error ? rawStored : evaluated.display;
           if (evaluated.error) themeOverride = { bgCell: dark ? "#3f1d1d" : "#fee2e2" };
         }
       }
@@ -310,12 +313,12 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         records &&
         records[row] &&
         freshKeys.has(recordRowKey(records[row], row));
+      const editable = !readOnly && !pickMode;
       return {
         kind: GridCellKind.Text,
-        data: value,
-        displayData: value,
-        allowOverlay: !pickMode && !readOnly,
-        readonly: !!(pickMode || readOnly || (calculation && String(rawStored).trim().startsWith("=") && !editingCell)),
+        data,
+        displayData,
+        allowOverlay: editable,
         ...(themeOverride
           ? { themeOverride }
           : fresh
@@ -372,15 +375,13 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         return;
       }
       const key = `${col},${row}`;
-      const next = { ...cells };
+      const next = { ...(cells || {}) };
       if (value) next[key] = value;
       else delete next[key];
       onChange?.({ cells: next });
-      if (calculation && value.trim().startsWith("=")) {
-        canvas?.beginFormulaEdit?.({ sheetId: block.id, col, row, text: value });
-      }
+      // Keep the grid editable after in-cell commits. Open the formula bar via click when picking refs.
     },
-    [block?.id, calculation, canvas, cells, columns, fullSheet, onChange, records],
+    [cells, columns, fullSheet, onChange, records],
   );
 
   const acceptPick = useCallback(
@@ -434,6 +435,8 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         acceptPick(col, row);
         return;
       }
+      // Normal Glide edit handles labels/values/= via double-click or type-to-edit.
+      // Open the formula bar only for existing equations so point-and-click stays available.
       if (!calculation || readOnly) return;
       const stored = String(cells?.[`${col},${row}`] ?? "");
       if (stored.trim().startsWith("=")) {
@@ -494,19 +497,12 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
           blurToken.current += 1;
         },
         onBlur: () => {
-          // Stay active while point-and-clicking other sheets; Enter commits.
+          // Picks bump blurToken and keep the bar open; a real blur commits so cells stay editable.
           const token = blurToken.current;
           window.setTimeout(() => {
             if (blurToken.current !== token) return;
             if (!canvas?.formulaSession || canvas.formulaSession.sheetId !== block.id) return;
-            canvas.beginFormulaEdit?.({
-              sheetId: block.id,
-              col: formulaSession.col,
-              row: formulaSession.row,
-              text: canvas.formulaSession.text,
-              originalText: canvas.formulaSession.originalText,
-              caret: canvas.formulaSession.caret,
-            });
+            canvas.endFormulaEdit?.(true);
           }, 180);
         },
         onCaret: (caret) => canvas?.updateFormulaDraft?.(formulaDraft, caret),
