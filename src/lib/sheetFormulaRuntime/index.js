@@ -1,15 +1,19 @@
 /**
- * sheetFormulaRuntime — Formualizer-backed calculation adapter (P0–P2).
+ * sheetFormulaRuntime — Formualizer-backed calculation adapter (P0–P3).
  *
  * - JSON / blocks remain the source of truth; this mirrors them into Formualizer.
  * - Browser: WASM in a Web Worker. Node: same API without a Worker (MCP-ready).
  * - Feature-flagged. P2 cutover paints calc/blank sheets from Formualizer when
  *   NEXT_PUBLIC_SHEET_FORMULA_RUNTIME is on; flag off keeps columnFormula display.
+ * - P3 expands Lychee column-title / cross-sheet pointer refs to Excel A1 and
+ *   hydrates the whole-dashboard workbook (same project, all tabs).
  */
 
 import { isSheetFormulaRuntimeEnabled, SHEET_FORMULA_RUNTIME_FLAG } from "./flag.js";
-import { buildSheetIdMap, sheetsFromBlocks, writeOpsForSheet } from "./hydrate.js";
+import { buildSheetIdMap, sheetsFromBlocks, sheetsFromDashboard, writeOpsForSheet } from "./hydrate.js";
+import { expandLycheeFormula } from "./names.js";
 import { normalizeEngineValue } from "./normalize.js";
+import { formulaHasWhereSugar } from "./formulaModes.js";
 
 export {
   isSheetFormulaRuntimeEnabled,
@@ -18,7 +22,13 @@ export {
   SHEET_FORMULA_SHADOW_FLAG,
   envFlag,
 } from "./flag.js";
-export { sheetsFromBlocks, writeOpsForSheet } from "./hydrate.js";
+export { sheetsFromBlocks, sheetsFromDashboard, writeOpsForSheet } from "./hydrate.js";
+export {
+  expandLycheeFormula,
+  columnIndexToLetters,
+  quoteSheetRef,
+  excelReferenceText,
+} from "./names.js";
 export { normalizeEngineValue, coerceLycheeCellInput } from "./normalize.js";
 export {
   shadowCompareSheets,
@@ -75,6 +85,8 @@ function createRuntime(engine) {
   let idToName = new Map();
   /** @type {Map<string, string>} */
   let nameToId = new Map();
+  /** @type {import('./hydrate.js').FormulaSheet[]} */
+  let loadedSheets = [];
   /** @type {Set<string>} */
   const dirtyKeys = new Set();
 
@@ -91,6 +103,17 @@ function createRuntime(engine) {
     return `${sheetName}:${col0},${row0}`;
   }
 
+  function expandFormulaForSheet(sheetIdOrName, formula) {
+    const text = String(formula ?? "").trim();
+    if (!text) return "=";
+    const withEq = text.startsWith("=") ? text : `=${text}`;
+    if (formulaHasWhereSugar(withEq)) return withEq;
+    return expandLycheeFormula(withEq, {
+      sheets: loadedSheets,
+      sheetId: String(sheetIdOrName || ""),
+    });
+  }
+
   return {
     mode: engine.mode,
 
@@ -101,6 +124,18 @@ function createRuntime(engine) {
     async loadFromBlocks(input) {
       if (input && !Array.isArray(input) && Array.isArray(input.sheets)) {
         return this.loadFromSheets(/** @type {import('./hydrate.js').FormulaSheet[]} */ (input.sheets));
+      }
+      // Whole-dashboard hydrate: { blocksByPage, tabOrder? }
+      if (
+        input &&
+        !Array.isArray(input) &&
+        input.blocksByPage &&
+        typeof input.blocksByPage === "object"
+      ) {
+        const sheets = sheetsFromDashboard(input.blocksByPage, {
+          tabOrder: Array.isArray(input.tabOrder) ? input.tabOrder : undefined,
+        });
+        return this.loadFromSheets(sheets);
       }
       const blocks = Array.isArray(input) ? input : [];
       const looksLikeFormulaSheets =
@@ -124,15 +159,17 @@ function createRuntime(engine) {
      */
     async loadFromSheets(sheets) {
       await engine.reset();
-      const maps = buildSheetIdMap(sheets);
+      const list = Array.isArray(sheets) ? sheets : [];
+      const maps = buildSheetIdMap(list);
       idToName = maps.idToName;
       nameToId = maps.nameToId;
+      loadedSheets = list;
       dirtyKeys.clear();
 
-      for (const sheet of sheets || []) {
+      for (const sheet of list) {
         const name = String(sheet?.title || "Sheet").trim() || "Sheet";
         await engine.ensureSheet(name);
-        const ops = writeOpsForSheet(sheet);
+        const ops = writeOpsForSheet(sheet, list);
         for (const op of ops) {
           if (op.op === "setFormula") {
             await engine.setFormula(op.sheet, op.row, op.col, op.formula);
@@ -142,7 +179,7 @@ function createRuntime(engine) {
         }
       }
       await engine.evaluateAll();
-      return { sheetCount: (sheets || []).length, mode: engine.mode };
+      return { sheetCount: list.length, mode: engine.mode };
     },
 
     /**
@@ -200,9 +237,12 @@ function createRuntime(engine) {
       const sheetName = resolveSheetName(sheetId);
       const col0 = Number(col);
       const row0 = Number(row);
-      const text = String(formula ?? "").trim();
+      const text = expandFormulaForSheet(sheetId, formula);
+      if (formulaHasWhereSugar(text)) {
+        throw new Error("sheetFormulaRuntime.setFormula: WHERE sugar stays on the columnFormula path");
+      }
       await engine.ensureSheet(sheetName);
-      await engine.setFormula(sheetName, row0 + 1, col0 + 1, text.startsWith("=") ? text : `=${text}`);
+      await engine.setFormula(sheetName, row0 + 1, col0 + 1, text);
       dirtyKeys.add(dirtyKey(sheetName, row0, col0));
     },
 
@@ -253,6 +293,7 @@ function createRuntime(engine) {
       dirtyKeys.clear();
       idToName = new Map();
       nameToId = new Map();
+      loadedSheets = [];
       await engine.dispose();
     },
   };

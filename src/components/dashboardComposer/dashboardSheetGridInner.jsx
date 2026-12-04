@@ -16,6 +16,7 @@ import {
   evaluateCalculationCell,
   formulaReferenceText,
   formulaSheetsFromBlocks,
+  formulaSheetsFromDashboard,
   isCalculationSheet,
 } from "@/lib/calculationSheet";
 import {
@@ -134,26 +135,44 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       ? Math.max(ROW_COUNT, records.length + 8)
       : rowCountOf(cells);
 
+  // Current-tab sheets for legacy columnFormula paint / suggestions.
   const tabSheets = useMemo(() => formulaSheetsFromBlocks(canvas?.blocks || []), [canvas?.blocks]);
+  // P3: whole-dashboard workbook (all tabs) so cross-tab column refs resolve in Formualizer.
+  // Point-and-click still inserts formulaReferenceText pointer style; titles match this map.
+  const workbookSheets = useMemo(() => {
+    const byPage = canvas?.blocksByPage;
+    if (byPage && typeof byPage === "object" && Object.keys(byPage).length) {
+      const tabOrder = (Array.isArray(canvas?.tabs) ? canvas.tabs : [])
+        .map((tab) => tab?.id)
+        .filter(Boolean);
+      return formulaSheetsFromDashboard(byPage, { tabOrder });
+    }
+    return tabSheets;
+  }, [canvas?.blocksByPage, canvas?.tabs, tabSheets]);
   const formulaDisplayCutover = shouldUseSheetFormulaDisplay(block);
   const [formulaDisplayTick, setFormulaDisplayTick] = useState(0);
 
   const formulaModesBySheetId = useMemo(() => {
     /** @type {Record<string, Record<string, string>>} */
     const out = {};
-    for (const item of canvas?.blocks || []) {
-      if (!item?.id || !item?.formulaModes) continue;
-      out[String(item.id)] = item.formulaModes;
+    const pages = canvas?.blocksByPage && typeof canvas.blocksByPage === "object"
+      ? Object.values(canvas.blocksByPage)
+      : [canvas?.blocks || []];
+    for (const list of pages) {
+      for (const item of list || []) {
+        if (!item?.id || !item?.formulaModes) continue;
+        out[String(item.id)] = item.formulaModes;
+      }
     }
     if (block?.id && block?.formulaModes) out[String(block.id)] = block.formulaModes;
     return out;
-  }, [block?.formulaModes, block?.id, canvas?.blocks]);
+  }, [block?.formulaModes, block?.id, canvas?.blocks, canvas?.blocksByPage]);
 
-  // P2: Formualizer display values for calc / blank sheets when runtime flag is on.
+  // P2/P3: Formualizer display values for calc / blank sheets when runtime flag is on.
   useEffect(() => {
     if (!formulaDisplayCutover || !block?.id || !formulasEnabled) return undefined;
     const scheduled = scheduleSheetFormulaDisplay({
-      sheets: tabSheets,
+      sheets: workbookSheets,
       sheetId: block.id,
       formulaModesBySheetId,
       onReady: (updated) => {
@@ -182,7 +201,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     formulaDisplayCutover,
     formulaModesBySheetId,
     formulasEnabled,
-    tabSheets,
+    workbookSheets,
   ]);
 
   // P1 shadow dual-run: Formualizer vs columnFormula (logs only; P2 owns display when flag on).
@@ -191,7 +210,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     if (!block?.id || !formulasEnabled) return;
     const target =
       isCalculationSheet(block) ||
-      tabSheets.some(
+      workbookSheets.some(
         (sheet) =>
           sheet.id === block.id &&
           Array.isArray(sheet.rows) &&
@@ -200,8 +219,8 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
           ),
       );
     if (!target) return;
-    scheduleSheetFormulaShadow({ sheets: tabSheets, sheetId: block.id });
-  }, [block?.cells, block?.id, block?.records, block?.role, formulasEnabled, tabSheets]);
+    scheduleSheetFormulaShadow({ sheets: workbookSheets, sheetId: block.id });
+  }, [block?.cells, block?.id, block?.records, block?.role, formulasEnabled, workbookSheets]);
 
   const selectedCell = gridSelection?.current?.cell;
   const selectedCol = Array.isArray(selectedCell) ? selectedCell[0] : null;
@@ -441,9 +460,9 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   }, []);
 
   const sheetTitle = useMemo(() => {
-    const match = tabSheets.find((sheet) => sheet.id === block?.id);
+    const match = workbookSheets.find((sheet) => sheet.id === block?.id) || tabSheets.find((sheet) => sheet.id === block?.id);
     return match?.title || block?.title || "Data sheet";
-  }, [block?.id, block?.title, tabSheets]);
+  }, [block?.id, block?.title, tabSheets, workbookSheets]);
 
   const focusGrid = useCallback(() => {
     const node = editorRef.current;
@@ -748,7 +767,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         return;
       }
       if (foreignPick) {
-        const sheet = tabSheets.find((item) => item.id === block?.id);
+        const sheet = workbookSheets.find((item) => item.id === block?.id);
         const snippet = formulaReferenceText({
           column,
           row: null,
@@ -779,7 +798,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       pickActive,
       readOnly,
       sheetTitle,
-      tabSheets,
+      workbookSheets,
     ],
   );
 
@@ -800,7 +819,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         return;
       }
       if (foreignPick) {
-        const sheet = tabSheets.find((item) => item.id === block?.id);
+        const sheet = workbookSheets.find((item) => item.id === block?.id);
         const snippet = formulaReferenceText({
           column,
           row: row + 1,
@@ -826,7 +845,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       insertLocalPick,
       pickActive,
       sheetTitle,
-      tabSheets,
+      workbookSheets,
     ],
   );
 
