@@ -251,9 +251,13 @@ export async function createSheetFormulaRuntime(options = {}) {
 
   const mode = detectSheetFormulaRuntimeMode(options);
   if (mode === "browser") {
+    // browserEngine loads Formualizer via CDN + /public Worker (keeps .wasm out of webpack).
     const { createBrowserFormulaEngine } = await import("./browserEngine.js");
     return createRuntime(await createBrowserFormulaEngine());
   }
-  const { createNodeFormulaEngine } = await import("./nodeEngine.js");
+  // Keep Node/WASM Formualizer out of the client webpack graph (Glide sheets import client.js).
+  const { createNodeFormulaEngine } = await import(
+    /* webpackIgnore: true */ "./nodeEngine.js"
+  );
   return createRuntime(await createNodeFormulaEngine());
 }

@@ -21,7 +21,7 @@ import {
 import {
   isSheetFormulaShadowEnabled,
   scheduleSheetFormulaShadow,
-} from "@/lib/sheetFormulaRuntime";
+} from "@/lib/sheetFormulaRuntime/client";
 
 const ROW_COUNT = 24;
 

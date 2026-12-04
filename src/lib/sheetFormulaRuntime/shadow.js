@@ -242,8 +242,10 @@ let shadowSeq = 0;
 
 async function getSharedShadowRuntime() {
   if (!shadowRuntimePromise) {
+    const mode =
+      typeof window !== "undefined" && typeof Worker !== "undefined" ? "browser" : "node";
     shadowRuntimePromise = loadCreateRuntime()
-      .then((createSheetFormulaRuntime) => createSheetFormulaRuntime({ force: true }))
+      .then((createSheetFormulaRuntime) => createSheetFormulaRuntime({ force: true, mode }))
       .catch((err) => {
         shadowRuntimePromise = null;
         throw err;
