@@ -64,6 +64,21 @@ export async function createNodeFormulaEngine() {
       requireWorkbook().setFormula(sheet, row, col, formula);
     },
 
+    async setValues(sheet, startRow, startCol, values) {
+      const wb = requireWorkbook();
+      const grid = Array.isArray(values) ? values : [];
+      if (typeof wb.setValues === "function") {
+        wb.setValues(sheet, startRow, startCol, grid);
+        return;
+      }
+      for (let r = 0; r < grid.length; r += 1) {
+        const row = grid[r] || [];
+        for (let c = 0; c < row.length; c += 1) {
+          wb.setValue(sheet, startRow + r, startCol + c, row[c]);
+        }
+      }
+    },
+
     async evaluateAll() {
       requireWorkbook().evaluateAll();
     },

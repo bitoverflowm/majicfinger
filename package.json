@@ -17,6 +17,7 @@
     "test:sheet-formula-shadow": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.shadow.test.js",
     "test:sheet-formula-display": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.display.test.js",
     "test:sheet-formula-names": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.names.test.js",
+    "test:sheet-formula-live": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.live.test.js",
     "backfill:chart-bundles": "node --import ./scripts/register-alias.mjs ./scripts/backfill-published-chart-bundles.mjs",
     "stripe:reconcile": "node scripts/reconcile-stripe-entitlements.cjs",
     "test:mcp-unit": "node scripts/mcp-smoke-unit.mjs && node --import ./scripts/register-alias.mjs scripts/mcp-access-unit.mjs && node scripts/x-jarvis-smoke.mjs",
