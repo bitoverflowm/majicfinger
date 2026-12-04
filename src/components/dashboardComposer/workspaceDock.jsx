@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, Database, Eraser, MousePointer2, Plus, Table2, Type, Upload } from "lucide-react";
+import { BarChart3, Database, Eraser, FunctionSquare, MousePointer2, Plus, Table2, Type, Upload } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -74,6 +74,7 @@ const TOOLS = [
   { id: "source", label: "Add data source", icon: Database, action: "add" },
   { id: "chart", label: "Add chart", icon: BarChart3, action: "add", comingSoon: true },
   { id: "text", label: "Add text", icon: Type, action: "add", comingSoon: true },
+  { id: "function", label: "Function", icon: FunctionSquare, action: "add", comingSoon: true },
   { id: "export", label: "Export", icon: Upload, action: "export" },
 ];
 
@@ -206,7 +207,13 @@ export function WorkspaceDock() {
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="top" sideOffset={8} className="!z-[520] text-xs">
-                    {item.comingSoon ? "Coming soon" : item.action === "clear" && clearDisabled ? "Nothing to clear" : item.label}
+                    {item.id === "function"
+                      ? item.label
+                      : item.comingSoon
+                        ? "Coming soon"
+                        : item.action === "clear" && clearDisabled
+                          ? "Nothing to clear"
+                          : item.label}
                   </TooltipContent>
                 </Tooltip>
                 )}
