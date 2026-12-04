@@ -1295,18 +1295,18 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       const size = BLOCK_SIZE[type] || BLOCK_SIZE.text;
       const copy = BLOCK_COPY[type] || BLOCK_COPY.text;
       const id = newId();
-      // A terminal tab is a long page of panels; new blocks go after them rather than under them.
-      const below = (blocksByPageRef.current[pageId] || []).some(isTerminalBlock);
+      // Always append below every existing block on this tab — never cascade/overlap.
+      const terminalTab = (blocksByPageRef.current[pageId] || []).some(isTerminalBlock);
       setBlocksByPage((prev) => {
         const list = prev[pageId] || [];
-        const n = list.length;
         const bottom = list.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), 0);
+        const gap = terminalTab ? CLIP.gap * 3 : Math.max(CLIP.gap * 2, 16);
         const calculation = type === "function" ? createCalculationSheetFields() : null;
         const block = {
           id,
           type: calculation ? "sheet" : type,
-          x: below ? canvasGridMetrics().x0 : 32 + (n % 4) * 24,
-          y: below ? bottom + CLIP.gap * 3 : 72 + (n % 5) * 24,
+          x: canvasGridMetrics().x0,
+          y: list.length ? bottom + gap : 72,
           w: size.w,
           h: size.h,
           title: calculation?.title || copy.title,
@@ -1319,14 +1319,12 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
               }
             : {}),
         };
-        return { ...prev, [pageId]: [...list, block] };
+        return { ...prev, [pageId]: separateOverlaps([...list, block]) };
       });
       setSelectedId(id);
       setTool("select");
-      if (below) {
-        setSpotlightId(id);
-        setRevealNonce((nonce) => nonce + 1);
-      }
+      setSpotlightId(id);
+      setRevealNonce((nonce) => nonce + 1);
     },
     [ctx?.landingDemo, ctx?.landingDemoSurface, pageId],
   );
