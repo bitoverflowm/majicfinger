@@ -116,22 +116,28 @@ export function formatCalculationDisplay(value) {
   return String(value);
 }
 
+function selfRowsForFormula({ columns, cells, rows }) {
+  const selfColumns = columnsForBlock({ columns });
+  if (Array.isArray(rows)) return { selfColumns, selfRows: rows };
+  return { selfColumns, selfRows: rowsFromCells(selfColumns, cells) };
+}
+
 /**
- * Evaluate one calculation cell. Same-sheet cell refs read stored values
+ * Evaluate one sheet cell formula. Same-sheet cell refs read stored values
  * (literals / other formulas as text) so filters like `= B1` stay stable.
+ * Shared by every Glide dashboard sheet — not Calculation-role-only.
  */
-export function evaluateCalculationCell(formula, { sheetId, columns, cells, sheets }) {
+export function evaluateCalculationCell(formula, { sheetId, columns, cells, rows, sheets }) {
   const raw = String(formula ?? "");
   if (!raw.trim().startsWith("=")) {
     return { value: raw, display: raw, error: "", references: [] };
   }
-  const selfColumns = columnsForBlock({ columns });
-  const selfRows = rowsFromCells(selfColumns, cells);
+  const { selfColumns, selfRows } = selfRowsForFormula({ columns, cells, rows });
   const tabSheets = (sheets || []).map((sheet) =>
     sheet.id === sheetId ? { ...sheet, columns: selfColumns, rows: selfRows } : sheet,
   );
   if (!tabSheets.some((sheet) => sheet.id === sheetId)) {
-    tabSheets.unshift({ id: sheetId, title: "Calculation", columns: selfColumns, rows: selfRows });
+    tabSheets.unshift({ id: sheetId, title: "Sheet", columns: selfColumns, rows: selfRows });
   }
   const result = evaluateCellFormula(raw, {
     columns: selfColumns,
@@ -147,11 +153,10 @@ export function evaluateCalculationCell(formula, { sheetId, columns, cells, shee
   };
 }
 
-export function calculationCellReferences(formula, { sheetId, columns, cells, sheets }) {
+export function calculationCellReferences(formula, { sheetId, columns, cells, rows, sheets }) {
   const raw = String(formula ?? "");
   if (!raw.trim().startsWith("=")) return [];
-  const selfColumns = columnsForBlock({ columns });
-  const selfRows = rowsFromCells(selfColumns, cells);
+  const { selfColumns, selfRows } = selfRowsForFormula({ columns, cells, rows });
   const tabSheets = (sheets || []).map((sheet) =>
     sheet.id === sheetId ? { ...sheet, columns: selfColumns, rows: selfRows } : sheet,
   );

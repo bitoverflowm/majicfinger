@@ -1301,21 +1301,23 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         const list = prev[pageId] || [];
         const bottom = list.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), 0);
         const gap = terminalTab ? CLIP.gap * 3 : Math.max(CLIP.gap * 2, 16);
-        const calculation = type === "function" ? createCalculationSheetFields() : null;
+        // Function / Add data sheet share one blank Glide sheet scaffold.
+        // Function keeps role+title for discoverability only — edit/`=` path is universal.
+        const blankSheet = type === "function" || type === "sheet" ? createCalculationSheetFields() : null;
         const block = {
           id,
-          type: calculation ? "sheet" : type,
+          type: blankSheet ? "sheet" : type,
           x: canvasGridMetrics().x0,
           y: list.length ? bottom + gap : 72,
-          w: size.w,
-          h: size.h,
-          title: calculation?.title || copy.title,
+          w: blankSheet ? (BLOCK_SIZE.function?.w || size.w) : size.w,
+          h: blankSheet ? (BLOCK_SIZE.function?.h || size.h) : size.h,
+          title: type === "function" ? blankSheet.title : copy.title,
           body: copy.body,
-          ...(calculation
+          ...(blankSheet
             ? {
-                role: calculation.role,
-                columns: calculation.columns,
-                cells: calculation.cells,
+                ...(type === "function" ? { role: blankSheet.role } : {}),
+                columns: blankSheet.columns,
+                cells: blankSheet.cells,
               }
             : {}),
         };
@@ -2275,7 +2277,7 @@ function SheetBlockBody({ block, onChange, booting }) {
           className="w-fit max-w-[40%] shrink-0 truncate text-[13px] font-semibold text-foreground"
         />
         <SheetMarketCaption block={block} />
-        {isCalculationSheet(block) ? (
+        {!canvas?.readOnly ? (
           <span className="min-w-0 truncate text-[11px] text-muted-foreground">
             Type = for formulas · click tab columns to insert refs
           </span>

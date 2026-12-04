@@ -187,8 +187,14 @@ export function WorkspaceDock() {
                         if (item.action === "tool") canvas?.setTool?.(item.tool);
                         else if (item.action === "clear") setClearPromptOpen(true);
                         else if (item.id === "source") connect?.open?.();
-                        else if (item.action === "add") canvas?.addBlock?.(item.id);
-                        else canvas?.setTool?.("select");
+                        else if (item.action === "add") {
+                          canvas?.addBlock?.(item.id);
+                          // Function: blank calc sheet + slide out programmatic equations catalog.
+                          if (item.id === "function") {
+                            ctx?.setRightPanelTab?.("equations");
+                            ctx?.setRightPanelOpen?.(true);
+                          }
+                        } else canvas?.setTool?.("select");
                       }}
                       className={cn(
                         "inline-flex size-8 items-center justify-center rounded-[8px] text-neutral-700 transition-colors dark:text-neutral-200",

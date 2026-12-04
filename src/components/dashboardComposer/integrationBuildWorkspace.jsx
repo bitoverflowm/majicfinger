@@ -180,7 +180,8 @@ import { useMyStateV2 } from "@/context/stateContextV2";
 import { pageIdForTab } from "@/lib/workspaceDashboardDocument";
 import { newBlankTabName, newStartTabId, saveWorkspaceStartTabs } from "@/lib/workspaceStartTabs";
 import { getHistoricalPullRowLimit, getJoinMarketCap } from "@/lib/athenaEntitlement";
-import { evaluateColumnFormula, FORMULA_FUNCTIONS, FORMULA_REFERENCE_NOTES, formulaSuggestions } from "@/lib/columnFormula";
+import { evaluateColumnFormula, formulaSuggestions } from "@/lib/columnFormula";
+import { FormulaEquationsCatalog } from "@/components/dashboardComposer/formulaEquationsCatalog";
 import { useUser } from "@/lib/hooks";
 import {
   discardSharedQueryStorage,
@@ -10625,33 +10626,14 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
-              <h2 id="function-help-title" className="text-[15px] font-semibold text-foreground">
+              <h2 id="function-help-title" className="sr-only">
                 Functions
               </h2>
-              <button type="button" onClick={() => setFunctionHelp(false)} className="text-[12px] font-medium text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => setFunctionHelp(false)} className="ml-auto text-[12px] font-medium text-muted-foreground hover:text-foreground">
                 Close
               </button>
             </div>
-            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-              Type these in the new column. Use the column names you see, and click a column or cell to drop it into the equation.
-            </p>
-            <ul className="mt-4 space-y-3">
-              {FORMULA_FUNCTIONS.map((item) => (
-                <li key={item.name}>
-                  <p className="font-mono text-[12px] font-semibold text-foreground">{item.format}</p>
-                  <p className="text-[12px] leading-snug text-muted-foreground">{item.description}</p>
-                </li>
-              ))}
-            </ul>
-            <h3 className="mt-5 text-[13px] font-semibold text-foreground">References</h3>
-            <ul className="mt-2 space-y-3">
-              {FORMULA_REFERENCE_NOTES.map((item) => (
-                <li key={item.format}>
-                  <p className="font-mono text-[12px] font-semibold text-foreground">{item.format}</p>
-                  <p className="text-[12px] leading-snug text-muted-foreground">{item.description}</p>
-                </li>
-              ))}
-            </ul>
+            <FormulaEquationsCatalog title="Functions" />
           </div>
         </LandingDemoViewportOverlay>
       ) : null}
