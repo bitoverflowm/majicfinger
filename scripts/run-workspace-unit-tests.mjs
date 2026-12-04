@@ -78,6 +78,7 @@ import "@/lib/connectHomeAddBlankSheet.test.js";
 import "@/lib/workspaceQueryRecord.test.js";
 import "@/lib/columnFormula.summary.test.js";
 import "@/lib/calculationSheet.test.js";
+import "@/lib/sheetFormulaRuntime.node.test.js";
 import "@/components/dashboardComposer/enrichPreview.test.js";
 import "@/components/dashboardComposer/landingDemoViewportOverlay.node.test.js";
 import "@/components/dashboardComposer/sheetTradeAlerts.node.test.js";
