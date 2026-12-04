@@ -63,7 +63,7 @@ const nextConfig = {
       },
     ]
   },
-  transpilePackages: ["@nivo", "@duckdb/duckdb-wasm", "apache-arrow", "react-tweet", "maplibre-gl"],
+  transpilePackages: ["@nivo", "@duckdb/duckdb-wasm", "apache-arrow", "react-tweet", "maplibre-gl", "formualizer"],
   experimental: {
     esmExternals: 'loose',
     // The marketing nav reads content/ at request time; Vercel functions only ship traced files.
