@@ -12,11 +12,24 @@ import { normalizeEngineValue } from "./normalize.js";
 
 export {
   isSheetFormulaRuntimeEnabled,
+  isSheetFormulaShadowEnabled,
   SHEET_FORMULA_RUNTIME_FLAG,
+  SHEET_FORMULA_SHADOW_FLAG,
   envFlag,
 } from "./flag.js";
 export { sheetsFromBlocks, writeOpsForSheet } from "./hydrate.js";
 export { normalizeEngineValue, coerceLycheeCellInput } from "./normalize.js";
+export {
+  shadowCompareSheets,
+  shadowValuesEqual,
+  shadowResultsMatch,
+  listFormulaCells,
+  formatShadowMismatch,
+  logShadowMismatches,
+  sheetsForShadowCompare,
+  scheduleSheetFormulaShadow,
+  resetSheetFormulaShadowForTests,
+} from "./shadow.js";
 
 /**
  * @typedef {'node' | 'browser'} SheetFormulaRuntimeMode

@@ -1,8 +1,10 @@
 /**
- * Feature flag for the Formualizer sheet formula runtime (P0+).
+ * Feature flags for the Formualizer sheet formula runtime (P0+) and P1 shadow dual-run.
  * Default off — existing columnFormula.js remains the display path until cutover.
  *
- * Flip on: NEXT_PUBLIC_SHEET_FORMULA_RUNTIME=1 (or true/on/yes)
+ * Flip runtime on: NEXT_PUBLIC_SHEET_FORMULA_RUNTIME=1 (or true/on/yes)
+ * Flip shadow on:  NEXT_PUBLIC_SHEET_FORMULA_SHADOW=1 (or true/on/yes)
+ * Shadow also runs when the runtime flag is on (dual-run logging without UI cutover).
  */
 
 function readEnv(name) {
@@ -26,7 +28,18 @@ export function envFlag(name, defaultOn = false) {
 /** Public env name used by browser + Node. */
 export const SHEET_FORMULA_RUNTIME_FLAG = "NEXT_PUBLIC_SHEET_FORMULA_RUNTIME";
 
+/** Dedicated shadow dual-run flag (P1). */
+export const SHEET_FORMULA_SHADOW_FLAG = "NEXT_PUBLIC_SHEET_FORMULA_SHADOW";
+
 /** Whether the Formualizer adapter may be constructed for product paths. */
 export function isSheetFormulaRuntimeEnabled() {
   return envFlag(SHEET_FORMULA_RUNTIME_FLAG, false);
+}
+
+/**
+ * Whether to dual-run Formualizer vs columnFormula and log mismatches.
+ * On when either the shadow flag or the runtime flag is enabled.
+ */
+export function isSheetFormulaShadowEnabled() {
+  return envFlag(SHEET_FORMULA_SHADOW_FLAG, false) || isSheetFormulaRuntimeEnabled();
 }
