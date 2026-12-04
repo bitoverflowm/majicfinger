@@ -16,7 +16,12 @@ import {
   evaluateCalculationCell,
   formulaReferenceText,
   formulaSheetsFromBlocks,
+  isCalculationSheet,
 } from "@/lib/calculationSheet";
+import {
+  isSheetFormulaShadowEnabled,
+  scheduleSheetFormulaShadow,
+} from "@/lib/sheetFormulaRuntime/client";
 
 const ROW_COUNT = 24;
 
@@ -123,6 +128,25 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       : rowCountOf(cells);
 
   const tabSheets = useMemo(() => formulaSheetsFromBlocks(canvas?.blocks || []), [canvas?.blocks]);
+
+  // P1 shadow dual-run: Formualizer vs columnFormula (display still from columnFormula).
+  useEffect(() => {
+    if (!isSheetFormulaShadowEnabled()) return;
+    if (!block?.id || !formulasEnabled) return;
+    const target =
+      isCalculationSheet(block) ||
+      tabSheets.some(
+        (sheet) =>
+          sheet.id === block.id &&
+          Array.isArray(sheet.rows) &&
+          sheet.rows.some((row) =>
+            Object.values(row || {}).some((value) => String(value ?? "").trim().startsWith("=")),
+          ),
+      );
+    if (!target) return;
+    scheduleSheetFormulaShadow({ sheets: tabSheets, sheetId: block.id });
+  }, [block?.cells, block?.id, block?.records, block?.role, formulasEnabled, tabSheets]);
+
   const selectedCell = gridSelection?.current?.cell;
   const selectedCol = Array.isArray(selectedCell) ? selectedCell[0] : null;
   const selectedRow = Array.isArray(selectedCell) ? selectedCell[1] : null;

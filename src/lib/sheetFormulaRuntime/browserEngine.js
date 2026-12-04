@@ -1,6 +1,12 @@
 /**
- * Browser Formualizer backend — WASM runs inside a Web Worker via formualizer/worker.
+ * Browser Formualizer backend — WASM runs inside a Web Worker.
+ *
+ * Formualizer is loaded outside the Next/webpack graph (CDN + public worker)
+ * because webpack 5 cannot parse formualizer's 14MB bundler-target .wasm.
  */
+
+const FORMUALIZER_WORKER_CLIENT =
+  "https://esm.sh/formualizer@0.17.0/dist/worker.js";
 
 /**
  * @returns {Promise<{
@@ -21,8 +27,16 @@ export async function createBrowserFormulaEngine() {
     throw new Error("sheetFormulaRuntime browser engine requires Web Worker support");
   }
 
-  const { createWorkbookWorker } = await import("formualizer/worker");
-  const worker = new Worker(new URL("./formualizer.worker.js", import.meta.url), {
+  // Keep Formualizer out of the client webpack graph (see next.config + P1 Vercel builds).
+  const workerMod = await import(
+    /* webpackIgnore: true */ FORMUALIZER_WORKER_CLIENT
+  );
+  const createWorkbookWorker = workerMod.createWorkbookWorker;
+  if (typeof createWorkbookWorker !== "function") {
+    throw new Error("formualizer worker client failed to load createWorkbookWorker");
+  }
+
+  const worker = new Worker("/sheet-formula/formualizer.worker.js", {
     type: "module",
   });
   const client = await createWorkbookWorker(worker, {

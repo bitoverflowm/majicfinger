@@ -12,11 +12,24 @@ import { normalizeEngineValue } from "./normalize.js";
 
 export {
   isSheetFormulaRuntimeEnabled,
+  isSheetFormulaShadowEnabled,
   SHEET_FORMULA_RUNTIME_FLAG,
+  SHEET_FORMULA_SHADOW_FLAG,
   envFlag,
 } from "./flag.js";
 export { sheetsFromBlocks, writeOpsForSheet } from "./hydrate.js";
 export { normalizeEngineValue, coerceLycheeCellInput } from "./normalize.js";
+export {
+  shadowCompareSheets,
+  shadowValuesEqual,
+  shadowResultsMatch,
+  listFormulaCells,
+  formatShadowMismatch,
+  logShadowMismatches,
+  sheetsForShadowCompare,
+  scheduleSheetFormulaShadow,
+  resetSheetFormulaShadowForTests,
+} from "./shadow.js";
 
 /**
  * @typedef {'node' | 'browser'} SheetFormulaRuntimeMode
@@ -238,9 +251,13 @@ export async function createSheetFormulaRuntime(options = {}) {
 
   const mode = detectSheetFormulaRuntimeMode(options);
   if (mode === "browser") {
+    // browserEngine loads Formualizer via CDN + /public Worker (keeps .wasm out of webpack).
     const { createBrowserFormulaEngine } = await import("./browserEngine.js");
     return createRuntime(await createBrowserFormulaEngine());
   }
-  const { createNodeFormulaEngine } = await import("./nodeEngine.js");
+  // Keep Node/WASM Formualizer out of the client webpack graph (Glide sheets import client.js).
+  const { createNodeFormulaEngine } = await import(
+    /* webpackIgnore: true */ "./nodeEngine.js"
+  );
   return createRuntime(await createNodeFormulaEngine());
 }
