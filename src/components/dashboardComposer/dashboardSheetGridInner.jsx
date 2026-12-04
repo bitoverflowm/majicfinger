@@ -100,6 +100,8 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const editorRef = useRef(null);
   const blurToken = useRef(0);
   const formulaCaretRef = useRef(0);
+  /** Cell the formula bar is editing — never follows pick-target selection. */
+  const formulaAnchorRef = useRef(null);
   const [gridSelection, setGridSelection] = useState(emptySelection);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [fontFamily] = useState(bodyFontFamily);
@@ -129,6 +131,11 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const hasSelectedCell = Number.isInteger(selectedCol) && Number.isInteger(selectedRow);
   const selectedKey = hasSelectedCell ? `${selectedCol},${selectedRow}` : "";
   const selectedStored = hasSelectedCell ? String(cells?.[selectedKey] ?? "") : "";
+  const anchor = formulaAnchorRef.current;
+  const anchorKey =
+    anchor && Number.isInteger(anchor.col) && Number.isInteger(anchor.row)
+      ? `${anchor.col},${anchor.row}`
+      : "";
 
   formulaCaretRef.current = formulaCaret;
 
@@ -143,22 +150,6 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     calculation && !readOnly && formulaBarFocused && String(formulaBarText || "").trim().startsWith("=");
   const foreignPick =
     !calculation && !!canvas?.formulaSession && canvas.formulaSession.sheetId !== block?.id && !readOnly;
-
-  // While the formula bar is focused on an `=` draft, expose a canvas pick session for other sheets.
-  useEffect(() => {
-    if (!calculation || readOnly) return;
-    if (!(pickActive && hasSelectedCell)) return;
-    canvas?.beginFormulaEdit?.({
-      sheetId: block.id,
-      col: selectedCol,
-      row: selectedRow,
-      text: formulaBarText,
-      caret: formulaCaretRef.current,
-      originalText: selectedStored,
-    });
-    // Keystrokes sync through updateFormulaDraft; teardown belongs to commitFormulaBar / Escape.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [block?.id, calculation, hasSelectedCell, pickActive, readOnly, selectedCol, selectedRow]);
 
   // Apply foreign / local pick inserts published through the canvas session.
   useEffect(() => {
@@ -181,13 +172,14 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     if (!calculation || !String(formulaBarText || "").trim().startsWith("=")) {
       return { error: "", references: [] };
     }
+    const draftKey = anchorKey || selectedKey;
     return evaluateCalculationCell(formulaBarText, {
       sheetId: block.id,
       columns,
-      cells: { ...(cells || {}), ...(selectedKey ? { [selectedKey]: formulaBarText } : {}) },
+      cells: { ...(cells || {}), ...(draftKey ? { [draftKey]: formulaBarText } : {}) },
       sheets: tabSheets,
     });
-  }, [block?.id, calculation, cells, columns, formulaBarText, selectedKey, tabSheets]);
+  }, [anchorKey, block?.id, calculation, cells, columns, formulaBarText, selectedKey, tabSheets]);
 
   const referenced = useMemo(() => {
     if (!pickActive && !foreignPick) return { columnIds: new Set(), cells: new Set() };
@@ -197,11 +189,12 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         : String(canvas?.formulaSession?.text || "");
     if (!source.trim().startsWith("=")) return { columnIds: new Set(), cells: new Set() };
     const ownerId = pickActive ? block.id : canvas?.formulaSession?.sheetId;
+    const draftKey = pickActive ? anchorKey || selectedKey : "";
     const refs = calculationCellReferences(source, {
       sheetId: ownerId,
       columns,
       cells: pickActive
-        ? { ...(cells || {}), ...(selectedKey ? { [selectedKey]: formulaBarText } : {}) }
+        ? { ...(cells || {}), ...(draftKey ? { [draftKey]: formulaBarText } : {}) }
         : cells,
       sheets: tabSheets,
     });
@@ -217,6 +210,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     }
     return { columnIds, cells: cellKeys };
   }, [
+    anchorKey,
     block?.id,
     canvas?.formulaSession?.sheetId,
     canvas?.formulaSession?.text,
@@ -332,13 +326,68 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     return match?.title || block?.title || "Data sheet";
   }, [block?.id, block?.title, tabSheets]);
 
-  const commitFormulaBar = useCallback(() => {
+  const focusGrid = useCallback(() => {
+    const node = editorRef.current;
+    if (!node) return;
+    if (typeof node.focus === "function") node.focus();
+    else if (node instanceof Element) node.focus?.();
+  }, []);
+
+  const openFormulaBar = useCallback(
+    (col, row, text) => {
+      if (!calculation || readOnly || !Number.isInteger(col) || !Number.isInteger(row)) return;
+      const value = text == null ? String(cells?.[`${col},${row}`] ?? "") : String(text);
+      formulaAnchorRef.current = { col, row, originalText: value };
+      setFormulaBarText(value);
+      setFormulaCaret(value.length);
+      formulaCaretRef.current = value.length;
+      blurToken.current += 1;
+      setFormulaBarFocused(true);
+      setFormulaFocusToken((token) => token + 1);
+      if (value.trim().startsWith("=")) {
+        canvas?.beginFormulaEdit?.({
+          sheetId: block.id,
+          col,
+          row,
+          text: value,
+          caret: value.length,
+          originalText: value,
+        });
+      }
+    },
+    [block?.id, calculation, canvas, cells, readOnly],
+  );
+
+  const cancelFormulaBar = useCallback(() => {
+    blurToken.current += 1;
     setFormulaBarFocused(false);
-    if (!calculation || !hasSelectedCell || readOnly) {
+    const prior = formulaAnchorRef.current;
+    formulaAnchorRef.current = null;
+    if (canvas?.formulaSession?.sheetId === block.id) canvas.endFormulaEdit?.(false);
+    if (prior && Number.isInteger(prior.col) && Number.isInteger(prior.row)) {
+      const restored = String(prior.originalText ?? "");
+      setFormulaBarText(restored);
+      setFormulaCaret(restored.length);
+    } else {
+      setFormulaBarText(selectedStored);
+      setFormulaCaret(selectedStored.length);
+    }
+    focusGrid();
+  }, [block?.id, canvas, focusGrid, selectedStored]);
+
+  const commitFormulaBar = useCallback(() => {
+    blurToken.current += 1;
+    setFormulaBarFocused(false);
+    const prior = formulaAnchorRef.current;
+    formulaAnchorRef.current = null;
+    const col = prior && Number.isInteger(prior.col) ? prior.col : selectedCol;
+    const row = prior && Number.isInteger(prior.row) ? prior.row : selectedRow;
+    if (!calculation || readOnly || !Number.isInteger(col) || !Number.isInteger(row)) {
       if (canvas?.formulaSession?.sheetId === block.id) canvas.endFormulaEdit?.(false);
+      focusGrid();
       return;
     }
-    const key = `${selectedCol},${selectedRow}`;
+    const key = `${col},${row}`;
     const next = { ...(cells || {}) };
     const text = String(formulaBarText ?? "");
     if (text) next[key] = text;
@@ -348,13 +397,16 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       canvas.updateFormulaDraft?.(text, text.length);
       canvas.endFormulaEdit?.(true);
     }
+    setFormulaBarText(text);
+    setFormulaCaret(text.length);
+    focusGrid();
   }, [
     block?.id,
     calculation,
     canvas,
     cells,
+    focusGrid,
     formulaBarText,
-    hasSelectedCell,
     onChange,
     readOnly,
     selectedCol,
@@ -397,8 +449,9 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         kind: GridCellKind.Text,
         data,
         displayData,
-        // Match normal dashboard sheets exactly.
-        allowOverlay: true,
+        // Match normal dashboard sheets exactly — type-to-edit / double-click must work.
+        allowOverlay: !readOnly,
+        readonly: !!readOnly,
         ...(themeOverride
           ? { themeOverride }
           : fresh
@@ -415,6 +468,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       freshKeys,
       freshLevel,
       fullSheet,
+      readOnly,
       records,
       referenced.cells,
       referenced.columnIds,
@@ -425,6 +479,13 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const onCellEdited = useCallback(
     ([col, row], newValue) => {
       if (newValue.kind !== GridCellKind.Text) return;
+      // In-cell Glide edits win; never route keystrokes through the formula bar.
+      if (formulaBarFocused) {
+        blurToken.current += 1;
+        setFormulaBarFocused(false);
+        formulaAnchorRef.current = null;
+        if (canvas?.formulaSession?.sheetId === block?.id) canvas.endFormulaEdit?.(false);
+      }
       const value = String(newValue.data ?? "");
       if (fullSheet) {
         const line = fullSheet.rows[row];
@@ -453,18 +514,17 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       if (value) next[key] = value;
       else delete next[key];
       onChange?.({ cells: next });
-      if (!formulaBarFocused) {
-        setFormulaBarText(value);
-        setFormulaCaret(value.length);
-      }
+      setFormulaBarText(value);
+      setFormulaCaret(value.length);
     },
-    [cells, columns, formulaBarFocused, fullSheet, onChange, records],
+    [block?.id, canvas, cells, columns, formulaBarFocused, fullSheet, onChange, records],
   );
 
   const insertLocalPick = useCallback(
     (snippet) => {
       const piece = String(snippet || "");
       if (!piece) return;
+      const anchorCell = formulaAnchorRef.current;
       blurToken.current += 1;
       setFormulaBarText((current) => {
         const caret = formulaCaretRef.current;
@@ -476,11 +536,21 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         formulaCaretRef.current = nextCaret;
         setFormulaCaret(nextCaret);
         setFormulaFocusToken((token) => token + 1);
+        if (anchorCell && Number.isInteger(anchorCell.col) && Number.isInteger(anchorCell.row)) {
+          canvas?.beginFormulaEdit?.({
+            sheetId: block.id,
+            col: anchorCell.col,
+            row: anchorCell.row,
+            text: next,
+            caret: nextCaret,
+            originalText: anchorCell.originalText,
+          });
+        }
         canvas?.updateFormulaDraft?.(next, nextCaret);
         return next;
       });
     },
-    [canvas],
+    [block?.id, canvas],
   );
 
   const onHeaderClicked = useCallback(
@@ -538,6 +608,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     ([col, row]) => {
       const column = columns[col];
       if (!column) return;
+      // Only while the formula bar is explicitly focused on an `=` draft.
       if (pickActive) {
         insertLocalPick(
           formulaReferenceText({
@@ -549,26 +620,75 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         );
         return;
       }
-      if (!foreignPick) return;
-      const sheet = tabSheets.find((item) => item.id === block?.id);
-      const snippet = formulaReferenceText({
-        column,
-        row: row + 1,
-        sheetTitle: sheet?.title || block?.title || "Sheet",
-        sameSheet: false,
-      });
-      if (snippet) canvas?.insertFormulaReference?.(snippet);
+      if (foreignPick) {
+        const sheet = tabSheets.find((item) => item.id === block?.id);
+        const snippet = formulaReferenceText({
+          column,
+          row: row + 1,
+          sheetTitle: sheet?.title || block?.title || "Sheet",
+          sameSheet: false,
+        });
+        if (snippet) canvas?.insertFormulaReference?.(snippet);
+        return;
+      }
+      // Not editing the formula bar: cell click focuses the grid for type-to-edit.
+      if (formulaBarFocused) cancelFormulaBar();
+      else focusGrid();
     },
     [
       block?.id,
       block?.title,
+      cancelFormulaBar,
       canvas,
       columns,
+      focusGrid,
       foreignPick,
+      formulaBarFocused,
       insertLocalPick,
       pickActive,
       sheetTitle,
       tabSheets,
+    ],
+  );
+
+  const onGridSelectionChange = useCallback(
+    (selection) => {
+      setGridSelection(selection);
+      // Selecting a cell must not leave keystrokes on the formula bar.
+      if (!formulaBarFocused && !pickActive) {
+        focusGrid();
+      }
+    },
+    [focusGrid, formulaBarFocused, pickActive],
+  );
+
+  const onGridKeyDown = useCallback(
+    (event) => {
+      if (!calculation || readOnly) return;
+      if (event.key === "Escape" && formulaBarFocused) {
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        event.cancel?.();
+        cancelFormulaBar();
+        return;
+      }
+      if (event.key === "F2" && hasSelectedCell && !formulaBarFocused) {
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        event.cancel?.();
+        openFormulaBar(selectedCol, selectedRow, selectedStored);
+      }
+    },
+    [
+      calculation,
+      cancelFormulaBar,
+      formulaBarFocused,
+      hasSelectedCell,
+      openFormulaBar,
+      readOnly,
+      selectedCol,
+      selectedRow,
+      selectedStored,
     ],
   );
 
@@ -610,54 +730,69 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     [formulaBarFocused, formulaBarText, formulaCaret],
   );
 
-  const formulaEditor =
-    calculation && !readOnly
-      ? {
-          bar: true,
-          value: formulaBarText,
-          error: formulaBarFocused ? formulaEval.error : "",
-          examples: CALCULATION_FORMULA_EXAMPLES,
-          suggestions: formulaSuggestionsList,
-          // focusToken stays 0 until the user clicks the bar or inserts a pick — never on cell select.
-          focusToken: formulaFocusToken,
-          onChange: (text) => {
-            setFormulaBarText(text);
-            if (canvas?.formulaSession?.sheetId === block.id) {
-              canvas.updateFormulaDraft?.(text, formulaCaretRef.current);
-            }
-          },
-          onFocus: () => {
-            blurToken.current += 1;
-            setFormulaBarFocused(true);
-          },
-          onBlur: () => {
-            const token = blurToken.current;
-            window.setTimeout(() => {
-              if (blurToken.current !== token) return;
-              commitFormulaBar();
-            }, 180);
-          },
-          onCaret: (caret) => {
-            formulaCaretRef.current = caret;
-            setFormulaCaret(caret);
-          },
-          onPickSuggestion: (item) => {
-            setFormulaBarText((current) => {
-              const next = `${current.slice(0, item.from)}${item.name}(${current.slice(item.to)}`;
-              const nextCaret = item.from + item.name.length + 1;
-              formulaCaretRef.current = nextCaret;
-              setFormulaCaret(nextCaret);
-              setFormulaFocusToken((token) => token + 1);
-              return next;
-            });
-          },
-          onCommit: commitFormulaBar,
-          placeholder: hasSelectedCell ? "= SUM(Size WHERE Outcome = B1)" : "Select a cell",
-        }
-      : null;
+  const activateFormulaBar = useCallback(() => {
+    if (!calculation || readOnly || !hasSelectedCell) return;
+    openFormulaBar(selectedCol, selectedRow, selectedStored);
+  }, [calculation, hasSelectedCell, openFormulaBar, readOnly, selectedCol, selectedRow, selectedStored]);
 
-  const showFormulaBar = Boolean(formulaEditor);
+  const formulaEditor = formulaBarFocused && calculation && !readOnly
+    ? {
+        bar: true,
+        value: formulaBarText,
+        error: formulaEval.error,
+        examples: CALCULATION_FORMULA_EXAMPLES,
+        suggestions: formulaSuggestionsList,
+        focusToken: formulaFocusToken,
+        onChange: (text) => {
+          setFormulaBarText(text);
+          const anchorCell = formulaAnchorRef.current;
+          if (anchorCell && String(text || "").trim().startsWith("=")) {
+            canvas?.beginFormulaEdit?.({
+              sheetId: block.id,
+              col: anchorCell.col,
+              row: anchorCell.row,
+              text,
+              caret: formulaCaretRef.current,
+              originalText: anchorCell.originalText,
+            });
+          }
+          if (canvas?.formulaSession?.sheetId === block.id) {
+            canvas.updateFormulaDraft?.(text, formulaCaretRef.current);
+          }
+        },
+        onFocus: () => {
+          blurToken.current += 1;
+          setFormulaBarFocused(true);
+        },
+        onBlur: () => {
+          const token = blurToken.current;
+          window.setTimeout(() => {
+            if (blurToken.current !== token) return;
+            commitFormulaBar();
+          }, 180);
+        },
+        onCaret: (caret) => {
+          formulaCaretRef.current = caret;
+          setFormulaCaret(caret);
+        },
+        onPickSuggestion: (item) => {
+          setFormulaBarText((current) => {
+            const next = `${current.slice(0, item.from)}${item.name}(${current.slice(item.to)}`;
+            const nextCaret = item.from + item.name.length + 1;
+            formulaCaretRef.current = nextCaret;
+            setFormulaCaret(nextCaret);
+            setFormulaFocusToken((token) => token + 1);
+            return next;
+          });
+        },
+        onCommit: commitFormulaBar,
+        placeholder: hasSelectedCell ? "= SUM(Size WHERE Outcome = B1)" : "Select a cell",
+      }
+    : null;
+
+  const showFormulaBar = Boolean(calculation && !readOnly);
   const gridHeight = showFormulaBar ? Math.max(0, size.height - 52) : size.height;
+  const mirrorLabel = formulaBarText || (hasSelectedCell ? "" : "Select a cell");
 
   return (
     <div
@@ -665,16 +800,35 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       data-sheet-grid=""
       className={showFormulaBar ? "relative flex min-h-0 flex-1 flex-col overflow-hidden" : "min-h-0 flex-1 overflow-hidden"}
     >
-      {formulaEditor ? (
+      {showFormulaBar ? (
         <div
           className="z-20 shrink-0 border-b border-border/70 px-2 py-2"
           onMouseDown={(event) => {
-            if (event.target instanceof Element && event.target.closest("input")) return;
+            if (event.target instanceof Element && event.target.closest("input,button")) return;
             event.preventDefault();
             blurToken.current += 1;
           }}
         >
-          <FormulaHeaderEditor {...formulaEditor} />
+          {formulaEditor ? (
+            <FormulaHeaderEditor {...formulaEditor} />
+          ) : (
+            <button
+              type="button"
+              aria-label="Formula bar"
+              onMouseDown={(event) => {
+                // Activate on press so the grid never keeps a competing focus target.
+                event.preventDefault();
+                activateFormulaBar();
+              }}
+              className="relative flex h-8 w-full items-center truncate rounded-sm border border-border/70 bg-muted/30 px-2 text-left font-mono text-[12px] text-muted-foreground hover:border-border hover:bg-muted/50"
+            >
+              {mirrorLabel ? (
+                <span className="truncate text-foreground">{mirrorLabel}</span>
+              ) : (
+                <span className="truncate">{CALCULATION_FORMULA_EXAMPLES[0] || "= SUM(Size)"}</span>
+              )}
+            </button>
+          )}
         </div>
       ) : null}
       {size.width > 0 && gridHeight > 0 ? (
@@ -683,14 +837,15 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
           width={size.width}
           height={gridHeight}
           gridSelection={gridSelection}
-          onGridSelectionChange={setGridSelection}
+          onGridSelectionChange={onGridSelectionChange}
           initialSize={[size.width, gridHeight]}
           columns={columns}
           rows={rows}
           getCellContent={getCellContent}
           onCellEdited={readOnly ? undefined : onCellEdited}
           onHeaderClicked={calculation || foreignPick || pickActive ? onHeaderClicked : undefined}
-          onCellClicked={pickActive || foreignPick ? onCellClicked : undefined}
+          onCellClicked={!readOnly ? onCellClicked : undefined}
+          onKeyDown={calculation ? onGridKeyDown : undefined}
           minColumnWidth={64}
           maxColumnWidth={1600}
           onColumnResize={onColumnResize}
