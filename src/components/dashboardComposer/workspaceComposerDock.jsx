@@ -179,7 +179,7 @@ export function useDashboardDockInset(inset) {
   }, [inset, setInset]);
 }
 
-/** Design Mode right drawer — same FORMULA_FUNCTIONS catalog as integration Equations. */
+/** Design Mode right drawer — same Equations catalog as integration Equations / Function help. */
 function WorkspaceEquationsDrawer() {
   const canvas = useWorkspaceCanvas();
   if (!canvas?.equationsCatalogOpen) return null;

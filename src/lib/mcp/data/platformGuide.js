@@ -46,7 +46,7 @@ export function lycheePlatformGuide() {
       },
       buckets_and_aggs: [
         "Calibration: analyze_calibration bins forecasts into reliability bands.",
-        "Sheet formulas (dashboard): SUM/AVERAGE/MIN/MAX/ROUND/IF/AND/OR/CONCAT across columns/sheets; Formualizer path also evaluates SUMIF and broader Excel when NEXT_PUBLIC_SHEET_FORMULA_RUNTIME=1.",
+        "Sheet formulas (dashboard): arithmetic (+ * / %), SUM/AVERAGE/MIN/MAX/ROUND, IF/IFS, SUMIF/SUMIFS/COUNTIF (group-by style), XLOOKUP/FILTER/UNIQUE, CONCAT/TEXTJOIN — click-as-pointer refs like 'Sheet'!Column. Equations catalog lists the full set; Formualizer evaluates when NEXT_PUBLIC_SHEET_FORMULA_RUNTIME=1. Lychee WHERE sugar still supported.",
         "MCP formula tools (same runtime): set_cell_formula, evaluate_formula, list_sheet_formulas, get_range — prefer SUMIF over Lychee WHERE sugar; pick live vs snapshot via recalc_mode.",
         "Athena lake compose: dateBucket, sum/count aggregates, bandCase, equations, having, randomSample.",
         "MCP agents: prefer analyze_* tools + computing on full Lychee rows; land summaries via add_insight_blocks.",

@@ -13,7 +13,7 @@ const SAMPLE = [
 ];
 
 export const FUNCTION_EXPLAINER_COPY =
-  "Function adds a column to the sheet you pick. Write an equation with the column names, like = Yes Price + No Price.";
+  "Function adds a column to the sheet you pick. Write an equation with column names — add, multiply, divide, percentages, SUMIF group totals, XLOOKUP, and more. Example: = Yes Price + No Price. Open Equations for the full catalog.";
 
 function shownDecimal(price) {
   const cents = Number(String(price).replace("¢", ""));
