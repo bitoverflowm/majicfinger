@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, Database, Eraser, MousePointer2, Plus, Table2, Type, Upload } from "lucide-react";
+import { BarChart3, Database, Eraser, FunctionSquare, MousePointer2, Plus, Table2, Type, Upload } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -74,6 +74,7 @@ const TOOLS = [
   { id: "source", label: "Add data source", icon: Database, action: "add" },
   { id: "chart", label: "Add chart", icon: BarChart3, action: "add", comingSoon: true },
   { id: "text", label: "Add text", icon: Type, action: "add", comingSoon: true },
+  { id: "function", label: "Function", icon: FunctionSquare, action: "add" },
   { id: "export", label: "Export", icon: Upload, action: "export" },
 ];
 
@@ -186,8 +187,15 @@ export function WorkspaceDock() {
                         if (item.action === "tool") canvas?.setTool?.(item.tool);
                         else if (item.action === "clear") setClearPromptOpen(true);
                         else if (item.id === "source") connect?.open?.();
-                        else if (item.action === "add") canvas?.addBlock?.(item.id);
-                        else canvas?.setTool?.("select");
+                        else if (item.action === "add") {
+                          canvas?.addBlock?.(item.id);
+                          // Function: blank calc sheet + slide out programmatic equations catalog.
+                          if (item.id === "function") {
+                            canvas?.openEquationsCatalog?.();
+                            ctx?.setRightPanelTab?.("equations");
+                            ctx?.setRightPanelOpen?.(true);
+                          }
+                        } else canvas?.setTool?.("select");
                       }}
                       className={cn(
                         "inline-flex size-8 items-center justify-center rounded-[8px] text-neutral-700 transition-colors dark:text-neutral-200",
@@ -206,7 +214,11 @@ export function WorkspaceDock() {
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="top" sideOffset={8} className="!z-[520] text-xs">
-                    {item.comingSoon ? "Coming soon" : item.action === "clear" && clearDisabled ? "Nothing to clear" : item.label}
+                    {item.comingSoon
+                      ? "Coming soon"
+                      : item.action === "clear" && clearDisabled
+                        ? "Nothing to clear"
+                        : item.label}
                   </TooltipContent>
                 </Tooltip>
                 )}
