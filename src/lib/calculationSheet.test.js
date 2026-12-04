@@ -5,6 +5,7 @@ import {
   evaluateCalculationCell,
   formulaReferenceText,
   formulaSheetsFromBlocks,
+  formulaSheetsFromDashboard,
   isCalculationSheet,
 } from "@/lib/calculationSheet.js";
 
@@ -67,5 +68,16 @@ const result = evaluateCalculationCell(calc.cells["2,0"], {
 });
 assert.equal(result.error, "");
 assert.equal(result.value, 18);
+
+const dash = formulaSheetsFromDashboard(
+  {
+    "tab-1": [kalshi],
+    "tab-2": [{ ...calc, id: "sheet-c2", title: "Kalshi" }],
+  },
+  { tabOrder: ["tab-1", "tab-2"] },
+);
+assert.equal(dash[0].title, "Kalshi");
+assert.equal(dash[1].title, "Kalshi 2");
+assert.equal(dash[1].tabId, "tab-2");
 
 console.log("calculationSheet.test.js ok");

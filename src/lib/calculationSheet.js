@@ -79,28 +79,70 @@ function rowsFromCells(columns, cells) {
 }
 
 /**
+ * One sheet block → formula-sheet shape. Shares `usedTitles` so dashboard-wide
+ * uniquification stays stable across tabs (P3 cross-tab workbook).
+ * @param {object} block
+ * @param {Set<string>} usedTitles
+ * @param {{ tabId?: string }} [options]
+ */
+function formulaSheetFromBlock(block, usedTitles, options = {}) {
+  const columns = columnsForBlock(block);
+  const rows = Array.isArray(block.records) && block.records.length
+    ? block.records
+    : rowsFromCells(columns, block.cells);
+  const base = String(block.title || (isCalculationSheet(block) ? "Calculation" : "Data sheet")).trim()
+    || (isCalculationSheet(block) ? "Calculation" : "Data sheet");
+  return {
+    id: block.id,
+    title: uniqueSheetTitle(base, usedTitles),
+    columns,
+    rows,
+    role: block.role || "",
+    ...(options.tabId ? { tabId: String(options.tabId) } : {}),
+  };
+}
+
+/**
  * Current-tab sheets for formula evaluation / point-and-click.
  * Prefer live `records` when present; otherwise sparse `cells`.
+ * @param {unknown[]} blocks
+ * @param {{ usedTitles?: Set<string>, tabId?: string }} [options]
  */
-export function formulaSheetsFromBlocks(blocks) {
-  const used = new Set();
+export function formulaSheetsFromBlocks(blocks, options = {}) {
+  const used = options.usedTitles instanceof Set ? options.usedTitles : new Set();
   return (blocks || [])
     .filter((block) => block?.type === "sheet")
-    .map((block) => {
-      const columns = columnsForBlock(block);
-      const rows = Array.isArray(block.records) && block.records.length
-        ? block.records
-        : rowsFromCells(columns, block.cells);
-      const base = String(block.title || (isCalculationSheet(block) ? "Calculation" : "Data sheet")).trim()
-        || (isCalculationSheet(block) ? "Calculation" : "Data sheet");
-      return {
-        id: block.id,
-        title: uniqueSheetTitle(base, used),
-        columns,
-        rows,
-        role: block.role || "",
-      };
-    });
+    .map((block) => formulaSheetFromBlock(block, used, { tabId: options.tabId }));
+}
+
+/**
+ * Whole-dashboard workbook sheets (same project, all tabs). Titles are unique
+ * across tabs so click-as-pointer refs and Formualizer sheet names match.
+ * Not cross-project / cross-dashboard.
+ *
+ * @param {Record<string, unknown[]> | null | undefined} blocksByPage
+ * @param {{ tabOrder?: string[] }} [options]
+ */
+export function formulaSheetsFromDashboard(blocksByPage, options = {}) {
+  const pages = blocksByPage && typeof blocksByPage === "object" ? blocksByPage : {};
+  const listed = Array.isArray(options.tabOrder) ? options.tabOrder.map(String).filter(Boolean) : [];
+  const rest = Object.keys(pages).filter((id) => !listed.includes(id));
+  const tabOrder = [...listed, ...rest];
+  const used = new Set();
+  const seenIds = new Set();
+  /** @type {ReturnType<typeof formulaSheetFromBlock>[]} */
+  const sheets = [];
+  for (const tabId of tabOrder) {
+    const blocks = Array.isArray(pages[tabId]) ? pages[tabId] : [];
+    for (const block of blocks) {
+      if (block?.type !== "sheet") continue;
+      const id = String(block?.id || "").trim();
+      if (!id || seenIds.has(id)) continue;
+      seenIds.add(id);
+      sheets.push(formulaSheetFromBlock(block, used, { tabId }));
+    }
+  }
+  return sheets;
 }
 
 export function formatCalculationDisplay(value) {
