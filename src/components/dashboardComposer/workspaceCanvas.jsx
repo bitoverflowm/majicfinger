@@ -1202,6 +1202,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const [formulaSession, setFormulaSession] = useState(null);
   const formulaSessionRef = useRef(null);
   formulaSessionRef.current = formulaSession;
+  /** Programmatic equations catalog (Function dock) — Design Mode slide-out. */
+  const [equationsCatalogOpen, setEquationsCatalogOpen] = useState(false);
+  const openEquationsCatalog = useCallback(() => setEquationsCatalogOpen(true), []);
+  const closeEquationsCatalog = useCallback(() => setEquationsCatalogOpen(false), []);
 
   const writeFormulaCell = useCallback(
     (session, text) => {
@@ -1955,8 +1959,11 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       updateFormulaDraft,
       insertFormulaReference,
       endFormulaEdit,
+      equationsCatalogOpen,
+      openEquationsCatalog,
+      closeEquationsCatalog,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, armReplay, beginFormulaEdit, blocks, blocksByPage, clearTab, createChartFromBlock, dashboardName, deleteTab, dismissRun, duplicateBlock, endFormulaEdit, endTour, focusBlock, focusSheetRow, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tool, tour, updateBlock, updateFormulaDraft],
+    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, armReplay, beginFormulaEdit, blocks, blocksByPage, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissRun, duplicateBlock, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (

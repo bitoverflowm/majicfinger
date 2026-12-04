@@ -191,6 +191,7 @@ export function WorkspaceDock() {
                           canvas?.addBlock?.(item.id);
                           // Function: blank calc sheet + slide out programmatic equations catalog.
                           if (item.id === "function") {
+                            canvas?.openEquationsCatalog?.();
                             ctx?.setRightPanelTab?.("equations");
                             ctx?.setRightPanelOpen?.(true);
                           }
