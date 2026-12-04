@@ -5,6 +5,7 @@ import { isSavedChartView } from "@/lib/visualizations/presetRegistry";
 import { tabMarginsField } from "@/lib/workspaceTabMargins";
 import { terminalTabField } from "@/lib/workspaceTerminals";
 import { defaultStartTab } from "@/lib/workspaceStartTabs";
+import { cleanFormulaModes } from "@/lib/sheetFormulaRuntime/formulaModes";
 
 /** Shape of the dashboard project the editor saves. Tabs share one document. */
 
@@ -515,6 +516,11 @@ function cleanBlock(block) {
     body: cleanText(block.body, 4000),
     columns,
     ...(records ? { records } : { cells: cleanCells(block.cells) }),
+    // P2: per-cell live vs snapshot formula recalc modes (survives Save for P4).
+    ...(() => {
+      const formulaModes = cleanFormulaModes(block.formulaModes);
+      return formulaModes ? { formulaModes } : {};
+    })(),
     ...(rowCount > 0 ? { rowCount } : {}),
     ...(integrationId ? { integrationId } : {}),
     ...(table ? { table } : {}),
