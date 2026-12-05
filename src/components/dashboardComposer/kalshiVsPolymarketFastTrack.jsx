@@ -26,6 +26,10 @@ import {
 } from "@/components/ui/dialog";
 import { placeKalshiVsPolymarketFastTrack } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrackPlace";
 import {
+  clearKalshiVsPolymarketDuplicateRerun,
+  peekKalshiVsPolymarketDuplicateRerun,
+} from "@/lib/kalshiVsPolymarketDuplicateRerun";
+import {
   CrossVenueMarketSummaryCard,
   crossVenueSummaryMarketFromParts,
 } from "@/components/dashboardComposer/crossVenueMarketSummaryCard";
@@ -877,12 +881,23 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     setCompareResult(null);
     setRulesLoading(false);
     setRulesError("");
-    setJoinIds(new Set(DEFAULT_POLY_JOINS));
+    const pending = peekKalshiVsPolymarketDuplicateRerun();
+    const preferred = pending?.preferredJoinIds?.filter(Boolean) || [];
+    setJoinIds(new Set(preferred.length ? preferred : DEFAULT_POLY_JOINS));
     setPlacing(false);
   }, []);
 
   useEffect(() => {
-    if (!open) reset();
+    if (open) {
+      const pending = peekKalshiVsPolymarketDuplicateRerun();
+      const preferred = pending?.preferredJoinIds?.filter(Boolean) || [];
+      if (preferred.length) setJoinIds(new Set(preferred));
+      return undefined;
+    }
+    // Cancel without Place — drop armed Function-sheet handoff (Place take()s first).
+    clearKalshiVsPolymarketDuplicateRerun();
+    reset();
+    return undefined;
   }, [open, reset]);
 
   const runMatch = useCallback(

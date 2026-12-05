@@ -110,6 +110,11 @@ import {
   isCalculationSheet,
 } from "@/lib/calculationSheet";
 import {
+  deepCopyTabBlocks,
+  deepCopyTablesForBlocks,
+  prepareCalculationSheetsForRerun,
+} from "@/lib/workspaceTabDuplicate";
+import {
   estimateBlocksBytes,
   forgetOwnerSheetRecords,
   forgetSheetRecords,
@@ -1423,6 +1428,71 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     [blocks, pageId],
   );
 
+  /** Blocks for a workspace start-tab id (loads whatever is already in memory for that page). */
+  const blocksForTab = useCallback((tabId) => {
+    const page = pageIdForTab(tabId);
+    return Array.isArray(blocksByPageRef.current[page]) ? blocksByPageRef.current[page] : [];
+  }, []);
+
+  /**
+   * Exact-copy a tab's canvas onto another tab page (deep copy + table ids remapped).
+   * @param {string} sourceTabId
+   * @param {string} targetTabId
+   */
+  const duplicateTabExact = useCallback(
+    (sourceTabId, targetTabId) => {
+      if (readOnly || !sourceTabId || !targetTabId || sourceTabId === targetTabId) return false;
+      const sourcePage = pageIdForTab(sourceTabId);
+      const targetPage = pageIdForTab(targetTabId);
+      const sourceBlocks = Array.isArray(blocksByPageRef.current[sourcePage])
+        ? blocksByPageRef.current[sourcePage]
+        : [];
+      const { blocks: copied, idMap } = deepCopyTabBlocks(sourceBlocks, { makeId: newId });
+      const liveTables = liveRef.current?.tables || [];
+      const tableCopies = deepCopyTablesForBlocks(liveTables, idMap);
+      setBlocksByPage((prev) => ({ ...prev, [targetPage]: copied }));
+      if (tableCopies.length) registerTables(tableCopies);
+      if (targetPage === pageIdRef.current) {
+        setSelectedId(copied[0]?.id || null);
+      }
+      return true;
+    },
+    [readOnly, registerTables],
+  );
+
+  /**
+   * After Kalshi vs Polymarket Place on the active tab: append Function sheets from
+   * the source tab with cross-sheet titles remapped to the new market sheets.
+   * @param {object[]} sourceBlocks
+   * @param {{ extraPlaced?: object[] }} [options] — sheets just staged (may not be in React state yet)
+   */
+  const appendCalculationSheetsFromDuplicateRerun = useCallback(
+    (sourceBlocks, options = {}) => {
+      if (readOnly) return false;
+      const page = pageIdRef.current;
+      const onPage = Array.isArray(blocksByPageRef.current[page]) ? blocksByPageRef.current[page] : [];
+      const extra = Array.isArray(options.extraPlaced) ? options.extraPlaced : [];
+      const byId = new Map();
+      for (const block of [...onPage, ...extra]) {
+        if (block?.id) byId.set(block.id, block);
+      }
+      const placed = [...byId.values()];
+      const prepared = prepareCalculationSheetsForRerun({
+        sourceBlocks,
+        placedBlocks: placed,
+        makeId: newId,
+      });
+      if (!prepared.length) return false;
+      setBlocksByPage((prev) => {
+        const list = prev[page] || [];
+        return { ...prev, [page]: [...list, ...prepared] };
+      });
+      setSelectedId(prepared[0]?.id || null);
+      return true;
+    },
+    [readOnly],
+  );
+
   const createChartFromBlock = useCallback(
     (id, forcedView) => {
       // Homepage explore: recipe-placed charts only — no freeform Create chart.
@@ -1957,6 +2027,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       relayoutPage,
       setTabMargins,
       duplicateBlock,
+      blocksForTab,
+      duplicateTabExact,
+      appendCalculationSheetsFromDuplicateRerun,
       removeBlock,
       createChartFromBlock,
       generateChartsForSheets,
@@ -1969,7 +2042,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       openEquationsCatalog,
       closeEquationsCatalog,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, armReplay, beginFormulaEdit, blocks, blocksByPage, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissRun, duplicateBlock, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, appendCalculationSheetsFromDuplicateRerun, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (

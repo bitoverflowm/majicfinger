@@ -41,6 +41,7 @@ import {
 import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 import { isUntitledDashboardName } from "@/lib/workspaceDashboardDocument";
+import { takeKalshiVsPolymarketDuplicateRerun } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 
 const CHART_PROBE_ROWS = 200;
 const PREVIEW_ROWS = 50;
@@ -176,6 +177,9 @@ export async function placeKalshiVsPolymarketFastTrack({
   const ids = joinIds instanceof Set ? [...joinIds] : Array.isArray(joinIds) ? [...joinIds] : [];
   const joinSet = new Set(ids.map((id) => String(id || "").trim()).filter(Boolean));
   if (!joinSet.size) return;
+
+  // Capture before dialog close can clear the armed Duplicate → Rerun handoff.
+  const duplicateRerun = takeKalshiVsPolymarketDuplicateRerun();
 
   const reporter = createRunReporter((feed) => canvas?.reportRun?.(feed));
   const pageId = canvas?.pageId || "";
@@ -768,5 +772,17 @@ export async function placeKalshiVsPolymarketFastTrack({
   reporter.succeed("place", {
     result: `${sheetCount.toLocaleString()} half-width sheets on this tab · live mode on`,
   });
+
+  // Tab Duplicate → Rerun: bring Function/calculation sheets with remapped market refs.
+  if (duplicateRerun?.sourceBlocks?.length) {
+    try {
+      canvas?.appendCalculationSheetsFromDuplicateRerun?.(duplicateRerun.sourceBlocks, {
+        extraPlaced: placed,
+      });
+    } catch {
+      /* optional handoff */
+    }
+  }
+
   reporter.finish();
 }

@@ -15,6 +15,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { DestructiveConfirmMenuItem } from "@/components/ui/destructive-confirm-menu-item";
+import { DuplicateTabDialog } from "@/components/dashboardComposer/duplicateTabDialog";
 import { cn } from "@/lib/utils";
 import { isLandingExploreSurface } from "@/lib/landingDemoExplore";
 import {
@@ -26,6 +27,12 @@ import {
 } from "@/lib/workspaceStartTabs";
 import { tabMarginsField } from "@/lib/workspaceTabMargins";
 import { terminalTabField } from "@/lib/workspaceTerminals";
+import {
+  joinIdsFromKalshiVsPolymarketBlocks,
+  summarizeTabBlocks,
+} from "@/lib/workspaceTabDuplicate";
+import { armKalshiVsPolymarketDuplicateRerun } from "@/lib/kalshiVsPolymarketDuplicateRerun";
+import { openKalshiVsPolymarketFastTrack } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useUser } from "@/lib/hooks";
@@ -43,7 +50,8 @@ function formatBytes(bytes) {
     unit += 1;
   }
   if (!unit) return `${Math.round(value)} bytes`;
-  return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+  if (value >= 100) return `${Math.round(value)} ${units[unit]}`;
+  return `${value.toFixed(1)} ${units[unit]}`;
 }
 
 function StartTabChip({ tab, selected, userId, onSelect }) {
@@ -52,6 +60,8 @@ function StartTabChip({ tab, selected, userId, onSelect }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [draftName, setDraftName] = useState(tab.name);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
+  const [duplicateChoice, setDuplicateChoice] = useState("exact");
   const inputRef = useRef(null);
 
   useEffect(() => {
@@ -77,20 +87,60 @@ function StartTabChip({ tab, selected, userId, onSelect }) {
     activeId: context?.activeWorkspaceStartTabId || null,
   });
 
-  const duplicate = () => {
+  const sourceBlocks = (() => {
+    if (typeof canvas?.blocksForTab === "function") return canvas.blocksForTab(tab.id);
+    return [];
+  })();
+  const summary = summarizeTabBlocks(sourceBlocks);
+
+  const insertTabCopy = ({ blank, copyTerminal = true } = {}) => {
     const state = current();
     const copy = {
       id: newStartTabId(),
       name: duplicateTabName(tab.name, state.tabs.map((item) => item.name)),
-      blank: !!tab.blank,
-      ...terminalTabField(tab),
+      blank: blank != null ? !!blank : !!tab.blank,
+      ...(copyTerminal ? terminalTabField(tab) : {}),
       ...tabMarginsField(tab),
     };
     const index = state.tabs.findIndex((item) => item.id === tab.id);
     const at = index < 0 ? state.tabs.length : index + 1;
     const tabs = [...state.tabs.slice(0, at), copy, ...state.tabs.slice(at)];
     persist({ ...state, tabs, activeId: copy.id });
+    return copy;
+  };
+
+  const runExactCopy = () => {
+    const hadBlocks = (typeof canvas?.blocksForTab === "function" ? canvas.blocksForTab(tab.id) : sourceBlocks).length > 0;
+    const copy = insertTabCopy({ blank: !hadBlocks });
+    canvas?.duplicateTabExact?.(tab.id, copy.id);
     onSelect?.(copy.id);
+    setDuplicateOpen(false);
+    setMenuOpen(false);
+    toast.success(`Duplicated “${tab.name}”`);
+  };
+
+  const runRerun = () => {
+    const blocks = typeof canvas?.blocksForTab === "function" ? canvas.blocksForTab(tab.id) : sourceBlocks;
+    const preferredJoinIds = joinIdsFromKalshiVsPolymarketBlocks(blocks);
+    armKalshiVsPolymarketDuplicateRerun({
+      sourceBlocks: blocks,
+      preferredJoinIds,
+    });
+    // Blank target tab — Place fills structure; Function sheets append after approve.
+    const copy = insertTabCopy({ blank: true, copyTerminal: false });
+    onSelect?.(copy.id);
+    setDuplicateOpen(false);
+    setMenuOpen(false);
+    if (typeof window === "undefined") {
+      openKalshiVsPolymarketFastTrack();
+      return;
+    }
+    window.setTimeout(() => openKalshiVsPolymarketFastTrack(), 0);
+  };
+
+  const openDuplicateDialog = () => {
+    setDuplicateChoice(summary.canRerun ? "exact" : "exact");
+    setDuplicateOpen(true);
     setMenuOpen(false);
   };
 
@@ -213,7 +263,10 @@ function StartTabChip({ tab, selected, userId, onSelect }) {
           <DropdownMenuContent align="start" sideOffset={6} className="w-48 rounded-xl p-1 shadow-lg">
             <DropdownMenuItem
               className="gap-2.5 rounded-md px-2 py-2 text-[13px]"
-              onSelect={duplicate}
+              onSelect={(event) => {
+                event.preventDefault();
+                openDuplicateDialog();
+              }}
             >
               <Copy className="size-4 text-muted-foreground" />
               Duplicate
@@ -232,6 +285,20 @@ function StartTabChip({ tab, selected, userId, onSelect }) {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      <DuplicateTabDialog
+        open={duplicateOpen}
+        onOpenChange={setDuplicateOpen}
+        tabName={tab.name}
+        summaryLines={summary.lines}
+        canRerun={summary.canRerun}
+        rerunDisabledReason={summary.rerunDisabledReason}
+        choice={duplicateChoice}
+        onChoiceChange={setDuplicateChoice}
+        onConfirm={(mode) => {
+          if (mode === "rerun" && summary.canRerun) runRerun();
+          else runExactCopy();
+        }}
+      />
     </div>
   );
 }
