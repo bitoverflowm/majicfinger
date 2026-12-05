@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CompactSelection, DataEditor, GridCellKind } from "@glideapps/glide-data-grid";
+import { ChevronUp } from "lucide-react";
 import { useHtmlDarkClass } from "@/hooks/use-html-dark-class";
 import { displayCell } from "@/components/dashboardComposer/integrationRunSheets";
 import { useReadyTradeSheet, usesHistoricalTradeSheet } from "@/components/dashboardComposer/fullTradeSheet";
@@ -39,6 +40,7 @@ import {
   shouldUseSheetFormulaDisplay,
 } from "@/lib/sheetFormulaRuntime/client";
 import { realtimeTargetForBlock } from "@/lib/realtime/sheetRealtime";
+import { cn } from "@/lib/utils";
 
 const ROW_COUNT = 24;
 
@@ -136,12 +138,19 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const [formulaFocusToken, setFormulaFocusToken] = useState(0);
   /** Pending live-feed Update | Snapshot choice after formula commit. */
   const [liveFeedPrompt, setLiveFeedPrompt] = useState(null);
+  // Function-dock calc sheets open the formula bar by default; other sheets wait for `=`.
+  const calculationSheet = isCalculationSheet(block);
+  const [formulaBarOpen, setFormulaBarOpen] = useState(calculationSheet);
   formulaBarTextRef.current = formulaBarText;
   const columns = useMemo(() => columnsOf(block), [block?.columns]);
   const theme = useMemo(() => glideThemeFor(dark, fontFamily), [dark, fontFamily]);
   const cells = block?.cells;
   // Type-to-edit + `=` are shared Glide sheet primitives — not Calculation-role-only.
   const formulasEnabled = !readOnly;
+
+  useEffect(() => {
+    setFormulaBarOpen(isCalculationSheet(block));
+  }, [block?.id, block?.role]);
   const records = !Array.isArray(block?.records) || !block.records.length ? null : block.records;
   const storedSheet = useReadyTradeSheet(block?.id);
   const fullSheet = usesHistoricalTradeSheet(block) ? storedSheet : null;
@@ -682,6 +691,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       // When starting a fresh `=` equation, original is empty so Escape clears the draft.
       const originalText = value === "=" ? "" : value;
       formulaAnchorRef.current = { col, row, originalText };
+      setFormulaBarOpen(true);
       setFormulaBarText(value);
       setFormulaCaret(value.length);
       formulaCaretRef.current = value.length;
@@ -1102,6 +1112,13 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     openFormulaBar(selectedCol, selectedRow, selectedStored);
   }, [formulasEnabled, hasSelectedCell, openFormulaBar, selectedCol, selectedRow, selectedStored]);
 
+  const collapseFormulaBar = useCallback(() => {
+    if (formulaBarFocused || ownsEquationSession) cancelFormulaBar();
+    setFormulaBarOpen(false);
+    setFormulaBarFocused(false);
+    focusGrid();
+  }, [cancelFormulaBar, focusGrid, formulaBarFocused, ownsEquationSession]);
+
   const formulaEditor = formulasEnabled && (formulaBarFocused || ownsEquationSession)
     ? {
         bar: true,
@@ -1175,7 +1192,9 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       }
     : null;
 
-  const showFormulaBar = Boolean(formulasEnabled);
+  // Calc sheets: bar visible by default. Other sheets: slide out when `=` opens equation mode.
+  const showFormulaBar =
+    formulasEnabled && (formulaBarOpen || formulaBarFocused || ownsEquationSession);
   // Measure the real formula chrome (error / suggestions grow it). A hardcoded
   // 52px leaves the Glide header under the error pill, which eats column clicks.
   useEffect(() => {
@@ -1201,7 +1220,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     <div
       ref={frameRef}
       data-sheet-grid=""
-      className={showFormulaBar ? "relative flex min-h-0 flex-1 flex-col overflow-hidden" : "min-h-0 flex-1 overflow-hidden"}
+      className={formulasEnabled ? "relative flex min-h-0 flex-1 flex-col overflow-hidden" : "min-h-0 flex-1 overflow-hidden"}
     >
       {liveFeedPrompt ? (
         <div className="fixed inset-0 z-[700] flex items-center justify-center bg-black/40 p-6">
@@ -1236,36 +1255,63 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
           </div>
         </div>
       ) : null}
-      {showFormulaBar ? (
+      {formulasEnabled ? (
         <div
-          ref={formulaBarRef}
-          className="z-20 shrink-0 border-b border-border/70 px-2 py-2"
-          onMouseDown={(event) => {
-            if (event.target instanceof Element && event.target.closest("input,button")) return;
-            event.preventDefault();
-            blurToken.current += 1;
-          }}
-        >
-          {formulaEditor ? (
-            <FormulaHeaderEditor {...formulaEditor} />
-          ) : (
-            <button
-              type="button"
-              aria-label="Formula bar"
-              onMouseDown={(event) => {
-                // Activate on press so the grid never keeps a competing focus target.
-                event.preventDefault();
-                activateFormulaBar();
-              }}
-              className="relative flex h-8 w-full items-center truncate rounded-sm border border-border/70 bg-muted/30 px-2 text-left font-mono text-[12px] text-muted-foreground hover:border-border hover:bg-muted/50"
-            >
-              {mirrorLabel ? (
-                <span className="truncate text-foreground">{mirrorLabel}</span>
-              ) : (
-                <span className="truncate">{CALCULATION_FORMULA_EXAMPLES[0] || "= SUM(Size)"}</span>
-              )}
-            </button>
+          className={cn(
+            "grid shrink-0 transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none",
+            showFormulaBar ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
           )}
+          aria-hidden={!showFormulaBar}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div
+              ref={formulaBarRef}
+              className="z-20 border-b border-border/70 px-2 py-2"
+              onMouseDown={(event) => {
+                if (event.target instanceof Element && event.target.closest("input,button")) return;
+                event.preventDefault();
+                blurToken.current += 1;
+              }}
+            >
+              <div className="flex items-start gap-1.5">
+                <div className="min-w-0 flex-1">
+                  {formulaEditor ? (
+                    <FormulaHeaderEditor {...formulaEditor} />
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label="Formula bar"
+                      onMouseDown={(event) => {
+                        // Activate on press so the grid never keeps a competing focus target.
+                        event.preventDefault();
+                        activateFormulaBar();
+                      }}
+                      className="relative flex h-8 w-full items-center truncate rounded-sm border border-border/70 bg-muted/30 px-2 text-left font-mono text-[12px] text-muted-foreground hover:border-border hover:bg-muted/50"
+                    >
+                      {mirrorLabel ? (
+                        <span className="truncate text-foreground">{mirrorLabel}</span>
+                      ) : (
+                        <span className="truncate">{CALCULATION_FORMULA_EXAMPLES[0] || "= SUM(Size)"}</span>
+                      )}
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label="Hide formula bar"
+                  title="Hide formula bar"
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    blurToken.current += 1;
+                    collapseFormulaBar();
+                  }}
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-border/70 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                >
+                  <ChevronUp className="size-3.5" strokeWidth={2} aria-hidden />
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       ) : null}
       {size.width > 0 && gridHeight > 0 ? (

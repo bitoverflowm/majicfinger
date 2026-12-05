@@ -4,6 +4,7 @@ import { createContext, memo, startTransition, useCallback, useContext, useEffec
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { BarChart3, Copy, Database, Download, Maximize2, MoreVertical, Pencil, Play, Square, Table2, X } from "lucide-react";
+import { TypingAnimation } from "@/components/magicui/typing-animation";
 import { retryImport } from "@/lib/retryImport";
 import { toast } from "sonner";
 import {
@@ -1216,6 +1217,21 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const [equationsCatalogOpen, setEquationsCatalogOpen] = useState(false);
   const openEquationsCatalog = useCallback(() => setEquationsCatalogOpen(true), []);
   const closeEquationsCatalog = useCallback(() => setEquationsCatalogOpen(false), []);
+  /** Session-only formula header tip for newly created data / Function sheets. */
+  const [formulaIntroById, setFormulaIntroById] = useState(() => ({}));
+  const armFormulaIntro = useCallback((id) => {
+    if (!id) return;
+    setFormulaIntroById((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  }, []);
+  const dismissFormulaIntro = useCallback((id) => {
+    if (!id) return;
+    setFormulaIntroById((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }, []);
 
   const writeFormulaCell = useCallback(
     (session, text) => {
@@ -1338,12 +1354,13 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         };
         return { ...prev, [pageId]: separateOverlaps([...list, block]) };
       });
+      if (type === "function" || type === "sheet") armFormulaIntro(id);
       setSelectedId(id);
       setTool("select");
       setSpotlightId(id);
       setRevealNonce((nonce) => nonce + 1);
     },
-    [ctx?.landingDemo, ctx?.landingDemoSurface, pageId],
+    [armFormulaIntro, ctx?.landingDemo, ctx?.landingDemoSurface, pageId],
   );
 
   /** A fitted terminal panel's content changed height: resize it and move what's below with it. */
@@ -2063,8 +2080,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       equationsCatalogOpen,
       openEquationsCatalog,
       closeEquationsCatalog,
+      formulaIntroById,
+      dismissFormulaIntro,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, appendCalculationSheetsFromDuplicateRerun, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, appendCalculationSheetsFromDuplicateRerun, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
@@ -2341,6 +2360,35 @@ function SheetPresentation({ sheet, dataset, hidden, readOnly, onHideColumn }) {
   );
 }
 
+const FORMULA_INTRO_HINT = "Type = for formulas · click tab columns to insert refs";
+const FORMULA_INTRO_MS = 5000;
+
+function SheetFormulaIntroTip({ sheetId }) {
+  const canvas = useWorkspaceCanvas();
+  const dismissFormulaIntro = canvas?.dismissFormulaIntro;
+  const show = !canvas?.readOnly && !!sheetId && !!canvas?.formulaIntroById?.[sheetId];
+  useEffect(() => {
+    if (!show) return undefined;
+    const timer = window.setTimeout(() => dismissFormulaIntro?.(sheetId), FORMULA_INTRO_MS);
+    return () => window.clearTimeout(timer);
+  }, [dismissFormulaIntro, sheetId, show]);
+  if (!show) return null;
+  return (
+    <span className="min-w-0 truncate text-[11px] text-muted-foreground" aria-live="polite">
+      <TypingAnimation
+        startOnView={false}
+        typeSpeed={36}
+        showCursor
+        blinkCursor
+        cursorStyle="line"
+        className="truncate text-[11px] text-muted-foreground"
+      >
+        {FORMULA_INTRO_HINT}
+      </TypingAnimation>
+    </span>
+  );
+}
+
 function SheetBlockBody({ block, onChange, booting }) {
   const canvas = useWorkspaceCanvas();
   const bodyRef = useRef(null);
@@ -2388,11 +2436,7 @@ function SheetBlockBody({ block, onChange, booting }) {
           className="w-fit max-w-[40%] shrink-0 truncate text-[13px] font-semibold text-foreground"
         />
         <SheetMarketCaption block={block} />
-        {!canvas?.readOnly ? (
-          <span className="min-w-0 truncate text-[11px] text-muted-foreground">
-            Type = for formulas · click tab columns to insert refs
-          </span>
-        ) : null}
+        <SheetFormulaIntroTip sheetId={block.id} />
         {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
         {tradeAlertsOn ? (
           <SheetTradeAlertsToggle paused={tradeAlerts.paused} onChange={tradeAlerts.setPaused} />
