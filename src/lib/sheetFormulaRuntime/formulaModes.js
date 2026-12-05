@@ -136,6 +136,18 @@ export function extractFormulaSheetTitles(formula) {
         continue;
       }
     }
+    // Stable id refs: `#sheetId!#colId`
+    if (ch === "#" && (i === 0 || !/[A-Za-z0-9_]/.test(text[i - 1] || ""))) {
+      let j = i + 1;
+      while (/[A-Za-z0-9_.:-]/.test(text[j] || "")) j += 1;
+      let k = j;
+      while (text[k] === " ") k += 1;
+      if (j > i + 1 && text[k] === "!") {
+        add(text.slice(i + 1, j));
+        i = k + 1;
+        continue;
+      }
+    }
     if (/[A-Za-z_]/.test(ch) && (i === 0 || !/[A-Za-z0-9_]/.test(text[i - 1] || ""))) {
       let j = i + 1;
       while (/[A-Za-z0-9_]/.test(text[j] || "")) j += 1;

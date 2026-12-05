@@ -50,6 +50,19 @@ assert.equal(
   "=Trades!A2",
 );
 assert.equal(
+  expandLycheeFormula("=SUM(#sheet-trades!#size)", { sheets: [trades, calc], sheetId: "sheet-calc" }),
+  "=SUM(Trades!A:A)",
+  "stable sheet/column ids expand to Excel A1",
+);
+assert.equal(
+  expandLycheeFormula("=SUM(Trades!Size)", {
+    sheets: [{ ...trades, title: "Polymarket · Trades · Live", alias: "Trades" }, calc],
+    sheetId: "sheet-calc",
+  }),
+  "=SUM('Polymarket · Trades · Live'!A:A)",
+  "short formula-bar alias resolves to the engine sheet title",
+);
+assert.equal(
   expandLycheeFormula("=SUM('Poly trades'!Size)", {
     sheets: [{ ...trades, title: "Poly trades" }, calc],
     sheetId: "sheet-calc",

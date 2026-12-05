@@ -107,8 +107,11 @@ import {
 import { isUntitledDashboardName, pageIdForTab, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
 import {
   createCalculationSheetFields,
+  formulaSheetsFromDashboard,
+  formulaToStableIds,
   insertFormulaSnippet,
   isCalculationSheet,
+  isEquationDraft,
 } from "@/lib/calculationSheet";
 import {
   deepCopyTabBlocks,
@@ -1239,12 +1242,17 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       const key = `${session.col},${session.row}`;
       setBlocksByPage((state) => {
         const list = state[pageId] || [];
+        const tabOrder = (Array.isArray(tabs) ? tabs : []).map((tab) => tab?.id).filter(Boolean);
+        const sheets = formulaSheetsFromDashboard(state, { tabOrder });
+        const raw = String(text ?? "");
+        const value = isEquationDraft(raw)
+          ? formulaToStableIds(raw, sheets, { sheetId: session.sheetId })
+          : raw;
         return {
           ...state,
           [pageId]: list.map((item) => {
             if (item.id !== session.sheetId) return item;
             const cells = { ...(item.cells || {}) };
-            const value = String(text ?? "");
             if (value) cells[key] = value;
             else delete cells[key];
             return { ...item, cells };
@@ -1252,7 +1260,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         };
       });
     },
-    [pageId],
+    [pageId, tabs],
   );
 
   const beginFormulaEdit = useCallback(

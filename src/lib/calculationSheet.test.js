@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 
 import {
   createCalculationSheetFields,
+  deriveSheetFormulaAlias,
   evaluateCalculationCell,
+  formulaReferenceStable,
   formulaReferenceText,
   formulaSheetsFromBlocks,
   formulaSheetsFromDashboard,
+  formulaToDisplayLabels,
+  formulaToStableIds,
   insertFormulaSnippet,
   isCalculationSheet,
   isEquationDraft,
@@ -35,6 +39,29 @@ assert.equal(
   }),
   "'Kalshi Trades'!Count Fp",
 );
+assert.equal(
+  formulaReferenceText({
+    column: { title: "Size" },
+    row: null,
+    sheetTitle: "Polymarket · Trades · Polymarket Live 2",
+    sheetAlias: "Trades",
+    sameSheet: false,
+  }),
+  "Trades!Size",
+);
+assert.equal(
+  deriveSheetFormulaAlias("Polymarket · Trades · Polymarket Live 2"),
+  "Trades",
+);
+assert.equal(
+  formulaReferenceStable({
+    column: { id: "size", title: "Size" },
+    row: null,
+    sheetId: "sheet-poly",
+    sameSheet: false,
+  }),
+  "#sheet-poly!#size",
+);
 
 assert.equal(isEquationDraft("= SUM("), true);
 assert.equal(isEquationDraft("=SUM("), true);
@@ -49,6 +76,15 @@ assert.equal(inserted.caret, "= SUM('Kalshi Trades'!Count Fp".length);
 const mid = insertFormulaSnippet("=SUM()", 5, "Size");
 assert.equal(mid.text, "=SUM(Size)");
 assert.equal(mid.caret, 9);
+// Selection + header click must not double-insert the same ref.
+const dup = insertFormulaSnippet(
+  "= SUM('Polymarket · Trades · Polymarket Live 2'!Size",
+  "= SUM('Polymarket · Trades · Polymarket Live 2'!Size".length,
+  "'Polymarket · Trades · Polymarket Live 2'!Size",
+);
+assert.equal(dup.text, "= SUM('Polymarket · Trades · Polymarket Live 2'!Size");
+const shortDup = insertFormulaSnippet("=SUM(Trades!Size", "=SUM(Trades!Size".length, "Trades!Size");
+assert.equal(shortDup.text, "=SUM(Trades!Size");
 
 const kalshi = {
   id: "sheet-k",
@@ -85,6 +121,7 @@ const sheets = formulaSheetsFromBlocks([kalshi, calc]);
 assert.equal(sheets.length, 2);
 assert.equal(sheets[0].rows.length, 3);
 assert.equal(sheets[1].rows[0]["col-1"], "G2");
+assert.equal(sheets[0].alias, "Kalshi");
 
 const result = evaluateCalculationCell(calc.cells["2,0"], {
   sheetId: calc.id,
@@ -94,6 +131,38 @@ const result = evaluateCalculationCell(calc.cells["2,0"], {
 });
 assert.equal(result.error, "");
 assert.equal(result.value, 18);
+
+const poly = {
+  id: "sheet-poly",
+  type: "sheet",
+  title: "Polymarket · Trades · Polymarket Live 2",
+  columns: [
+    { id: "size", title: "Size", type: "number" },
+    { id: "outcome", title: "Outcome", type: "text" },
+  ],
+  records: [
+    { size: 2, outcome: "yes" },
+    { size: 3, outcome: "yes" },
+  ],
+};
+const polySheets = formulaSheetsFromBlocks([poly, calc]);
+assert.equal(polySheets[0].alias, "Trades");
+assert.equal(
+  formulaToDisplayLabels("=#sheet-poly!#size", polySheets, { sheetId: calc.id }),
+  "=Trades!Size",
+);
+assert.equal(
+  formulaToStableIds("=SUM(Trades!Size)", polySheets, { sheetId: calc.id }),
+  "=SUM(#sheet-poly!#size)",
+);
+const stableEval = evaluateCalculationCell("=SUM(#sheet-poly!#size)", {
+  sheetId: calc.id,
+  columns: calc.columns,
+  cells: {},
+  sheets: polySheets,
+});
+assert.equal(stableEval.error, "");
+assert.equal(stableEval.value, 5);
 
 const dash = formulaSheetsFromDashboard(
   {
@@ -105,5 +174,7 @@ const dash = formulaSheetsFromDashboard(
 assert.equal(dash[0].title, "Kalshi");
 assert.equal(dash[1].title, "Kalshi 2");
 assert.equal(dash[1].tabId, "tab-2");
+assert.equal(dash[0].alias, "Kalshi");
+assert.equal(dash[1].alias, "Kalshi 2");
 
 console.log("calculationSheet.test.js ok");

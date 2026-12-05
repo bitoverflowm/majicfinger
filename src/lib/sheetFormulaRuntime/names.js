@@ -66,32 +66,63 @@ function readCellRow(input, index) {
   return { row: null, next: index };
 }
 
+const EXCEL_ERROR_IDS = /^(REF|VALUE|NAME|N\/A|NULL|NUM|DIV\/0|GETTING_DATA)$/i;
+
+function readStableIdToken(input, index) {
+  if (input[index] !== "#") return null;
+  let j = index + 1;
+  while (/[A-Za-z0-9_.:-]/.test(input[j] || "")) j += 1;
+  if (j === index + 1) return null;
+  const id = input.slice(index + 1, j);
+  if (EXCEL_ERROR_IDS.test(id)) return null;
+  return { id, next: j };
+}
+
+function sheetLabels(sheet) {
+  return [String(sheet?.alias || "").trim(), String(sheet?.title || "").trim()].filter(Boolean);
+}
+
 function findSheet(input, index, sheets) {
+  const idHit = readStableIdToken(input, index);
+  if (idHit && input[idHit.next] === "!") {
+    const sheet = sheets.find((item) => String(item?.id || "") === idHit.id);
+    if (!sheet) throw new Error(`Can't find a sheet id "${idHit.id}".`);
+    return { sheet, next: idHit.next + 1 };
+  }
   if (input[index] === "'") {
     const end = input.indexOf("'", index + 1);
     if (end < 0 || input[end + 1] !== "!") return null;
     const title = input.slice(index + 1, end);
-    const sheet = sheets.find((item) => String(item?.title || "").toLowerCase() === title.toLowerCase());
+    const sheet = sheets.find((item) =>
+      sheetLabels(item).some((label) => label.toLowerCase() === title.toLowerCase()),
+    );
     if (!sheet) throw new Error(`Can't find a sheet named "${title}".`);
     return { sheet, next: end + 2 };
   }
-  const sorted = sheets.slice().sort((a, b) => String(b?.title || "").length - String(a?.title || "").length);
-  for (const sheet of sorted) {
-    const title = String(sheet?.title || "");
-    if (!title || !titlesMatch(input, index, title)) continue;
-    if (input[index + title.length] !== "!") continue;
-    return { sheet, next: index + title.length + 1 };
+  const ranked = sheets
+    .flatMap((sheet) => sheetLabels(sheet).map((label) => ({ sheet, label })))
+    .sort((a, b) => b.label.length - a.label.length);
+  for (const item of ranked) {
+    if (!item.label || !titlesMatch(input, index, item.label)) continue;
+    if (input[index + item.label.length] !== "!") continue;
+    return { sheet: item.sheet, next: index + item.label.length + 1 };
   }
   return null;
 }
 
 function findColumn(input, index, columns) {
+  const idHit = readStableIdToken(input, index);
+  if (idHit) {
+    const colIndex = (columns || []).findIndex((column) => String(column?.id || "") === idHit.id);
+    if (colIndex >= 0) return { column: columns[colIndex], colIndex, next: idHit.next };
+  }
   const sorted = (columns || [])
     .map((column, colIndex) => ({ column, colIndex }))
     .filter((item) => item.column?.title)
     .sort((a, b) => String(b.column.title).length - String(a.column.title).length);
   for (const item of sorted) {
-    if (titlesMatch(input, index, String(item.column.title))) return item;
+    const title = String(item.column.title);
+    if (titlesMatch(input, index, title)) return { ...item, next: index + title.length };
   }
   return null;
 }
@@ -132,7 +163,9 @@ export function expandLycheeFormula(formula, context = {}) {
   if (!raw.trim().startsWith("=")) return raw;
   if (/\bWHERE\b/i.test(raw)) return raw;
 
-  const sheets = Array.isArray(context.sheets) ? context.sheets.filter((sheet) => sheet?.title) : [];
+  const sheets = Array.isArray(context.sheets)
+    ? context.sheets.filter((sheet) => sheet?.title || sheet?.id)
+    : [];
   const sheetId = String(context.sheetId || "").trim();
   const self =
     sheets.find((sheet) => String(sheet?.id || "") === sheetId) ||
@@ -162,7 +195,7 @@ export function expandLycheeFormula(formula, context = {}) {
     if (sheetHit && !hit) throw new Error(`Can't find that column on ${sheetHit.sheet.title}.`);
 
     if (hit) {
-      const cell = readCellRow(body, cursor + String(hit.column.title).length);
+      const cell = readCellRow(body, hit.next);
       const letters = columnIndexToLetters(hit.colIndex);
       const prefix = sheetHit ? `${quoteSheetRef(sheetHit.sheet.title)}!` : "";
       if (cell.row == null) {

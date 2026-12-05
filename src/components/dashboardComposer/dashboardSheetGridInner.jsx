@@ -18,6 +18,8 @@ import {
   formulaReferenceText,
   formulaSheetsFromBlocks,
   formulaSheetsFromDashboard,
+  formulaToDisplayLabels,
+  formulaToStableIds,
   insertFormulaSnippet,
   isCalculationSheet,
   isEquationDraft,
@@ -179,6 +181,22 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     }
     return overlayLiveRecordsOntoFormulaSheets(sheets, canvas?.realtimeById);
   }, [canvas?.blocksByPage, canvas?.realtimeById, canvas?.tabs, tabSheets]);
+  const sheetTitle = useMemo(() => {
+    const match = workbookSheets.find((sheet) => sheet.id === block?.id) || tabSheets.find((sheet) => sheet.id === block?.id);
+    return match?.title || block?.title || "Data sheet";
+  }, [block?.id, block?.title, tabSheets, workbookSheets]);
+  const sheetAlias = useMemo(() => {
+    const match = workbookSheets.find((sheet) => sheet.id === block?.id) || tabSheets.find((sheet) => sheet.id === block?.id);
+    return match?.alias || sheetTitle;
+  }, [block?.id, sheetTitle, tabSheets, workbookSheets]);
+  const toDisplayFormula = useCallback(
+    (text) => formulaToDisplayLabels(text, workbookSheets, { sheetId: block?.id }),
+    [block?.id, workbookSheets],
+  );
+  const toStableFormula = useCallback(
+    (text) => formulaToStableIds(text, workbookSheets, { sheetId: block?.id }),
+    [block?.id, workbookSheets],
+  );
   const liveTapeSignature = useMemo(() => {
     const sessions = canvas?.realtimeById;
     if (!sessions || typeof sessions !== "object") return "";
@@ -225,8 +243,10 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     for (const sheet of workbookSheets) {
       const source = blocksById.get(String(sheet?.id || "")) || null;
       if (!source || !realtimeTargetForBlock(source)) continue;
-      const title = String(sheet?.title || "").trim();
-      if (title) titles.push(title);
+      for (const label of [sheet?.title, sheet?.alias, sheet?.id]) {
+        const text = String(label || "").trim();
+        if (text) titles.push(text);
+      }
     }
     return titles;
   }, [block, canvas?.blocks, canvas?.blocksByPage, workbookSheets]);
@@ -314,9 +334,10 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   // Mirror selected cell into the formula bar without focusing it (Glide overlay stays primary).
   useEffect(() => {
     if (!formulasEnabled || formulaBarFocused) return;
-    setFormulaBarText(selectedStored);
-    setFormulaCaret(selectedStored.length);
-  }, [formulasEnabled, formulaBarFocused, selectedStored]);
+    const mirrored = toDisplayFormula(selectedStored);
+    setFormulaBarText(mirrored);
+    setFormulaCaret(mirrored.length);
+  }, [formulasEnabled, formulaBarFocused, selectedStored, toDisplayFormula]);
 
   const ownsEquationSession =
     formulasEnabled &&
@@ -564,11 +585,6 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     return () => observer.disconnect();
   }, []);
 
-  const sheetTitle = useMemo(() => {
-    const match = workbookSheets.find((sheet) => sheet.id === block?.id) || tabSheets.find((sheet) => sheet.id === block?.id);
-    return match?.title || block?.title || "Data sheet";
-  }, [block?.id, block?.title, tabSheets, workbookSheets]);
-
   const focusGrid = useCallback(() => {
     const node = editorRef.current;
     if (!node) return;
@@ -625,7 +641,9 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const writeStoredCell = useCallback(
     (col, row, text) => {
       if (!Number.isInteger(col) || !Number.isInteger(row)) return;
-      const value = String(text ?? "");
+      const raw = String(text ?? "");
+      // Persist stable ids; formula bar may still show short aliases.
+      const value = isEquationDraft(raw) ? toStableFormula(raw) : raw;
       const { patch: formulaModesPatch, needsLivePrompt } = resolveFormulaModesPatch(col, row, value);
       if (fullSheet) {
         const line = fullSheet.rows[row];
@@ -665,7 +683,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       });
       if (needsLivePrompt) setLiveFeedPrompt({ col, row });
     },
-    [cells, columns, fullSheet, onChange, records, resolveFormulaModesPatch],
+    [cells, columns, fullSheet, onChange, records, resolveFormulaModesPatch, toStableFormula],
   );
 
   const applyLiveFeedMode = useCallback(
@@ -687,9 +705,11 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const openFormulaBar = useCallback(
     (col, row, text) => {
       if (!formulasEnabled || !Number.isInteger(col) || !Number.isInteger(row)) return;
-      const value = text == null ? readStoredCell(col, row) : String(text);
+      const raw = text == null ? readStoredCell(col, row) : String(text);
+      // Formula bar shows short aliases; cells keep stable ids.
+      const value = raw === "=" ? "=" : toDisplayFormula(raw);
       // When starting a fresh `=` equation, original is empty so Escape clears the draft.
-      const originalText = value === "=" ? "" : value;
+      const originalText = value === "=" ? "" : raw;
       formulaAnchorRef.current = { col, row, originalText };
       setFormulaBarOpen(true);
       setFormulaBarText(value);
@@ -709,7 +729,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         });
       }
     },
-    [block?.id, canvas, formulasEnabled, readStoredCell],
+    [block?.id, canvas, formulasEnabled, readStoredCell, toDisplayFormula],
   );
 
   const cancelFormulaBar = useCallback(() => {
@@ -719,15 +739,16 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     formulaAnchorRef.current = null;
     if (canvas?.formulaSession?.sheetId === block.id) canvas.endFormulaEdit?.(false);
     if (prior && Number.isInteger(prior.col) && Number.isInteger(prior.row)) {
-      const restored = String(prior.originalText ?? "");
+      const restored = toDisplayFormula(String(prior.originalText ?? ""));
       setFormulaBarText(restored);
       setFormulaCaret(restored.length);
     } else {
-      setFormulaBarText(selectedStored);
-      setFormulaCaret(selectedStored.length);
+      const mirrored = toDisplayFormula(selectedStored);
+      setFormulaBarText(mirrored);
+      setFormulaCaret(mirrored.length);
     }
     focusGrid();
-  }, [block?.id, canvas, focusGrid, selectedStored]);
+  }, [block?.id, canvas, focusGrid, selectedStored, toDisplayFormula]);
 
   const commitFormulaBar = useCallback(() => {
     blurToken.current += 1;
@@ -872,28 +893,28 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       if (!piece) return;
       const anchorCell = formulaAnchorRef.current;
       blurToken.current += 1;
-      setFormulaBarText((current) => {
-        const caret = formulaCaretRef.current;
-        const startsEquation = isEquationDraft(current);
-        const base = startsEquation ? current : `=${current || ""}`;
-        const at = startsEquation ? caret : Math.max(1, String(base).indexOf("=") + 1);
-        const { text: next, caret: nextCaret } = insertFormulaSnippet(base, at, piece);
-        formulaCaretRef.current = nextCaret;
-        setFormulaCaret(nextCaret);
-        setFormulaFocusToken((token) => token + 1);
-        if (anchorCell && Number.isInteger(anchorCell.col) && Number.isInteger(anchorCell.row)) {
-          canvas?.beginFormulaEdit?.({
-            sheetId: block.id,
-            col: anchorCell.col,
-            row: anchorCell.row,
-            text: next,
-            caret: nextCaret,
-            originalText: anchorCell.originalText,
-          });
-        }
-        canvas?.updateFormulaDraft?.(next, nextCaret);
-        return next;
-      });
+      const current = formulaBarTextRef.current;
+      const caret = formulaCaretRef.current;
+      const startsEquation = isEquationDraft(current);
+      const base = startsEquation ? current : `=${current || ""}`;
+      const at = startsEquation ? caret : Math.max(1, String(base).indexOf("=") + 1);
+      const { text: next, caret: nextCaret } = insertFormulaSnippet(base, at, piece);
+      formulaBarTextRef.current = next;
+      formulaCaretRef.current = nextCaret;
+      setFormulaBarText(next);
+      setFormulaCaret(nextCaret);
+      setFormulaFocusToken((token) => token + 1);
+      if (anchorCell && Number.isInteger(anchorCell.col) && Number.isInteger(anchorCell.row)) {
+        canvas?.beginFormulaEdit?.({
+          sheetId: block.id,
+          col: anchorCell.col,
+          row: anchorCell.row,
+          text: next,
+          caret: nextCaret,
+          originalText: anchorCell.originalText,
+        });
+      }
+      canvas?.updateFormulaDraft?.(next, nextCaret);
     },
     [block?.id, canvas],
   );
@@ -936,6 +957,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
             column,
             row: rowIndex == null ? null : rowIndex + 1,
             sheetTitle,
+            sheetAlias,
             sameSheet: true,
           }),
         );
@@ -947,6 +969,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
           column,
           row: rowIndex == null ? null : rowIndex + 1,
           sheetTitle: sheet?.title || block?.title || "Sheet",
+          sheetAlias: sheet?.alias || sheetAlias,
           sameSheet: false,
         });
         if (snippet) canvas?.insertFormulaReference?.(snippet);
@@ -962,6 +985,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       foreignPick,
       insertLocalPick,
       pickActive,
+      sheetAlias,
       sheetTitle,
       workbookSheets,
     ],

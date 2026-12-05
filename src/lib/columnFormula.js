@@ -144,37 +144,70 @@ function readCellRow(input, index) {
   return { row: null, next: index };
 }
 
+const EXCEL_ERROR_IDS = /^(REF|VALUE|NAME|N\/A|NULL|NUM|DIV\/0|GETTING_DATA)$/i;
+
+function readStableIdToken(input, index) {
+  if (input[index] !== "#") return null;
+  let j = index + 1;
+  while (/[A-Za-z0-9_.:-]/.test(input[j] || "")) j += 1;
+  if (j === index + 1) return null;
+  const id = input.slice(index + 1, j);
+  if (EXCEL_ERROR_IDS.test(id)) return null;
+  return { id, next: j };
+}
+
+function sheetLabels(sheet) {
+  return [String(sheet?.alias || "").trim(), String(sheet?.title || "").trim()].filter(Boolean);
+}
+
 function findSheet(input, index, sheets) {
+  const idHit = readStableIdToken(input, index);
+  if (idHit && input[idHit.next] === "!") {
+    const sheet = sheets.find((item) => String(item?.id || "") === idHit.id);
+    if (!sheet) throw new Error(`Can't find a sheet id "${idHit.id}".`);
+    return { sheet, next: idHit.next + 1 };
+  }
   if (input[index] === "'") {
     const end = input.indexOf("'", index + 1);
     if (end < 0 || input[end + 1] !== "!") return null;
     const title = input.slice(index + 1, end);
-    const sheet = sheets.find((item) => item.title.toLowerCase() === title.toLowerCase());
+    const sheet = sheets.find((item) =>
+      sheetLabels(item).some((label) => label.toLowerCase() === title.toLowerCase()),
+    );
     if (!sheet) throw new Error(`Can't find a sheet named "${title}".`);
     return { sheet, next: end + 2 };
   }
-  const sorted = sheets.slice().sort((a, b) => b.title.length - a.title.length);
-  for (const sheet of sorted) {
-    if (!titlesMatch(input, index, sheet.title)) continue;
-    if (input[index + sheet.title.length] !== "!") continue;
-    return { sheet, next: index + sheet.title.length + 1 };
+  const ranked = sheets
+    .flatMap((sheet) => sheetLabels(sheet).map((label) => ({ sheet, label })))
+    .sort((a, b) => b.label.length - a.label.length);
+  for (const item of ranked) {
+    if (!item.label || !titlesMatch(input, index, item.label)) continue;
+    if (input[index + item.label.length] !== "!") continue;
+    return { sheet: item.sheet, next: index + item.label.length + 1 };
   }
   return null;
 }
 
 function findColumn(input, index, columns) {
-  const sorted = columns
+  const idHit = readStableIdToken(input, index);
+  if (idHit) {
+    const column = (columns || []).find((item) => String(item?.id || "") === idHit.id);
+    if (column) return { column, next: idHit.next };
+  }
+  const sorted = (columns || [])
     .filter((column) => column?.title)
     .slice()
     .sort((a, b) => b.title.length - a.title.length);
   for (const column of sorted) {
-    if (titlesMatch(input, index, column.title)) return column;
+    if (titlesMatch(input, index, column.title)) {
+      return { column, next: index + column.title.length };
+    }
   }
   return null;
 }
 
 function substituteColumns(input, columns, sheets, sheetId) {
-  const knownSheets = (sheets || []).filter((sheet) => sheet?.title);
+  const knownSheets = (sheets || []).filter((sheet) => sheet?.title || sheet?.id);
   const refs = [];
   let out = "";
   let i = 0;
@@ -191,12 +224,12 @@ function substituteColumns(input, columns, sheets, sheetId) {
     let cursor = columnAt;
     if (sheetHit) while (input[cursor] === " ") cursor += 1;
     const pool = sheetHit ? sheetHit.sheet.columns : columns;
-    const column = findColumn(input, cursor, pool || []);
-    if (sheetHit && !column) throw new Error(`Can't find that column on ${sheetHit.sheet.title}.`);
-    if (column) {
-      const cell = readCellRow(input, cursor + column.title.length);
+    const hit = findColumn(input, cursor, pool || []);
+    if (sheetHit && !hit) throw new Error(`Can't find that column on ${sheetHit.sheet.title}.`);
+    if (hit) {
+      const cell = readCellRow(input, hit.next);
       out += ` #${refs.length} `;
-      refs.push({ column, sheetId: sheetHit?.sheet.id || sheetId, row: cell.row });
+      refs.push({ column: hit.column, sheetId: sheetHit?.sheet.id || sheetId, row: cell.row });
       i = cell.next;
       continue;
     }
