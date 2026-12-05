@@ -21,21 +21,19 @@ import {
   SHEET_FORMULA_RUNTIME_FLAG,
 } from "@/lib/sheetFormulaRuntime/index.js";
 
+// Unset env — Formualizer display path must still be on.
 const prevRuntime = process.env[SHEET_FORMULA_RUNTIME_FLAG];
 delete process.env[SHEET_FORMULA_RUNTIME_FLAG];
 
-assert.equal(shouldUseSheetFormulaDisplay({ type: "sheet", role: "calculation", cells: {} }), false);
-
-process.env[SHEET_FORMULA_RUNTIME_FLAG] = "1";
 assert.equal(
   shouldUseSheetFormulaDisplay({ type: "sheet", role: "calculation", cells: {} }),
   true,
-  "calc sheets cut over when runtime flag is on",
+  "calc sheets cut over with no env flag",
 );
 assert.equal(
   shouldUseSheetFormulaDisplay({ type: "sheet", cells: {}, columns: [{ id: "col-0", title: "A" }] }),
   true,
-  "blank Add-data sheets cut over when runtime flag is on",
+  "blank Add-data sheets cut over with no env flag",
 );
 assert.equal(
   shouldUseSheetFormulaDisplay({
@@ -105,7 +103,6 @@ const first = await buildSheetFormulaDisplayMap({
     "calc-1": { "1,0": "live", "2,0": "snapshot" },
   },
   mode: "node",
-  force: true,
 });
 assert.equal(first.enabled, true);
 assert.equal(first.skippedWhere, 0);
@@ -136,7 +133,6 @@ const second = await buildSheetFormulaDisplayMap({
     "calc-1": { "1,0": "live", "2,0": "snapshot" },
   },
   mode: "node",
-  force: true,
   priorCache: new Map([
     [
       "calc-1:2,0",
@@ -175,7 +171,6 @@ const whereReport = await buildSheetFormulaDisplayMap({
   sheets: [whereSheet],
   sheetIds: ["calc-where"],
   mode: "node",
-  force: true,
 });
 assert.equal(whereReport.skippedWhere, 1);
 assert.equal(whereReport.entries.length, 0);

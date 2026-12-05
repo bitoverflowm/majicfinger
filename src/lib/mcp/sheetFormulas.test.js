@@ -53,18 +53,17 @@ function fixtureBlocks() {
   };
 }
 
-// Flag gate
+// Always enabled — unset env still allows MCP formula tools.
 {
   const previous = process.env[SHEET_FORMULA_RUNTIME_FLAG];
   delete process.env[SHEET_FORMULA_RUNTIME_FLAG];
   try {
-    assert.throws(() => assertSheetFormulaMcpEnabled(), /SHEET_FORMULA_RUNTIME/i);
+    assert.doesNotThrow(() => assertSheetFormulaMcpEnabled());
   } finally {
     if (previous == null) delete process.env[SHEET_FORMULA_RUNTIME_FLAG];
     else process.env[SHEET_FORMULA_RUNTIME_FLAG] = previous;
   }
 }
-assertSheetFormulaMcpEnabled({ force: true });
 
 const blocks = fixtureBlocks();
 assert.equal(findSheetBlock(blocks, "sheet-calc")?.block.id, "sheet-calc");
@@ -74,7 +73,6 @@ assert.equal(findSheetBlock(blocks, "missing"), null);
 // list_sheet_formulas
 const listed = await listSheetFormulasFromBlocks(blocks, {
   sheet_id: "sheet-calc",
-  force: true,
 });
 assert.equal(listed.formula_count, 1);
 assert.equal(listed.formulas[0].recalc_mode, "live");
@@ -91,7 +89,6 @@ const range = await getRangeFromBlocks(blocks, {
   start_row: 0,
   end_col: 0,
   end_row: 0,
-  force: true,
 });
 assert.equal(range.values[0][0].value, 9);
 assert.match(String(range.values[0][0].formula || ""), /SUMIF/i);
@@ -100,7 +97,6 @@ assert.match(String(range.values[0][0].formula || ""), /SUMIF/i);
 const beforeCells = JSON.stringify(blocks.research[1].cells);
 const ephemeral = await evaluateFormulaAgainstBlocks(blocks, {
   formula: '=SUMIF(\'Polymarket trades\'!Outcome,"yes",\'Polymarket trades\'!Size)',
-  force: true,
 });
 assert.equal(ephemeral.ephemeral, true);
 assert.equal(ephemeral.persisted, false);
@@ -113,7 +109,6 @@ const hosted = await evaluateFormulaAgainstBlocks(blocks, {
   col: 1,
   row: 0,
   formula: "=2+3",
-  force: true,
 });
 assert.equal(hosted.ephemeral, false);
 assert.equal(hosted.value, 5);
@@ -127,7 +122,6 @@ const setResult = await setCellFormulaOnBlocks(blocks, {
   row: 0,
   formula: yesSumFormula,
   recalc_mode: "snapshot",
-  force: true,
 });
 assert.equal(setResult.value, 19);
 assert.equal(setResult.recalc_mode, "snapshot");
@@ -142,7 +136,6 @@ await assert.rejects(
       col: 0,
       row: 1,
       formula: "=SUM(Size WHERE Outcome = \"yes\")",
-      force: true,
     }),
   /WHERE sugar/i,
 );

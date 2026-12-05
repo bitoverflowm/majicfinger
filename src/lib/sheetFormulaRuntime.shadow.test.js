@@ -17,16 +17,16 @@ import {
   listFormulaCells,
 } from "@/lib/sheetFormulaRuntime/index.js";
 
-// --- Flag: shadow on via dedicated flag or runtime flag ---
+// --- Flag: shadow is opt-in only (runtime is always on; does not force shadow) ---
 const prevShadow = process.env[SHEET_FORMULA_SHADOW_FLAG];
 const prevRuntime = process.env[SHEET_FORMULA_RUNTIME_FLAG];
 delete process.env[SHEET_FORMULA_SHADOW_FLAG];
 delete process.env[SHEET_FORMULA_RUNTIME_FLAG];
 assert.equal(isSheetFormulaShadowEnabled(), false);
-process.env[SHEET_FORMULA_SHADOW_FLAG] = "1";
-assert.equal(isSheetFormulaShadowEnabled(), true);
-delete process.env[SHEET_FORMULA_SHADOW_FLAG];
 process.env[SHEET_FORMULA_RUNTIME_FLAG] = "1";
+assert.equal(isSheetFormulaShadowEnabled(), false, "runtime env must not auto-enable shadow");
+delete process.env[SHEET_FORMULA_RUNTIME_FLAG];
+process.env[SHEET_FORMULA_SHADOW_FLAG] = "1";
 assert.equal(isSheetFormulaShadowEnabled(), true);
 if (prevShadow == null) delete process.env[SHEET_FORMULA_SHADOW_FLAG];
 else process.env[SHEET_FORMULA_SHADOW_FLAG] = prevShadow;
@@ -72,7 +72,7 @@ const legacyC = evaluateCalculationCell("=B1", {
 assert.equal(legacyC.error, "");
 assert.notEqual(legacyC.value, 20);
 
-const runtime = await createSheetFormulaRuntime({ mode: "node", force: true });
+const runtime = await createSheetFormulaRuntime({ mode: "node" });
 await runtime.loadFromSheets(chainSheets);
 const runtimeB = await runtime.evaluateCell({ sheetId: "calc-chain", col: 1, row: 0 });
 const runtimeC = await runtime.evaluateCell({ sheetId: "calc-chain", col: 2, row: 0 });
@@ -85,7 +85,7 @@ await runtime.dispose();
 const chainReport = await shadowCompareSheets({
   sheets: chainSheets,
   mode: "node",
-  force: true,
+  force: true, // shadow dual-run still opt-in; force for this compare
 });
 assert.ok(chainReport.compared >= 2);
 const cMismatch = chainReport.mismatches.find((m) => m.a1 === "C1" || (m.col === 2 && m.row === 0));

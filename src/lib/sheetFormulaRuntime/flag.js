@@ -1,11 +1,11 @@
 /**
- * Feature flags for the Formualizer sheet formula runtime (P0+).
- * Default off — existing columnFormula.js remains the display path when unset.
+ * Sheet formula runtime flags.
  *
- * Flip runtime on: NEXT_PUBLIC_SHEET_FORMULA_RUNTIME=1 (or true/on/yes)
- *   → P2: Function-dock / blank Add-data sheets paint Formualizer display values.
- * Flip shadow on:  NEXT_PUBLIC_SHEET_FORMULA_SHADOW=1 (or true/on/yes)
- * Shadow also runs when the runtime flag is on (dual-run mismatch logging).
+ * Formualizer is always on for product paths (display, eval, MCP). No env required.
+ * Optional shadow dual-run: NEXT_PUBLIC_SHEET_FORMULA_SHADOW=1 (or true/on/yes).
+ *
+ * SHEET_FORMULA_RUNTIME_FLAG is kept as a legacy name for docs/tests; it no longer
+ * gates construction or display — unset env still uses Formualizer.
  */
 
 function readEnv(name) {
@@ -26,21 +26,21 @@ export function envFlag(name, defaultOn = false) {
   return defaultOn;
 }
 
-/** Public env name used by browser + Node. */
+/** Legacy public env name (no longer required; Formualizer is always enabled). */
 export const SHEET_FORMULA_RUNTIME_FLAG = "NEXT_PUBLIC_SHEET_FORMULA_RUNTIME";
 
-/** Dedicated shadow dual-run flag (P1). */
+/** Dedicated shadow dual-run flag (P1). Opt-in only — not tied to runtime. */
 export const SHEET_FORMULA_SHADOW_FLAG = "NEXT_PUBLIC_SHEET_FORMULA_SHADOW";
 
-/** Whether the Formualizer adapter may be constructed for product paths. */
+/** Formualizer adapter is always available for product paths. */
 export function isSheetFormulaRuntimeEnabled() {
-  return envFlag(SHEET_FORMULA_RUNTIME_FLAG, false);
+  return true;
 }
 
 /**
  * Whether to dual-run Formualizer vs columnFormula and log mismatches.
- * On when either the shadow flag or the runtime flag is enabled.
+ * Opt-in via SHEET_FORMULA_SHADOW only (runtime is always on).
  */
 export function isSheetFormulaShadowEnabled() {
-  return envFlag(SHEET_FORMULA_SHADOW_FLAG, false) || isSheetFormulaRuntimeEnabled();
+  return envFlag(SHEET_FORMULA_SHADOW_FLAG, false);
 }

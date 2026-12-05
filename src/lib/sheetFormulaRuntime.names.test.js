@@ -144,8 +144,8 @@ assert.deepEqual(
   ["Trades"],
 );
 
-process.env[SHEET_FORMULA_RUNTIME_FLAG] = "1";
-const runtime = await createSheetFormulaRuntime({ mode: "node", force: true });
+delete process.env[SHEET_FORMULA_RUNTIME_FLAG];
+const runtime = await createSheetFormulaRuntime({ mode: "node" });
 
 // Same-tab cross-sheet column titles → Formualizer.
 await runtime.loadFromSheets([
@@ -189,7 +189,7 @@ assert.equal(crossCell.value, 5);
 await runtime.dispose();
 
 // Cross-tab (same dashboard) via loadFromBlocks({ blocksByPage }).
-const dashRuntime = await createSheetFormulaRuntime({ mode: "node", force: true });
+const dashRuntime = await createSheetFormulaRuntime({ mode: "node" });
 await dashRuntime.loadFromBlocks({
   tabOrder: ["tab-a", "tab-b"],
   blocksByPage: {

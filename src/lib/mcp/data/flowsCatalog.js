@@ -429,7 +429,7 @@ export const COMPOSE_PRIMITIVES = [
   { name: "create_research_project", purpose: "New Lychee project; returns ?workspace= URL" },
   { name: "open_project", purpose: "Continue an existing project" },
   { name: "add_sheet_with_chart", purpose: "Land any rows as Lychee sheet + chart preset (preferredColumns = display, not thin API)" },
-  { name: "set_cell_formula", purpose: "Write =formula on a cell (Formualizer server; flag-gated)" },
+  { name: "set_cell_formula", purpose: "Write =formula on a cell (Formualizer server)" },
   { name: "evaluate_formula", purpose: "Ephemeral =SUMIF/… against project workbook" },
   { name: "list_sheet_formulas", purpose: "List formula cells + values + live|snapshot" },
   { name: "get_range", purpose: "Read computed values/formulas for a range" },

@@ -63,7 +63,7 @@ assert.equal(overlaid[0].rows[0].size, 9);
 assert.equal(overlaid[1].rows[0].a, "=1");
 
 // --- dirty-on-append: SUMIF yes contracts update when a live row arrives ---
-const runtime = await createSheetFormulaRuntime({ mode: "node", force: true });
+const runtime = await createSheetFormulaRuntime({ mode: "node" });
 
 const tradesSheet = {
   id: "sheet-trades",
@@ -221,11 +221,16 @@ const prependByKey = Object.fromEntries(prependRefresh.entries.map((e) => [`${e.
 assert.equal(prependByKey["0,0"].value, 120, "live SUMIF follows prepend");
 assert.equal(prependByKey["1,0"].value, 17, "snapshot still skipped after prepend");
 
-// Flag gate: helpers stay inert without force when env is off.
+// Unset env must not disable live incremental scheduling.
 const previous = process.env[SHEET_FORMULA_RUNTIME_FLAG];
 delete process.env[SHEET_FORMULA_RUNTIME_FLAG];
 const { scheduleLiveFormulaIncremental } = await import("@/lib/sheetFormulaRuntime/index.js");
-assert.equal(scheduleLiveFormulaIncremental({ sheets: sheetsAfter }).scheduled, false);
+const scheduled = scheduleLiveFormulaIncremental({
+  sheets: sheetsAfter,
+  debounceMs: 0,
+  force: true,
+});
+assert.doesNotMatch(String(scheduled.reason || ""), /SHEET_FORMULA_RUNTIME/i);
 if (previous == null) delete process.env[SHEET_FORMULA_RUNTIME_FLAG];
 else process.env[SHEET_FORMULA_RUNTIME_FLAG] = previous;
 

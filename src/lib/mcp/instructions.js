@@ -59,7 +59,7 @@ export function lycheeMcpInstructions() {
     "- For a specific fill: lookup_trades with condition_id + proxy_wallet + start_utc + end_utc. A 20-row recent preview will not walk back to an older day.",
     "- News rows include timezone=UTC, timestamp_type, precision, publisher_url vs google_url. Quote those labels; publisher bylines can differ by minutes.",
     "- Hottest / top volume / 'what's hot': call get_most_active_markets. Do not search_markets with the word 'hottest'.",
-    "- Sheet formulas (when NEXT_PUBLIC_SHEET_FORMULA_RUNTIME is on): set_cell_formula / evaluate_formula / list_sheet_formulas / get_range use the same Formualizer server path as the dashboard. Prefer SUMIF over Lychee WHERE sugar; set recalc_mode=live or snapshot.",
+    "- Sheet formulas: set_cell_formula / evaluate_formula / list_sheet_formulas / get_range use the same Formualizer server path as the dashboard. Prefer SUMIF over Lychee WHERE sugar; set recalc_mode=live or snapshot.",
     "- Prefer named flows from list_research_flows / list_crazy_workflows over inventing ad-hoc scrapes.",
     "- News: call search_news (archive when configured). Twitter remains next — say so; do not invent scrapes.",
     "- Chat gets inferences + Lychee-styled inline chart images + publish URLs; dashboard_url is the owner's editor only.",

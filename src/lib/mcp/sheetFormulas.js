@@ -7,11 +7,9 @@ import {
   createSheetFormulaRuntime,
   formulaHasWhereSugar,
   getCellFormulaRecalcMode,
-  isSheetFormulaRuntimeEnabled,
   listFormulaCells,
   normalizeFormulaRecalcMode,
   setCellFormulaRecalcMode,
-  SHEET_FORMULA_RUNTIME_FLAG,
   sheetsFromDashboard,
 } from "@/lib/sheetFormulaRuntime/index.js";
 const SCRATCH_SHEET_ID = "__mcp_eval__";
@@ -41,16 +39,12 @@ function absoluteDashboardUrl(projectId) {
 }
 
 /**
- * Flag gate for MCP formula tools. Tests pass `{ force: true }`.
+ * MCP formula tools are always enabled (Formualizer default path).
+ * Kept for API stability; `{ force }` is ignored.
  * @param {{ force?: boolean }} [options]
  */
-export function assertSheetFormulaMcpEnabled(options = {}) {
-  if (options.force === true || isSheetFormulaRuntimeEnabled()) return;
-  const err = new Error(
-    `Sheet formula MCP tools require ${SHEET_FORMULA_RUNTIME_FLAG}=1 (same Formualizer runtime flag as the dashboard).`,
-  );
-  err.code = "sheet_formula_disabled";
-  throw err;
+export function assertSheetFormulaMcpEnabled(_options = {}) {
+  // no-op — Formualizer is always on
 }
 
 /**
@@ -163,7 +157,6 @@ export async function withFormulaRuntime(blocksByPage, fn, options = {}) {
   const tabOrder = Array.isArray(options.tabOrder) ? options.tabOrder : undefined;
   const runtime = await createSheetFormulaRuntime({
     mode: "node",
-    force: options.force === true || undefined,
   });
   try {
     await runtime.loadFromBlocks({

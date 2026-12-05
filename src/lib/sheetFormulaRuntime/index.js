@@ -3,15 +3,14 @@
  *
  * - JSON / blocks remain the source of truth; this mirrors them into Formualizer.
  * - Browser: WASM in a Web Worker. Node: same API without a Worker (MCP-ready).
- * - Feature-flagged. P2 cutover paints calc/blank sheets from Formualizer when
- *   NEXT_PUBLIC_SHEET_FORMULA_RUNTIME is on; flag off keeps columnFormula display.
+ * - Formualizer is always on for calc/blank sheet display + eval (no env flag).
+ *   columnFormula remains for WHERE sugar / compatibility fallback.
  * - P3 expands Lychee column-title / cross-sheet pointer refs to Excel A1 and
  *   hydrates the whole-dashboard workbook (same project, all tabs).
  * - P4 patches live append/prepend rows into the Worker workbook and refreshes
  *   only live/hot formula dependents (snapshot/static skipped).
  */
 
-import { isSheetFormulaRuntimeEnabled, SHEET_FORMULA_RUNTIME_FLAG } from "./flag.js";
 import { buildSheetIdMap, sheetsFromBlocks, sheetsFromDashboard, writeOpsForSheet } from "./hydrate.js";
 import { expandLycheeFormula } from "./names.js";
 import { normalizeEngineValue } from "./normalize.js";
@@ -398,18 +397,12 @@ function createRuntime(engine) {
 }
 
 /**
- * Construct the adapter. Requires the feature flag, or `{ force: true }` for tests.
+ * Construct the adapter. Formualizer is always enabled (no env flag).
+ * `{ force: true }` is accepted for backward compatibility with older tests.
  *
  * @param {Partial<{ mode: SheetFormulaRuntimeMode, force: boolean }>} [options]
  */
 export async function createSheetFormulaRuntime(options = {}) {
-  const enabled = isSheetFormulaRuntimeEnabled() || options.force === true;
-  if (!enabled) {
-    throw new Error(
-      `sheetFormulaRuntime is disabled. Set ${SHEET_FORMULA_RUNTIME_FLAG}=1 to enable, or pass { force: true } in tests.`,
-    );
-  }
-
   const mode = detectSheetFormulaRuntimeMode(options);
   if (mode === "browser") {
     // browserEngine loads Formualizer via CDN + /public Worker (keeps .wasm out of webpack).

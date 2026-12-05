@@ -61,8 +61,6 @@ import { getCreditSnapshot, recentLedger } from "@/lib/mcp/credits";
 import { listDelegations } from "@/lib/mcp/confirm";
 import { MCP_ACTION_CLASSES, mcpResourceUrl } from "@/lib/mcp/config";
 import { getSiteUrl } from "@/lib/site";
-import { SHEET_FORMULA_RUNTIME_FLAG } from "@/lib/sheetFormulaRuntime/flag";
-
 /**
  * @param {object} actor resolveMcpActor result
  */
@@ -1515,12 +1513,12 @@ export function createLycheeMcpServer(actor) {
       }),
   );
 
-  // Sheet formula primitives — same Node Formualizer path as the dashboard (flag-gated).
+  // Sheet formula primitives — same Node Formualizer path as the dashboard.
   server.registerTool(
     "set_cell_formula",
     {
       description:
-        `Write an Excel-style =formula onto a Lychee sheet cell and recalc via Formualizer (server). Requires ${SHEET_FORMULA_RUNTIME_FLAG}=1. Prefer SUMIF over Lychee WHERE sugar. Set recalc_mode=live (hot) or snapshot (static).`,
+        "Write an Excel-style =formula onto a Lychee sheet cell and recalc via Formualizer (server). Prefer SUMIF over Lychee WHERE sugar. Set recalc_mode=live (hot) or snapshot (static).",
       inputSchema: {
         project_id: z.string().min(8).max(40),
         sheet_id: z.string().min(1).max(180),
@@ -1558,7 +1556,7 @@ export function createLycheeMcpServer(actor) {
     "evaluate_formula",
     {
       description:
-        `Ephemeral Formualizer evaluate of =formula against the project workbook (no persist). Requires ${SHEET_FORMULA_RUNTIME_FLAG}=1. Optional sheet_id+col+row hosts the scratch cell; omit for a temporary eval sheet.`,
+        "Ephemeral Formualizer evaluate of =formula against the project workbook (no persist). Optional sheet_id+col+row hosts the scratch cell; omit for a temporary eval sheet.",
       inputSchema: {
         project_id: z.string().min(8).max(40),
         formula: z.string().min(1).max(4000),
@@ -1589,7 +1587,7 @@ export function createLycheeMcpServer(actor) {
     "list_sheet_formulas",
     {
       description:
-        `List =formula cells on a sheet with last Formualizer values/errors and live|snapshot mode. Requires ${SHEET_FORMULA_RUNTIME_FLAG}=1.`,
+        "List =formula cells on a sheet with last Formualizer values/errors and live|snapshot mode.",
       inputSchema: {
         project_id: z.string().min(8).max(40),
         sheet_id: z.string().min(1).max(180),
@@ -1616,7 +1614,7 @@ export function createLycheeMcpServer(actor) {
     "get_range",
     {
       description:
-        `Read a rectangular range of computed values (and optional formula text) from a Lychee sheet via Formualizer. Bounds are 0-based inclusive. Requires ${SHEET_FORMULA_RUNTIME_FLAG}=1.`,
+        "Read a rectangular range of computed values (and optional formula text) from a Lychee sheet via Formualizer. Bounds are 0-based inclusive.",
       inputSchema: {
         project_id: z.string().min(8).max(40),
         sheet_id: z.string().min(1).max(180),

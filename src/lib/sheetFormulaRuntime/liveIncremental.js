@@ -10,7 +10,6 @@
  */
 
 import { formatCalculationDisplay } from "@/lib/calculationSheet";
-import { isSheetFormulaRuntimeEnabled, SHEET_FORMULA_RUNTIME_FLAG } from "./flag.js";
 import {
   FORMULA_RECALC_LIVE,
   FORMULA_RECALC_SNAPSHOT,
@@ -500,9 +499,6 @@ let liveSeq = 0;
  * }} options
  */
 export function scheduleLiveFormulaIncremental(options = {}) {
-  if (!isSheetFormulaRuntimeEnabled() && options.force !== true) {
-    return { scheduled: false, reason: `set ${SHEET_FORMULA_RUNTIME_FLAG}=1` };
-  }
   const sheets = Array.isArray(options.sheets) ? options.sheets : [];
   if (!sheets.length) return { scheduled: false, reason: "no sheets" };
 

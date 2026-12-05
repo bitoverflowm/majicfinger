@@ -9,7 +9,6 @@
  */
 
 import { formatCalculationDisplay, isCalculationSheet } from "@/lib/calculationSheet";
-import { isSheetFormulaRuntimeEnabled, SHEET_FORMULA_RUNTIME_FLAG } from "./flag.js";
 import {
   FORMULA_RECALC_LIVE,
   FORMULA_RECALC_SNAPSHOT,
@@ -51,13 +50,12 @@ export function getFormulaDisplayCacheForTests() {
 }
 
 /**
- * Flag-gated cutover for Function-dock / blank Add-data Glide sheets.
- * Live `records` sheets stay on columnFormula until P4.
+ * Cutover for Function-dock / blank Add-data Glide sheets (Formualizer always on).
+ * Live `records` sheets stay on columnFormula until P4 live overlay.
  *
  * @param {unknown} block
  */
 export function shouldUseSheetFormulaDisplay(block) {
-  if (!isSheetFormulaRuntimeEnabled()) return false;
   if (!block || typeof block !== "object") return false;
   const sheet = /** @type {{ type?: string, records?: unknown[], role?: string, cells?: unknown }} */ (block);
   if (sheet.type !== "sheet") return false;
@@ -76,7 +74,6 @@ export function shouldUseSheetFormulaDisplay(block) {
  * @returns {FormulaDisplayEntry | null}
  */
 export function getCachedFormulaDisplay(sheetId, col, row) {
-  if (!isSheetFormulaRuntimeEnabled()) return null;
   return displayCache.get(cacheKey(String(sheetId), col, row)) || null;
 }
 
@@ -130,17 +127,6 @@ function fingerprintModes(modesBySheetId) {
  * }} options
  */
 export async function buildSheetFormulaDisplayMap(options = {}) {
-  if (!isSheetFormulaRuntimeEnabled() && options.force !== true) {
-    return {
-      enabled: false,
-      reason: `set ${SHEET_FORMULA_RUNTIME_FLAG}=1`,
-      entries: /** @type {Array<FormulaDisplayEntry & { sheetId: string, col: number, row: number }>} */ ([]),
-      skippedWhere: 0,
-      liveCount: 0,
-      snapshotCount: 0,
-    };
-  }
-
   const sheets = Array.isArray(options.sheets) ? options.sheets : [];
   const filterIds = options.sheetIds?.length ? new Set(options.sheetIds.map(String)) : null;
   const modesBySheet = options.formulaModesBySheetId || {};
@@ -297,9 +283,6 @@ export function applyFormulaDisplayEntries(entries) {
  * }} options
  */
 export function scheduleSheetFormulaDisplay(options = {}) {
-  if (!isSheetFormulaRuntimeEnabled() && options.force !== true) {
-    return { scheduled: false, reason: `set ${SHEET_FORMULA_RUNTIME_FLAG}=1` };
-  }
   const sheets = Array.isArray(options.sheets) ? options.sheets : [];
   if (!sheets.length) return { scheduled: false, reason: "no sheets" };
 

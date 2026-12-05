@@ -12,14 +12,19 @@ import {
 } from "@/lib/sheetFormulaRuntime/index.js";
 
 assert.equal(
-  typeof isSheetFormulaRuntimeEnabled(),
-  "boolean",
-  "feature flag helper should return a boolean",
+  isSheetFormulaRuntimeEnabled(),
+  true,
+  "Formualizer runtime is always enabled (no env flag)",
 );
 assert.equal(SHEET_FORMULA_RUNTIME_FLAG, "NEXT_PUBLIC_SHEET_FORMULA_RUNTIME");
 
-const runtime = await createSheetFormulaRuntime({ mode: "node", force: true });
+// Unset env still constructs the runtime.
+const previous = process.env[SHEET_FORMULA_RUNTIME_FLAG];
+delete process.env[SHEET_FORMULA_RUNTIME_FLAG];
+const runtime = await createSheetFormulaRuntime({ mode: "node" });
 assert.equal(runtime.mode, "node");
+if (previous == null) delete process.env[SHEET_FORMULA_RUNTIME_FLAG];
+else process.env[SHEET_FORMULA_RUNTIME_FLAG] = previous;
 
 const sheets = [
   {
@@ -78,22 +83,8 @@ assert.equal(runtime.getDirtyCount(), 0);
 const sumAfter = await runtime.evaluateCell({ sheetId: "sheet-trades", col: 1, row: 0 });
 assert.equal(sumAfter.value, 150);
 
-// Flag-gated constructor (without force) must refuse when env is off.
-const previous = process.env[SHEET_FORMULA_RUNTIME_FLAG];
-delete process.env[SHEET_FORMULA_RUNTIME_FLAG];
-await assert.rejects(
-  () => createSheetFormulaRuntime({ mode: "node" }),
-  /disabled/i,
-);
-process.env[SHEET_FORMULA_RUNTIME_FLAG] = "1";
-const flagged = await createSheetFormulaRuntime({ mode: "node" });
-assert.equal(flagged.mode, "node");
-await flagged.dispose();
-if (previous == null) delete process.env[SHEET_FORMULA_RUNTIME_FLAG];
-else process.env[SHEET_FORMULA_RUNTIME_FLAG] = previous;
-
 // Sparse dashboard cells hydrate through the same adapter.
-const fromBlocks = await createSheetFormulaRuntime({ mode: "node", force: true });
+const fromBlocks = await createSheetFormulaRuntime({ mode: "node" });
 await fromBlocks.loadFromBlocks([
   {
     id: "calc-1",

@@ -4,11 +4,7 @@
  */
 
 import { evaluateCalculationCell, isCalculationSheet } from "@/lib/calculationSheet";
-import {
-  isSheetFormulaShadowEnabled,
-  SHEET_FORMULA_RUNTIME_FLAG,
-  SHEET_FORMULA_SHADOW_FLAG,
-} from "./flag.js";
+import { isSheetFormulaShadowEnabled, SHEET_FORMULA_SHADOW_FLAG } from "./flag.js";
 import { getSharedSheetFormulaRuntime, resetSharedSheetFormulaRuntimeForTests } from "./sharedRuntime.js";
 
 const NUMERIC_EPS = 1e-9;
@@ -255,7 +251,7 @@ export function scheduleSheetFormulaShadow(options = {}) {
   if (!isSheetFormulaShadowEnabled() && options.force !== true) {
     return {
       scheduled: false,
-      reason: `set ${SHEET_FORMULA_SHADOW_FLAG}=1 or ${SHEET_FORMULA_RUNTIME_FLAG}=1`,
+      reason: `set ${SHEET_FORMULA_SHADOW_FLAG}=1`,
     };
   }
   const sheets = Array.isArray(options.sheets) ? options.sheets : [];
