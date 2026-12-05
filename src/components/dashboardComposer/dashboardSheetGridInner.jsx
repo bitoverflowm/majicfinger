@@ -51,6 +51,16 @@ const ROW_COUNT = 24;
 const FRESH_ROW = { light: [139, 92, 246, 0.24], dark: [167, 139, 250, 0.3] };
 const FRESH_ROW_MS = 1100;
 
+/**
+ * Formula value change — text color pulse only (no cell background).
+ * Peak teal → sheet textDark so live recalc / paste reads as a brief blink.
+ */
+const VALUE_FLASH = {
+  light: { peak: [5, 150, 105], rest: [23, 23, 23] },
+  dark: { peak: [52, 211, 153], rest: [244, 244, 245] },
+};
+const VALUE_FLASH_MS = 650;
+
 const REF_THEME = {
   light: { bgCell: "#e8f4ff", bgCellMedium: "#e8f4ff" },
   dark: { bgCell: "#16324a", bgCellMedium: "#16324a" },
@@ -101,6 +111,14 @@ function emptySelection() {
 function freshRowTheme(level, dark) {
   const [r, g, b, peak] = FRESH_ROW[dark ? "dark" : "light"];
   return { bgCell: `rgba(${r}, ${g}, ${b}, ${(peak * level).toFixed(3)})` };
+}
+
+/** @param {number} level 1 = peak flash, 0 = normal */
+function valueFlashTextTheme(level, dark) {
+  const { peak, rest } = VALUE_FLASH[dark ? "dark" : "light"];
+  const mix = (a, b) => Math.round(a * level + b * (1 - level));
+  const color = `rgb(${mix(peak[0], rest[0])}, ${mix(peak[1], rest[1])}, ${mix(peak[2], rest[2])})`;
+  return { textDark: color, textMedium: color };
 }
 
 function recordRowKey(record, index) {
@@ -210,6 +228,30 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   }, [canvas?.realtimeById]);
   const formulaDisplayCutover = shouldUseSheetFormulaDisplay(block);
   const [formulaDisplayTick, setFormulaDisplayTick] = useState(0);
+  /** After first Formualizer paint, new/changed formula displays flash text. */
+  const formulaDisplayHotRef = useRef(false);
+  /** @type {import("react").MutableRefObject<Map<string, number>>} */
+  const valueFlashStartsRef = useRef(new Map());
+  /** @type {import("react").MutableRefObject<Map<string, string>>} */
+  const whereDisplaySeenRef = useRef(new Map());
+  /** True after the first WHERE display scan for this sheet. */
+  const whereScanHotRef = useRef(false);
+  const [valueFlashEpoch, setValueFlashEpoch] = useState(0);
+  const [valueFlashLevels, setValueFlashLevels] = useState(() => /** @type {Map<string, number>} */ (new Map()));
+
+  const markFormulaValueFlash = useCallback((cells) => {
+    const list = Array.isArray(cells) ? cells : [];
+    if (!list.length) return;
+    const now = Date.now();
+    const starts = valueFlashStartsRef.current;
+    for (const cell of list) {
+      const col = cell?.col;
+      const row = cell?.row;
+      if (!Number.isInteger(col) || !Number.isInteger(row)) continue;
+      starts.set(`${col},${row}`, now);
+    }
+    setValueFlashEpoch((n) => n + 1);
+  }, []);
 
   const formulaModesBySheetId = useMemo(() => {
     /** @type {Record<string, Record<string, string>>} */
@@ -267,11 +309,22 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       debounceMs: liveTapeSignature ? 40 : 80,
       onReady: (updated) => {
         setFormulaDisplayTick((tick) => tick + 1);
+        const local = (updated || []).filter((cell) => cell.sheetId === block.id);
+        /** @type {Array<{ col: number, row: number }>} */
+        const flashCells = [];
+        for (const cell of local) {
+          if (cell.displayChanged) {
+            flashCells.push({ col: cell.col, row: cell.row });
+          } else if (formulaDisplayHotRef.current && cell.appeared) {
+            // Paste / new formula after the sheet already painted — flash first value.
+            flashCells.push({ col: cell.col, row: cell.row });
+          }
+        }
+        formulaDisplayHotRef.current = true;
+        if (flashCells.length) markFormulaValueFlash(flashCells);
         const editor = editorRef.current;
         if (!editor || typeof editor.updateCells !== "function") return;
-        const damage = (updated || [])
-          .filter((cell) => cell.sheetId === block.id)
-          .map((cell) => /** @type {[number, number]} */ ([cell.col, cell.row]));
+        const damage = local.map((cell) => /** @type {[number, number]} */ ([cell.col, cell.row]));
         if (!damage.length) return;
         try {
           editor.updateCells(damage);
@@ -292,7 +345,110 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     formulaModesBySheetId,
     formulasEnabled,
     liveTapeSignature,
+    markFormulaValueFlash,
     workbookSheets,
+  ]);
+
+  // Reset value-flash bookkeeping when switching sheets.
+  useEffect(() => {
+    formulaDisplayHotRef.current = false;
+    whereScanHotRef.current = false;
+    valueFlashStartsRef.current = new Map();
+    whereDisplaySeenRef.current = new Map();
+    setValueFlashLevels(new Map());
+  }, [block?.id]);
+
+  // Animate formula value text flash (live recalc / paste).
+  useEffect(() => {
+    if (!valueFlashStartsRef.current.size) {
+      setValueFlashLevels(new Map());
+      return undefined;
+    }
+    const tick = () => {
+      const now = Date.now();
+      const starts = valueFlashStartsRef.current;
+      /** @type {Map<string, number>} */
+      const next = new Map();
+      for (const [key, start] of starts) {
+        const level = Math.max(0, 1 - (now - start) / VALUE_FLASH_MS);
+        if (level > 0) next.set(key, level);
+        else starts.delete(key);
+      }
+      setValueFlashLevels(next);
+      return next.size > 0;
+    };
+    tick();
+    const timer = window.setInterval(() => {
+      if (!tick()) window.clearInterval(timer);
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [valueFlashEpoch]);
+
+  // Damage Glide cells while the text-color flash fades.
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || typeof editor.updateCells !== "function") return;
+    if (!valueFlashLevels.size && !valueFlashStartsRef.current.size) return;
+    /** @type {Array<[number, number]>} */
+    const damage = [];
+    const keys = new Set([...valueFlashLevels.keys(), ...valueFlashStartsRef.current.keys()]);
+    for (const key of keys) {
+      const [col, row] = key.split(",").map(Number);
+      if (Number.isInteger(col) && Number.isInteger(row)) damage.push([col, row]);
+    }
+    if (!damage.length) return;
+    try {
+      editor.updateCells(damage);
+    } catch {
+      /* Grid tore down mid-flash; ignore. */
+    }
+  }, [valueFlashLevels]);
+
+  // WHERE sugar stays on columnFormula — watch sync displays for value changes.
+  useEffect(() => {
+    if (!formulaDisplayCutover || !block?.id || !cells) return;
+    /** @type {Array<{ col: number, row: number }>} */
+    const flashCells = [];
+    const seen = whereDisplaySeenRef.current;
+    const scanWasHot = whereScanHotRef.current;
+    const alive = new Set();
+    for (const [key, raw] of Object.entries(cells)) {
+      const formula = String(raw ?? "");
+      if (!formula.trim().startsWith("=") || !formulaHasWhereSugar(formula)) continue;
+      const [colText, rowText] = key.split(",");
+      const col = Number(colText);
+      const row = Number(rowText);
+      if (!Number.isInteger(col) || !Number.isInteger(row)) continue;
+      alive.add(key);
+      const evaluated = evaluateCalculationCell(formula, {
+        sheetId: block.id,
+        columns,
+        sheets: tabSheets,
+        cells,
+      });
+      const display = evaluated.error ? formula : evaluated.display;
+      const prior = seen.get(key);
+      if (prior != null && prior !== display) {
+        flashCells.push({ col, row });
+      } else if (prior == null && scanWasHot && display) {
+        // New WHERE formula after the first scan (paste) — flash first value.
+        flashCells.push({ col, row });
+      }
+      seen.set(key, display);
+    }
+    for (const key of [...seen.keys()]) {
+      if (!alive.has(key)) seen.delete(key);
+    }
+    whereScanHotRef.current = true;
+    if (flashCells.length) markFormulaValueFlash(flashCells);
+  }, [
+    block?.id,
+    cells,
+    columns,
+    formulaDisplayCutover,
+    formulaDisplayTick,
+    markFormulaValueFlash,
+    tabSheets,
   ]);
 
   // P1 shadow dual-run: Formualizer vs columnFormula (logs only; P2 owns display when flag on).
@@ -1042,6 +1198,17 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         records &&
         records[row] &&
         freshKeys.has(recordRowKey(records[row], row));
+      if (!themeOverride && fresh) {
+        themeOverride = freshRowTheme(freshLevel, dark);
+      }
+      // Formula value flash: text color only — keep any existing bg from error/ref/fresh.
+      const flashLevel = isFormula ? valueFlashLevels.get(`${col},${row}`) || 0 : 0;
+      if (flashLevel > 0) {
+        themeOverride = {
+          ...(themeOverride || {}),
+          ...valueFlashTextTheme(flashLevel, dark),
+        };
+      }
       return {
         kind: GridCellKind.Text,
         data,
@@ -1049,11 +1216,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         // Shared Glide path — type-to-edit / double-click on every sheet.
         allowOverlay: !readOnly,
         readonly: !!readOnly,
-        ...(themeOverride
-          ? { themeOverride }
-          : fresh
-            ? { themeOverride: freshRowTheme(freshLevel, dark) }
-            : {}),
+        ...(themeOverride ? { themeOverride } : {}),
       };
     },
     [
@@ -1071,6 +1234,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       referenced.cells,
       referenced.columnIds,
       tabSheets,
+      valueFlashLevels,
     ],
   );
 

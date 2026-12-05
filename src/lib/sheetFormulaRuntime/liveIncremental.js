@@ -493,7 +493,7 @@ let liveSeq = 0;
  *   sheetId?: string,
  *   formulaModesBySheetId?: Record<string, Record<string, string>>,
  *   debounceMs?: number,
- *   onReady?: (updated: Array<{ sheetId: string, col: number, row: number }>, meta?: { incremental: boolean }) => void,
+ *   onReady?: (updated: Array<{ sheetId: string, col: number, row: number, displayChanged: boolean, appeared: boolean }>, meta?: { incremental: boolean }) => void,
  *   force?: boolean,
  *   forceFull?: boolean,
  * }} options

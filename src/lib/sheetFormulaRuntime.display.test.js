@@ -165,9 +165,45 @@ assert.equal(byKey["2,0"].value, 20, "same-sheet refs use computed values");
 assert.equal(byKey["1,0"].mode, FORMULA_RECALC_LIVE);
 assert.equal(byKey["2,0"].mode, FORMULA_RECALC_SNAPSHOT);
 
-applyFormulaDisplayEntries(first.entries);
+const firstApply = applyFormulaDisplayEntries(first.entries);
 assert.equal(getCachedFormulaDisplay("calc-1", 1, 0)?.display, "20");
 assert.equal(getCachedFormulaDisplay("calc-1", 2, 0)?.mode, FORMULA_RECALC_SNAPSHOT);
+assert.ok(
+  firstApply.every((cell) => cell.appeared && !cell.displayChanged),
+  "first cache fill marks appeared, not displayChanged",
+);
+
+const liveRefresh = applyFormulaDisplayEntries([
+  {
+    sheetId: "calc-1",
+    col: 1,
+    row: 0,
+    value: 100,
+    display: "100",
+    error: "",
+    formula: "=A1*2",
+    mode: FORMULA_RECALC_LIVE,
+  },
+  {
+    sheetId: "calc-1",
+    col: 2,
+    row: 0,
+    value: 20,
+    display: "20",
+    error: "",
+    formula: "=B1",
+    mode: FORMULA_RECALC_SNAPSHOT,
+  },
+]);
+const liveCell = liveRefresh.find((cell) => cell.col === 1 && cell.row === 0);
+const snapCell = liveRefresh.find((cell) => cell.col === 2 && cell.row === 0);
+assert.equal(liveCell?.displayChanged, true, "live display change sets displayChanged");
+assert.equal(liveCell?.appeared, false);
+assert.equal(
+  snapCell,
+  undefined,
+  "unchanged snapshot display is omitted from updated",
+);
 
 // Snapshot must not follow live dirtying of A1 when formula text is unchanged.
 const mutated = {
