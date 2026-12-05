@@ -5,40 +5,108 @@
  * `evaluateColumnFormula` later without changing the sheet UI.
  */
 
+import { parseFormulaNumber } from "@/lib/sheetFormulaRuntime/normalize.js";
+
 export const FORMULA_FUNCTIONS = [
-  { name: "SUM", format: "SUM(value1, value2, ...)", description: "Adds every value you list." },
-  { name: "AVERAGE", format: "AVERAGE(value1, value2, ...)", description: "Average of the values you list." },
-  { name: "MIN", format: "MIN(value1, value2, ...)", description: "The smallest value." },
-  { name: "MAX", format: "MAX(value1, value2, ...)", description: "The largest value." },
-  { name: "ROUND", format: "ROUND(value, digits)", description: "Rounds a value. Digits is optional and defaults to 0." },
-  { name: "ABS", format: "ABS(value)", description: "Turns a negative value positive." },
-  { name: "IF", format: "IF(condition, when true, when false)", description: "Returns one result when the condition is true, and the other when it is false." },
-  { name: "AND", format: "AND(condition1, condition2, ...)", description: "True only when every condition is true." },
-  { name: "OR", format: "OR(condition1, condition2, ...)", description: "True when any condition is true." },
-  { name: "NOT", format: "NOT(condition)", description: "Flips true and false." },
-  { name: "CONCAT", format: "CONCAT(value1, value2, ...)", description: "Joins text into one value." },
+  { name: "SUM", format: "SUM(value1, value2, ...)", description: "Adds every value you list.", category: "Math" },
+  { name: "AVERAGE", format: "AVERAGE(value1, value2, ...)", description: "Average of the values you list.", category: "Math" },
+  { name: "MIN", format: "MIN(value1, value2, ...)", description: "The smallest value.", category: "Math" },
+  { name: "MAX", format: "MAX(value1, value2, ...)", description: "The largest value.", category: "Math" },
+  { name: "ROUND", format: "ROUND(value, digits)", description: "Rounds a value. Digits is optional and defaults to 0.", category: "Math" },
+  { name: "ABS", format: "ABS(value)", description: "Turns a negative value positive.", category: "Math" },
+  { name: "IF", format: "IF(condition, when true, when false)", description: "Returns one result when the condition is true, and the other when it is false.", category: "Logic" },
+  { name: "AND", format: "AND(condition1, condition2, ...)", description: "True only when every condition is true.", category: "Logic" },
+  { name: "OR", format: "OR(condition1, condition2, ...)", description: "True when any condition is true.", category: "Logic" },
+  { name: "NOT", format: "NOT(condition)", description: "Flips true and false.", category: "Logic" },
+  { name: "CONCAT", format: "CONCAT(value1, value2, ...)", description: "Joins text into one value.", category: "Text" },
 ];
+
+/**
+ * Showcase Excel-style names (Formualizer / Equations help). Not wired into the
+ * legacy columnFormula parser — WHERE sugar stays supported until P5 migrates.
+ * Prefer click-as-pointer refs in examples: 'Sheet'!Column.
+ */
+export const FORMULA_CATALOG_EXTRA = [
+  // Math & aggregates
+  { name: "PRODUCT", format: "PRODUCT(value1, value2, ...)", description: "Multiplies the values you list.", category: "Math" },
+  { name: "SUMPRODUCT", format: "SUMPRODUCT(array1, array2, ...)", description: "Multiplies matching items across ranges, then adds the products (handy for Price × Size).", category: "Math" },
+  { name: "COUNT", format: "COUNT(value1, value2, ...)", description: "Counts how many of the values are numbers.", category: "Math" },
+  { name: "COUNTA", format: "COUNTA(value1, value2, ...)", description: "Counts non-blank cells.", category: "Math" },
+  { name: "MOD", format: "MOD(number, divisor)", description: "Remainder after division.", category: "Math" },
+  { name: "POWER", format: "POWER(number, power)", description: "Raises a number to a power (same idea as ^).", category: "Math" },
+  { name: "SQRT", format: "SQRT(number)", description: "Square root.", category: "Math" },
+  { name: "INT", format: "INT(number)", description: "Rounds down to the nearest integer.", category: "Math" },
+  // Conditional / group-by style
+  { name: "SUMIF", format: "SUMIF(range, criteria, sum_range)", description: "Adds values that match a condition — prefer this over Lychee WHERE sugar on the Formualizer path.", category: "Conditional" },
+  { name: "SUMIFS", format: "SUMIFS(sum_range, criteria_range1, criteria1, …)", description: "Adds values that match every condition you list.", category: "Conditional" },
+  { name: "COUNTIF", format: "COUNTIF(range, criteria)", description: "Counts cells that match a condition.", category: "Conditional" },
+  { name: "COUNTIFS", format: "COUNTIFS(criteria_range1, criteria1, …)", description: "Counts rows that match every condition you list.", category: "Conditional" },
+  { name: "AVERAGEIF", format: "AVERAGEIF(range, criteria, average_range)", description: "Averages values that match a condition.", category: "Conditional" },
+  { name: "AVERAGEIFS", format: "AVERAGEIFS(average_range, criteria_range1, criteria1, …)", description: "Averages values that match every condition you list.", category: "Conditional" },
+  { name: "GROUP", format: "SUMIF('Trades'!Outcome,\"yes\",'Trades'!Size)", description: "Group-related totals: one SUMIF (or COUNTIF) per group key — click the group column and the value column into the formula.", category: "Conditional" },
+  // Logic extras
+  { name: "IFS", format: "IFS(condition1, value1, …)", description: "Returns the value for the first true condition.", category: "Logic" },
+  { name: "IFERROR", format: "IFERROR(value, when_error)", description: "Returns a fallback when the inner formula errors.", category: "Logic" },
+  { name: "SWITCH", format: "SWITCH(expression, value1, result1, …)", description: "Picks a result that matches the expression.", category: "Logic" },
+  // Lookup / spill
+  { name: "XLOOKUP", format: "XLOOKUP(lookup_value, lookup_array, return_array, [if_not_found])", description: "Looks up a key and returns the aligned value (preferred over VLOOKUP).", category: "Lookup" },
+  { name: "VLOOKUP", format: "VLOOKUP(lookup_value, table_array, col_index, [range_lookup])", description: "Classic vertical lookup; prefer XLOOKUP when you can.", category: "Lookup" },
+  { name: "FILTER", format: "FILTER(array, include, [if_empty])", description: "Returns only rows that match a condition (spills).", category: "Lookup" },
+  { name: "UNIQUE", format: "UNIQUE(array)", description: "Distinct values from a range (spills).", category: "Lookup" },
+  { name: "SORT", format: "SORT(array, [sort_index], [sort_order])", description: "Sorts a range or FILTER/UNIQUE result (spills).", category: "Lookup" },
+  // Text
+  { name: "TEXTJOIN", format: "TEXTJOIN(delimiter, ignore_empty, text1, …)", description: "Joins text with a delimiter between pieces.", category: "Text" },
+  { name: "LEFT", format: "LEFT(text, [num_chars])", description: "First characters of a text value.", category: "Text" },
+  { name: "RIGHT", format: "RIGHT(text, [num_chars])", description: "Last characters of a text value.", category: "Text" },
+  { name: "MID", format: "MID(text, start, num_chars)", description: "A slice of text starting at a position.", category: "Text" },
+  { name: "LEN", format: "LEN(text)", description: "Number of characters.", category: "Text" },
+  { name: "TRIM", format: "TRIM(text)", description: "Strips extra spaces.", category: "Text" },
+  { name: "UPPER", format: "UPPER(text)", description: "Uppercase.", category: "Text" },
+  { name: "LOWER", format: "LOWER(text)", description: "Lowercase.", category: "Text" },
+];
+
+/** Ordered category labels for Equations help / Function dock. */
+export const FORMULA_CATALOG_CATEGORIES = ["Math", "Conditional", "Logic", "Lookup", "Text", "Patterns"];
 
 const FUNCTIONS = new Set(FORMULA_FUNCTIONS.map((item) => item.name));
 
+/**
+ * Full help catalog: built-in parser functions + Formualizer showcase extras.
+ * Arithmetic / percentage / WHERE patterns live in FORMULA_REFERENCE_NOTES.
+ */
+export function listFormulaEquationsCatalog() {
+  return [...FORMULA_FUNCTIONS, ...FORMULA_CATALOG_EXTRA];
+}
+
 export const FORMULA_REFERENCE_NOTES = [
-  { format: "Yes price + No price", description: "Uses the named column on this row. Names match the sheet, not A1 or B1." },
-  { format: "Yes price[2]", description: "One cell. The number is the row on the left of the sheet." },
-  { format: "'Other sheet'!Yes price", description: "A column on another sheet in this preview, or a sheet already on the dashboard." },
-  { format: "'Other sheet'!Yes price[2]", description: "One cell on another sheet." },
+  { format: "Yes price + No price", description: "Addition on this row. Click columns to drop names in — names match the sheet.", category: "Patterns" },
+  { format: "Price * Size", description: "Multiplication on this row (notional / dollars).", category: "Patterns" },
+  { format: "Size / Contracts", description: "Division — share, rate, or per-unit size.", category: "Patterns" },
+  { format: "Size / SUM(Size)", description: "Percentage of total: part ÷ whole (format the cell as % when you want a percent display).", category: "Patterns" },
+  { format: "'Trades'!Size * 0.01", description: "Scale a whole column (e.g. cents → dollars). Click the sheet column to insert 'Sheet'!Column.", category: "Patterns" },
+  { format: "Yes price[2]", description: "One cell. The number is the row on the left of the sheet.", category: "Patterns" },
+  { format: "B2", description: "Same as B[2] when the column is named with letters, like A / B / C.", category: "Patterns" },
+  { format: "'Other sheet'!Yes price", description: "A column on another sheet in this preview, or a sheet already on the dashboard.", category: "Patterns" },
+  { format: "'Other sheet'!Yes price[2]", description: "One cell on another sheet.", category: "Patterns" },
+  { format: "SUM(Size WHERE Outcome = B2)", description: "Still supported: totals Size on rows where Outcome matches B2. Join more filters with AND. Prefer SUMIF on the Formualizer path when you can.", category: "Patterns" },
+  { format: "SUM(Price * Size WHERE Outcome = B2)", description: "Still supported: multiplies Price × Size on each matching row, then sums.", category: "Patterns" },
+  { format: "SUMIF('Trades'!Outcome,\"yes\",'Trades'!Size)", description: "Excel-style conditional sum (Formualizer / MCP). Same idea as WHERE, without Lychee sugar — click columns to fill the ranges.", category: "Patterns" },
+  { format: "XLOOKUP(B2,'Trades'!Ticker,'Trades'!Size,\"\")", description: "Look up a ticker’s size from another sheet; empty string if missing.", category: "Patterns" },
+  { format: "FILTER('Trades'!Size,'Trades'!Outcome=\"yes\")", description: "Spill only Size rows whose Outcome is yes.", category: "Patterns" },
 ];
+
+const KEYWORDS = new Set(["WHERE", "AND"]);
 
 function formulaValue(column, raw) {
   if (raw == null || raw === "") return null;
   if (column?.type === "boolean") return raw === true || raw === "true" || raw === "True" ? 1 : 0;
+  // Prefer raw JSON numbers; never coerce compact display (`381.21K`) into math.
   if (column?.type === "number" || column?.scale === "cents" || typeof raw === "number") {
-    const n = Number(raw);
-    return Number.isFinite(n) ? n : null;
+    return parseFormulaNumber(raw);
   }
-  const text = String(raw);
-  const n = Number(text);
-  if (text.trim() !== "" && Number.isFinite(n) && column?.type !== "date") return n;
-  return text;
+  const parsed = parseFormulaNumber(raw);
+  if (parsed != null && column?.type !== "date") return parsed;
+  return String(raw);
 }
 
 function titlesMatch(input, index, title) {
@@ -47,17 +115,33 @@ function titlesMatch(input, index, title) {
   const prev = index > 0 ? input[index - 1] : "";
   const next = input[index + title.length] || "";
   if (/[A-Za-z0-9_]/.test(prev)) return false;
-  if (next && next !== "!" && next !== "[" && /[A-Za-z0-9_]/.test(next)) return false;
+  if (next && next !== "!" && next !== "[" && /[A-Za-z0-9_]/.test(next)) {
+    // Letter columns may use A1 shorthand: B2 → column B, row 2.
+    if (/^[A-Za-z]+$/.test(title) && /[0-9]/.test(next)) {
+      let k = index + title.length;
+      while (/[0-9]/.test(input[k] || "")) k += 1;
+      if (k > index + title.length && !/[A-Za-z_]/.test(input[k] || "")) return true;
+    }
+    return false;
+  }
   return true;
 }
 
 function readCellRow(input, index) {
-  if (input[index] !== "[") return { row: null, next: index };
-  const end = input.indexOf("]", index + 1);
-  if (end < 0) throw new Error("A cell reference is missing its closing bracket.");
-  const row = Number(input.slice(index + 1, end).trim());
-  if (!Number.isInteger(row) || row < 1) throw new Error("A cell reference needs a row number, like Yes price[2].");
-  return { row, next: end + 1 };
+  if (input[index] === "[") {
+    const end = input.indexOf("]", index + 1);
+    if (end < 0) throw new Error("A cell reference is missing its closing bracket.");
+    const row = Number(input.slice(index + 1, end).trim());
+    if (!Number.isInteger(row) || row < 1) throw new Error("A cell reference needs a row number, like Yes price[2].");
+    return { row, next: end + 1 };
+  }
+  if (/[0-9]/.test(input[index] || "")) {
+    let j = index;
+    while (/[0-9]/.test(input[j] || "")) j += 1;
+    const row = Number(input.slice(index, j));
+    if (Number.isInteger(row) && row >= 1) return { row, next: j };
+  }
+  return { row: null, next: index };
 }
 
 function findSheet(input, index, sheets) {
@@ -245,6 +329,21 @@ function parseExpression(tokens) {
     return parsePrimary();
   }
 
+  function parseWhereClause(expr) {
+    if (!(peek()?.type === "id" && peek().name === "WHERE")) return expr;
+    eat();
+    const filters = [parseComparison()];
+    while (peek()?.type === "id" && peek().name === "AND") {
+      eat();
+      filters.push(parseComparison());
+    }
+    return { type: "filtered", expr, filters };
+  }
+
+  function parseCallArg() {
+    return parseWhereClause(parseComparison());
+  }
+
   function parsePrimary() {
     const token = peek();
     if (!token || token.type === "eof") throw new Error("The equation is incomplete.");
@@ -254,7 +353,7 @@ function parseExpression(tokens) {
     }
     if (token.type === "op" && token.value === "(") {
       eat();
-      const inner = parseComparison();
+      const inner = parseCallArg();
       if (peek()?.value !== ")") throw new Error("A parenthesis is missing.");
       eat();
       return inner;
@@ -263,7 +362,7 @@ function parseExpression(tokens) {
       let phrase = token.value;
       let name = token.name;
       eat();
-      while (peek()?.type === "id") {
+      while (peek()?.type === "id" && !KEYWORDS.has(peek().name) && !FUNCTIONS.has(peek().name)) {
         const next = eat();
         phrase += ` ${next.value}`;
         name += ` ${next.name}`;
@@ -272,10 +371,10 @@ function parseExpression(tokens) {
         eat();
         const args = [];
         if (peek()?.value !== ")") {
-          args.push(parseComparison());
+          args.push(parseCallArg());
           while (peek()?.value === ",") {
             eat();
-            args.push(parseComparison());
+            args.push(parseCallArg());
           }
         }
         if (peek()?.value !== ")") throw new Error("A parenthesis is missing.");
@@ -288,7 +387,7 @@ function parseExpression(tokens) {
     throw new Error("Enter your equation, like = Yes Price + No Price.");
   }
 
-  const ast = parseComparison();
+  const ast = parseCallArg();
   if (peek()?.type !== "eof") throw new Error("There's extra text after the equation.");
   return ast;
 }
@@ -296,14 +395,13 @@ function parseExpression(tokens) {
 function isNumeric(value) {
   if (value == null || value === "") return true;
   if (typeof value === "number") return Number.isFinite(value);
-  return typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value));
+  return parseFormulaNumber(value) != null;
 }
 
 function asNumber(value) {
-  if (!isNumeric(value)) return 0;
   if (value == null || value === "") return 0;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  const n = parseFormulaNumber(value);
+  return n == null ? 0 : n;
 }
 
 function compare(op, left, right) {
@@ -324,13 +422,105 @@ function isTruthy(value) {
   return false;
 }
 
+function presentValue(value) {
+  return value != null && value !== "";
+}
+
 function flattenCallValues(values) {
   const flat = [];
   for (const value of values) {
-    if (Array.isArray(value)) flat.push(...value);
-    else flat.push(value);
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (presentValue(item)) flat.push(item);
+      }
+    } else if (presentValue(value)) {
+      flat.push(value);
+    }
   }
   return flat;
+}
+
+function broadcastLength(left, right) {
+  if (Array.isArray(left) && Array.isArray(right)) return Math.max(left.length, right.length);
+  if (Array.isArray(left)) return left.length;
+  if (Array.isArray(right)) return right.length;
+  return 0;
+}
+
+function atIndex(value, index) {
+  return Array.isArray(value) ? value[index] : value;
+}
+
+function mapPair(left, right, map) {
+  const length = broadcastLength(left, right);
+  if (!length) return map(left, right);
+  return Array.from({ length }, (_, index) => map(atIndex(left, index), atIndex(right, index)));
+}
+
+function applyBinary(op, left, right) {
+  if (op === "+") {
+    const leftText = !Array.isArray(left) && typeof left === "string" && !isNumeric(left);
+    const rightText = !Array.isArray(right) && typeof right === "string" && !isNumeric(right);
+    if ((leftText || rightText) && !Array.isArray(left) && !Array.isArray(right)) {
+      return `${left ?? ""}${right ?? ""}`;
+    }
+    if (Array.isArray(left) || Array.isArray(right)) {
+      return mapPair(left, right, (a, b) => {
+        const aText = typeof a === "string" && !isNumeric(a);
+        const bText = typeof b === "string" && !isNumeric(b);
+        if (aText || bText) return `${a ?? ""}${b ?? ""}`;
+        return asNumber(a) + asNumber(b);
+      });
+    }
+    return asNumber(left) + asNumber(right);
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return mapPair(left, right, (a, b) => {
+      if (!presentValue(a) || !presentValue(b)) return null;
+      const x = asNumber(a);
+      const y = asNumber(b);
+      if (op === "-") return x - y;
+      if (op === "*") return x * y;
+      if (op === "/") return y === 0 ? null : x / y;
+      if (op === "^") return x ** y;
+      return null;
+    });
+  }
+  const a = asNumber(left);
+  const b = asNumber(right);
+  if (op === "-") return a - b;
+  if (op === "*") return a * b;
+  if (op === "/") return b === 0 ? null : a / b;
+  if (op === "^") return a ** b;
+  return null;
+}
+
+function applyCompare(op, left, right) {
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return mapPair(left, right, (a, b) => (compare(op, a, b) ? 1 : 0));
+  }
+  return compare(op, left, right) ? 1 : 0;
+}
+
+function applyFilter(exprValue, filters) {
+  const masks = filters.map((filter) => {
+    if (!Array.isArray(filter)) return null;
+    return filter.map((value) => isTruthy(value));
+  });
+  if (!masks.length || masks.some((mask) => !mask)) {
+    throw new Error("WHERE needs column comparisons so every source row can be checked.");
+  }
+  const length = Math.max(Array.isArray(exprValue) ? exprValue.length : 0, ...masks.map((mask) => mask.length));
+  if (!Array.isArray(exprValue)) {
+    throw new Error("WHERE filters a column or row-wise expression, like Size or Price * Size.");
+  }
+  const out = [];
+  for (let index = 0; index < length; index += 1) {
+    if (!masks.every((mask) => mask[index])) continue;
+    const value = exprValue[index];
+    if (presentValue(value)) out.push(value);
+  }
+  return out;
 }
 
 function evalCall(node, scope) {
@@ -377,26 +567,18 @@ function evalNode(node, scope) {
   if (node.type === "num" || node.type === "str") return node.value;
   if (node.type === "ref") return scope[node.index] ?? null;
   if (node.type === "unary") {
-    const value = asNumber(evalNode(node.value, scope));
-    return node.op === "-" ? -value : value;
+    const value = evalNode(node.value, scope);
+    if (Array.isArray(value)) return value.map((item) => (node.op === "-" ? -asNumber(item) : asNumber(item)));
+    return node.op === "-" ? -asNumber(value) : asNumber(value);
   }
-  if (node.type === "binary") {
-    const left = evalNode(node.left, scope);
-    const right = evalNode(node.right, scope);
-    if (node.op === "+") {
-      const leftText = typeof left === "string" && !isNumeric(left);
-      const rightText = typeof right === "string" && !isNumeric(right);
-      if (leftText || rightText) return `${left ?? ""}${right ?? ""}`;
-      return asNumber(left) + asNumber(right);
-    }
-    const a = asNumber(left);
-    const b = asNumber(right);
-    if (node.op === "-") return a - b;
-    if (node.op === "*") return a * b;
-    if (node.op === "/") return b === 0 ? null : a / b;
-    if (node.op === "^") return a ** b;
+  if (node.type === "binary") return applyBinary(node.op, evalNode(node.left, scope), evalNode(node.right, scope));
+  if (node.type === "cmp") return applyCompare(node.op, evalNode(node.left, scope), evalNode(node.right, scope));
+  if (node.type === "filtered") {
+    return applyFilter(
+      evalNode(node.expr, scope),
+      node.filters.map((filter) => evalNode(filter, scope)),
+    );
   }
-  if (node.type === "cmp") return compare(node.op, evalNode(node.left, scope), evalNode(node.right, scope)) ? 1 : 0;
   if (node.type === "call") return evalCall(node, scope);
   return null;
 }
@@ -443,9 +625,8 @@ export function evaluateCellFormula(formula, options = {}) {
     const scope = refs.map((ref) => {
       const sourceRows = sheetRows(options.sheets, ref.sheetId, rows);
       if (ref.row == null) {
-        return sourceRows
-          .map((row) => formulaValue(ref.column, row?.[ref.column.id]))
-          .filter((value) => value != null && value !== "");
+        // Keep row alignment so WHERE filters and Price * Size stay on the same trades.
+        return sourceRows.map((row) => formulaValue(ref.column, row?.[ref.column.id]));
       }
       const sourceRow = sourceRows[ref.row - 1];
       return formulaValue(ref.column, sourceRow?.[ref.column.id]);

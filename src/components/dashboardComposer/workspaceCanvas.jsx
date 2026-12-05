@@ -4,6 +4,7 @@ import { createContext, memo, startTransition, useCallback, useContext, useEffec
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { BarChart3, Copy, Database, Download, Maximize2, MoreVertical, Pencil, Play, Square, Table2, X } from "lucide-react";
+import { TypingAnimation } from "@/components/magicui/typing-animation";
 import { retryImport } from "@/lib/retryImport";
 import { toast } from "sonner";
 import {
@@ -105,6 +106,16 @@ import {
 } from "@/components/dashboardComposer/dashboardSaveDiff";
 import { isUntitledDashboardName, pageIdForTab, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
 import {
+  createCalculationSheetFields,
+  insertFormulaSnippet,
+  isCalculationSheet,
+} from "@/lib/calculationSheet";
+import {
+  deepCopyTabBlocks,
+  deepCopyTablesForBlocks,
+  prepareCalculationSheetsForRerun,
+} from "@/lib/workspaceTabDuplicate";
+import {
   estimateBlocksBytes,
   forgetOwnerSheetRecords,
   forgetSheetRecords,
@@ -115,6 +126,7 @@ import {
 } from "@/components/dashboardComposer/sheetRecordCache";
 import { useSheetRealtime } from "@/components/dashboardComposer/sheetRealtimeSession";
 import { realtimeSessionKey, realtimeSheetForBlock, realtimeTargetForBlock, sheetAssetIds } from "@/lib/realtime/sheetRealtime";
+import { peekKalshiVsPolymarketDuplicateRerun } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 import { isPriceStreamSheet } from "@/lib/priceStreams";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { replayTabSheets } from "@/components/dashboardComposer/replayTabQueries";
@@ -193,6 +205,7 @@ const RICH_TABLE_WIDTH = 780;
 
 const BLOCK_SIZE = {
   sheet: { w: 560, h: 360 },
+  function: { w: 640, h: 320 },
   source: { w: 280, h: 112 },
   chart: { w: 440, h: 260 },
   text: { w: 320, h: 88 },
@@ -200,6 +213,7 @@ const BLOCK_SIZE = {
 
 const BLOCK_COPY = {
   sheet: { title: "Data sheet", body: "" },
+  function: { title: "Calculation", body: "" },
   source: { title: "Data source", body: "Connect a source" },
   chart: { title: "Chart", body: "" },
   text: { title: "", body: "Text" },
@@ -1196,6 +1210,115 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     setRevealNonce((nonce) => nonce + 1);
   }, []);
 
+  const [formulaSession, setFormulaSession] = useState(null);
+  const formulaSessionRef = useRef(null);
+  formulaSessionRef.current = formulaSession;
+  /** Programmatic equations catalog (Function dock) — Design Mode slide-out. */
+  const [equationsCatalogOpen, setEquationsCatalogOpen] = useState(false);
+  const openEquationsCatalog = useCallback(() => setEquationsCatalogOpen(true), []);
+  const closeEquationsCatalog = useCallback(() => setEquationsCatalogOpen(false), []);
+  /** Session-only formula header tip for newly created data / Function sheets. */
+  const [formulaIntroById, setFormulaIntroById] = useState(() => ({}));
+  const armFormulaIntro = useCallback((id) => {
+    if (!id) return;
+    setFormulaIntroById((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  }, []);
+  const dismissFormulaIntro = useCallback((id) => {
+    if (!id) return;
+    setFormulaIntroById((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }, []);
+
+  const writeFormulaCell = useCallback(
+    (session, text) => {
+      if (!session?.sheetId) return;
+      const key = `${session.col},${session.row}`;
+      setBlocksByPage((state) => {
+        const list = state[pageId] || [];
+        return {
+          ...state,
+          [pageId]: list.map((item) => {
+            if (item.id !== session.sheetId) return item;
+            const cells = { ...(item.cells || {}) };
+            const value = String(text ?? "");
+            if (value) cells[key] = value;
+            else delete cells[key];
+            return { ...item, cells };
+          }),
+        };
+      });
+    },
+    [pageId],
+  );
+
+  const beginFormulaEdit = useCallback(
+    (next) => {
+      if (!next?.sheetId || !Number.isInteger(next.col) || !Number.isInteger(next.row)) return;
+      const prev = formulaSessionRef.current;
+      if (
+        prev &&
+        (prev.sheetId !== next.sheetId || prev.col !== next.col || prev.row !== next.row)
+      ) {
+        writeFormulaCell(prev, prev.text);
+      }
+      const text = String(next.text ?? "");
+      setFormulaSession((current) => ({
+        sheetId: next.sheetId,
+        col: next.col,
+        row: next.row,
+        text,
+        originalText: Object.prototype.hasOwnProperty.call(next, "originalText")
+          ? String(next.originalText ?? "")
+          : text,
+        caret: Number.isInteger(next.caret) ? next.caret : text.length,
+        focusToken: (current?.focusToken || 0) + 1,
+      }));
+    },
+    [writeFormulaCell],
+  );
+
+  const updateFormulaDraft = useCallback((text, caret) => {
+    setFormulaSession((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        text: String(text ?? ""),
+        caret: Number.isInteger(caret) ? caret : String(text ?? "").length,
+      };
+    });
+  }, []);
+
+  const insertFormulaReference = useCallback((snippet) => {
+    const piece = String(snippet || "");
+    if (!piece) return;
+    setFormulaSession((prev) => {
+      if (!prev) return prev;
+      // Keep equation mode alive: bump focusToken so the owning sheet reclaims the formula bar
+      // after a cross-sheet column/cell pick steals DOM focus.
+      const next = insertFormulaSnippet(prev.text, prev.caret, piece);
+      return {
+        ...prev,
+        text: next.text,
+        caret: next.caret,
+        focusToken: (prev.focusToken || 0) + 1,
+      };
+    });
+  }, []);
+
+  const endFormulaEdit = useCallback(
+    (commit = true) => {
+      const session = formulaSessionRef.current;
+      if (!session) return;
+      writeFormulaCell(session, commit ? session.text : session.originalText);
+      setFormulaSession(null);
+    },
+    [writeFormulaCell],
+  );
+
   const addBlock = useCallback(
     (type) => {
       // Homepage explore: no freeform Add sheet / Chart / Text on the guest canvas.
@@ -1203,32 +1326,41 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       const size = BLOCK_SIZE[type] || BLOCK_SIZE.text;
       const copy = BLOCK_COPY[type] || BLOCK_COPY.text;
       const id = newId();
-      // A terminal tab is a long page of panels; new blocks go after them rather than under them.
-      const below = (blocksByPageRef.current[pageId] || []).some(isTerminalBlock);
+      // Always append below every existing block on this tab — never cascade/overlap.
+      const terminalTab = (blocksByPageRef.current[pageId] || []).some(isTerminalBlock);
       setBlocksByPage((prev) => {
         const list = prev[pageId] || [];
-        const n = list.length;
         const bottom = list.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), 0);
+        const gap = terminalTab ? CLIP.gap * 3 : Math.max(CLIP.gap * 2, 16);
+        // Function / Add data sheet share one blank Glide sheet scaffold.
+        // Function keeps role+title for discoverability only — edit/`=` path is universal.
+        const blankSheet = type === "function" || type === "sheet" ? createCalculationSheetFields() : null;
         const block = {
           id,
-          type,
-          x: below ? canvasGridMetrics().x0 : 32 + (n % 4) * 24,
-          y: below ? bottom + CLIP.gap * 3 : 72 + (n % 5) * 24,
-          w: size.w,
-          h: size.h,
-          title: copy.title,
+          type: blankSheet ? "sheet" : type,
+          x: canvasGridMetrics().x0,
+          y: list.length ? bottom + gap : 72,
+          w: blankSheet ? (BLOCK_SIZE.function?.w || size.w) : size.w,
+          h: blankSheet ? (BLOCK_SIZE.function?.h || size.h) : size.h,
+          title: type === "function" ? blankSheet.title : copy.title,
           body: copy.body,
+          ...(blankSheet
+            ? {
+                ...(type === "function" ? { role: blankSheet.role } : {}),
+                columns: blankSheet.columns,
+                cells: blankSheet.cells,
+              }
+            : {}),
         };
-        return { ...prev, [pageId]: [...list, block] };
+        return { ...prev, [pageId]: separateOverlaps([...list, block]) };
       });
+      if (type === "function" || type === "sheet") armFormulaIntro(id);
       setSelectedId(id);
       setTool("select");
-      if (below) {
-        setSpotlightId(id);
-        setRevealNonce((nonce) => nonce + 1);
-      }
+      setSpotlightId(id);
+      setRevealNonce((nonce) => nonce + 1);
     },
-    [ctx?.landingDemo, ctx?.landingDemoSurface, pageId],
+    [armFormulaIntro, ctx?.landingDemo, ctx?.landingDemoSurface, pageId],
   );
 
   /** A fitted terminal panel's content changed height: resize it and move what's below with it. */
@@ -1312,6 +1444,71 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       setSelectedId(nextId);
     },
     [blocks, pageId],
+  );
+
+  /** Blocks for a workspace start-tab id (loads whatever is already in memory for that page). */
+  const blocksForTab = useCallback((tabId) => {
+    const page = pageIdForTab(tabId);
+    return Array.isArray(blocksByPageRef.current[page]) ? blocksByPageRef.current[page] : [];
+  }, []);
+
+  /**
+   * Exact-copy a tab's canvas onto another tab page (deep copy + table ids remapped).
+   * @param {string} sourceTabId
+   * @param {string} targetTabId
+   */
+  const duplicateTabExact = useCallback(
+    (sourceTabId, targetTabId) => {
+      if (readOnly || !sourceTabId || !targetTabId || sourceTabId === targetTabId) return false;
+      const sourcePage = pageIdForTab(sourceTabId);
+      const targetPage = pageIdForTab(targetTabId);
+      const sourceBlocks = Array.isArray(blocksByPageRef.current[sourcePage])
+        ? blocksByPageRef.current[sourcePage]
+        : [];
+      const { blocks: copied, idMap } = deepCopyTabBlocks(sourceBlocks, { makeId: newId });
+      const liveTables = liveRef.current?.tables || [];
+      const tableCopies = deepCopyTablesForBlocks(liveTables, idMap);
+      setBlocksByPage((prev) => ({ ...prev, [targetPage]: copied }));
+      if (tableCopies.length) registerTables(tableCopies);
+      if (targetPage === pageIdRef.current) {
+        setSelectedId(copied[0]?.id || null);
+      }
+      return true;
+    },
+    [readOnly, registerTables],
+  );
+
+  /**
+   * After Kalshi vs Polymarket Place on the active tab: append Function sheets from
+   * the source tab with cross-sheet titles remapped to the new market sheets.
+   * @param {object[]} sourceBlocks
+   * @param {{ extraPlaced?: object[] }} [options] — sheets just staged (may not be in React state yet)
+   */
+  const appendCalculationSheetsFromDuplicateRerun = useCallback(
+    (sourceBlocks, options = {}) => {
+      if (readOnly) return false;
+      const page = pageIdRef.current;
+      const onPage = Array.isArray(blocksByPageRef.current[page]) ? blocksByPageRef.current[page] : [];
+      const extra = Array.isArray(options.extraPlaced) ? options.extraPlaced : [];
+      const byId = new Map();
+      for (const block of [...onPage, ...extra]) {
+        if (block?.id) byId.set(block.id, block);
+      }
+      const placed = [...byId.values()];
+      const prepared = prepareCalculationSheetsForRerun({
+        sourceBlocks,
+        placedBlocks: placed,
+        makeId: newId,
+      });
+      if (!prepared.length) return false;
+      setBlocksByPage((prev) => {
+        const list = prev[page] || [];
+        return { ...prev, [page]: [...list, ...prepared] };
+      });
+      setSelectedId(prepared[0]?.id || null);
+      return true;
+    },
+    [readOnly],
   );
 
   const createChartFromBlock = useCallback(
@@ -1469,24 +1666,6 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     ctxRef.current?.setActiveWorkspaceStartTabId?.(tabId);
   }, []);
 
-  const requestTab = useCallback((tabId, revealId) => {
-    if (!tabId) return;
-    const nextPage = pageIdForTab(tabId);
-    if (nextPage === pageIdRef.current) {
-      if (revealId) {
-        setSelectedId(revealId);
-        setSpotlightId(revealId);
-        setRevealNonce((nonce) => nonce + 1);
-      }
-      return;
-    }
-    if (realtimeModeRef.current[pageIdRef.current]) {
-      setLeavePrompt({ tabId, revealId: revealId || "" });
-      return;
-    }
-    switchTab(tabId, revealId);
-  }, [switchTab]);
-
   const startRealtimeMode = useCallback((targetPageId) => {
     const page = targetPageId || pageIdRef.current;
     const arm = () => {
@@ -1518,6 +1697,45 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     });
     stopPageRealtime(page);
   }, [stopPageRealtime]);
+
+  /**
+   * Switch workspace tabs. When the current tab has realtime mode on, the default
+   * is to ask (leave prompt). Programmatic flows (Duplicate → Rerun, Exact copy)
+   * pass `realtimeLeave: "keep"` so the leave dialog never stacks over Place /
+   * Kalshi vs Polymarket and aborts an empty target tab.
+   * @param {string} tabId
+   * @param {string} [revealId]
+   * @param {{ realtimeLeave?: "ask" | "keep" | "stop" }} [options]
+   */
+  const requestTab = useCallback((tabId, revealId, options) => {
+    if (!tabId) return;
+    const nextPage = pageIdForTab(tabId);
+    if (nextPage === pageIdRef.current) {
+      if (revealId) {
+        setSelectedId(revealId);
+        setSpotlightId(revealId);
+        setRevealNonce((nonce) => nonce + 1);
+      }
+      return;
+    }
+    const leave = options?.realtimeLeave || "ask";
+    if (realtimeModeRef.current[pageIdRef.current]) {
+      // Armed Duplicate → Rerun: never park behind the leave dialog (it aborts Place).
+      const silentKeep = leave === "keep" || !!peekKalshiVsPolymarketDuplicateRerun();
+      if (silentKeep) {
+        switchTab(tabId, revealId);
+        return;
+      }
+      if (leave === "stop") {
+        stopRealtimeMode(pageIdRef.current);
+        switchTab(tabId, revealId);
+        return;
+      }
+      setLeavePrompt({ tabId, revealId: revealId || "" });
+      return;
+    }
+    switchTab(tabId, revealId);
+  }, [stopRealtimeMode, switchTab]);
 
   /** Drops a tab's blocks and tables here, and from the saved dashboard on the next save. */
   /** Resolves to roughly how many bytes the tab took: its saved copy plus the full rows this browser kept. */
@@ -1801,6 +2019,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       tabLoading: pendingTabs.includes(tabIdFromPage(pageId)),
       markTabSettled,
       pageId,
+      tabs,
       previewTabs,
       previewActiveId,
       blocks,
@@ -1847,11 +2066,24 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       relayoutPage,
       setTabMargins,
       duplicateBlock,
+      blocksForTab,
+      duplicateTabExact,
+      appendCalculationSheetsFromDuplicateRerun,
       removeBlock,
       createChartFromBlock,
       generateChartsForSheets,
+      formulaSession,
+      beginFormulaEdit,
+      updateFormulaDraft,
+      insertFormulaReference,
+      endFormulaEdit,
+      equationsCatalogOpen,
+      openEquationsCatalog,
+      closeEquationsCatalog,
+      formulaIntroById,
+      dismissFormulaIntro,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, armReplay, blocks, blocksByPage, clearTab, createChartFromBlock, dashboardName, deleteTab, dismissRun, duplicateBlock, endTour, focusBlock, focusSheetRow, generateChartsForSheets, getPageId, handDown, hasContent, leavePrompt, markTabSettled, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tool, tour, updateBlock],
+    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, appendCalculationSheetsFromDuplicateRerun, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
@@ -1859,7 +2091,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       <style>{SHEET_ARRIVE_CSS}</style>
       {children}
       {leavePrompt ? (
-        <div className="fixed inset-0 z-[700] flex items-center justify-center bg-black/40 p-6">
+        <div
+          data-realtime-leave-prompt=""
+          className="fixed inset-0 z-[700] flex items-center justify-center bg-black/40 p-6"
+        >
           <div
             role="dialog"
             aria-labelledby="realtime-leave-title"
@@ -2125,6 +2360,35 @@ function SheetPresentation({ sheet, dataset, hidden, readOnly, onHideColumn }) {
   );
 }
 
+const FORMULA_INTRO_HINT = "Type = for formulas · click tab columns to insert refs";
+const FORMULA_INTRO_MS = 5000;
+
+function SheetFormulaIntroTip({ sheetId }) {
+  const canvas = useWorkspaceCanvas();
+  const dismissFormulaIntro = canvas?.dismissFormulaIntro;
+  const show = !canvas?.readOnly && !!sheetId && !!canvas?.formulaIntroById?.[sheetId];
+  useEffect(() => {
+    if (!show) return undefined;
+    const timer = window.setTimeout(() => dismissFormulaIntro?.(sheetId), FORMULA_INTRO_MS);
+    return () => window.clearTimeout(timer);
+  }, [dismissFormulaIntro, sheetId, show]);
+  if (!show) return null;
+  return (
+    <span className="min-w-0 truncate text-[11px] text-muted-foreground" aria-live="polite">
+      <TypingAnimation
+        startOnView={false}
+        typeSpeed={36}
+        showCursor
+        blinkCursor
+        cursorStyle="line"
+        className="truncate text-[11px] text-muted-foreground"
+      >
+        {FORMULA_INTRO_HINT}
+      </TypingAnimation>
+    </span>
+  );
+}
+
 function SheetBlockBody({ block, onChange, booting }) {
   const canvas = useWorkspaceCanvas();
   const bodyRef = useRef(null);
@@ -2167,11 +2431,12 @@ function SheetBlockBody({ block, onChange, booting }) {
         <Table2 className="size-3.5 text-muted-foreground" aria-hidden />
         <EditableText
           value={block.title}
-          placeholder="Data sheet"
+          placeholder={isCalculationSheet(block) ? "Calculation" : "Data sheet"}
           onChange={(title) => onChange({ title })}
           className="w-fit max-w-[40%] shrink-0 truncate text-[13px] font-semibold text-foreground"
         />
         <SheetMarketCaption block={block} />
+        <SheetFormulaIntroTip sheetId={block.id} />
         {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
         {tradeAlertsOn ? (
           <SheetTradeAlertsToggle paused={tradeAlerts.paused} onChange={tradeAlerts.setPaused} />

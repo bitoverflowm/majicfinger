@@ -63,6 +63,8 @@ const nextConfig = {
       },
     ]
   },
+  // formualizer stays off transpilePackages: its bundler-target .wasm breaks webpack parse.
+  // Browser loads it via /public Worker + CDN; Node tests import it directly.
   transpilePackages: ["@nivo", "@duckdb/duckdb-wasm", "apache-arrow", "react-tweet", "maplibre-gl"],
   experimental: {
     esmExternals: 'loose',
@@ -88,6 +90,14 @@ const nextConfig = {
       'y-protocols': path.join(__dirname, 'node_modules', 'y-protocols'),
       lib0: path.join(__dirname, 'node_modules', 'lib0'),
       '@duckdb/duckdb-wasm': duckdbBrowserEntry,
+      // Client must never resolve Formualizer (14MB .wasm breaks webpack parse).
+      ...(!isServer
+        ? {
+            formualizer$: false,
+            'formualizer/worker$': false,
+            'formualizer/worker-entry$': false,
+          }
+        : {}),
     }
     config.plugins.push(
       new webpack.IgnorePlugin({

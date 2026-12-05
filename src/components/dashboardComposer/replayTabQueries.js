@@ -36,7 +36,21 @@ export function cellsFromQueryRows(columns, rows) {
   const cells = {};
   (Array.isArray(rows) ? rows : []).forEach((row, rowIndex) => {
     (Array.isArray(columns) ? columns : []).forEach((column, columnIndex) => {
-      const text = displayCell(rowValue(row, column), column);
+      const value = rowValue(row, column);
+      if (value == null || value === "") return;
+      // Number columns keep full-precision JSON for formulas (never compact 381.21K).
+      if (typeof value === "number" && Number.isFinite(value)) {
+        cells[`${columnIndex},${rowIndex}`] = value;
+        return;
+      }
+      if (column?.type === "number" || column?.scale === "cents") {
+        const n = Number(String(value).trim().replace(/,/g, ""));
+        if (String(value).trim() !== "" && Number.isFinite(n) && !/[KMBT]$/i.test(String(value).trim())) {
+          cells[`${columnIndex},${rowIndex}`] = n;
+          return;
+        }
+      }
+      const text = displayCell(value, column);
       if (text) cells[`${columnIndex},${rowIndex}`] = text;
     });
   });

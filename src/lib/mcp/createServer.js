@@ -51,11 +51,16 @@ import {
   pullMarketBundleIntoProject,
   pullTraderBundleIntoProject,
 } from "@/lib/mcp/workspace";
+import {
+  evaluateFormula,
+  getRange,
+  listSheetFormulas,
+  setCellFormula,
+} from "@/lib/mcp/sheetFormulas";
 import { getCreditSnapshot, recentLedger } from "@/lib/mcp/credits";
 import { listDelegations } from "@/lib/mcp/confirm";
 import { MCP_ACTION_CLASSES, mcpResourceUrl } from "@/lib/mcp/config";
 import { getSiteUrl } from "@/lib/site";
-
 /**
  * @param {object} actor resolveMcpActor result
  */
@@ -63,7 +68,7 @@ export function createLycheeMcpServer(actor) {
   const server = new McpServer(
     {
       name: "lychee-mcp",
-      version: "0.8.2",
+      version: "0.8.3",
     },
     {
       instructions: lycheeMcpInstructions(),
@@ -1503,6 +1508,145 @@ export function createLycheeMcpServer(actor) {
             preferredColumns: args.preferred_columns,
             chartView: args.chart_view || "",
             table: args.table || "mcp",
+          }),
+        }),
+      }),
+  );
+
+  // Sheet formula primitives — same Node Formualizer path as the dashboard.
+  server.registerTool(
+    "set_cell_formula",
+    {
+      description:
+        "Write an Excel-style =formula onto a Lychee sheet cell and recalc via Formualizer (server). Prefer SUMIF over Lychee WHERE sugar. Set recalc_mode=live (hot) or snapshot (static).",
+      inputSchema: {
+        project_id: z.string().min(8).max(40),
+        sheet_id: z.string().min(1).max(180),
+        col: z.number().int().min(0).max(128),
+        row: z.number().int().min(0).max(100000),
+        formula: z.string().min(1).max(4000),
+        recalc_mode: z.enum(["live", "snapshot", "hot", "static"]).optional(),
+      },
+    },
+    async (args) =>
+      runMcpTool(actor, {
+        tool: "set_cell_formula",
+        actionClass: "compose",
+        args: {
+          project_id: args.project_id,
+          sheet_id: args.sheet_id,
+          col: args.col,
+          row: args.row,
+        },
+        summary: `Set formula on ${args.sheet_id} ${args.col},${args.row}`,
+        handler: async () => ({
+          ...guidancePreamble(),
+          result: await setCellFormula(actor.userId, args.project_id, {
+            sheet_id: args.sheet_id,
+            col: args.col,
+            row: args.row,
+            formula: args.formula,
+            recalc_mode: args.recalc_mode,
+          }),
+        }),
+      }),
+  );
+
+  server.registerTool(
+    "evaluate_formula",
+    {
+      description:
+        "Ephemeral Formualizer evaluate of =formula against the project workbook (no persist). Optional sheet_id+col+row hosts the scratch cell; omit for a temporary eval sheet.",
+      inputSchema: {
+        project_id: z.string().min(8).max(40),
+        formula: z.string().min(1).max(4000),
+        sheet_id: z.string().min(1).max(180).optional(),
+        col: z.number().int().min(0).max(128).optional(),
+        row: z.number().int().min(0).max(100000).optional(),
+      },
+    },
+    async (args) =>
+      runMcpTool(actor, {
+        tool: "evaluate_formula",
+        actionClass: "analyze",
+        args: { project_id: args.project_id, sheet_id: args.sheet_id },
+        summary: `Evaluate formula in ${args.project_id}`,
+        handler: async () => ({
+          ...guidancePreamble(),
+          result: await evaluateFormula(actor.userId, args.project_id, {
+            formula: args.formula,
+            sheet_id: args.sheet_id,
+            col: args.col,
+            row: args.row,
+          }),
+        }),
+      }),
+  );
+
+  server.registerTool(
+    "list_sheet_formulas",
+    {
+      description:
+        "List =formula cells on a sheet with last Formualizer values/errors and live|snapshot mode.",
+      inputSchema: {
+        project_id: z.string().min(8).max(40),
+        sheet_id: z.string().min(1).max(180),
+        include_values: z.boolean().optional(),
+      },
+    },
+    async (args) =>
+      runMcpTool(actor, {
+        tool: "list_sheet_formulas",
+        actionClass: "orient",
+        args: { project_id: args.project_id, sheet_id: args.sheet_id },
+        summary: `List formulas on ${args.sheet_id}`,
+        handler: async () => ({
+          ...guidancePreamble(),
+          result: await listSheetFormulas(actor.userId, args.project_id, {
+            sheet_id: args.sheet_id,
+            include_values: args.include_values,
+          }),
+        }),
+      }),
+  );
+
+  server.registerTool(
+    "get_range",
+    {
+      description:
+        "Read a rectangular range of computed values (and optional formula text) from a Lychee sheet via Formualizer. Bounds are 0-based inclusive.",
+      inputSchema: {
+        project_id: z.string().min(8).max(40),
+        sheet_id: z.string().min(1).max(180),
+        start_col: z.number().int().min(0).max(128),
+        start_row: z.number().int().min(0).max(100000),
+        end_col: z.number().int().min(0).max(128),
+        end_row: z.number().int().min(0).max(100000),
+        include_formulas: z.boolean().optional(),
+      },
+    },
+    async (args) =>
+      runMcpTool(actor, {
+        tool: "get_range",
+        actionClass: "orient",
+        args: {
+          project_id: args.project_id,
+          sheet_id: args.sheet_id,
+          start_col: args.start_col,
+          start_row: args.start_row,
+          end_col: args.end_col,
+          end_row: args.end_row,
+        },
+        summary: `Get range on ${args.sheet_id}`,
+        handler: async () => ({
+          ...guidancePreamble(),
+          result: await getRange(actor.userId, args.project_id, {
+            sheet_id: args.sheet_id,
+            start_col: args.start_col,
+            start_row: args.start_row,
+            end_col: args.end_col,
+            end_row: args.end_row,
+            include_formulas: args.include_formulas,
           }),
         }),
       }),

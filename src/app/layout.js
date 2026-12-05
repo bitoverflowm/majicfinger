@@ -49,6 +49,8 @@ export default function RootLayout({ children }) {
           <Toaster />
           <Sonner />
         </ThemeProvider>
+        {/* Glide Data Grid overlay editor mounts here (type-to-edit / double-click). */}
+        <div id="portal" />
       </body>
     </html>
   )
