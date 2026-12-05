@@ -14,6 +14,30 @@ const DEFAULT_MAX = 30;
 const BUCKET_MAX_KEYS = 5_000;
 
 /**
+ * Local / private clients share one loopback IP in Next.js (127.0.0.1). Rate-limiting
+ * that bucket blanks Kalshi↔Poly explore after ~30 feed/dialog remounts in a minute.
+ * Skip soft limits for those addresses — bots are never on loopback.
+ * @param {string | null | undefined} ip
+ */
+export function isLocalOrPrivateClientIp(ip) {
+  const value = String(ip || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^::ffff:/, "");
+  if (!value || value === "unknown") return false;
+  if (value === "::1" || value === "127.0.0.1" || value === "0:0:0:0:0:0:0:1") return true;
+  if (value.startsWith("10.")) return true;
+  if (value.startsWith("192.168.")) return true;
+  if (value.startsWith("fc") || value.startsWith("fd")) return true;
+  const m = value.match(/^172\.(\d+)\./);
+  if (m) {
+    const octet = Number(m[1]);
+    if (octet >= 16 && octet <= 31) return true;
+  }
+  return false;
+}
+
+/**
  * @param {import('next').NextApiRequest | { headers?: Record<string, string | string[] | undefined>; socket?: { remoteAddress?: string } }} req
  * @param {{
  *   keyPrefix?: string;
@@ -29,6 +53,8 @@ export function checkAnonymousIpRateLimit(req, opts = {}) {
 
   const { client_ip: clientIp } = extractClientMeta(req);
   const ip = clientIp || "unknown";
+  // Dev / LAN: never soft-429 explore (all tabs share 127.0.0.1).
+  if (isLocalOrPrivateClientIp(ip)) return { ok: true };
   const key = `${prefix}:${ip}`;
   const now = Date.now();
   const cutoff = now - windowMs;

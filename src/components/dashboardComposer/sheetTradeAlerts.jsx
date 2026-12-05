@@ -14,7 +14,8 @@ import {
   sheetTradeAlertKey,
 } from "@/components/dashboardComposer/sheetTradeAlertsLogic";
 
-const TOAST_MS = 9000;
+/** Visible window for NEW TRADE alerts; Pause/View still dismiss immediately. */
+const TOAST_MS = 5000;
 
 export {
   SHEET_TRADE_ALERTS_PAUSE_EVENT,
@@ -159,10 +160,14 @@ export function useSheetTradeAlerts({ rows, ready, sheetId, title, viewRef, onVi
     if (!onScreen) return;
     const now = Date.now();
     const shown = toastRef.current;
+    // Keep the original show clock when later fills join — resetting `at` (and
+    // re-arming a full duration) left busy live sheets with a stuck toast.
     const joining = shown && now - shown.at < TOAST_MS;
     const toastId = joining ? shown.id : `sheet-trades-${sheetId}-${now}`;
     const trades = joining ? [...fresh, ...shown.trades] : fresh;
-    toastRef.current = { id: toastId, trades, at: now };
+    const at = joining ? shown.at : now;
+    const duration = Math.max(400, TOAST_MS - (now - at));
+    toastRef.current = { id: toastId, trades, at };
     toast.custom(
       (id) => (
         <SheetTradeToast
@@ -178,7 +183,7 @@ export function useSheetTradeAlerts({ rows, ready, sheetId, title, viewRef, onVi
           }}
         />
       ),
-      { id: toastId, duration: TOAST_MS, onDismiss: () => (toastRef.current = null), onAutoClose: () => (toastRef.current = null) },
+      { id: toastId, duration, onDismiss: () => (toastRef.current = null), onAutoClose: () => (toastRef.current = null) },
     );
   }, [ready, rows, setPaused, sheetId, viewRef]);
 

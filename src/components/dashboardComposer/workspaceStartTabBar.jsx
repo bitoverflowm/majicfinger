@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Copy, MoreVertical, Pencil } from "lucide-react";
 import {
   DropdownMenu,
@@ -15,8 +16,18 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { DestructiveConfirmMenuItem } from "@/components/ui/destructive-confirm-menu-item";
+import { DuplicateTabDialog } from "@/components/dashboardComposer/duplicateTabDialog";
+import { LastTabDeletedDialog } from "@/components/dashboardComposer/lastTabDeletedDialog";
+import { forgetOwnerSheetRecords } from "@/components/dashboardComposer/sheetRecordCache";
+import { PROJECTS_PATH, useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
 import { cn } from "@/lib/utils";
 import { isLandingExploreSurface } from "@/lib/landingDemoExplore";
+import { deleteWorkspaceProject } from "@/lib/workspaceDashboardClient";
+import {
+  clearGuestDemoDashboardStorage,
+  forgetWorkspaceProject,
+  scopedLocalOwner,
+} from "@/lib/workspaceProjectScope";
 import {
   WELCOME_START_TAB_ID,
   duplicateTabName,
@@ -26,6 +37,12 @@ import {
 } from "@/lib/workspaceStartTabs";
 import { tabMarginsField } from "@/lib/workspaceTabMargins";
 import { terminalTabField } from "@/lib/workspaceTerminals";
+import {
+  joinIdsFromKalshiVsPolymarketBlocks,
+  summarizeTabBlocks,
+} from "@/lib/workspaceTabDuplicate";
+import { armKalshiVsPolymarketDuplicateRerun } from "@/lib/kalshiVsPolymarketDuplicateRerun";
+import { openKalshiVsPolymarketFastTrack } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useUser } from "@/lib/hooks";
@@ -43,15 +60,18 @@ function formatBytes(bytes) {
     unit += 1;
   }
   if (!unit) return `${Math.round(value)} bytes`;
-  return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+  if (value >= 100) return `${Math.round(value)} ${units[unit]}`;
+  return `${value.toFixed(1)} ${units[unit]}`;
 }
 
-function StartTabChip({ tab, selected, userId, onSelect }) {
+function StartTabChip({ tab, selected, userId, onSelect, onLastTabDeleted }) {
   const context = useMyStateV2();
   const canvas = useWorkspaceCanvas();
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [draftName, setDraftName] = useState(tab.name);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
+  const [duplicateChoice, setDuplicateChoice] = useState("exact");
   const inputRef = useRef(null);
 
   useEffect(() => {
@@ -77,20 +97,67 @@ function StartTabChip({ tab, selected, userId, onSelect }) {
     activeId: context?.activeWorkspaceStartTabId || null,
   });
 
-  const duplicate = () => {
+  const sourceBlocks = (() => {
+    if (typeof canvas?.blocksForTab === "function") return canvas.blocksForTab(tab.id);
+    return [];
+  })();
+  const summary = summarizeTabBlocks(sourceBlocks);
+
+  const insertTabCopy = ({ blank, copyTerminal = true } = {}) => {
     const state = current();
     const copy = {
       id: newStartTabId(),
       name: duplicateTabName(tab.name, state.tabs.map((item) => item.name)),
-      blank: !!tab.blank,
-      ...terminalTabField(tab),
+      blank: blank != null ? !!blank : !!tab.blank,
+      ...(copyTerminal ? terminalTabField(tab) : {}),
       ...tabMarginsField(tab),
     };
     const index = state.tabs.findIndex((item) => item.id === tab.id);
     const at = index < 0 ? state.tabs.length : index + 1;
     const tabs = [...state.tabs.slice(0, at), copy, ...state.tabs.slice(at)];
     persist({ ...state, tabs, activeId: copy.id });
-    onSelect?.(copy.id);
+    return copy;
+  };
+
+  const runExactCopy = () => {
+    const hadBlocks = (typeof canvas?.blocksForTab === "function" ? canvas.blocksForTab(tab.id) : sourceBlocks).length > 0;
+    const copy = insertTabCopy({ blank: !hadBlocks });
+    canvas?.duplicateTabExact?.(tab.id, copy.id);
+    // Keep source realtime running; never park Exact copy behind the leave dialog.
+    onSelect?.(copy.id, { realtimeLeave: "keep" });
+    setDuplicateOpen(false);
+    setMenuOpen(false);
+    toast.success(`Duplicated “${tab.name}”`);
+  };
+
+  const runRerun = () => {
+    const blocks = typeof canvas?.blocksForTab === "function" ? canvas.blocksForTab(tab.id) : sourceBlocks;
+    const preferredJoinIds = joinIdsFromKalshiVsPolymarketBlocks(blocks);
+    // Blank target tab — Place fills structure; Function sheets append after approve.
+    const copy = insertTabCopy({ blank: true, copyTerminal: false });
+    // Pin Place/reveal to this tab id so a mid-pull active-tab drift cannot leave
+    // Kalshi/Poly sheets (and remapped Function formulas) on a different page.
+    armKalshiVsPolymarketDuplicateRerun({
+      sourceBlocks: blocks,
+      preferredJoinIds,
+      targetTabId: copy.id,
+    });
+    // Must land on the blank tab before Place. The realtime leave dialog (z-700)
+    // stacks over Kalshi vs Polymarket (z-560); "Keep running" was dismissing Place
+    // and leaving an empty tab with the armed handoff cleared.
+    onSelect?.(copy.id, { realtimeLeave: "keep" });
+    setDuplicateOpen(false);
+    setMenuOpen(false);
+    if (typeof window === "undefined") {
+      openKalshiVsPolymarketFastTrack();
+      return;
+    }
+    window.setTimeout(() => openKalshiVsPolymarketFastTrack(), 0);
+  };
+
+  const openDuplicateDialog = () => {
+    setDuplicateChoice(summary.canRerun ? "exact" : "exact");
+    setDuplicateOpen(true);
     setMenuOpen(false);
   };
 
@@ -123,10 +190,14 @@ function StartTabChip({ tab, selected, userId, onSelect }) {
       .then((bytes) => {
         toast.success(bytes > 0 ? `Successfully deleted ${name}, cleared up ${formatBytes(bytes)}` : `Successfully deleted ${name}`);
       });
-    if (state.activeId === tab.id) {
-      if (neighbor) onSelect?.(neighbor.id);
-      else context?.setViewing?.("connectDataHome");
+    if (!neighbor) {
+      // Last tab: stay on the blank canvas surface and ask Delete project vs New tab.
+      // Never fall through to legacy connectDataHome Import / Integrations / guides.
+      context?.setViewing?.("welcome");
+      onLastTabDeleted?.({ autoFreshTab: !!context?.landingDemo });
+      return;
     }
+    if (state.activeId === tab.id) onSelect?.(neighbor.id);
   };
 
   const rootRef = useRef(null);
@@ -213,7 +284,10 @@ function StartTabChip({ tab, selected, userId, onSelect }) {
           <DropdownMenuContent align="start" sideOffset={6} className="w-48 rounded-xl p-1 shadow-lg">
             <DropdownMenuItem
               className="gap-2.5 rounded-md px-2 py-2 text-[13px]"
-              onSelect={duplicate}
+              onSelect={(event) => {
+                event.preventDefault();
+                openDuplicateDialog();
+              }}
             >
               <Copy className="size-4 text-muted-foreground" />
               Duplicate
@@ -232,6 +306,20 @@ function StartTabChip({ tab, selected, userId, onSelect }) {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      <DuplicateTabDialog
+        open={duplicateOpen}
+        onOpenChange={setDuplicateOpen}
+        tabName={tab.name}
+        summaryLines={summary.lines}
+        canRerun={summary.canRerun}
+        rerunDisabledReason={summary.rerunDisabledReason}
+        choice={duplicateChoice}
+        onChoiceChange={setDuplicateChoice}
+        onConfirm={(mode) => {
+          if (mode === "rerun" && summary.canRerun) runRerun();
+          else runExactCopy();
+        }}
+      />
     </div>
   );
 }
@@ -255,21 +343,62 @@ export function WorkspaceStartTabs({ tabsActive, onOpenTabs }) {
   const context = useMyStateV2();
   const canvas = useWorkspaceCanvas();
   const sessionUser = useUser();
+  const project = useWorkspaceProject();
+  const router = useRouter();
   const tabs = Array.isArray(context?.workspaceStartTabs) ? context.workspaceStartTabs : [];
   const activeId = context?.activeWorkspaceStartTabId;
   // Rigid explore loop: never a freeform "+" tab on Historical / Present / Markets / Holders.
   const exploreDemo = !!context?.landingDemo && isLandingExploreSurface(context?.landingDemoSurface);
+  const [lastTabPromptOpen, setLastTabPromptOpen] = useState(false);
+  const [deleteProjectBusy, setDeleteProjectBusy] = useState(false);
 
-  const selectTab = (id) => {
+  const selectTab = (id, options) => {
     if (canvas?.requestTab) {
-      canvas.requestTab(id);
+      canvas.requestTab(id, undefined, options);
       return;
     }
     context?.setActiveWorkspaceStartTabId?.(id);
     onOpenTabs?.();
   };
 
+  /** Empty blank-canvas tab — same UX as "+", never legacy Connect home. */
+  const createFreshBlankTab = () => {
+    const welcomeRemoved = !!context?.welcomeTabRemoved;
+    const tab = {
+      id: newStartTabId(),
+      name: newBlankTabName([]),
+      blank: true,
+    };
+    const next = { welcomeRemoved, tabs: [tab], activeId: tab.id };
+    context?.setWorkspaceStartTabs?.(next.tabs);
+    context?.setWelcomeTabRemoved?.(next.welcomeRemoved);
+    context?.setActiveWorkspaceStartTabId?.(tab.id);
+    context?.setViewing?.("welcome");
+    if (!context?.landingDemo) saveWorkspaceStartTabs(sessionUser?.userId, next);
+    if (canvas?.requestTab) canvas.requestTab(tab.id);
+    else onOpenTabs?.();
+    return tab;
+  };
+
+  const handleNewTabAfterLastDelete = () => {
+    setLastTabPromptOpen(false);
+    createFreshBlankTab();
+  };
+
+  const handleLastTabDeleted = ({ autoFreshTab } = {}) => {
+    if (autoFreshTab) {
+      createFreshBlankTab();
+      setLastTabPromptOpen(false);
+      return;
+    }
+    setLastTabPromptOpen(true);
+  };
+
   const addBlankTab = () => {
+    if (lastTabPromptOpen || tabs.length === 0) {
+      handleNewTabAfterLastDelete();
+      return;
+    }
     const state = {
       welcomeRemoved: !!context?.welcomeTabRemoved,
       tabs,
@@ -292,42 +421,92 @@ export function WorkspaceStartTabs({ tabsActive, onOpenTabs }) {
     onOpenTabs?.();
   };
 
+  const handleDeleteProjectAfterLastDelete = async () => {
+    if (deleteProjectBusy) return;
+    setDeleteProjectBusy(true);
+    const userId = sessionUser?.userId || "local";
+    const projectId = project?.id || "";
+    const scope = project?.scope || "";
+    const owner = scopedLocalOwner(userId, scope) || "local";
+    try {
+      if (projectId) {
+        const removed = await deleteWorkspaceProject(projectId);
+        if (!removed.ok) {
+          toast.error(removed.message || "Could not delete the project.");
+          setDeleteProjectBusy(false);
+          return;
+        }
+        forgetWorkspaceProject(userId, { id: projectId, scope });
+      } else {
+        clearGuestDemoDashboardStorage(owner);
+      }
+      await forgetOwnerSheetRecords(owner);
+      setLastTabPromptOpen(false);
+      toast.success(project?.name ? `Deleted “${project.name}”` : "Deleted project");
+      router.push(PROJECTS_PATH);
+    } catch {
+      toast.error("Could not delete the project.");
+      setDeleteProjectBusy(false);
+    }
+  };
+
+  // Empty tabs must never sit on legacy connectDataHome (Import / Integrations / guides).
+  const viewing = context?.viewing;
+  const landingDemo = !!context?.landingDemo;
+  const setViewing = context?.setViewing;
+  useEffect(() => {
+    if (landingDemo) return;
+    if (tabs.length > 0) return;
+    if (viewing !== "connectDataHome") return;
+    setViewing?.("welcome");
+    setLastTabPromptOpen(true);
+  }, [landingDemo, setViewing, tabs.length, viewing]);
+
   if (hideLandingExploreTabChrome(context, tabs)) return null;
 
   return (
-    <div
-      role="tablist"
-      aria-label="Workspace"
-      className="relative z-30 flex h-11 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-4"
-    >
-      {tabs.map((tab) => (
-        <StartTabChip
-          key={tab.id}
-          tab={tab}
-          selected={!!tabsActive && tab.id === activeId}
-          userId={sessionUser?.userId}
-          onSelect={selectTab}
-        />
-      ))}
-      {exploreDemo ? null : (
-        <TooltipProvider delayDuration={300}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label="New tab"
-                onClick={addBlankTab}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-sm leading-none text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground"
-              >
-                +
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6} className="text-xs">
-              New tab
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      )}
-    </div>
+    <>
+      <div
+        role="tablist"
+        aria-label="Workspace"
+        className="relative z-30 flex h-11 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-4"
+      >
+        {tabs.map((tab) => (
+          <StartTabChip
+            key={tab.id}
+            tab={tab}
+            selected={!!tabsActive && tab.id === activeId}
+            userId={sessionUser?.userId}
+            onSelect={selectTab}
+            onLastTabDeleted={handleLastTabDeleted}
+          />
+        ))}
+        {exploreDemo ? null : (
+          <TooltipProvider delayDuration={300}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="New tab"
+                  onClick={addBlankTab}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-sm leading-none text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  +
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6} className="text-xs">
+                New tab
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        )}
+      </div>
+      <LastTabDeletedDialog
+        open={lastTabPromptOpen}
+        busy={deleteProjectBusy}
+        onNewTab={handleNewTabAfterLastDelete}
+        onDeleteProject={() => void handleDeleteProjectAfterLastDelete()}
+      />
+    </>
   );
 }

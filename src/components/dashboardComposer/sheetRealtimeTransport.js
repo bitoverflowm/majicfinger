@@ -226,6 +226,14 @@ function startPricePairStream(block, def, handlers, symbol) {
 function tradeHistoryLooksTruncated(block, history) {
   const have = Array.isArray(history) ? history.length : 0;
   const rowCount = Math.floor(Number(block?.rowCount) || 0);
+  // Place just finished a lifetime pull — do not walk Kalshi cursors again (429 spam).
+  if (
+    block?.pull?.historyMode === "lifetime" &&
+    block?.pull?.truncated !== true &&
+    (have > 0 || rowCount > 0)
+  ) {
+    return false;
+  }
   if (rowCount > have + 5) return true;
   // Sanitize caps saved trade previews near 50 — reopen must re-page lifetime history.
   if (have > 0 && have <= 60) return true;
@@ -235,10 +243,29 @@ function tradeHistoryLooksTruncated(block, history) {
   return false;
 }
 
+function waitMs(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const timer = window.setTimeout(resolve, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    signal?.addEventListener?.("abort", onAbort, { once: true });
+  });
+}
+
 async function fetchKalshiTradeHistoryPages(apiRoute, ticker, signal, onPage) {
   const rows = [];
   let cursor = "";
   for (;;) {
+    if (cursor) {
+      // Soft gap between cursor pages so Place + poll do not stampede the 30/min soft limit.
+      await waitMs(175, signal);
+    }
     const params = new URLSearchParams({
       ticker,
       limit: "1000",

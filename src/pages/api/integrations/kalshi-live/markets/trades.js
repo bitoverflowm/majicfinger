@@ -23,7 +23,8 @@ export default async function handler(req, res) {
   if (
     rejectIfAnonymousRateLimited(req, res, {
       keyPrefix: "kalshi-live-trades",
-      max: 30,
+      // Lifetime Place walks many cursor pages; 30/min blanked Kalshi tapes mid-backfill.
+      max: 120,
       windowMs: 60_000,
     })
   ) {

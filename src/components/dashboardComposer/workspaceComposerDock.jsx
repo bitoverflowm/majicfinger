@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { CONNECT_HOME_CENTER_VIEW } from "@/lib/connectHomeFlow";
 import { createEmptyDashboardLayout, DEFAULT_CHART_CARD_ROW_SPAN } from "@/lib/dashboardLayoutDefaults";
@@ -10,9 +11,10 @@ import {
   getSheetColumnNames,
   inferCardGridFieldMappings,
 } from "@/lib/dashboardCardGrid";
-import { WorkspaceCanvasProvider } from "@/components/dashboardComposer/workspaceCanvas";
+import { WorkspaceCanvasProvider, useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { WorkspaceDock } from "@/components/dashboardComposer/workspaceDock";
 import { IntegrationConnectProvider } from "@/components/dashboardComposer/integrationConnectDialog";
+import { FormulaEquationsCatalog } from "@/components/dashboardComposer/formulaEquationsCatalog";
 
 const DockInsetContext = createContext(() => {});
 
@@ -177,6 +179,33 @@ export function useDashboardDockInset(inset) {
   }, [inset, setInset]);
 }
 
+/** Design Mode right drawer — same Equations catalog as integration Equations / Function help. */
+function WorkspaceEquationsDrawer() {
+  const canvas = useWorkspaceCanvas();
+  if (!canvas?.equationsCatalogOpen) return null;
+  return (
+    <aside
+      className="pointer-events-auto fixed bottom-0 right-0 top-14 z-[480] flex w-[min(100vw,340px)] flex-col border-l border-border/70 bg-background shadow-lg"
+      aria-label="Equations"
+    >
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
+        <span className="text-[13px] font-semibold text-foreground">Equations</span>
+        <button
+          type="button"
+          aria-label="Close equations"
+          onClick={() => canvas.closeEquationsCatalog?.()}
+          className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-3.5" aria-hidden />
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <FormulaEquationsCatalog className="p-3" title="" />
+      </div>
+    </aside>
+  );
+}
+
 /**
  * The dashboard editor dock, mounted for the whole workspace.
  * Later views can opt out by not wrapping with this provider.
@@ -198,6 +227,7 @@ export function WorkspaceComposerDockProvider({ children }) {
         >
           {children}
           <WorkspaceDock />
+          <WorkspaceEquationsDrawer />
         </IntegrationConnectProvider>
       </WorkspaceCanvasProvider>
     </DockInsetContext.Provider>

@@ -32,6 +32,7 @@ import Image from "next/image";
 import {
   BarChart3,
   Cable,
+  FunctionSquare,
   History,
   ChevronLeft,
   ChevronRight,
@@ -45,6 +46,7 @@ import {
   Info,
   GripVertical,
 } from "lucide-react";
+import { FormulaEquationsCatalog } from "@/components/dashboardComposer/formulaEquationsCatalog";
 import { resolvePaletteSeedForNewChart } from "@/lib/chartPaletteSnapshot";
 import { isPlottableBuilderSnapshot } from "@/lib/inferDefaultBuilderSnapshot";
 import { cn } from "@/lib/utils";
@@ -176,6 +178,7 @@ const RIGHT_PANEL_TAB_ITEMS = [
   { value: "requestHistory", label: "Query history", Icon: History },
   { value: "integrations", label: "Integrations", Icon: Cable },
   { value: "powerMoves", label: "Power moves", Icon: Zap },
+  { value: "equations", label: "Equations", Icon: FunctionSquare },
   { value: "charts", label: "Charts", Icon: BarChart3 },
   { value: "dashboard", label: "Dashboard", Icon: LayoutDashboard },
   { value: "export", label: "Export", Icon: Share2 },
@@ -612,6 +615,7 @@ export default function DataSheetWithIntegration({
       "integrations",
       "requestHistory",
       "powerMoves",
+      "equations",
       "charts",
       "dashboard",
       "export",
@@ -1239,6 +1243,7 @@ export default function DataSheetWithIntegration({
     rightPanelTab === "integrations" ||
     rightPanelTab === "requestHistory" ||
     rightPanelTab === "powerMoves" ||
+    rightPanelTab === "equations" ||
     rightPanelTab === "export";
   const connectHomeInAnalyzeContext = connectHomeAnalyzeActive || hasConnectSheetData;
   const connectHomeDrawerAllowed =
@@ -2017,6 +2022,13 @@ export default function DataSheetWithIntegration({
                         className="m-0 flex h-full w-full min-w-0 max-w-full flex-col overflow-hidden"
                       >
                         <ConnectHomeRequestHistory />
+                      </TabsContent>
+
+                      <TabsContent
+                        value="equations"
+                        className="m-0 h-full w-full min-w-0 max-w-full overflow-auto"
+                      >
+                        <FormulaEquationsCatalog className="p-3" />
                       </TabsContent>
 
                       <TabsContent

@@ -113,7 +113,7 @@ export default async function handler(req, res) {
   if (
     rejectIfAnonymousRateLimited(req, res, {
       keyPrefix: "markets-dual-explore-search",
-      max: 40,
+      max: 90,
       windowMs: 60_000,
     })
   ) {

@@ -118,8 +118,11 @@ export function FormulaHeaderEditor({
           aria-label="Equation"
           spellCheck={false}
           onChange={(event) => {
+            // Caret first so parent draft/session updates see the post-key position
+            // (otherwise cross-sheet inserts land one character behind).
+            const caret = event.target.selectionStart || 0;
+            onCaret(caret);
             onChange(event.target.value);
-            onCaret(event.target.selectionStart || 0);
           }}
           onFocus={() => {
             setFocused(true);
@@ -143,7 +146,7 @@ export function FormulaHeaderEditor({
       </div>
       <SuggestionList suggestions={focused ? suggestions : []} anchor={anchor} onPick={onPickSuggestion} />
       {error && !(focused && suggestions?.length) ? (
-        <p className="mt-1 max-w-sm rounded-md bg-background/95 px-2 py-1 text-[11px] leading-snug text-red-600 shadow-sm dark:text-red-400">
+        <p className="pointer-events-none mt-1 max-w-sm rounded-md bg-background/95 px-2 py-1 text-[11px] leading-snug text-red-600 shadow-sm dark:text-red-400">
           {error}
         </p>
       ) : null}

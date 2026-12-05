@@ -40,7 +40,12 @@ import {
 } from "@/components/dashboardComposer/crossVenueOutcomeAlign";
 import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
-import { isUntitledDashboardName } from "@/lib/workspaceDashboardDocument";
+import { isUntitledDashboardName, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
+import {
+  ensureWorkspaceCanvasPage,
+  resolveKalshiVsPolymarketPlacePageId,
+  takeKalshiVsPolymarketDuplicateRerun,
+} from "@/lib/kalshiVsPolymarketDuplicateRerun";
 
 const CHART_PROBE_ROWS = 200;
 const PREVIEW_ROWS = 50;
@@ -173,18 +178,43 @@ export async function placeKalshiVsPolymarketFastTrack({
 } = {}) {
   if (!canvas?.revealRunSheets || !match || !seed || !sourceVenue) return;
 
+  // Capture before dialog close / early returns can clear the Duplicate → Rerun handoff.
+  const duplicateRerun = takeKalshiVsPolymarketDuplicateRerun();
+
+  const PLACE_TRADE_JOIN_IDS = new Set(["trades", "getTradesByMarket"]);
   const ids = joinIds instanceof Set ? [...joinIds] : Array.isArray(joinIds) ? [...joinIds] : [];
-  const joinSet = new Set(ids.map((id) => String(id || "").trim()).filter(Boolean));
+  // Match Place UI: only trades / trade history are live; drop Coming-soon joins.
+  const joinSet = new Set(
+    ids.map((id) => String(id || "").trim()).filter((id) => PLACE_TRADE_JOIN_IDS.has(id)),
+  );
+  // Duplicate → Rerun (and any trade selection) always pulls both venue trade tapes.
+  if (joinSet.size || duplicateRerun) {
+    joinSet.add("trades");
+    joinSet.add("getTradesByMarket");
+  }
   if (!joinSet.size) return;
 
   const reporter = createRunReporter((feed) => canvas?.reportRun?.(feed));
-  const pageId = canvas?.pageId || "";
-  const occupied = new Set(((canvas?.blocksByPage || {})[pageId] || []).map((block) => block?.id).filter(Boolean));
+  // Pin the canvas page for the whole Place. Duplicate → Rerun arms targetTabId on the
+  // blank copy tab; without that pin, a mid-pull active-tab change (or viewing flip)
+  // makes revealRunSheets write elsewhere and leaves the copy tab empty.
+  const pinnedTabId = String(duplicateRerun?.targetTabId || "").trim();
+  const pageId = resolveKalshiVsPolymarketPlacePageId(duplicateRerun, canvas);
+  const occupied = new Set(
+    ((canvas?.blocksByPage || {})[pageId] || []).map((block) => block?.id).filter(Boolean),
+  );
   const claimed = new Map();
   const claim = (raw) => claimSheetId(raw, occupied, claimed);
 
   const stage = createRunSheetStage({
-    reveal: (list, extra) => canvas?.revealRunSheets?.(list, { ...extra, layout: PLACE_LAYOUT }),
+    reveal: (list, extra) =>
+      canvas?.revealRunSheets?.(list, {
+        ...extra,
+        layout: PLACE_LAYOUT,
+        // Same progressive path as a normal Place: write + spotlight on the live tab.
+        followPage: true,
+        ...(pageId ? { pageId } : {}),
+      }),
     opensChart: (sheet) =>
       chartSpecsForSheet({
         ...sheet,
@@ -228,6 +258,11 @@ export async function placeKalshiVsPolymarketFastTrack({
     },
   );
   close?.();
+  // After dialog close + Duplicate tab switch: wait until the provider views the Place
+  // page so each stage.put paints on-screen (not a blank tab that dumps at the end).
+  if (pageId) {
+    await ensureWorkspaceCanvasPage(canvas, pageId, { realtimeLeave: "keep" });
+  }
 
   reporter.start("pair");
   const { polyPick: resolvedPoly, kalshiMeta } = resolveCrossVenueTradeMarkets({
@@ -448,8 +483,22 @@ export async function placeKalshiVsPolymarketFastTrack({
     patch(childId, { status: "success", result: market.question || market.ticker || market.slug || "Card placed" });
   };
 
-  await stageSummaryCard("kalshi");
-  await stageSummaryCard("polymarket");
+  try {
+    await stageSummaryCard("kalshi");
+  } catch (err) {
+    patch("summary-kalshi", {
+      status: "error",
+      result: err instanceof Error ? err.message : "Kalshi summary failed",
+    });
+  }
+  try {
+    await stageSummaryCard("polymarket");
+  } catch (err) {
+    patch("summary-poly", {
+      status: "error",
+      result: err instanceof Error ? err.message : "Polymarket summary failed",
+    });
+  }
 
   /** @type {Record<string, string>} */
   const stagedTradeIds = {};
@@ -459,13 +508,6 @@ export async function placeKalshiVsPolymarketFastTrack({
     else patch("polymarket-trades", { status: "error", result: "No Polymarket market" });
     if (kalshiMeta?.ticker) patch("kalshi-trades", { status: "pending", result: "Waiting" });
     else patch("kalshi-trades", { status: "error", result: "No Kalshi ticker" });
-
-    const recent = await pullCrossVenueRecentTrades({
-      polyPick,
-      kalshiMeta,
-      recentLimit: PLACE_TRADE_RECENT,
-      onProgress: (text, childId) => patch(childId, { status: "running", result: text }),
-    });
 
     const stageTradeSheet = async (item, phase) => {
       const childId = item.venue === "polymarket" ? "polymarket-trades" : "kalshi-trades";
@@ -545,6 +587,8 @@ export async function placeKalshiVsPolymarketFastTrack({
                 ...(selectedPolyTokenId ? { tokenId: selectedPolyTokenId } : {}),
                 ...(selectedPolyOutcome ? { outcome: selectedPolyOutcome, quoteOutcome: selectedPolyOutcome } : {}),
                 ...lifePull(item.pick || polyPick || {}),
+                // After lifePull so realtime hydrate skips another full cursor walk.
+                truncated: Boolean(item.truncated),
               }
             : {
                 ticker: item.ticker,
@@ -552,6 +596,7 @@ export async function placeKalshiVsPolymarketFastTrack({
                 chartView: "trade-line",
                 historyMode: "lifetime",
                 ...lifePull(item.meta || match),
+                truncated: Boolean(item.truncated),
               },
         summary: `${item.integrationId === "polymarket" ? "Polymarket Live" : "Kalshi Live"} · Trades · ${label} · cross-venue`,
       });
@@ -564,38 +609,52 @@ export async function placeKalshiVsPolymarketFastTrack({
       });
     };
 
-    for (const item of recent) {
-      await stageTradeSheet(item, "recent");
-    }
-
-    // Full lifetime history (Poly Live±Historical / Kalshi Live±lake), then WS/poll merge on play.
-    // Same policy on dashboard reopen via realtime hydrate — no cron.
-    if (Object.keys(stagedTradeIds).length) {
-      await backfillCrossVenueTrades({
-        recent,
+    // Never let a trade-pull failure abort Place after summaries — that left only
+    // stats cards on Duplicate → Rerun and skipped Function sheet remap.
+    try {
+      const recent = await pullCrossVenueRecentTrades({
         polyPick,
         kalshiMeta,
-        backfillLimit: PLACE_TRADE_LIFETIME_CAP,
+        recentLimit: PLACE_TRADE_RECENT,
         onProgress: (text, childId) => patch(childId, { status: "running", result: text }),
-        onRows: async (venue, partial) => {
-          await stageTradeSheet(
-            {
-              ...partial,
-              venue,
-              pick: venue === "polymarket" ? polyPick : undefined,
-              ticker: venue === "kalshi" ? kalshiMeta?.ticker : undefined,
-              meta: venue === "kalshi" ? kalshiMeta : undefined,
-              table: partial.table || (venue === "kalshi" ? "trades" : "getTradesByMarket"),
-              integrationId: partial.integrationId || (venue === "kalshi" ? "kalshiLive" : "polymarket"),
-            },
-            "backfill",
-          );
-        },
       });
-      for (const venue of Object.keys(stagedTradeIds)) {
-        const childId = venue === "polymarket" ? "polymarket-trades" : "kalshi-trades";
-        patch(childId, { status: "success", result: "Lifetime trades ready" });
+
+      for (const item of recent) {
+        await stageTradeSheet(item, "recent");
       }
+
+      // Full lifetime history (Poly Live±Historical / Kalshi Live±lake), then WS/poll merge on play.
+      if (Object.keys(stagedTradeIds).length) {
+        await backfillCrossVenueTrades({
+          recent,
+          polyPick,
+          kalshiMeta,
+          backfillLimit: PLACE_TRADE_LIFETIME_CAP,
+          onProgress: (text, childId) => patch(childId, { status: "running", result: text }),
+          onRows: async (venue, partial) => {
+            await stageTradeSheet(
+              {
+                ...partial,
+                venue,
+                pick: venue === "polymarket" ? polyPick : undefined,
+                ticker: venue === "kalshi" ? kalshiMeta?.ticker : undefined,
+                meta: venue === "kalshi" ? kalshiMeta : undefined,
+                table: partial.table || (venue === "kalshi" ? "trades" : "getTradesByMarket"),
+                integrationId: partial.integrationId || (venue === "kalshi" ? "kalshiLive" : "polymarket"),
+              },
+              "backfill",
+            );
+          },
+        });
+        for (const venue of Object.keys(stagedTradeIds)) {
+          const childId = venue === "polymarket" ? "polymarket-trades" : "kalshi-trades";
+          patch(childId, { status: "success", result: "Lifetime trades ready" });
+        }
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Trade pull failed";
+      patch("polymarket-trades", { status: "error", result: message });
+      patch("kalshi-trades", { status: "error", result: message });
     }
   }
 
@@ -718,16 +777,38 @@ export async function placeKalshiVsPolymarketFastTrack({
     }
   }
 
+  const appendFunctionSheets = () => {
+    if (!duplicateRerun?.sourceBlocks?.length) return;
+    try {
+      canvas?.appendCalculationSheetsFromDuplicateRerun?.(duplicateRerun.sourceBlocks, {
+        extraPlaced: stage.sheets || [],
+        ...(pageId ? { pageId } : {}),
+      });
+    } catch {
+      /* optional handoff */
+    }
+  };
+
   if (!sheetCount) {
     reporter.fail("pull", "Nothing to place — joins returned empty sheets.");
+    appendFunctionSheets();
+    reporter.finish();
     return;
   }
   reporter.succeed("pull", {
     result: `${sheetCount.toLocaleString()} ${sheetCount === 1 ? "sheet" : "sheets"}`,
   });
 
+  // Remap Function sheets as soon as pull finishes — do not wait on settle/charts.
+  // Progressive Place can leave settle pending while trades are already visible.
+  appendFunctionSheets();
+
   reporter.start("place");
-  await stage.settle();
+  try {
+    await stage.settle();
+  } catch {
+    /* charts optional — Function already remapped */
+  }
   const placed = stage.sheets || [];
   canvas?.registerTables?.(
     placed.map((sheet) => ({
@@ -751,6 +832,8 @@ export async function placeKalshiVsPolymarketFastTrack({
       },
     })),
   );
+  // Retry remap after settle (idempotent) so title maps see final sheet titles.
+  appendFunctionSheets();
   canvas?.startRealtimeMode?.(pageId || undefined);
   const titled = [kalshiMeta?.title || kalshiMeta?.ticker, polyPick?.title].filter(Boolean).join(" vs ");
   // Only auto-name when the project is still Untitled; never overwrite a user-set title.
@@ -768,5 +851,23 @@ export async function placeKalshiVsPolymarketFastTrack({
   reporter.succeed("place", {
     result: `${sheetCount.toLocaleString()} half-width sheets on this tab · live mode on`,
   });
+
+  // Ensure the Duplicate blank tab (or the page Place wrote to) is what the user sees.
+  const focusTabId = pinnedTabId || tabIdFromPage(pageId);
+  const focusSheetId = placed.find((sheet) => sheet?.table === "trades" || sheet?.table === "getTradesByMarket")?.id || placed[0]?.id || "";
+  if (focusTabId && typeof canvas?.requestTab === "function") {
+    try {
+      canvas.requestTab(focusTabId, focusSheetId || undefined, { realtimeLeave: "keep" });
+    } catch {
+      /* navigation optional */
+    }
+  }
+
+  try {
+    await canvas?.saveNow?.();
+  } catch {
+    /* persist best-effort so reload keeps trades + Function */
+  }
+
   reporter.finish();
 }

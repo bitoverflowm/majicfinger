@@ -180,6 +180,7 @@ async function pullKalshiRecentLive(kalshiMeta, limit, onProgress, range = {}) {
   const rows = [];
   let cursor = "";
   while (rows.length < limit) {
+    if (cursor) await wait(120);
     const params = new URLSearchParams({
       ticker,
       limit: String(Math.min(LIVE_PAGE, limit - rows.length)),

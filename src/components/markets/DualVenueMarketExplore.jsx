@@ -13,6 +13,7 @@ import { MarketBrowseCalendar } from "@/components/terminals/holder/browse/marke
 import { MarketBrowseCards } from "@/components/terminals/holder/browse/marketBrowseCards";
 import { MarketBrowseTable } from "@/components/terminals/holder/browse/marketBrowseTable";
 import { dualVenueMarketKey } from "@/lib/markets/dualVenueExplore";
+import { fetchDualVenueExploreCached } from "@/lib/markets/dualVenueExploreClientCache";
 import {
   CATEGORIES,
   EXPLORE_FEEDS,
@@ -123,22 +124,42 @@ export function DualVenueMarketExplore({
         });
         const cat = normalizeCategory(category);
         if (cat) params.set("category", cat);
-        const res = await fetch(`/api/integrations/markets/explore?${params}`, {
-          credentials: "same-origin",
-          headers: { Accept: "application/json" },
+        const body = await fetchDualVenueExploreCached(params, {
           signal,
+          fetcher: async (fetchSignal) => {
+            const res = await fetch(`/api/integrations/markets/explore?${params}`, {
+              credentials: "same-origin",
+              headers: { Accept: "application/json" },
+              // Shared cache fetch must not die with one dialog mount's abort.
+              ...(fetchSignal ? { signal: fetchSignal } : {}),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              const err = new Error(
+                typeof json?.error === "string" ? json.error : "Could not load markets",
+              );
+              err.status = res.status;
+              throw err;
+            }
+            return json;
+          },
         });
-        const body = await res.json().catch(() => ({}));
         if (signal?.aborted) return;
-        if (!res.ok) {
-          throw new Error(typeof body?.error === "string" ? body.error : "Could not load markets");
+        const nextMarkets = Array.isArray(body?.markets) ? body.markets : [];
+        setMarkets(nextMarkets);
+        // Empty soft-success (both venue halves failed) — surface retry, don't look "loaded empty".
+        if (!nextMarkets.length) {
+          setError("No markets for this feed yet — try again.");
         }
-        setMarkets(Array.isArray(body?.markets) ? body.markets : []);
         setResetKey((value) => value + 1);
       } catch (err) {
         if (signal?.aborted || err?.name === "AbortError") return;
-        setMarkets([]);
-        setError(err instanceof Error ? err.message : "Could not load markets");
+        const message = err instanceof Error ? err.message : "Could not load markets";
+        setError(message);
+        // Keep the last good list on rate limits so explore does not suddenly blank.
+        if (!/too many requests|rate.?limit|429/i.test(message)) {
+          setMarkets([]);
+        }
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
@@ -194,8 +215,11 @@ export function DualVenueMarketExplore({
         setResetKey((value) => value + 1);
       } catch (err) {
         if (ac.signal.aborted || err?.name === "AbortError" || mySeq !== searchSeq.current) return;
-        setSearchMarkets([]);
-        setSearchError(err instanceof Error ? err.message : "Search failed");
+        const message = err instanceof Error ? err.message : "Search failed";
+        setSearchError(message);
+        if (!/too many requests|rate.?limit|429/i.test(message)) {
+          setSearchMarkets([]);
+        }
       } finally {
         if (mySeq === searchSeq.current) setSearchLoading(false);
       }
