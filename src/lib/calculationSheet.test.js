@@ -13,6 +13,8 @@ import {
   insertFormulaSnippet,
   isCalculationSheet,
   isEquationDraft,
+  offsetFormulaReferences,
+  remapPastedFormulaValues,
   shouldCommitFormulaOnBlur,
 } from "@/lib/calculationSheet.js";
 
@@ -212,6 +214,83 @@ assert.equal(twoTrades[1].id, "poly-2");
 assert.equal(
   formulaToStableIds("=SUM(Trades!Size)+SUM('Trades 2'!Size)", twoTrades),
   "=SUM(#poly-1!#size)+SUM(#poly-2!#size)",
+);
+
+// Relative paste: copy C1 `=B1` → paste C2 shifts row (B1→B2); column stays B.
+assert.equal(
+  offsetFormulaReferences("=B1", {
+    rowDelta: 1,
+    colDelta: 0,
+    sheets,
+    sheetId: calc.id,
+  }),
+  "=#col-1[2]",
+);
+assert.equal(
+  offsetFormulaReferences("=#col-1[1]", {
+    rowDelta: 1,
+    colDelta: 0,
+    sheets,
+    sheetId: calc.id,
+  }),
+  "=#col-1[2]",
+);
+// Horizontal: C1 `=B1` → D1 shifts column (B→C); row stays 1.
+assert.equal(
+  offsetFormulaReferences("=B1", {
+    rowDelta: 0,
+    colDelta: 1,
+    sheets,
+    sheetId: calc.id,
+  }),
+  "=#col-2[1]",
+);
+// Cross-sheet id refs keep `#sheetId` and only shift the cell address.
+assert.equal(
+  offsetFormulaReferences("=#sheet-poly!#size[1]", {
+    rowDelta: 2,
+    colDelta: 0,
+    sheets: polySheets,
+    sheetId: calc.id,
+  }),
+  "=#sheet-poly!#size[3]",
+);
+// Column-only refs ignore row deltas; col deltas remaps the column id.
+assert.equal(
+  offsetFormulaReferences("=SUM(B)", {
+    rowDelta: 3,
+    colDelta: 0,
+    sheets,
+    sheetId: calc.id,
+  }),
+  "=SUM(#col-1)",
+);
+assert.equal(
+  offsetFormulaReferences("=SUM(B)", {
+    rowDelta: 0,
+    colDelta: 1,
+    sheets,
+    sheetId: calc.id,
+  }),
+  "=SUM(#col-2)",
+);
+assert.equal(
+  offsetFormulaReferences("=B1", {
+    rowDelta: -1,
+    colDelta: 0,
+    sheets,
+    sheetId: calc.id,
+  }),
+  "=#REF!",
+);
+assert.deepEqual(
+  remapPastedFormulaValues([["=B1", "hello"], ["=#col-0[1]"]], {
+    rowDelta: 1,
+    colDelta: 0,
+    sheets,
+    sheetId: calc.id,
+  }),
+  [["=#col-1[2]", "hello"], ["=#col-0[2]"]],
 );
 
 console.log("calculationSheet.test.js ok");

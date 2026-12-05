@@ -253,7 +253,7 @@ function resolveColumnAt(input, index, columns) {
  * Keeps string literals intact. Used for display ↔ stable id mapping.
  * @param {string} formula
  * @param {Array<{ id?: string, title?: string, alias?: string, columns?: Array<{ id?: string, title?: string }> }>} sheets
- * @param {(hit: { sheet: object | null, column: object, row: number | null, sameSheet: boolean }) => string} formatRef
+ * @param {(hit: { sheet: object | null, column: object, colIndex: number, row: number | null, sameSheet: boolean }) => string} formatRef
  * @param {{ sheetId?: string }} [options]
  */
 export function mapFormulaReferences(formula, sheets, formatRef, options = {}) {
@@ -283,6 +283,7 @@ export function mapFormulaReferences(formula, sheets, formatRef, options = {}) {
       out += formatRef({
         sheet: sheetHit.sheet,
         column: columnHit.column,
+        colIndex: columnHit.colIndex,
         row: cell.row,
         sameSheet: false,
       });
@@ -294,6 +295,7 @@ export function mapFormulaReferences(formula, sheets, formatRef, options = {}) {
       out += formatRef({
         sheet: self,
         column: columnHit.column,
+        colIndex: columnHit.colIndex,
         row: cell.row,
         sameSheet: true,
       });
@@ -304,6 +306,86 @@ export function mapFormulaReferences(formula, sheets, formatRef, options = {}) {
     i += 1;
   }
   return out;
+}
+
+/**
+ * Excel/Sheets-style relative paste: shift same- and cross-sheet cell refs by
+ * row/col deltas. Column-only refs (`Size`, `#colId`) shift columns only.
+ * Absolute `$A$1` is not supported yet — refs stay relative by default.
+ * Emits stable `#sheetId!#colId` tokens so Formualizer id refs stay valid.
+ *
+ * @param {string} formula
+ * @param {{
+ *   rowDelta?: number,
+ *   colDelta?: number,
+ *   sheets?: Array<{ id?: string, title?: string, alias?: string, columns?: Array<{ id?: string, title?: string }> }>,
+ *   sheetId?: string,
+ * }} [options]
+ * @returns {string}
+ */
+export function offsetFormulaReferences(formula, options = {}) {
+  const raw = String(formula ?? "");
+  if (!raw.trim().startsWith("=")) return raw;
+  const rowDelta = Number(options.rowDelta) || 0;
+  const colDelta = Number(options.colDelta) || 0;
+  if (!rowDelta && !colDelta) return raw;
+  const sheets = Array.isArray(options.sheets) ? options.sheets : [];
+
+  return mapFormulaReferences(
+    raw,
+    sheets,
+    ({ sheet, column, colIndex, row, sameSheet }) => {
+      const pool = Array.isArray(sheet?.columns) ? sheet.columns : [];
+      const fromIndex = Number.isInteger(colIndex)
+        ? colIndex
+        : pool.findIndex((item) => String(item?.id || "") === String(column?.id || ""));
+      const nextColIndex = fromIndex + colDelta;
+      const nextRow = row == null ? null : row + rowDelta;
+
+      if (nextRow != null && nextRow < 1) return "#REF!";
+      if (fromIndex < 0 || nextColIndex < 0 || nextColIndex >= pool.length) return "#REF!";
+
+      const nextColumn = pool[nextColIndex] || column;
+      return formulaReferenceStable({
+        column: nextColumn,
+        row: nextRow,
+        sheetId: sheet?.id,
+        sameSheet: sameSheet || !sheet?.id,
+      });
+    },
+    { sheetId: options.sheetId },
+  );
+}
+
+/**
+ * Remap a Glide paste grid of formula/literal strings by a copy→paste origin delta.
+ * Non-formula cells pass through unchanged.
+ *
+ * @param {readonly (readonly string[])[]} values
+ * @param {{
+ *   rowDelta?: number,
+ *   colDelta?: number,
+ *   sheets?: Array<object>,
+ *   sheetId?: string,
+ * }} [options]
+ * @returns {string[][]}
+ */
+export function remapPastedFormulaValues(values, options = {}) {
+  const rows = Array.isArray(values) ? values : [];
+  const rowDelta = Number(options.rowDelta) || 0;
+  const colDelta = Number(options.colDelta) || 0;
+  return rows.map((line) =>
+    (Array.isArray(line) ? line : []).map((cell) => {
+      const text = String(cell ?? "");
+      if (!text.trim().startsWith("=") || (!rowDelta && !colDelta)) return text;
+      return offsetFormulaReferences(text, {
+        rowDelta,
+        colDelta,
+        sheets: options.sheets,
+        sheetId: options.sheetId,
+      });
+    }),
+  );
 }
 
 /** Persist formula-bar text as stable `#sheetId!#colId` refs. */

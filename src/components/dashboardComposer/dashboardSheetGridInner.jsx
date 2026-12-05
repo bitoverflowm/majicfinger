@@ -23,6 +23,7 @@ import {
   insertFormulaSnippet,
   isCalculationSheet,
   isEquationDraft,
+  remapPastedFormulaValues,
   shouldCommitFormulaOnBlur,
 } from "@/lib/calculationSheet";
 import {
@@ -129,6 +130,8 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const formulaBarTextRef = useRef("");
   /** Cell the formula bar is editing — never follows pick-target selection. */
   const formulaAnchorRef = useRef(null);
+  /** Last in-grid copy: origin top-left + raw values for Excel-style relative paste. */
+  const formulaCopyRef = useRef(null);
   const lastSessionFocusTokenRef = useRef(0);
   const [gridSelection, setGridSelection] = useState(emptySelection);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -686,6 +689,210 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     [cells, columns, fullSheet, onChange, records, resolveFormulaModesPatch, toStableFormula],
   );
 
+  /** Batch paste writes so multi-cell remaps do not clobber each other via stale state. */
+  const writeStoredCellsBatch = useCallback(
+    (edits) => {
+      const list = Array.isArray(edits) ? edits : [];
+      if (!list.length) return;
+      /** @type {{ col: number, row: number } | null} */
+      let livePrompt = null;
+      let modesAcc = block?.formulaModes;
+      let modesChanged = false;
+
+      const applyModesForCell = (col, row, value) => {
+        if (!isSheetFormulaRuntimeEnabled() || !formulaDisplayCutover) return;
+        const choice = resolveFormulaRecalcModeChoice({
+          formula: String(value ?? "").trim(),
+          existingMode: modesAcc?.[`${col},${row}`],
+          touchesLiveFeed: formulaTouchesLiveFeed(String(value ?? "").trim(), liveFeedSheetTitles),
+        });
+        if (choice.action === "clear") {
+          modesAcc = setCellFormulaRecalcMode(modesAcc, col, row, null);
+          modesChanged = true;
+          return;
+        }
+        if (choice.action === "prompt") {
+          if (!livePrompt) livePrompt = { col, row };
+          return;
+        }
+        modesAcc = setCellFormulaRecalcMode(
+          modesAcc,
+          col,
+          row,
+          choice.mode || FORMULA_RECALC_LIVE,
+        );
+        modesChanged = true;
+      };
+
+      if (fullSheet) {
+        for (const edit of list) {
+          const col = edit?.col;
+          const row = edit?.row;
+          if (!Number.isInteger(col) || !Number.isInteger(row)) continue;
+          const raw = String(edit?.text ?? "");
+          const value = isEquationDraft(raw) ? toStableFormula(raw) : raw;
+          const line = fullSheet.rows[row];
+          if (line) line[col] = value;
+          applyModesForCell(col, row, value);
+        }
+        if (modesChanged) onChange?.({ formulaModes: modesAcc });
+        if (livePrompt) setLiveFeedPrompt(livePrompt);
+        return;
+      }
+      if (records) {
+        const next = records.slice();
+        for (const edit of list) {
+          const col = edit?.col;
+          const row = edit?.row;
+          if (!Number.isInteger(col) || !Number.isInteger(row)) continue;
+          const column = columns[col];
+          const id = String(column?.id || "").trim();
+          if (!id) continue;
+          const raw = String(edit?.text ?? "");
+          const value = isEquationDraft(raw) ? toStableFormula(raw) : raw;
+          while (next.length <= row) next.push({});
+          const record = { ...(next[row] || {}) };
+          if (!value) delete record[id];
+          else if (column?.type === "number" && !value.trim().startsWith("=")) {
+            const parsed = parseVisualNumber(value);
+            record[id] = parsed == null ? value : parsed;
+          } else if (column?.type === "boolean" && !value.trim().startsWith("=")) {
+            record[id] = /^(yes|true)$/i.test(value);
+          } else record[id] = value;
+          next[row] = record;
+          applyModesForCell(col, row, value);
+        }
+        onChange?.({
+          records: next,
+          ...(modesChanged ? { formulaModes: modesAcc } : {}),
+        });
+        if (livePrompt) setLiveFeedPrompt(livePrompt);
+        return;
+      }
+      const next = { ...(cells || {}) };
+      for (const edit of list) {
+        const col = edit?.col;
+        const row = edit?.row;
+        if (!Number.isInteger(col) || !Number.isInteger(row)) continue;
+        const raw = String(edit?.text ?? "");
+        const value = isEquationDraft(raw) ? toStableFormula(raw) : raw;
+        const key = `${col},${row}`;
+        if (value) next[key] = value;
+        else delete next[key];
+        applyModesForCell(col, row, value);
+      }
+      onChange?.({
+        cells: next,
+        ...(modesChanged ? { formulaModes: modesAcc } : {}),
+      });
+      if (livePrompt) setLiveFeedPrompt(livePrompt);
+    },
+    [
+      block?.formulaModes,
+      cells,
+      columns,
+      formulaDisplayCutover,
+      fullSheet,
+      liveFeedSheetTitles,
+      onChange,
+      records,
+      toStableFormula,
+    ],
+  );
+
+  const captureFormulaCopy = useCallback(() => {
+    if (!formulasEnabled || readOnly) return;
+    const range = gridSelection?.current?.range;
+    if (!range || !Number.isInteger(range.x) || !Number.isInteger(range.y)) return;
+    const width = Math.max(1, Number(range.width) || 1);
+    const height = Math.max(1, Number(range.height) || 1);
+    /** @type {string[][]} */
+    const values = [];
+    for (let r = 0; r < height; r += 1) {
+      /** @type {string[]} */
+      const line = [];
+      for (let c = 0; c < width; c += 1) {
+        line.push(readStoredCell(range.x + c, range.y + r));
+      }
+      values.push(line);
+    }
+    formulaCopyRef.current = {
+      sheetId: String(block?.id || ""),
+      col: range.x,
+      row: range.y,
+      values,
+    };
+  }, [block?.id, formulasEnabled, gridSelection, readOnly, readStoredCell]);
+
+  const onPasteFormulas = useCallback(
+    (target, values) => {
+      if (readOnly || !formulasEnabled) return false;
+      const targetCol = Array.isArray(target) ? target[0] : null;
+      const targetRow = Array.isArray(target) ? target[1] : null;
+      if (!Number.isInteger(targetCol) || !Number.isInteger(targetRow)) return false;
+
+      const snapshot = formulaCopyRef.current;
+      const pasted = Array.isArray(values) ? values : [];
+      let rowDelta = 0;
+      let colDelta = 0;
+      let applyRelative = false;
+      if (
+        snapshot &&
+        Array.isArray(snapshot.values) &&
+        snapshot.values.length === pasted.length &&
+        snapshot.values.every(
+          (line, index) =>
+            Array.isArray(line) &&
+            Array.isArray(pasted[index]) &&
+            line.length === pasted[index].length &&
+            line.every((cell, cellIndex) => String(cell ?? "") === String(pasted[index][cellIndex] ?? "")),
+        )
+      ) {
+        colDelta = targetCol - snapshot.col;
+        rowDelta = targetRow - snapshot.row;
+        applyRelative = Boolean(colDelta || rowDelta);
+      }
+
+      const remapped = applyRelative
+        ? remapPastedFormulaValues(pasted, {
+            rowDelta,
+            colDelta,
+            sheets: workbookSheets,
+            sheetId: block?.id,
+          })
+        : pasted.map((line) => (Array.isArray(line) ? line.map((cell) => String(cell ?? "")) : []));
+
+      /** @type {{ col: number, row: number, text: string }[]} */
+      const edits = [];
+      for (let r = 0; r < remapped.length; r += 1) {
+        const line = remapped[r] || [];
+        for (let c = 0; c < line.length; c += 1) {
+          const col = targetCol + c;
+          const row = targetRow + r;
+          if (col < 0 || col >= columns.length || row < 0) continue;
+          edits.push({ col, row, text: String(line[c] ?? "") });
+        }
+      }
+      if (!edits.length) return false;
+      writeStoredCellsBatch(edits);
+      const first = edits[0];
+      if (first) {
+        setFormulaBarText(String(first.text ?? ""));
+        setFormulaCaret(String(first.text ?? "").length);
+      }
+      // Handled — skip Glide's per-cell onCellEdited (avoids stale multi-write).
+      return false;
+    },
+    [
+      block?.id,
+      columns.length,
+      formulasEnabled,
+      readOnly,
+      workbookSheets,
+      writeStoredCellsBatch,
+    ],
+  );
+
   const applyLiveFeedMode = useCallback(
     (mode) => {
       const pending = liveFeedPrompt;
@@ -1059,6 +1266,14 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         cancelFormulaBar();
         return;
       }
+      // Snapshot copy origin before Glide fills the clipboard (relative paste).
+      if (
+        (event.key === "c" || event.key === "C" || event.key === "x" || event.key === "X") &&
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey
+      ) {
+        captureFormulaCopy();
+      }
       // Route `=` into the formula bar so equation mode + click-as-pointer start;
       // otherwise Glide editOnType opens an overlay that never owns formulaSession.
       if (
@@ -1085,6 +1300,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     },
     [
       cancelFormulaBar,
+      captureFormulaCopy,
       formulaBarFocused,
       formulasEnabled,
       hasSelectedCell,
@@ -1370,6 +1586,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
             rows={rows}
             getCellContent={getCellContent}
             onCellEdited={readOnly ? undefined : onCellEdited}
+            onPaste={readOnly || !formulasEnabled ? undefined : onPasteFormulas}
             onHeaderClicked={!readOnly || foreignPick || pickActive ? onHeaderClicked : undefined}
             onCellClicked={!readOnly || foreignPick || pickActive ? onCellClicked : undefined}
             onKeyDown={formulasEnabled ? onGridKeyDown : undefined}
