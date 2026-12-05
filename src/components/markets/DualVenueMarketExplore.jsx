@@ -137,8 +137,12 @@ export function DualVenueMarketExplore({
         setResetKey((value) => value + 1);
       } catch (err) {
         if (signal?.aborted || err?.name === "AbortError") return;
-        setMarkets([]);
-        setError(err instanceof Error ? err.message : "Could not load markets");
+        const message = err instanceof Error ? err.message : "Could not load markets";
+        setError(message);
+        // Keep the last good list on rate limits so explore does not suddenly blank.
+        if (!/too many requests|rate.?limit|429/i.test(message)) {
+          setMarkets([]);
+        }
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
@@ -194,8 +198,11 @@ export function DualVenueMarketExplore({
         setResetKey((value) => value + 1);
       } catch (err) {
         if (ac.signal.aborted || err?.name === "AbortError" || mySeq !== searchSeq.current) return;
-        setSearchMarkets([]);
-        setSearchError(err instanceof Error ? err.message : "Search failed");
+        const message = err instanceof Error ? err.message : "Search failed";
+        setSearchError(message);
+        if (!/too many requests|rate.?limit|429/i.test(message)) {
+          setSearchMarkets([]);
+        }
       } finally {
         if (mySeq === searchSeq.current) setSearchLoading(false);
       }

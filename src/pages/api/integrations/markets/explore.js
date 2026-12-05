@@ -34,7 +34,8 @@ export default async function handler(req, res) {
   if (
     rejectIfAnonymousRateLimited(req, res, {
       keyPrefix: "markets-dual-explore",
-      max: 30,
+      // Feed/category chips remount often; 30/min blanked local + busy sessions.
+      max: 90,
       windowMs: 60_000,
     })
   ) {
