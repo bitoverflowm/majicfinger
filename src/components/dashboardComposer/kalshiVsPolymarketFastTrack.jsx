@@ -1205,11 +1205,11 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
       if (sourceVenue === "polymarket" && polyOutcomes(seed).length > 1 && !polyOutcome) return false;
       return Boolean(selectedMatch);
     }
-    if (step === "rules") return Boolean(selectedMatch);
+    if (step === "rules") return Boolean(selectedMatch) && !rulesLoading;
     if (step === "pull") return joinIds.size > 0;
     if (step === "place") return Boolean(selectedMatch && seed);
     return false;
-  }, [joinIds, polyOutcome, seed, selectedMatch, sourceVenue, step]);
+  }, [joinIds, polyOutcome, rulesLoading, seed, selectedMatch, sourceVenue, step]);
 
   const goNext = () => {
     const index = STEPS.findIndex((row) => row.id === step);
@@ -1223,39 +1223,56 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     setStep(STEPS[index - 1].id);
   };
 
-  const placeOnDashboard = useCallback(() => {
-    if (!canvas?.revealRunSheets || !seed || !selectedMatch || !sourceVenue) return;
-    if (!joinIds.size) return;
-    setPlacing(true);
-    stayOnBlankCanvasForKalshiVsPolymarket(ctx);
-    // Duplicate → Rerun: snap back onto the blank copy tab before Place starts writing.
-    const pending = peekKalshiVsPolymarketDuplicateRerun();
-    const targetTabId = String(pending?.targetTabId || "").trim();
-    if (targetTabId && typeof canvas?.requestTab === "function") {
-      canvas.requestTab(targetTabId, undefined, { realtimeLeave: "keep" });
-    }
-    const accountId = String(ctx?.user?._id || ctx?.user?.id || "").trim();
-    void placeKalshiVsPolymarketFastTrack({
-      canvas,
-      sourceVenue,
-      seed,
-      match: selectedMatch,
-      joinIds,
-      polyOutcome,
-      accountId,
-      close: () => {
-        stayOnBlankCanvasForKalshiVsPolymarket(ctx);
+  const placeOnDashboard = useCallback(
+    (joinOverride = null) => {
+      if (!canvas?.revealRunSheets || !seed || !selectedMatch || !sourceVenue) return;
+      const joins =
+        joinOverride instanceof Set
+          ? joinOverride
+          : Array.isArray(joinOverride)
+            ? new Set(joinOverride)
+            : joinIds;
+      if (!joins.size) return;
+      setJoinIds(joins);
+      setPlacing(true);
+      setStep("place");
+      stayOnBlankCanvasForKalshiVsPolymarket(ctx);
+      // Duplicate → Rerun: snap back onto the blank copy tab before Place starts writing.
+      const pending = peekKalshiVsPolymarketDuplicateRerun();
+      const targetTabId = String(pending?.targetTabId || "").trim();
+      if (targetTabId && typeof canvas?.requestTab === "function") {
+        canvas.requestTab(targetTabId, undefined, { realtimeLeave: "keep" });
+      }
+      const accountId = String(ctx?.user?._id || ctx?.user?.id || "").trim();
+      void placeKalshiVsPolymarketFastTrack({
+        canvas,
+        sourceVenue,
+        seed,
+        match: selectedMatch,
+        joinIds: joins,
+        polyOutcome,
+        accountId,
+        close: () => {
+          stayOnBlankCanvasForKalshiVsPolymarket(ctx);
+          setPlacing(false);
+          onOpenChange?.(false);
+        },
+      }).catch(() => {
         setPlacing(false);
-        onOpenChange?.(false);
-      },
-    }).catch(() => {
-      setPlacing(false);
-    });
-  }, [canvas, ctx, joinIds, onOpenChange, polyOutcome, seed, selectedMatch, sourceVenue]);
+      });
+    },
+    [canvas, ctx, joinIds, onOpenChange, polyOutcome, seed, selectedMatch, sourceVenue],
+  );
 
   const onPrimary = () => {
     if (step === "place") {
       placeOnDashboard();
+      return;
+    }
+    // Duplicate → Rerun: after rules accept, skip Pull/Place confirm — auto trades only.
+    if (step === "rules" && peekKalshiVsPolymarketDuplicateRerun()) {
+      const joins = new Set(["trades", "getTradesByMarket"]);
+      placeOnDashboard(joins);
       return;
     }
     goNext();
@@ -1401,7 +1418,13 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
               onClick={onPrimary}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-foreground px-3.5 text-[13px] font-semibold text-background transition-colors hover:bg-foreground/90 disabled:pointer-events-none disabled:opacity-40"
             >
-              {step === "place" ? (placing ? "Placing…" : "Place on dashboard") : "Continue"}
+              {step === "place"
+                ? placing
+                  ? "Placing…"
+                  : "Place on dashboard"
+                : step === "rules" && peekKalshiVsPolymarketDuplicateRerun()
+                  ? "Place trades"
+                  : "Continue"}
               {step !== "place" ? <ArrowRight className="size-3.5" /> : null}
             </button>
           </div>

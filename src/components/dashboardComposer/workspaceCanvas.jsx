@@ -1518,9 +1518,15 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         makeId: newId,
       });
       if (!prepared.length) return false;
+      // Sync refs immediately so Place → saveNow() persists Function sheets before React paints.
       setBlocksByPage((prev) => {
         const list = prev[page] || [];
-        return { ...prev, [page]: [...list, ...prepared] };
+        const next = { ...prev, [page]: [...list, ...prepared] };
+        blocksByPageRef.current = next;
+        if (liveRef.current) {
+          liveRef.current = { ...liveRef.current, blocksByPage: next };
+        }
+        return next;
       });
       if (page === pageIdRef.current) {
         setSelectedId(prepared[0]?.id || null);
