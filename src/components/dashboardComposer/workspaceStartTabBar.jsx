@@ -133,12 +133,15 @@ function StartTabChip({ tab, selected, userId, onSelect, onLastTabDeleted }) {
   const runRerun = () => {
     const blocks = typeof canvas?.blocksForTab === "function" ? canvas.blocksForTab(tab.id) : sourceBlocks;
     const preferredJoinIds = joinIdsFromKalshiVsPolymarketBlocks(blocks);
+    // Blank target tab — Place fills structure; Function sheets append after approve.
+    const copy = insertTabCopy({ blank: true, copyTerminal: false });
+    // Pin Place/reveal to this tab id so a mid-pull active-tab drift cannot leave
+    // Kalshi/Poly sheets (and remapped Function formulas) on a different page.
     armKalshiVsPolymarketDuplicateRerun({
       sourceBlocks: blocks,
       preferredJoinIds,
+      targetTabId: copy.id,
     });
-    // Blank target tab — Place fills structure; Function sheets append after approve.
-    const copy = insertTabCopy({ blank: true, copyTerminal: false });
     // Must land on the blank tab before Place. The realtime leave dialog (z-700)
     // stacks over Kalshi vs Polymarket (z-560); "Keep running" was dismissing Place
     // and leaving an empty tab with the armed handoff cleared.

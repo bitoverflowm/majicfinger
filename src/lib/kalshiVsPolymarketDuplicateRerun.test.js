@@ -3,6 +3,7 @@ import {
   armKalshiVsPolymarketDuplicateRerun,
   clearKalshiVsPolymarketDuplicateRerun,
   peekKalshiVsPolymarketDuplicateRerun,
+  resolveKalshiVsPolymarketPlacePageId,
   takeKalshiVsPolymarketDuplicateRerun,
 } from "./kalshiVsPolymarketDuplicateRerun.js";
 
@@ -10,22 +11,44 @@ clearKalshiVsPolymarketDuplicateRerun();
 
 {
   armKalshiVsPolymarketDuplicateRerun({
-    sourceBlocks: [{ id: "fn-1", type: "sheet" }],
+    sourceBlocks: [{ id: "calc-1", role: "calculation" }],
     preferredJoinIds: ["trades", "getTradesByMarket"],
+    targetTabId: "tab-mxagd45u-68xnz",
   });
   const peeked = peekKalshiVsPolymarketDuplicateRerun();
-  assert.ok(peeked, "armed handoff is peekable while Place/Rerun is open");
+  assert.ok(peeked);
   assert.equal(peeked.preferredJoinIds.length, 2);
+  assert.equal(peeked.targetTabId, "tab-mxagd45u-68xnz");
   assert.equal(peekKalshiVsPolymarketDuplicateRerun(), peeked, "peek is non-destructive");
   const taken = takeKalshiVsPolymarketDuplicateRerun();
-  assert.equal(taken, peeked);
+  assert.equal(taken?.targetTabId, "tab-mxagd45u-68xnz");
   assert.equal(peekKalshiVsPolymarketDuplicateRerun(), null, "take clears armed handoff");
 }
 
 {
-  armKalshiVsPolymarketDuplicateRerun({ sourceBlocks: [{ id: "a" }], preferredJoinIds: ["trades"] });
+  armKalshiVsPolymarketDuplicateRerun({
+    sourceBlocks: [{ id: "a" }],
+    preferredJoinIds: ["trades"],
+    targetTabId: "tab-mxacy7a8-kt4g8",
+  });
   clearKalshiVsPolymarketDuplicateRerun();
   assert.equal(peekKalshiVsPolymarketDuplicateRerun(), null, "clear drops armed handoff on cancel");
+}
+
+{
+  // Armed Duplicate blank tab wins over a drifted active page (the blank-canvas bug).
+  const pageId = resolveKalshiVsPolymarketPlacePageId(
+    { targetTabId: "tab-mxagd45u-68xnz" },
+    { pageId: "welcome:tab-mxacy7a8-kt4g8", getPageId: () => "welcome:tab-mxacy7a8-kt4g8" },
+  );
+  assert.equal(pageId, "welcome:tab-mxagd45u-68xnz");
+  assert.equal(
+    resolveKalshiVsPolymarketPlacePageId(null, {
+      pageId: "stale",
+      getPageId: () => "welcome:tab-live",
+    }),
+    "welcome:tab-live",
+  );
 }
 
 console.log("kalshiVsPolymarketDuplicateRerun.test.js: ok");

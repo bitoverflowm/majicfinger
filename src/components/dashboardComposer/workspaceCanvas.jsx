@@ -1495,7 +1495,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const appendCalculationSheetsFromDuplicateRerun = useCallback(
     (sourceBlocks, options = {}) => {
       if (readOnly) return false;
-      const page = pageIdRef.current;
+      const page = String(options.pageId || "").trim() || pageIdRef.current;
+      if (!page) return false;
       const onPage = Array.isArray(blocksByPageRef.current[page]) ? blocksByPageRef.current[page] : [];
       const extra = Array.isArray(options.extraPlaced) ? options.extraPlaced : [];
       const byId = new Map();
@@ -1513,7 +1514,11 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         const list = prev[page] || [];
         return { ...prev, [page]: [...list, ...prepared] };
       });
-      setSelectedId(prepared[0]?.id || null);
+      if (page === pageIdRef.current) {
+        setSelectedId(prepared[0]?.id || null);
+      } else if (prepared[0]?.id) {
+        pendingSelectRef.current = prepared[0].id;
+      }
       return true;
     },
     [readOnly],

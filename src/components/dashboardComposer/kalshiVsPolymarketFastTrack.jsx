@@ -1212,6 +1212,12 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     if (!joinIds.size) return;
     setPlacing(true);
     stayOnBlankCanvasForKalshiVsPolymarket(ctx);
+    // Duplicate → Rerun: snap back onto the blank copy tab before Place starts writing.
+    const pending = peekKalshiVsPolymarketDuplicateRerun();
+    const targetTabId = String(pending?.targetTabId || "").trim();
+    if (targetTabId && typeof canvas?.requestTab === "function") {
+      canvas.requestTab(targetTabId, undefined, { realtimeLeave: "keep" });
+    }
     const accountId = String(ctx?.user?._id || ctx?.user?.id || "").trim();
     void placeKalshiVsPolymarketFastTrack({
       canvas,

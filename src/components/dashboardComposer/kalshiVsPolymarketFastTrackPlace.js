@@ -40,8 +40,11 @@ import {
 } from "@/components/dashboardComposer/crossVenueOutcomeAlign";
 import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
-import { isUntitledDashboardName } from "@/lib/workspaceDashboardDocument";
-import { takeKalshiVsPolymarketDuplicateRerun } from "@/lib/kalshiVsPolymarketDuplicateRerun";
+import { isUntitledDashboardName, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
+import {
+  resolveKalshiVsPolymarketPlacePageId,
+  takeKalshiVsPolymarketDuplicateRerun,
+} from "@/lib/kalshiVsPolymarketDuplicateRerun";
 
 const CHART_PROBE_ROWS = 200;
 const PREVIEW_ROWS = 50;
@@ -182,13 +185,24 @@ export async function placeKalshiVsPolymarketFastTrack({
   const duplicateRerun = takeKalshiVsPolymarketDuplicateRerun();
 
   const reporter = createRunReporter((feed) => canvas?.reportRun?.(feed));
-  const pageId = canvas?.pageId || "";
-  const occupied = new Set(((canvas?.blocksByPage || {})[pageId] || []).map((block) => block?.id).filter(Boolean));
+  // Pin the canvas page for the whole Place. Duplicate → Rerun arms targetTabId on the
+  // blank copy tab; without that pin, a mid-pull active-tab change (or viewing flip)
+  // makes revealRunSheets write elsewhere and leaves the copy tab empty.
+  const pinnedTabId = String(duplicateRerun?.targetTabId || "").trim();
+  const pageId = resolveKalshiVsPolymarketPlacePageId(duplicateRerun, canvas);
+  const occupied = new Set(
+    ((canvas?.blocksByPage || {})[pageId] || []).map((block) => block?.id).filter(Boolean),
+  );
   const claimed = new Map();
   const claim = (raw) => claimSheetId(raw, occupied, claimed);
 
   const stage = createRunSheetStage({
-    reveal: (list, extra) => canvas?.revealRunSheets?.(list, { ...extra, layout: PLACE_LAYOUT }),
+    reveal: (list, extra) =>
+      canvas?.revealRunSheets?.(list, {
+        ...extra,
+        layout: PLACE_LAYOUT,
+        ...(pageId ? { pageId } : {}),
+      }),
     opensChart: (sheet) =>
       chartSpecsForSheet({
         ...sheet,
@@ -778,9 +792,21 @@ export async function placeKalshiVsPolymarketFastTrack({
     try {
       canvas?.appendCalculationSheetsFromDuplicateRerun?.(duplicateRerun.sourceBlocks, {
         extraPlaced: placed,
+        ...(pageId ? { pageId } : {}),
       });
     } catch {
       /* optional handoff */
+    }
+  }
+
+  // Ensure the Duplicate blank tab (or the page Place wrote to) is what the user sees.
+  const focusTabId = pinnedTabId || tabIdFromPage(pageId);
+  const focusSheetId = placed[0]?.id || "";
+  if (focusTabId && typeof canvas?.requestTab === "function") {
+    try {
+      canvas.requestTab(focusTabId, focusSheetId || undefined, { realtimeLeave: "keep" });
+    } catch {
+      /* navigation optional */
     }
   }
 
