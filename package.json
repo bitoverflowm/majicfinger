@@ -18,6 +18,7 @@
     "test:sheet-formula-display": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.display.test.js",
     "test:sheet-formula-names": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.names.test.js",
     "test:sheet-formula-live": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.live.test.js",
+    "test:sheet-formula-normalize": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.normalize.test.js",
     "test:mcp-sheet-formulas": "node --import ./scripts/register-alias.mjs ./src/lib/mcp/sheetFormulas.test.js",
     "backfill:chart-bundles": "node --import ./scripts/register-alias.mjs ./scripts/backfill-published-chart-bundles.mjs",
     "stripe:reconcile": "node scripts/reconcile-stripe-entitlements.cjs",

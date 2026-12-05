@@ -5,6 +5,8 @@
  * `evaluateColumnFormula` later without changing the sheet UI.
  */
 
+import { parseFormulaNumber } from "@/lib/sheetFormulaRuntime/normalize.js";
+
 export const FORMULA_FUNCTIONS = [
   { name: "SUM", format: "SUM(value1, value2, ...)", description: "Adds every value you list.", category: "Math" },
   { name: "AVERAGE", format: "AVERAGE(value1, value2, ...)", description: "Average of the values you list.", category: "Math" },
@@ -98,14 +100,13 @@ const KEYWORDS = new Set(["WHERE", "AND"]);
 function formulaValue(column, raw) {
   if (raw == null || raw === "") return null;
   if (column?.type === "boolean") return raw === true || raw === "true" || raw === "True" ? 1 : 0;
+  // Prefer raw JSON numbers; never coerce compact display (`381.21K`) into math.
   if (column?.type === "number" || column?.scale === "cents" || typeof raw === "number") {
-    const n = Number(raw);
-    return Number.isFinite(n) ? n : null;
+    return parseFormulaNumber(raw);
   }
-  const text = String(raw);
-  const n = Number(text);
-  if (text.trim() !== "" && Number.isFinite(n) && column?.type !== "date") return n;
-  return text;
+  const parsed = parseFormulaNumber(raw);
+  if (parsed != null && column?.type !== "date") return parsed;
+  return String(raw);
 }
 
 function titlesMatch(input, index, title) {
@@ -394,14 +395,13 @@ function parseExpression(tokens) {
 function isNumeric(value) {
   if (value == null || value === "") return true;
   if (typeof value === "number") return Number.isFinite(value);
-  return typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value));
+  return parseFormulaNumber(value) != null;
 }
 
 function asNumber(value) {
-  if (!isNumeric(value)) return 0;
   if (value == null || value === "") return 0;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  const n = parseFormulaNumber(value);
+  return n == null ? 0 : n;
 }
 
 function compare(op, left, right) {

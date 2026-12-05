@@ -30,7 +30,12 @@ export {
   quoteSheetRef,
   excelReferenceText,
 } from "./names.js";
-export { normalizeEngineValue, coerceLycheeCellInput } from "./normalize.js";
+export {
+  normalizeEngineValue,
+  coerceLycheeCellInput,
+  parseFormulaNumber,
+  isCompactDisplayNumber,
+} from "./normalize.js";
 export {
   shadowCompareSheets,
   shadowValuesEqual,

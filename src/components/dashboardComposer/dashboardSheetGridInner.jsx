@@ -761,9 +761,19 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
           : cells?.[`${col},${row}`];
       const rawStored = String(rawValue ?? "");
       const isFormula = rawStored.trim().startsWith("=");
-      // Overlay edits raw `data`; displayData may show evaluated formula results.
-      let data = isFormula ? rawStored : records ? displayCell(rawValue, column) : rawStored;
-      let displayData = data;
+      // Overlay edits raw `data` (full-precision JSON). Compact labels stay in displayData only
+      // so Formualizer / writeback never round via strings like 381.21K.
+      let data = rawStored;
+      let displayData = rawStored;
+      if (!isFormula && records) {
+        data =
+          rawValue == null || rawValue === ""
+            ? ""
+            : typeof rawValue === "number" || typeof rawValue === "boolean"
+              ? String(rawValue)
+              : rawStored;
+        displayData = displayCell(rawValue, column);
+      }
       let themeOverride;
       if (isFormula) {
         const useRuntimeDisplay =

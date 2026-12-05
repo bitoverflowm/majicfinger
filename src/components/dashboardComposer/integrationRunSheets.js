@@ -154,7 +154,14 @@ export function layoutRunSheets(sheets, options = {}) {
     if (!records.length) {
       previewRows.forEach((row, rowIndex) => {
         (sheet.columns || []).forEach((column, columnIndex) => {
-          const text = displayCell(row?.[column.id], column);
+          const value = row?.[column.id];
+          if (value == null || value === "") return;
+          // Keep full-precision numbers in cells for Formualizer / SUM (not compact display).
+          if (typeof value === "number" && Number.isFinite(value)) {
+            cells[`${columnIndex},${rowIndex}`] = value;
+            return;
+          }
+          const text = displayCell(value, column);
           if (text) cells[`${columnIndex},${rowIndex}`] = text;
         });
       });
