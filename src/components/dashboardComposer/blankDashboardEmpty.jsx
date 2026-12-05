@@ -230,7 +230,9 @@ export function WorkspaceTabsLayer({ viewing, navChromeExpanded, connectHome }) 
   // Landing demo: the canvas is always the home view; the picker floats over it from dashBody.
   const landingCanvas = landingDemo && viewing === "connectDataHome";
   const landingConnect = landingCanvas && !!connect?.inlineOpen;
-  const canvasTab = viewing === "welcome" || landingCanvas;
+  // Empty tab bar must stay on the blank-canvas surface — never legacy Connect home guides.
+  const emptyTabsForceCanvas = !landingDemo && tabs.length === 0;
+  const canvasTab = viewing === "welcome" || landingCanvas || emptyTabsForceCanvas;
   // A terminal tab is empty only until its panels are laid out, unless the user cleared it.
   const terminalLayingOut = !!active?.terminal && !active.terminalLayout?.edited;
   // Explore guests never see the blank-dashboard create card (Add sheet / Chart / Integration).

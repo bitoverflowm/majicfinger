@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Copy, MoreVertical, Pencil } from "lucide-react";
 import {
   DropdownMenu,
@@ -16,8 +17,17 @@ import {
 } from "@/components/ui/tooltip";
 import { DestructiveConfirmMenuItem } from "@/components/ui/destructive-confirm-menu-item";
 import { DuplicateTabDialog } from "@/components/dashboardComposer/duplicateTabDialog";
+import { LastTabDeletedDialog } from "@/components/dashboardComposer/lastTabDeletedDialog";
+import { forgetOwnerSheetRecords } from "@/components/dashboardComposer/sheetRecordCache";
+import { PROJECTS_PATH, useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
 import { cn } from "@/lib/utils";
 import { isLandingExploreSurface } from "@/lib/landingDemoExplore";
+import { deleteWorkspaceProject } from "@/lib/workspaceDashboardClient";
+import {
+  clearGuestDemoDashboardStorage,
+  forgetWorkspaceProject,
+  scopedLocalOwner,
+} from "@/lib/workspaceProjectScope";
 import {
   WELCOME_START_TAB_ID,
   duplicateTabName,
@@ -54,7 +64,7 @@ function formatBytes(bytes) {
   return `${value.toFixed(1)} ${units[unit]}`;
 }
 
-function StartTabChip({ tab, selected, userId, onSelect }) {
+function StartTabChip({ tab, selected, userId, onSelect, onLastTabDeleted }) {
   const context = useMyStateV2();
   const canvas = useWorkspaceCanvas();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -177,10 +187,14 @@ function StartTabChip({ tab, selected, userId, onSelect }) {
       .then((bytes) => {
         toast.success(bytes > 0 ? `Successfully deleted ${name}, cleared up ${formatBytes(bytes)}` : `Successfully deleted ${name}`);
       });
-    if (state.activeId === tab.id) {
-      if (neighbor) onSelect?.(neighbor.id);
-      else context?.setViewing?.("connectDataHome");
+    if (!neighbor) {
+      // Last tab: stay on the blank canvas surface and ask Delete project vs New tab.
+      // Never fall through to legacy connectDataHome Import / Integrations / guides.
+      context?.setViewing?.("welcome");
+      onLastTabDeleted?.({ autoFreshTab: !!context?.landingDemo });
+      return;
     }
+    if (state.activeId === tab.id) onSelect?.(neighbor.id);
   };
 
   const rootRef = useRef(null);
@@ -326,10 +340,14 @@ export function WorkspaceStartTabs({ tabsActive, onOpenTabs }) {
   const context = useMyStateV2();
   const canvas = useWorkspaceCanvas();
   const sessionUser = useUser();
+  const project = useWorkspaceProject();
+  const router = useRouter();
   const tabs = Array.isArray(context?.workspaceStartTabs) ? context.workspaceStartTabs : [];
   const activeId = context?.activeWorkspaceStartTabId;
   // Rigid explore loop: never a freeform "+" tab on Historical / Present / Markets / Holders.
   const exploreDemo = !!context?.landingDemo && isLandingExploreSurface(context?.landingDemoSurface);
+  const [lastTabPromptOpen, setLastTabPromptOpen] = useState(false);
+  const [deleteProjectBusy, setDeleteProjectBusy] = useState(false);
 
   const selectTab = (id, options) => {
     if (canvas?.requestTab) {
@@ -340,7 +358,44 @@ export function WorkspaceStartTabs({ tabsActive, onOpenTabs }) {
     onOpenTabs?.();
   };
 
+  /** Empty blank-canvas tab — same UX as "+", never legacy Connect home. */
+  const createFreshBlankTab = () => {
+    const welcomeRemoved = !!context?.welcomeTabRemoved;
+    const tab = {
+      id: newStartTabId(),
+      name: newBlankTabName([]),
+      blank: true,
+    };
+    const next = { welcomeRemoved, tabs: [tab], activeId: tab.id };
+    context?.setWorkspaceStartTabs?.(next.tabs);
+    context?.setWelcomeTabRemoved?.(next.welcomeRemoved);
+    context?.setActiveWorkspaceStartTabId?.(tab.id);
+    context?.setViewing?.("welcome");
+    if (!context?.landingDemo) saveWorkspaceStartTabs(sessionUser?.userId, next);
+    if (canvas?.requestTab) canvas.requestTab(tab.id);
+    else onOpenTabs?.();
+    return tab;
+  };
+
+  const handleNewTabAfterLastDelete = () => {
+    setLastTabPromptOpen(false);
+    createFreshBlankTab();
+  };
+
+  const handleLastTabDeleted = ({ autoFreshTab } = {}) => {
+    if (autoFreshTab) {
+      createFreshBlankTab();
+      setLastTabPromptOpen(false);
+      return;
+    }
+    setLastTabPromptOpen(true);
+  };
+
   const addBlankTab = () => {
+    if (lastTabPromptOpen || tabs.length === 0) {
+      handleNewTabAfterLastDelete();
+      return;
+    }
     const state = {
       welcomeRemoved: !!context?.welcomeTabRemoved,
       tabs,
@@ -363,42 +418,92 @@ export function WorkspaceStartTabs({ tabsActive, onOpenTabs }) {
     onOpenTabs?.();
   };
 
+  const handleDeleteProjectAfterLastDelete = async () => {
+    if (deleteProjectBusy) return;
+    setDeleteProjectBusy(true);
+    const userId = sessionUser?.userId || "local";
+    const projectId = project?.id || "";
+    const scope = project?.scope || "";
+    const owner = scopedLocalOwner(userId, scope) || "local";
+    try {
+      if (projectId) {
+        const removed = await deleteWorkspaceProject(projectId);
+        if (!removed.ok) {
+          toast.error(removed.message || "Could not delete the project.");
+          setDeleteProjectBusy(false);
+          return;
+        }
+        forgetWorkspaceProject(userId, { id: projectId, scope });
+      } else {
+        clearGuestDemoDashboardStorage(owner);
+      }
+      await forgetOwnerSheetRecords(owner);
+      setLastTabPromptOpen(false);
+      toast.success(project?.name ? `Deleted “${project.name}”` : "Deleted project");
+      router.push(PROJECTS_PATH);
+    } catch {
+      toast.error("Could not delete the project.");
+      setDeleteProjectBusy(false);
+    }
+  };
+
+  // Empty tabs must never sit on legacy connectDataHome (Import / Integrations / guides).
+  const viewing = context?.viewing;
+  const landingDemo = !!context?.landingDemo;
+  const setViewing = context?.setViewing;
+  useEffect(() => {
+    if (landingDemo) return;
+    if (tabs.length > 0) return;
+    if (viewing !== "connectDataHome") return;
+    setViewing?.("welcome");
+    setLastTabPromptOpen(true);
+  }, [landingDemo, setViewing, tabs.length, viewing]);
+
   if (hideLandingExploreTabChrome(context, tabs)) return null;
 
   return (
-    <div
-      role="tablist"
-      aria-label="Workspace"
-      className="relative z-30 flex h-11 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-4"
-    >
-      {tabs.map((tab) => (
-        <StartTabChip
-          key={tab.id}
-          tab={tab}
-          selected={!!tabsActive && tab.id === activeId}
-          userId={sessionUser?.userId}
-          onSelect={selectTab}
-        />
-      ))}
-      {exploreDemo ? null : (
-        <TooltipProvider delayDuration={300}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label="New tab"
-                onClick={addBlankTab}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-sm leading-none text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground"
-              >
-                +
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6} className="text-xs">
-              New tab
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      )}
-    </div>
+    <>
+      <div
+        role="tablist"
+        aria-label="Workspace"
+        className="relative z-30 flex h-11 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-4"
+      >
+        {tabs.map((tab) => (
+          <StartTabChip
+            key={tab.id}
+            tab={tab}
+            selected={!!tabsActive && tab.id === activeId}
+            userId={sessionUser?.userId}
+            onSelect={selectTab}
+            onLastTabDeleted={handleLastTabDeleted}
+          />
+        ))}
+        {exploreDemo ? null : (
+          <TooltipProvider delayDuration={300}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="New tab"
+                  onClick={addBlankTab}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-sm leading-none text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  +
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6} className="text-xs">
+                New tab
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        )}
+      </div>
+      <LastTabDeletedDialog
+        open={lastTabPromptOpen}
+        busy={deleteProjectBusy}
+        onNewTab={handleNewTabAfterLastDelete}
+        onDeleteProject={() => void handleDeleteProjectAfterLastDelete()}
+      />
+    </>
   );
 }
