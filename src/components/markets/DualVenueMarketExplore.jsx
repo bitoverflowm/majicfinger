@@ -13,6 +13,7 @@ import { MarketBrowseCalendar } from "@/components/terminals/holder/browse/marke
 import { MarketBrowseCards } from "@/components/terminals/holder/browse/marketBrowseCards";
 import { MarketBrowseTable } from "@/components/terminals/holder/browse/marketBrowseTable";
 import { dualVenueMarketKey } from "@/lib/markets/dualVenueExplore";
+import { fetchDualVenueExploreCached } from "@/lib/markets/dualVenueExploreClientCache";
 import {
   CATEGORIES,
   EXPLORE_FEEDS,
@@ -123,16 +124,26 @@ export function DualVenueMarketExplore({
         });
         const cat = normalizeCategory(category);
         if (cat) params.set("category", cat);
-        const res = await fetch(`/api/integrations/markets/explore?${params}`, {
-          credentials: "same-origin",
-          headers: { Accept: "application/json" },
+        const body = await fetchDualVenueExploreCached(params, {
           signal,
+          fetcher: async () => {
+            const res = await fetch(`/api/integrations/markets/explore?${params}`, {
+              credentials: "same-origin",
+              headers: { Accept: "application/json" },
+              signal,
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              const err = new Error(
+                typeof json?.error === "string" ? json.error : "Could not load markets",
+              );
+              err.status = res.status;
+              throw err;
+            }
+            return json;
+          },
         });
-        const body = await res.json().catch(() => ({}));
         if (signal?.aborted) return;
-        if (!res.ok) {
-          throw new Error(typeof body?.error === "string" ? body.error : "Could not load markets");
-        }
         setMarkets(Array.isArray(body?.markets) ? body.markets : []);
         setResetKey((value) => value + 1);
       } catch (err) {

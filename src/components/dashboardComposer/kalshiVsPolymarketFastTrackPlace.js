@@ -587,6 +587,8 @@ export async function placeKalshiVsPolymarketFastTrack({
                 ...(selectedPolyTokenId ? { tokenId: selectedPolyTokenId } : {}),
                 ...(selectedPolyOutcome ? { outcome: selectedPolyOutcome, quoteOutcome: selectedPolyOutcome } : {}),
                 ...lifePull(item.pick || polyPick || {}),
+                // After lifePull so realtime hydrate skips another full cursor walk.
+                truncated: Boolean(item.truncated),
               }
             : {
                 ticker: item.ticker,
@@ -594,6 +596,7 @@ export async function placeKalshiVsPolymarketFastTrack({
                 chartView: "trade-line",
                 historyMode: "lifetime",
                 ...lifePull(item.meta || match),
+                truncated: Boolean(item.truncated),
               },
         summary: `${item.integrationId === "polymarket" ? "Polymarket Live" : "Kalshi Live"} · Trades · ${label} · cross-venue`,
       });
@@ -774,19 +777,21 @@ export async function placeKalshiVsPolymarketFastTrack({
     }
   }
 
+  const appendFunctionSheets = () => {
+    if (!duplicateRerun?.sourceBlocks?.length) return;
+    try {
+      canvas?.appendCalculationSheetsFromDuplicateRerun?.(duplicateRerun.sourceBlocks, {
+        extraPlaced: stage.sheets || [],
+        ...(pageId ? { pageId } : {}),
+      });
+    } catch {
+      /* optional handoff */
+    }
+  };
+
   if (!sheetCount) {
     reporter.fail("pull", "Nothing to place — joins returned empty sheets.");
-    // Still try Function remap onto whatever is on the page (rare empty Place).
-    if (duplicateRerun?.sourceBlocks?.length) {
-      try {
-        canvas?.appendCalculationSheetsFromDuplicateRerun?.(duplicateRerun.sourceBlocks, {
-          extraPlaced: stage.sheets || [],
-          ...(pageId ? { pageId } : {}),
-        });
-      } catch {
-        /* optional */
-      }
-    }
+    appendFunctionSheets();
     reporter.finish();
     return;
   }
@@ -794,8 +799,16 @@ export async function placeKalshiVsPolymarketFastTrack({
     result: `${sheetCount.toLocaleString()} ${sheetCount === 1 ? "sheet" : "sheets"}`,
   });
 
+  // Remap Function sheets as soon as pull finishes — do not wait on settle/charts.
+  // Progressive Place can leave settle pending while trades are already visible.
+  appendFunctionSheets();
+
   reporter.start("place");
-  await stage.settle();
+  try {
+    await stage.settle();
+  } catch {
+    /* charts optional — Function already remapped */
+  }
   const placed = stage.sheets || [];
   canvas?.registerTables?.(
     placed.map((sheet) => ({
@@ -819,6 +832,8 @@ export async function placeKalshiVsPolymarketFastTrack({
       },
     })),
   );
+  // Retry remap after settle (idempotent) so title maps see final sheet titles.
+  appendFunctionSheets();
   canvas?.startRealtimeMode?.(pageId || undefined);
   const titled = [kalshiMeta?.title || kalshiMeta?.ticker, polyPick?.title].filter(Boolean).join(" vs ");
   // Only auto-name when the project is still Untitled; never overwrite a user-set title.
@@ -836,19 +851,6 @@ export async function placeKalshiVsPolymarketFastTrack({
   reporter.succeed("place", {
     result: `${sheetCount.toLocaleString()} half-width sheets on this tab · live mode on`,
   });
-
-  // Tab Duplicate → Rerun: bring Function/calculation sheets with remapped market refs.
-  // Always attempt after settle so a trade-pull failure cannot skip remap.
-  if (duplicateRerun?.sourceBlocks?.length) {
-    try {
-      canvas?.appendCalculationSheetsFromDuplicateRerun?.(duplicateRerun.sourceBlocks, {
-        extraPlaced: placed,
-        ...(pageId ? { pageId } : {}),
-      });
-    } catch {
-      /* optional handoff */
-    }
-  }
 
   // Ensure the Duplicate blank tab (or the page Place wrote to) is what the user sees.
   const focusTabId = pinnedTabId || tabIdFromPage(pageId);

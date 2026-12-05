@@ -3,7 +3,48 @@
  * Function/calculation sheet formulas onto a newly placed Kalshi vs Polymarket pair.
  */
 
-import { isCalculationSheet } from "@/lib/calculationSheet";
+import { CALCULATION_ROLE, isCalculationSheet } from "@/lib/calculationSheet";
+
+/**
+ * True for formal calculation sheets and informal Function sheets that lost `role`
+ * or only carry formula cells / a Function title (common on older tabs).
+ * @param {object | null | undefined} block
+ */
+export function sheetLooksLikeFunctionOrCalculation(block) {
+  if (!block || block.type !== "sheet") return false;
+  if (isCalculationSheet(block)) return true;
+  const title = String(block.title || "").trim();
+  if (/^(function|calculation|calc)\b/i.test(title)) return true;
+  const cells = block.cells && typeof block.cells === "object" ? block.cells : null;
+  if (cells) {
+    for (const value of Object.values(cells)) {
+      if (typeof value === "string" && value.trim().startsWith("=")) return true;
+    }
+  }
+  if (Array.isArray(block.rows)) {
+    for (const row of block.rows) {
+      if (!row || typeof row !== "object") continue;
+      for (const value of Object.values(row)) {
+        if (typeof value === "string" && value.trim().startsWith("=")) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function cloneBlockJson(block) {
+  if (!block || typeof block !== "object") return null;
+  try {
+    if (typeof structuredClone === "function") return structuredClone(block);
+  } catch {
+    /* fall through */
+  }
+  try {
+    return JSON.parse(JSON.stringify(block));
+  } catch {
+    return { ...block };
+  }
+}
 
 function newBlockId() {
   return `block-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -115,7 +156,7 @@ export function joinIdsFromKalshiVsPolymarketBlocks(blocks) {
 export function summarizeTabBlocks(blocks) {
   const list = Array.isArray(blocks) ? blocks : [];
   const lines = [];
-  const calcSheets = list.filter((block) => isCalculationSheet(block));
+  const calcSheets = list.filter((block) => sheetLooksLikeFunctionOrCalculation(block));
   const charts = list.filter((block) => block?.type === "chart");
   const statsCards = list.filter(
     (block) =>
@@ -126,7 +167,7 @@ export function summarizeTabBlocks(blocks) {
   const otherSheets = list.filter(
     (block) =>
       block?.type === "sheet" &&
-      !isCalculationSheet(block) &&
+      !sheetLooksLikeFunctionOrCalculation(block) &&
       !statsCards.includes(block) &&
       !xVenueSheets.includes(block),
   );
@@ -290,7 +331,7 @@ export function prepareCalculationSheetsForRerun({
 } = {}) {
   const source = Array.isArray(sourceBlocks) ? sourceBlocks : [];
   const placed = Array.isArray(placedBlocks) ? placedBlocks : [];
-  const calc = source.filter((block) => isCalculationSheet(block));
+  const calc = source.filter((block) => sheetLooksLikeFunctionOrCalculation(block));
   if (!calc.length) return [];
 
   const titleMap = buildMarketSheetTitleMap(source, placed);
@@ -299,8 +340,11 @@ export function prepareCalculationSheetsForRerun({
   let y = originY;
 
   return calc.map((block) => {
-    const copy = cloneJson(block) || {};
+    const copy = cloneJson(block) || cloneBlockJson(block) || {};
     copy.id = makeId();
+    copy.type = "sheet";
+    copy.role = CALCULATION_ROLE;
+    if (!String(copy.title || "").trim()) copy.title = "Function";
     delete copy.filling;
     const cells = copy.cells && typeof copy.cells === "object" ? { ...copy.cells } : {};
     for (const [key, value] of Object.entries(cells)) {

@@ -1518,10 +1518,22 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         makeId: newId,
       });
       if (!prepared.length) return false;
+      // Idempotent: skip titles already on the page (Place may call twice around settle).
+      const existingTitles = new Set(
+        onPage
+          .filter((block) => block?.type === "sheet" && block?.role === "calculation")
+          .map((block) => String(block.title || "").trim())
+          .filter(Boolean),
+      );
+      const fresh = prepared.filter((block) => {
+        const title = String(block.title || "").trim();
+        return !title || !existingTitles.has(title);
+      });
+      if (!fresh.length) return true;
       // Sync refs immediately so Place → saveNow() persists Function sheets before React paints.
       setBlocksByPage((prev) => {
         const list = prev[page] || [];
-        const next = { ...prev, [page]: [...list, ...prepared] };
+        const next = { ...prev, [page]: [...list, ...fresh] };
         blocksByPageRef.current = next;
         if (liveRef.current) {
           liveRef.current = { ...liveRef.current, blocksByPage: next };
@@ -1529,9 +1541,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         return next;
       });
       if (page === pageIdRef.current) {
-        setSelectedId(prepared[0]?.id || null);
-      } else if (prepared[0]?.id) {
-        pendingSelectRef.current = prepared[0].id;
+        setSelectedId(fresh[0]?.id || null);
+      } else if (fresh[0]?.id) {
+        pendingSelectRef.current = fresh[0].id;
       }
       return true;
     },

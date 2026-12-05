@@ -6,6 +6,7 @@ import {
   marketSheetRoleKey,
   prepareCalculationSheetsForRerun,
   remapFormulaSheetTitles,
+  sheetLooksLikeFunctionOrCalculation,
   summarizeTabBlocks,
   tabHasKalshiVsPolymarketRecipe,
 } from "./workspaceTabDuplicate.js";
@@ -155,6 +156,34 @@ const xVenue = (overrides) => ({
   assert.equal(prepared[0].cells["0,0"], "=SUM('Kalshi · Trades · Beta'!count_fp)");
   assert.equal(prepared[0].cells["0,1"], "Usman");
   assert.ok(prepared[0].y > 0);
+}
+
+{
+  // Informal Function sheet (formulas, no role) must still be cloned on Duplicate → Rerun.
+  assert.equal(
+    sheetLooksLikeFunctionOrCalculation({
+      type: "sheet",
+      title: "Function",
+      cells: { "0,0": "=A1+1" },
+    }),
+    true,
+  );
+  const prepared = prepareCalculationSheetsForRerun({
+    sourceBlocks: [
+      {
+        type: "sheet",
+        id: "calc-loose",
+        title: "Function",
+        cells: { "0,0": "=A1+1" },
+      },
+    ],
+    placedBlocks: [],
+    makeId: () => "calc-loose-new",
+  });
+  assert.equal(prepared.length, 1);
+  assert.equal(prepared[0].role, "calculation");
+  assert.equal(prepared[0].id, "calc-loose-new");
+  assert.equal(prepared[0].cells["0,0"], "=A1+1");
 }
 
 {

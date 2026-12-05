@@ -71,13 +71,32 @@ export async function ensureWorkspaceCanvasPage(canvas, pageId, options = {}) {
   return livePage() === target;
 }
 
+function cloneSourceBlocks(blocks) {
+  if (!Array.isArray(blocks)) return [];
+  return blocks.map((block) => {
+    if (!block || typeof block !== "object") return block;
+    try {
+      if (typeof structuredClone === "function") return structuredClone(block);
+    } catch {
+      /* fall through */
+    }
+    try {
+      return JSON.parse(JSON.stringify(block));
+    } catch {
+      return { ...block };
+    }
+  });
+}
+
 export function armKalshiVsPolymarketDuplicateRerun({
   sourceBlocks,
   preferredJoinIds,
   targetTabId,
 } = {}) {
+  // Deep-clone so later tab clears / Place reveals cannot strip Function cells/role
+  // from the armed handoff before remap runs.
   pending = {
-    sourceBlocks: Array.isArray(sourceBlocks) ? sourceBlocks : [],
+    sourceBlocks: cloneSourceBlocks(sourceBlocks),
     preferredJoinIds: Array.isArray(preferredJoinIds) ? preferredJoinIds.map(String) : [],
     targetTabId: String(targetTabId || "").trim(),
   };

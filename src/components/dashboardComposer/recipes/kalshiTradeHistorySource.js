@@ -347,9 +347,13 @@ async function liveTrades(ticker, limit, onProgress, onPage) {
   const rows = [];
   let cursor = "";
   while (rows.length < limit) {
+    if (cursor) {
+      // Soft gap between cursor pages — avoids stampedes into the soft IP limiter.
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
     const params = new URLSearchParams({ ticker, limit: String(Math.min(LIVE_PAGE_SIZE, limit - rows.length)) });
     if (cursor) params.set("cursor", cursor);
-    // The trades route allows 30 pages a minute, so a long history waits out the limit instead of failing.
+    // Long histories wait out 429s instead of failing the Place backfill.
     const body = await getJson(`/api/integrations/kalshi-live/markets/trades?${params}`, undefined, {
       retries: 20,
       onWait: (seconds) => onProgress?.(`Read ${rows.length.toLocaleString()} trades from Kalshi Live · pausing ${seconds}s for the rate limit`),
