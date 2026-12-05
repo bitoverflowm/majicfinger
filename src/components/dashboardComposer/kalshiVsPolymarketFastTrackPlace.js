@@ -178,8 +178,12 @@ export async function placeKalshiVsPolymarketFastTrack({
 } = {}) {
   if (!canvas?.revealRunSheets || !match || !seed || !sourceVenue) return;
 
+  const PLACE_TRADE_JOIN_IDS = new Set(["trades", "getTradesByMarket"]);
   const ids = joinIds instanceof Set ? [...joinIds] : Array.isArray(joinIds) ? [...joinIds] : [];
-  const joinSet = new Set(ids.map((id) => String(id || "").trim()).filter(Boolean));
+  // Match Place UI: only trades / trade history are live; drop Coming-soon joins.
+  const joinSet = new Set(
+    ids.map((id) => String(id || "").trim()).filter((id) => PLACE_TRADE_JOIN_IDS.has(id)),
+  );
   if (!joinSet.size) return;
 
   // Capture before dialog close can clear the armed Duplicate → Rerun handoff.

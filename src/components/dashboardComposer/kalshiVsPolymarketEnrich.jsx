@@ -103,12 +103,33 @@ export function LiveJoinList({ choices, selected, onToggle, windows, onWindow, l
   return (
     <div className="space-y-1.5">
       {choices.map((item) => {
-        const on = selected.has(item.id);
+        const disabled = Boolean(item.disabled || item.comingSoon);
+        const on = !disabled && selected.has(item.id);
         const filters = windows?.[item.id] || defaultJoinWindowFilters(item.id);
         return (
           <div key={item.id}>
-            <button type="button" aria-pressed={on} onClick={() => onToggle?.(item.id)} className={choiceClass(on)}>
-              <span className="text-[13px] font-semibold text-foreground">{item.title}</span>
+            <button
+              type="button"
+              aria-pressed={on}
+              aria-disabled={disabled}
+              disabled={disabled}
+              onClick={() => {
+                if (disabled) return;
+                onToggle?.(item.id);
+              }}
+              className={cn(
+                choiceClass(on),
+                disabled && "cursor-not-allowed opacity-55 hover:bg-background",
+              )}
+            >
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-[13px] font-semibold text-foreground">{item.title}</span>
+                {item.comingSoon ? (
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Coming soon
+                  </span>
+                ) : null}
+              </span>
               {item.detail ? <span className="text-[11px] font-normal text-muted-foreground">{item.detail}</span> : null}
             </button>
             {on && withWindows ? (

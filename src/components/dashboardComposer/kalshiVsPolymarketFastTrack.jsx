@@ -65,8 +65,23 @@ const DISCLAIMER = "Our engine can make mistakes — always check resolution rul
 const KALSHI_GREEN = "#28CC95";
 const POLYMARKET_BLUE = "#2E5CFF";
 
-const DEFAULT_POLY_JOINS = ["getTradesByMarket", "getOrderbooks", "getTokenPriceHistory"];
-const DEFAULT_KALSHI_JOINS = ["trades", "orderbook", "candlesticks"];
+/** Place pull step: only trade history is live; other joins stay visible but disabled. */
+const PLACE_TRADE_JOIN_IDS = new Set(["trades", "getTradesByMarket"]);
+const DEFAULT_POLY_JOINS = ["getTradesByMarket"];
+const DEFAULT_KALSHI_JOINS = ["trades"];
+
+function placeJoinChoices(sourceVenue) {
+  const targetVenue = sourceVenue === "kalshi" ? "polymarket" : "kalshi";
+  const raw = targetVenue === "polymarket" ? polymarketLiveMarketJoins() : KALSHI_LIVE_MARKET_JOINS;
+  return raw.map((item) => {
+    const enabled = PLACE_TRADE_JOIN_IDS.has(item.id);
+    return enabled ? item : { ...item, disabled: true, comingSoon: true };
+  });
+}
+
+function filterPlaceTradeJoins(ids) {
+  return (Array.isArray(ids) ? ids : []).map(String).filter((id) => PLACE_TRADE_JOIN_IDS.has(id));
+}
 
 function formatCents(value) {
   if (value == null || !Number.isFinite(value)) return "—";
@@ -785,16 +800,17 @@ function RulesStep({ loading, error, rulesPair, compareResult }) {
 }
 
 function PullStep({ sourceVenue, joinIds, onToggle, onSelectAll }) {
-  const targetVenue = sourceVenue === "kalshi" ? "polymarket" : "kalshi";
-  const choices = targetVenue === "polymarket" ? polymarketLiveMarketJoins() : KALSHI_LIVE_MARKET_JOINS;
+  const choices = placeJoinChoices(sourceVenue);
+  const enabledIds = choices.filter((row) => !row.disabled && !row.comingSoon).map((row) => row.id);
   const selected = joinIds instanceof Set ? joinIds : new Set();
+  const allEnabledSelected = enabledIds.length > 0 && enabledIds.every((id) => selected.has(id));
   return (
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
       <div>
         <p className="text-[13px] font-semibold text-foreground">What to pull side-by-side</p>
         <p className="mt-1 text-[12px] text-muted-foreground">
-          Same composition options as enrich — trades, order books, candles / price history, and more.
-          Surfaces land at ½ width with realtime on.
+          Trades / trade history place now. Order books, depth, candles, and the rest stay listed as
+          Coming soon. Surfaces land at ½ width with realtime on.
         </p>
       </div>
       <div className="flex items-center gap-2">
@@ -803,7 +819,7 @@ function PullStep({ sourceVenue, joinIds, onToggle, onSelectAll }) {
           onClick={onSelectAll}
           className="inline-flex rounded-full border border-border/70 bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/50"
         >
-          {selected.size === choices.length ? "Deselect all" : "Select all"}
+          {allEnabledSelected ? "Deselect all" : "Select all"}
         </button>
       </div>
       <LiveJoinList
@@ -882,7 +898,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     setRulesLoading(false);
     setRulesError("");
     const pending = peekKalshiVsPolymarketDuplicateRerun();
-    const preferred = pending?.preferredJoinIds?.filter(Boolean) || [];
+    const preferred = filterPlaceTradeJoins(pending?.preferredJoinIds);
     setJoinIds(new Set(preferred.length ? preferred : DEFAULT_POLY_JOINS));
     setPlacing(false);
   }, []);
@@ -890,7 +906,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
   useEffect(() => {
     if (open) {
       const pending = peekKalshiVsPolymarketDuplicateRerun();
-      const preferred = pending?.preferredJoinIds?.filter(Boolean) || [];
+      const preferred = filterPlaceTradeJoins(pending?.preferredJoinIds);
       if (preferred.length) setJoinIds(new Set(preferred));
       return undefined;
     }
@@ -1246,6 +1262,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
   };
 
   const toggleJoin = (id) => {
+    if (!PLACE_TRADE_JOIN_IDS.has(String(id || ""))) return;
     setJoinIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -1255,11 +1272,12 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
   };
 
   const selectAllJoins = () => {
-    const targetVenue = sourceVenue === "kalshi" ? "polymarket" : "kalshi";
-    const choices = targetVenue === "polymarket" ? polymarketLiveMarketJoins() : KALSHI_LIVE_MARKET_JOINS;
+    const enabled = placeJoinChoices(sourceVenue)
+      .filter((row) => !row.disabled && !row.comingSoon)
+      .map((row) => row.id);
     setJoinIds((prev) => {
-      if (prev.size === choices.length) return new Set();
-      return new Set(choices.map((row) => row.id));
+      const allOn = enabled.length > 0 && enabled.every((id) => prev.has(id));
+      return allOn ? new Set() : new Set(enabled);
     });
   };
 
