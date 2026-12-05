@@ -13,7 +13,10 @@ import {
   normalizeCrossVenueMatch,
   normalizePolymarketManualSuggestion,
 } from "@/components/dashboardComposer/crossVenueMatchNormalize";
-import { matchCandidateDisplayParts } from "@/components/dashboardComposer/matchCandidateDisplay";
+import {
+  formatMatchCandidateDate,
+  matchCandidateDisplayParts,
+} from "@/components/dashboardComposer/matchCandidateDisplay";
 import { polymarketLiveMarketJoins } from "@/components/dashboardComposer/polymarketLiveBuild";
 import { CodeComparison } from "@/components/magicui/code-comparison";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
@@ -70,12 +73,23 @@ export function MatchPills({ score, tier }) {
   );
 }
 
-/** Candidate row copy: title, matchup, outcome, open/close (Kalshi + Polymarket). */
+/** Candidate row copy: title, matchup, outcome, series/game/criteria/ticker meta. */
 export function MatchCandidateDetails({ venue, market, score, tier, relatedNote }) {
   const parts = matchCandidateDisplayParts(venue, market);
-  const dateLine = [parts.openLabel && `Open ${parts.openLabel}`, parts.closeLabel && `Close ${parts.closeLabel}`]
+  // When Starts already covers the same calendar day as Open, skip the Open echo.
+  const openCoveredByGame =
+    Boolean(parts.gameTimeLabel && parts.openLabel && parts.gameTimeMs) &&
+    formatMatchCandidateDate(parts.gameTimeMs) === parts.openLabel;
+  const dateLine = [
+    !openCoveredByGame && parts.openLabel && `Open ${parts.openLabel}`,
+    parts.closeLabel && `Close ${parts.closeLabel}`,
+  ]
     .filter(Boolean)
     .join(" · ");
+  const metaBits = [
+    parts.seriesLabel && `Series · ${parts.seriesLabel}`,
+    parts.gameTimeLabel && `Starts · ${parts.gameTimeLabel}`,
+  ].filter(Boolean);
   return (
     <span className="min-w-0 flex-1 space-y-0.5">
       <span className="flex flex-wrap items-center gap-1.5">
@@ -88,9 +102,19 @@ export function MatchCandidateDetails({ venue, market, score, tier, relatedNote 
       {parts.outcome ? (
         <span className="block text-[11px] text-muted-foreground">Outcome · {parts.outcome}</span>
       ) : null}
+      {metaBits.length ? (
+        <span className="block text-[10px] text-muted-foreground">{metaBits.join(" · ")}</span>
+      ) : null}
       {dateLine ? <span className="block text-[10px] text-muted-foreground">{dateLine}</span> : null}
-      {venue === "kalshi" && parts.ticker ? (
-        <span className="block font-mono text-[10px] text-muted-foreground">{parts.ticker}</span>
+      {parts.criteria ? (
+        <span className="block text-[10px] leading-snug text-muted-foreground">
+          Criteria · {parts.criteria}
+        </span>
+      ) : null}
+      {parts.ticker ? (
+        <span className="block truncate font-mono text-[10px] text-muted-foreground" title={parts.ticker}>
+          {parts.ticker}
+        </span>
       ) : null}
       {relatedNote ? (
         <span className="block text-[11px] text-amber-700 dark:text-amber-300">{relatedNote}</span>
