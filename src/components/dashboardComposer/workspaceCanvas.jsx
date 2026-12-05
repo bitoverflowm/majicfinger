@@ -1207,6 +1207,14 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     if (!focusId) return;
     if (targetId !== pageIdRef.current) {
       pendingRevealRef.current = focusId;
+      // Progressive Place: follow the landing page so each put paints on-screen.
+      if (options.followPage) {
+        const tabId = tabIdFromPage(targetId);
+        if (tabId) {
+          ctxRef.current?.setViewing?.("welcome");
+          ctxRef.current?.setActiveWorkspaceStartTabId?.(tabId);
+        }
+      }
       return;
     }
     setSpotlightId(focusId);
@@ -3753,6 +3761,10 @@ export function WorkspaceCanvas() {
   const hasBlocks = blocks.length > 0;
   const bootedPageRef = useRef("");
   const markTabSettled = canvas?.markTabSettled;
+  // Empty Duplicate/Place tab: allow the progressive boot path when the first sheet lands.
+  useLayoutEffect(() => {
+    if (!hasBlocks) bootedPageRef.current = "";
+  }, [hasBlocks, canvas?.pageId]);
   useLayoutEffect(() => {
     const pageId = canvas?.pageId || "";
     if (!canvas?.ready || !hasBlocks || bootedPageRef.current === pageId) return undefined;

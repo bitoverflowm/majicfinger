@@ -42,6 +42,7 @@ import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 import { isUntitledDashboardName, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
 import {
+  ensureWorkspaceCanvasPage,
   resolveKalshiVsPolymarketPlacePageId,
   takeKalshiVsPolymarketDuplicateRerun,
 } from "@/lib/kalshiVsPolymarketDuplicateRerun";
@@ -201,6 +202,8 @@ export async function placeKalshiVsPolymarketFastTrack({
       canvas?.revealRunSheets?.(list, {
         ...extra,
         layout: PLACE_LAYOUT,
+        // Same progressive path as a normal Place: write + spotlight on the live tab.
+        followPage: true,
         ...(pageId ? { pageId } : {}),
       }),
     opensChart: (sheet) =>
@@ -246,6 +249,11 @@ export async function placeKalshiVsPolymarketFastTrack({
     },
   );
   close?.();
+  // After dialog close + Duplicate tab switch: wait until the provider views the Place
+  // page so each stage.put paints on-screen (not a blank tab that dumps at the end).
+  if (pageId) {
+    await ensureWorkspaceCanvasPage(canvas, pageId, { realtimeLeave: "keep" });
+  }
 
   reporter.start("pair");
   const { polyPick: resolvedPoly, kalshiMeta } = resolveCrossVenueTradeMarkets({

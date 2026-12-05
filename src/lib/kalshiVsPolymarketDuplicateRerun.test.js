@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   armKalshiVsPolymarketDuplicateRerun,
   clearKalshiVsPolymarketDuplicateRerun,
+  ensureWorkspaceCanvasPage,
   peekKalshiVsPolymarketDuplicateRerun,
   resolveKalshiVsPolymarketPlacePageId,
   takeKalshiVsPolymarketDuplicateRerun,
@@ -49,6 +50,25 @@ clearKalshiVsPolymarketDuplicateRerun();
     }),
     "welcome:tab-live",
   );
+}
+
+{
+  let live = "welcome:tab-old";
+  const requested = [];
+  const canvas = {
+    getPageId: () => live,
+    pageId: live,
+    requestTab: (id) => {
+      requested.push(id);
+      live = `welcome:${id}`;
+    },
+  };
+  const ok = await ensureWorkspaceCanvasPage(canvas, "welcome:tab-mxagd45u-68xnz", {
+    timeoutMs: 500,
+  });
+  assert.equal(ok, true);
+  assert.deepEqual(requested, ["tab-mxagd45u-68xnz"]);
+  assert.equal(live, "welcome:tab-mxagd45u-68xnz");
 }
 
 console.log("kalshiVsPolymarketDuplicateRerun.test.js: ok");

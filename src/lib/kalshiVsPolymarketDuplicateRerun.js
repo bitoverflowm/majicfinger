@@ -7,7 +7,7 @@
  * the Duplicate tab stays an empty blank canvas).
  */
 
-import { pageIdForTab } from "@/lib/workspaceDashboardDocument";
+import { pageIdForTab, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
 
 /** @type {null | {
  *   sourceBlocks: object[],
@@ -15,6 +15,13 @@ import { pageIdForTab } from "@/lib/workspaceDashboardDocument";
  *   targetTabId: string,
  * }} */
 let pending = null;
+
+function nextPaint() {
+  if (typeof requestAnimationFrame !== "function") {
+    return new Promise((resolve) => setTimeout(resolve, 16));
+  }
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+}
 
 /**
  * Resolve the canvas page Place must write to.
@@ -30,6 +37,38 @@ export function resolveKalshiVsPolymarketPlacePageId(duplicateRerun, canvas) {
     if (live) return live;
   }
   return String(canvas?.pageId || "").trim();
+}
+
+/**
+ * Switch onto `pageId` and wait until the canvas provider is actually viewing it.
+ * Duplicate → Rerun creates a blank tab then Place starts immediately; without this
+ * paint sync, reveals write to the copy tab while the UI still shows the old/empty
+ * view — a long blank wait, then a dump when requestTab finally lands.
+ * @param {{ getPageId?: () => string, pageId?: string, requestTab?: Function } | null | undefined} canvas
+ * @param {string} pageId
+ * @param {{ realtimeLeave?: "keep" | "stop" | "ask", timeoutMs?: number }} [options]
+ */
+export async function ensureWorkspaceCanvasPage(canvas, pageId, options = {}) {
+  const target = String(pageId || "").trim();
+  if (!target || !canvas) return false;
+  const tabId = tabIdFromPage(target);
+  const leave = options.realtimeLeave || "keep";
+  if (tabId && typeof canvas.requestTab === "function") {
+    canvas.requestTab(tabId, undefined, { realtimeLeave: leave });
+  }
+  const livePage = () =>
+    String((typeof canvas.getPageId === "function" ? canvas.getPageId() : canvas.pageId) || "").trim();
+  if (livePage() === target) {
+    await nextPaint();
+    return livePage() === target;
+  }
+  const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : 2500;
+  const deadline = Date.now() + Math.max(0, timeoutMs);
+  while (Date.now() < deadline) {
+    await nextPaint();
+    if (livePage() === target) return true;
+  }
+  return livePage() === target;
 }
 
 export function armKalshiVsPolymarketDuplicateRerun({
