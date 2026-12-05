@@ -126,11 +126,12 @@ export function DualVenueMarketExplore({
         if (cat) params.set("category", cat);
         const body = await fetchDualVenueExploreCached(params, {
           signal,
-          fetcher: async () => {
+          fetcher: async (fetchSignal) => {
             const res = await fetch(`/api/integrations/markets/explore?${params}`, {
               credentials: "same-origin",
               headers: { Accept: "application/json" },
-              signal,
+              // Shared cache fetch must not die with one dialog mount's abort.
+              ...(fetchSignal ? { signal: fetchSignal } : {}),
             });
             const json = await res.json().catch(() => ({}));
             if (!res.ok) {
@@ -144,7 +145,12 @@ export function DualVenueMarketExplore({
           },
         });
         if (signal?.aborted) return;
-        setMarkets(Array.isArray(body?.markets) ? body.markets : []);
+        const nextMarkets = Array.isArray(body?.markets) ? body.markets : [];
+        setMarkets(nextMarkets);
+        // Empty soft-success (both venue halves failed) — surface retry, don't look "loaded empty".
+        if (!nextMarkets.length) {
+          setError("No markets for this feed yet — try again.");
+        }
         setResetKey((value) => value + 1);
       } catch (err) {
         if (signal?.aborted || err?.name === "AbortError") return;
