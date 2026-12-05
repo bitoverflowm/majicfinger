@@ -114,6 +114,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const canvas = useWorkspaceCanvas();
   const dark = useHtmlDarkClass();
   const frameRef = useRef(null);
+  const formulaBarRef = useRef(null);
   const editorRef = useRef(null);
   const blurToken = useRef(0);
   const formulaCaretRef = useRef(0);
@@ -123,6 +124,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const lastSessionFocusTokenRef = useRef(0);
   const [gridSelection, setGridSelection] = useState(emptySelection);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const [formulaBarHeight, setFormulaBarHeight] = useState(52);
   const [fontFamily] = useState(bodyFontFamily);
   const [formulaBarFocused, setFormulaBarFocused] = useState(false);
   const [formulaBarText, setFormulaBarText] = useState("");
@@ -815,32 +817,80 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     [block?.id, canvas],
   );
 
-  const onHeaderClicked = useCallback(
-    (colIndex) => {
+  // Glide only emits onHeaderClicked/onCellClicked when mousedown+mouseup share a
+  // cell. Focusing the grid mid-click (handleSelect → focus()) blurs the equation
+  // input and drops that pair on the owning sheet. Selection changes on mousedown,
+  // so equation-mode picks are driven from selection with click handlers as backup.
+  const recentPickRef = useRef({ key: "", at: 0, kind: "" });
+  const applyEquationPick = useCallback(
+    (colIndex, rowIndex) => {
       const column = columns[colIndex];
-      if (!column) return;
+      if (!column) return false;
+      const anchor = formulaAnchorRef.current;
+      if (
+        anchor &&
+        Number.isInteger(rowIndex) &&
+        anchor.col === colIndex &&
+        anchor.row === rowIndex
+      ) {
+        return false;
+      }
+      const kind = rowIndex == null ? "col" : "cell";
+      const key = `${block?.id || ""}:${colIndex}:${rowIndex == null ? "col" : rowIndex}`;
+      const now = Date.now();
+      if (recentPickRef.current.key === key && now - recentPickRef.current.at < 350) return false;
+      // Header mousedown can also synthesize a cell select on mouseup — keep the column pick.
+      if (
+        kind === "cell" &&
+        recentPickRef.current.kind === "col" &&
+        now - recentPickRef.current.at < 350
+      ) {
+        return false;
+      }
+      recentPickRef.current = { key, at: now, kind };
+
       if (pickActive) {
         insertLocalPick(
           formulaReferenceText({
             column,
-            row: null,
+            row: rowIndex == null ? null : rowIndex + 1,
             sheetTitle,
             sameSheet: true,
           }),
         );
-        return;
+        return true;
       }
       if (foreignPick) {
         const sheet = workbookSheets.find((item) => item.id === block?.id);
         const snippet = formulaReferenceText({
           column,
-          row: null,
+          row: rowIndex == null ? null : rowIndex + 1,
           sheetTitle: sheet?.title || block?.title || "Sheet",
           sameSheet: false,
         });
         if (snippet) canvas?.insertFormulaReference?.(snippet);
-        return;
+        return Boolean(snippet);
       }
+      return false;
+    },
+    [
+      block?.id,
+      block?.title,
+      canvas,
+      columns,
+      foreignPick,
+      insertLocalPick,
+      pickActive,
+      sheetTitle,
+      workbookSheets,
+    ],
+  );
+
+  const onHeaderClicked = useCallback(
+    (colIndex) => {
+      if (applyEquationPick(colIndex, null)) return;
+      const column = columns[colIndex];
+      if (!column) return;
       if (!readOnly && !fullSheet) {
         const title = window.prompt("Column name", column.title || "");
         if (title == null) return;
@@ -850,78 +900,42 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         });
       }
     },
-    [
-      block?.id,
-      block?.title,
-      canvas,
-      columns,
-      foreignPick,
-      fullSheet,
-      insertLocalPick,
-      onChange,
-      pickActive,
-      readOnly,
-      sheetTitle,
-      workbookSheets,
-    ],
+    [applyEquationPick, columns, fullSheet, onChange, readOnly],
   );
 
   const onCellClicked = useCallback(
     ([col, row]) => {
-      const column = columns[col];
-      if (!column) return;
-      // Only while the formula bar is explicitly focused on an `=` draft.
-      if (pickActive) {
-        insertLocalPick(
-          formulaReferenceText({
-            column,
-            row: row + 1,
-            sheetTitle,
-            sameSheet: true,
-          }),
-        );
-        return;
-      }
-      if (foreignPick) {
-        const sheet = workbookSheets.find((item) => item.id === block?.id);
-        const snippet = formulaReferenceText({
-          column,
-          row: row + 1,
-          sheetTitle: sheet?.title || block?.title || "Sheet",
-          sameSheet: false,
-        });
-        if (snippet) canvas?.insertFormulaReference?.(snippet);
-        return;
-      }
+      if (applyEquationPick(col, row)) return;
       // Not editing the formula bar: cell click focuses the grid for type-to-edit.
       if (formulaBarFocused) cancelFormulaBar();
       else focusGrid();
     },
-    [
-      block?.id,
-      block?.title,
-      cancelFormulaBar,
-      canvas,
-      columns,
-      focusGrid,
-      foreignPick,
-      formulaBarFocused,
-      insertLocalPick,
-      pickActive,
-      sheetTitle,
-      workbookSheets,
-    ],
+    [applyEquationPick, cancelFormulaBar, focusGrid, formulaBarFocused],
   );
 
   const onGridSelectionChange = useCallback(
     (selection) => {
       setGridSelection(selection);
+      if (pickActive || foreignPick) {
+        const selectedCols = selection?.columns;
+        if (selectedCols && typeof selectedCols.length === "number" && selectedCols.length > 0) {
+          for (let i = 0; i < columns.length; i += 1) {
+            if (selectedCols.hasIndex?.(i)) {
+              applyEquationPick(i, null);
+              break;
+            }
+          }
+        } else if (selection?.current?.cell) {
+          const [col, row] = selection.current.cell;
+          if (Number.isInteger(col) && Number.isInteger(row)) applyEquationPick(col, row);
+        }
+      }
       // Selecting a cell must not leave keystrokes on the formula bar.
       if (!formulaBarFocused && !pickActive) {
         focusGrid();
       }
     },
-    [focusGrid, formulaBarFocused, pickActive],
+    [applyEquationPick, columns.length, focusGrid, foreignPick, formulaBarFocused, pickActive],
   );
 
   const onGridKeyDown = useCallback(
@@ -1091,7 +1105,25 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     : null;
 
   const showFormulaBar = Boolean(formulasEnabled);
-  const gridHeight = showFormulaBar ? Math.max(0, size.height - 52) : size.height;
+  // Measure the real formula chrome (error / suggestions grow it). A hardcoded
+  // 52px leaves the Glide header under the error pill, which eats column clicks.
+  useEffect(() => {
+    if (!showFormulaBar) {
+      setFormulaBarHeight(0);
+      return undefined;
+    }
+    const el = formulaBarRef.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const next = Math.ceil(el.getBoundingClientRect().height || 52);
+      setFormulaBarHeight((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [showFormulaBar, formulaBarFocused, formulaEval.error, formulaSuggestionsList.length]);
+  const gridHeight = showFormulaBar ? Math.max(0, size.height - formulaBarHeight) : size.height;
   const mirrorLabel = formulaBarText || (hasSelectedCell ? "" : "Select a cell");
 
   return (
@@ -1102,6 +1134,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     >
       {showFormulaBar ? (
         <div
+          ref={formulaBarRef}
           className="z-20 shrink-0 border-b border-border/70 px-2 py-2"
           onMouseDown={(event) => {
             if (event.target instanceof Element && event.target.closest("input,button")) return;
@@ -1132,32 +1165,47 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         </div>
       ) : null}
       {size.width > 0 && gridHeight > 0 ? (
-        <DataEditor
-          ref={editorRef}
-          width={size.width}
-          height={gridHeight}
-          gridSelection={gridSelection}
-          onGridSelectionChange={onGridSelectionChange}
-          initialSize={[size.width, gridHeight]}
-          columns={columns}
-          rows={rows}
-          getCellContent={getCellContent}
-          onCellEdited={readOnly ? undefined : onCellEdited}
-          onHeaderClicked={!readOnly || foreignPick || pickActive ? onHeaderClicked : undefined}
-          onCellClicked={!readOnly || foreignPick || pickActive ? onCellClicked : undefined}
-          onKeyDown={formulasEnabled ? onGridKeyDown : undefined}
-          minColumnWidth={64}
-          maxColumnWidth={1600}
-          onColumnResize={onColumnResize}
-          rowMarkers="number"
-          headerHeight={32}
-          rowHeight={28}
-          theme={theme}
-          smoothScrollX
-          smoothScrollY
-          getCellsForSelection
-          editOnType
-        />
+        // Keep the formula bar focused during pick clicks. Glide only fires
+        // onHeaderClicked / onCellClicked when mousedown+mouseup share a cell;
+        // blurring the equation input mid-click remounts/resets that pair on
+        // the owning sheet, so same-sheet column picks silently no-op.
+        <div
+          className="min-h-0 min-w-0"
+          style={{ width: size.width, height: gridHeight }}
+          onMouseDownCapture={(event) => {
+            if (!(pickActive || foreignPick)) return;
+            if (event.target instanceof Element && event.target.closest("input,button,textarea")) return;
+            event.preventDefault();
+            blurToken.current += 1;
+          }}
+        >
+          <DataEditor
+            ref={editorRef}
+            width={size.width}
+            height={gridHeight}
+            gridSelection={gridSelection}
+            onGridSelectionChange={onGridSelectionChange}
+            initialSize={[size.width, gridHeight]}
+            columns={columns}
+            rows={rows}
+            getCellContent={getCellContent}
+            onCellEdited={readOnly ? undefined : onCellEdited}
+            onHeaderClicked={!readOnly || foreignPick || pickActive ? onHeaderClicked : undefined}
+            onCellClicked={!readOnly || foreignPick || pickActive ? onCellClicked : undefined}
+            onKeyDown={formulasEnabled ? onGridKeyDown : undefined}
+            minColumnWidth={64}
+            maxColumnWidth={1600}
+            onColumnResize={onColumnResize}
+            rowMarkers="number"
+            headerHeight={32}
+            rowHeight={28}
+            theme={theme}
+            smoothScrollX
+            smoothScrollY
+            getCellsForSelection
+            editOnType
+          />
+        </div>
       ) : null}
     </div>
   );
