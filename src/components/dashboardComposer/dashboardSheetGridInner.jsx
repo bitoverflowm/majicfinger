@@ -994,6 +994,9 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const onHeaderClicked = useCallback(
     (colIndex) => {
       if (applyEquationPick(colIndex, null)) return;
+      // Equation mode: selection may have already inserted (debounce no-op) — never
+      // fall through to rename / leave the formula session.
+      if (pickActive || foreignPick) return;
       const column = columns[colIndex];
       if (!column) return;
       if (!readOnly && !fullSheet) {
@@ -1005,17 +1008,20 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         });
       }
     },
-    [applyEquationPick, columns, fullSheet, onChange, readOnly],
+    [applyEquationPick, columns, foreignPick, fullSheet, onChange, pickActive, readOnly],
   );
 
   const onCellClicked = useCallback(
     ([col, row]) => {
       if (applyEquationPick(col, row)) return;
+      // Same-sheet cell picks insert via selection first; the click handler often
+      // sees a debounced no-op. Stay in equation mode instead of canceling / selecting.
+      if (pickActive || foreignPick) return;
       // Not editing the formula bar: cell click focuses the grid for type-to-edit.
       if (formulaBarFocused) cancelFormulaBar();
       else focusGrid();
     },
-    [applyEquationPick, cancelFormulaBar, focusGrid, formulaBarFocused],
+    [applyEquationPick, cancelFormulaBar, focusGrid, foreignPick, formulaBarFocused, pickActive],
   );
 
   const onGridSelectionChange = useCallback(

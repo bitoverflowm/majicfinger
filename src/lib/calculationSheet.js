@@ -53,7 +53,9 @@ function quoteFormulaSheetName(name) {
 export function formulaReferenceText({ column, row, sheetTitle, sheetAlias, sameSheet }) {
   const title = String(column?.title || "").trim();
   if (!title) return "";
-  const cell = row == null ? title : `${title}[${row}]`;
+  // Single-letter calc columns use Excel A1 (`B1`); named columns keep `Size[2]`.
+  const cell =
+    row == null ? title : /^[A-Za-z]$/.test(title) ? `${title}${row}` : `${title}[${row}]`;
   if (sameSheet) return cell;
   const name = String(sheetAlias || sheetTitle || "Sheet").trim() || "Sheet";
   return `${quoteFormulaSheetName(name)}!${cell}`;

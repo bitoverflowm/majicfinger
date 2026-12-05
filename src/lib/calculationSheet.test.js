@@ -31,6 +31,10 @@ assert.equal(
   "Team[1]",
 );
 assert.equal(
+  formulaReferenceText({ column: { title: "B" }, row: 1, sheetTitle: "Calculation", sameSheet: true }),
+  "B1",
+);
+assert.equal(
   formulaReferenceText({
     column: { title: "Count Fp" },
     row: null,
@@ -176,5 +180,38 @@ assert.equal(dash[1].title, "Kalshi 2");
 assert.equal(dash[1].tabId, "tab-2");
 assert.equal(dash[0].alias, "Kalshi");
 assert.equal(dash[1].alias, "Kalshi 2");
+
+// Multi-sheet alias collision: two · Trades · sheets → Trades / Trades 2 (ids stay unique).
+const twoTrades = formulaSheetsFromDashboard(
+  {
+    "tab-a": [
+      {
+        id: "poly-1",
+        type: "sheet",
+        title: "Polymarket · Trades · Live A",
+        columns: [{ id: "size", title: "Size" }],
+        records: [],
+      },
+    ],
+    "tab-b": [
+      {
+        id: "poly-2",
+        type: "sheet",
+        title: "Polymarket · Trades · Live B",
+        columns: [{ id: "size", title: "Size" }],
+        records: [],
+      },
+    ],
+  },
+  { tabOrder: ["tab-a", "tab-b"] },
+);
+assert.equal(twoTrades[0].alias, "Trades");
+assert.equal(twoTrades[1].alias, "Trades 2");
+assert.equal(twoTrades[0].id, "poly-1");
+assert.equal(twoTrades[1].id, "poly-2");
+assert.equal(
+  formulaToStableIds("=SUM(Trades!Size)+SUM('Trades 2'!Size)", twoTrades),
+  "=SUM(#poly-1!#size)+SUM(#poly-2!#size)",
+);
 
 console.log("calculationSheet.test.js ok");
