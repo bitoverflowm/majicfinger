@@ -113,7 +113,8 @@ function StartTabChip({ tab, selected, userId, onSelect }) {
     const hadBlocks = (typeof canvas?.blocksForTab === "function" ? canvas.blocksForTab(tab.id) : sourceBlocks).length > 0;
     const copy = insertTabCopy({ blank: !hadBlocks });
     canvas?.duplicateTabExact?.(tab.id, copy.id);
-    onSelect?.(copy.id);
+    // Keep source realtime running; never park Exact copy behind the leave dialog.
+    onSelect?.(copy.id, { realtimeLeave: "keep" });
     setDuplicateOpen(false);
     setMenuOpen(false);
     toast.success(`Duplicated “${tab.name}”`);
@@ -128,7 +129,10 @@ function StartTabChip({ tab, selected, userId, onSelect }) {
     });
     // Blank target tab — Place fills structure; Function sheets append after approve.
     const copy = insertTabCopy({ blank: true, copyTerminal: false });
-    onSelect?.(copy.id);
+    // Must land on the blank tab before Place. The realtime leave dialog (z-700)
+    // stacks over Kalshi vs Polymarket (z-560); "Keep running" was dismissing Place
+    // and leaving an empty tab with the armed handoff cleared.
+    onSelect?.(copy.id, { realtimeLeave: "keep" });
     setDuplicateOpen(false);
     setMenuOpen(false);
     if (typeof window === "undefined") {
@@ -327,9 +331,9 @@ export function WorkspaceStartTabs({ tabsActive, onOpenTabs }) {
   // Rigid explore loop: never a freeform "+" tab on Historical / Present / Markets / Holders.
   const exploreDemo = !!context?.landingDemo && isLandingExploreSurface(context?.landingDemoSurface);
 
-  const selectTab = (id) => {
+  const selectTab = (id, options) => {
     if (canvas?.requestTab) {
-      canvas.requestTab(id);
+      canvas.requestTab(id, undefined, options);
       return;
     }
     context?.setActiveWorkspaceStartTabId?.(id);

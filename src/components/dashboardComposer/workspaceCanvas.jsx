@@ -125,6 +125,7 @@ import {
 } from "@/components/dashboardComposer/sheetRecordCache";
 import { useSheetRealtime } from "@/components/dashboardComposer/sheetRealtimeSession";
 import { realtimeSessionKey, realtimeSheetForBlock, realtimeTargetForBlock, sheetAssetIds } from "@/lib/realtime/sheetRealtime";
+import { peekKalshiVsPolymarketDuplicateRerun } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 import { isPriceStreamSheet } from "@/lib/priceStreams";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { replayTabSheets } from "@/components/dashboardComposer/replayTabQueries";
@@ -1648,24 +1649,6 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     ctxRef.current?.setActiveWorkspaceStartTabId?.(tabId);
   }, []);
 
-  const requestTab = useCallback((tabId, revealId) => {
-    if (!tabId) return;
-    const nextPage = pageIdForTab(tabId);
-    if (nextPage === pageIdRef.current) {
-      if (revealId) {
-        setSelectedId(revealId);
-        setSpotlightId(revealId);
-        setRevealNonce((nonce) => nonce + 1);
-      }
-      return;
-    }
-    if (realtimeModeRef.current[pageIdRef.current]) {
-      setLeavePrompt({ tabId, revealId: revealId || "" });
-      return;
-    }
-    switchTab(tabId, revealId);
-  }, [switchTab]);
-
   const startRealtimeMode = useCallback((targetPageId) => {
     const page = targetPageId || pageIdRef.current;
     const arm = () => {
@@ -1697,6 +1680,45 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     });
     stopPageRealtime(page);
   }, [stopPageRealtime]);
+
+  /**
+   * Switch workspace tabs. When the current tab has realtime mode on, the default
+   * is to ask (leave prompt). Programmatic flows (Duplicate → Rerun, Exact copy)
+   * pass `realtimeLeave: "keep"` so the leave dialog never stacks over Place /
+   * Kalshi vs Polymarket and aborts an empty target tab.
+   * @param {string} tabId
+   * @param {string} [revealId]
+   * @param {{ realtimeLeave?: "ask" | "keep" | "stop" }} [options]
+   */
+  const requestTab = useCallback((tabId, revealId, options) => {
+    if (!tabId) return;
+    const nextPage = pageIdForTab(tabId);
+    if (nextPage === pageIdRef.current) {
+      if (revealId) {
+        setSelectedId(revealId);
+        setSpotlightId(revealId);
+        setRevealNonce((nonce) => nonce + 1);
+      }
+      return;
+    }
+    const leave = options?.realtimeLeave || "ask";
+    if (realtimeModeRef.current[pageIdRef.current]) {
+      // Armed Duplicate → Rerun: never park behind the leave dialog (it aborts Place).
+      const silentKeep = leave === "keep" || !!peekKalshiVsPolymarketDuplicateRerun();
+      if (silentKeep) {
+        switchTab(tabId, revealId);
+        return;
+      }
+      if (leave === "stop") {
+        stopRealtimeMode(pageIdRef.current);
+        switchTab(tabId, revealId);
+        return;
+      }
+      setLeavePrompt({ tabId, revealId: revealId || "" });
+      return;
+    }
+    switchTab(tabId, revealId);
+  }, [stopRealtimeMode, switchTab]);
 
   /** Drops a tab's blocks and tables here, and from the saved dashboard on the next save. */
   /** Resolves to roughly how many bytes the tab took: its saved copy plus the full rows this browser kept. */
@@ -2050,7 +2072,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       <style>{SHEET_ARRIVE_CSS}</style>
       {children}
       {leavePrompt ? (
-        <div className="fixed inset-0 z-[700] flex items-center justify-center bg-black/40 p-6">
+        <div
+          data-realtime-leave-prompt=""
+          className="fixed inset-0 z-[700] flex items-center justify-center bg-black/40 p-6"
+        >
           <div
             role="dialog"
             aria-labelledby="realtime-leave-title"

@@ -1264,6 +1264,22 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
           event.preventDefault();
           event.currentTarget?.focus?.();
         }}
+        onPointerDownOutside={(event) => {
+          // Realtime leave overlay (z-700) sits above this dialog. Clicks on
+          // "Keep running" / "Stop pulls" must not dismiss Place / Rerun.
+          const target = event.target;
+          if (
+            (target instanceof Element && target.closest("[data-realtime-leave-prompt]")) ||
+            document.querySelector("[data-realtime-leave-prompt]")
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onInteractOutside={(event) => {
+          if (document.querySelector("[data-realtime-leave-prompt]")) {
+            event.preventDefault();
+          }
+        }}
         overlayClassName="z-[560] bg-black/40"
         className={cn(
           // Keep base DialogContent `fixed` (do not pass `relative` — twMerge would drop it).
