@@ -34,6 +34,37 @@ export function formulaReferenceText({ column, row, sheetTitle, sameSheet }) {
   return `${quoted ? `'${name}'` : name}!${cell}`;
 }
 
+/** True while the draft is an Excel-like equation (`=…`) — keep mode across pick clicks. */
+export function isEquationDraft(text) {
+  return String(text ?? "").trim().startsWith("=");
+}
+
+/**
+ * Insert a click-as-pointer snippet at the caret inside an in-progress formula.
+ * Used by formulaSession / formula bar so local and cross-sheet picks share one path.
+ */
+export function insertFormulaSnippet(text, caret, snippet) {
+  const base = String(text ?? "");
+  const piece = String(snippet ?? "");
+  if (!piece) {
+    const at = Number.isInteger(caret) ? Math.max(0, Math.min(base.length, caret)) : base.length;
+    return { text: base, caret: at };
+  }
+  const at = Number.isInteger(caret) ? Math.max(0, Math.min(base.length, caret)) : base.length;
+  return {
+    text: `${base.slice(0, at)}${piece}${base.slice(at)}`,
+    caret: at + piece.length,
+  };
+}
+
+/**
+ * Blur must not end equation mode — column/cell picks steal focus briefly.
+ * Commit only on Enter / explicit complete; cancel on Escape.
+ */
+export function shouldCommitFormulaOnBlur(text) {
+  return !isEquationDraft(text);
+}
+
 function uniqueSheetTitle(base, used) {
   let title = base;
   let n = 2;

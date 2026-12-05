@@ -6,7 +6,10 @@ import {
   formulaReferenceText,
   formulaSheetsFromBlocks,
   formulaSheetsFromDashboard,
+  insertFormulaSnippet,
   isCalculationSheet,
+  isEquationDraft,
+  shouldCommitFormulaOnBlur,
 } from "@/lib/calculationSheet.js";
 
 const blank = createCalculationSheetFields();
@@ -23,6 +26,29 @@ assert.equal(
   formulaReferenceText({ column: { title: "Team" }, row: 1, sheetTitle: "Calculation", sameSheet: true }),
   "Team[1]",
 );
+assert.equal(
+  formulaReferenceText({
+    column: { title: "Count Fp" },
+    row: null,
+    sheetTitle: "Kalshi Trades",
+    sameSheet: false,
+  }),
+  "'Kalshi Trades'!Count Fp",
+);
+
+assert.equal(isEquationDraft("= SUM("), true);
+assert.equal(isEquationDraft("=SUM("), true);
+assert.equal(isEquationDraft("  =SUM("), true);
+assert.equal(isEquationDraft("SUM("), false);
+assert.equal(shouldCommitFormulaOnBlur("= SUM("), false);
+assert.equal(shouldCommitFormulaOnBlur("hello"), true);
+
+const inserted = insertFormulaSnippet("= SUM(", 7, "'Kalshi Trades'!Count Fp");
+assert.equal(inserted.text, "= SUM('Kalshi Trades'!Count Fp");
+assert.equal(inserted.caret, "= SUM('Kalshi Trades'!Count Fp".length);
+const mid = insertFormulaSnippet("=SUM()", 5, "Size");
+assert.equal(mid.text, "=SUM(Size)");
+assert.equal(mid.caret, 9);
 
 const kalshi = {
   id: "sheet-k",

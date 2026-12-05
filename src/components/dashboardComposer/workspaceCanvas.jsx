@@ -104,7 +104,11 @@ import {
   rememberTables,
 } from "@/components/dashboardComposer/dashboardSaveDiff";
 import { isUntitledDashboardName, pageIdForTab, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
-import { createCalculationSheetFields, isCalculationSheet } from "@/lib/calculationSheet";
+import {
+  createCalculationSheetFields,
+  insertFormulaSnippet,
+  isCalculationSheet,
+} from "@/lib/calculationSheet";
 import {
   estimateBlocksBytes,
   forgetOwnerSheetRecords,
@@ -1271,12 +1275,13 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     if (!piece) return;
     setFormulaSession((prev) => {
       if (!prev) return prev;
-      const caret = Number.isInteger(prev.caret) ? prev.caret : prev.text.length;
-      const text = `${prev.text.slice(0, caret)}${piece}${prev.text.slice(caret)}`;
+      // Keep equation mode alive: bump focusToken so the owning sheet reclaims the formula bar
+      // after a cross-sheet column/cell pick steals DOM focus.
+      const next = insertFormulaSnippet(prev.text, prev.caret, piece);
       return {
         ...prev,
-        text,
-        caret: caret + piece.length,
+        text: next.text,
+        caret: next.caret,
         focusToken: (prev.focusToken || 0) + 1,
       };
     });
