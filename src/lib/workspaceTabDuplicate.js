@@ -321,8 +321,38 @@ export function buildMarketSheetTitleMap(oldBlocks, newBlocks) {
 }
 
 /**
+ * Keep Function/calculation sheets after Place content so stats → charts → trades
+ * pack from the top without a giant empty band (settle used to treat Function as
+ * `kept` and push every reveal below it).
+ * @param {object[]} blocks
+ * @param {{ gap?: number, originFloor?: number }} [options]
+ */
+export function tuckCalculationSheetsBelow(blocks, options = {}) {
+  const list = Array.isArray(blocks) ? blocks : [];
+  const gap = Number.isFinite(options.gap) ? options.gap : 24;
+  const originFloor = Number.isFinite(options.originFloor) ? options.originFloor : 100;
+  /** @type {object[]} */
+  const calcs = [];
+  /** @type {object[]} */
+  const rest = [];
+  for (const block of list) {
+    if (sheetLooksLikeFunctionOrCalculation(block)) calcs.push(block);
+    else rest.push(block);
+  }
+  if (!calcs.length) return list;
+  const bottom = rest.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), originFloor - 28);
+  let y = bottom + 28;
+  const tucked = calcs.map((block) => {
+    const next = { ...block, y };
+    y += (block.h || 360) + gap;
+    return next;
+  });
+  return [...rest, ...tucked];
+}
+
+/**
  * Clone Function/calculation sheets and remap cross-sheet titles onto the new market pair.
- * Positions them below existing blocks on the target page.
+ * Positions them below existing non-Function blocks on the target page.
  */
 export function prepareCalculationSheetsForRerun({
   sourceBlocks,
@@ -335,7 +365,9 @@ export function prepareCalculationSheetsForRerun({
   if (!calc.length) return [];
 
   const titleMap = buildMarketSheetTitleMap(source, placed);
-  const originY = placed.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), 72) + 28;
+  // Ignore existing Function sheets so we do not stack below a prior early append.
+  const layoutPlaced = placed.filter((block) => !sheetLooksLikeFunctionOrCalculation(block));
+  const originY = layoutPlaced.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), 72) + 28;
   const gap = 24;
   let y = originY;
 

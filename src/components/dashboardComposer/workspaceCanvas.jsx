@@ -117,6 +117,8 @@ import {
   deepCopyTabBlocks,
   deepCopyTablesForBlocks,
   prepareCalculationSheetsForRerun,
+  sheetLooksLikeFunctionOrCalculation,
+  tuckCalculationSheetsBelow,
 } from "@/lib/workspaceTabDuplicate";
 import {
   estimateBlocksBytes,
@@ -1071,11 +1073,11 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       const targetId = options?.pageId || pageId;
       setBlocksByPage((prev) => {
         const existing = prev[targetId] || [];
-        const kept = existing;
-        const originY = kept.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), 88);
-        const placed = assignUniqueIds(layoutRunSheets(incoming, { originY: kept.length ? originY : 88 }), kept);
+        const layoutKept = existing.filter((block) => !sheetLooksLikeFunctionOrCalculation(block));
+        const originY = layoutKept.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), 88);
+        const placed = assignUniqueIds(layoutRunSheets(incoming, { originY: layoutKept.length ? originY : 88 }), layoutKept);
         placedSheetIdRef.current = placed[0]?.id || "";
-        return { ...prev, [targetId]: [...kept, ...placed] };
+        return { ...prev, [targetId]: tuckCalculationSheetsBelow([...layoutKept, ...placed]) };
       });
       const firstId = placedSheetIdRef.current || incoming[0]?.id || "";
       setSelectedId(firstId || null);
@@ -1127,10 +1129,13 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         if (block.type === "chart" && block.source === "sheet-chart" && laidIds.has(block.sourceSheetId)) return false;
         return true;
       });
-      const originY = kept.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), 88);
+      // Function sheets may already be on the page (Duplicate → Rerun early remap).
+      // Do not seed originY from them — that left a giant empty top gap and put Function first.
+      const layoutKept = kept.filter((block) => !sheetLooksLikeFunctionOrCalculation(block));
+      const originY = layoutKept.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), 88);
       const layout = options.layout && typeof options.layout === "object" ? options.layout : {};
       const placed = layoutRunSheets(incoming, {
-        originY: kept.length ? originY : 88,
+        originY: layoutKept.length ? originY : 88,
         ...(Number.isFinite(layout.halfW) ? { halfW: layout.halfW } : {}),
         ...(Number.isFinite(layout.halfH) ? { halfH: layout.halfH } : {}),
         ...(Number.isFinite(layout.fullH) ? { fullH: layout.fullH } : {}),
@@ -1202,7 +1207,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         const spotlight = (chartsBySheet.get(spotlightChartsFor) || [])[0];
         if (spotlight?.id) focusId = spotlight.id;
       }
-      return { ...prev, [targetId]: [...kept, ...animated, ...laid.charts] };
+      const packed = tuckCalculationSheetsBelow([...layoutKept, ...animated, ...laid.charts]);
+      return { ...prev, [targetId]: packed };
     });
     if (!focusId) return;
     if (targetId !== pageIdRef.current) {
@@ -1531,19 +1537,28 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       });
       if (!fresh.length) return true;
       // Sync refs immediately so Place → saveNow() persists Function sheets before React paints.
+      // Tuck Function below Place content so order stays stats → charts → trades → Function.
       setBlocksByPage((prev) => {
         const list = prev[page] || [];
-        const next = { ...prev, [page]: [...list, ...fresh] };
+        const packed = tuckCalculationSheetsBelow([...list, ...fresh]);
+        const next = { ...prev, [page]: packed };
         blocksByPageRef.current = next;
         if (liveRef.current) {
           liveRef.current = { ...liveRef.current, blocksByPage: next };
         }
         return next;
       });
-      if (page === pageIdRef.current) {
-        setSelectedId(fresh[0]?.id || null);
-      } else if (fresh[0]?.id) {
-        pendingSelectRef.current = fresh[0].id;
+      // Do not steal focus onto Function while Place sheets/charts are already on the page.
+      const hasPlaceContent = onPage.some(
+        (block) =>
+          (block?.type === "sheet" && !sheetLooksLikeFunctionOrCalculation(block)) || block?.type === "chart",
+      );
+      if (!hasPlaceContent) {
+        if (page === pageIdRef.current) {
+          setSelectedId(fresh[0]?.id || null);
+        } else if (fresh[0]?.id) {
+          pendingSelectRef.current = fresh[0].id;
+        }
       }
       return true;
     },

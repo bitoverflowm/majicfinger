@@ -9,6 +9,7 @@ import {
   sheetLooksLikeFunctionOrCalculation,
   summarizeTabBlocks,
   tabHasKalshiVsPolymarketRecipe,
+  tuckCalculationSheetsBelow,
 } from "./workspaceTabDuplicate.js";
 
 const xVenue = (overrides) => ({
@@ -191,6 +192,23 @@ const xVenue = (overrides) => ({
   assert.equal(empty.canRerun, false);
   assert.ok(empty.rerunDisabledReason);
   assert.deepEqual(empty.lines, ["Empty tab (no blocks yet)"]);
+}
+
+{
+  // Function parked mid-canvas (early remap) must tuck below Place content — no top gap.
+  const tucked = tuckCalculationSheetsBelow([
+    { id: "fn", type: "sheet", role: "calculation", title: "Function", x: 56, y: 1528, w: 720, h: 360 },
+    { id: "stats", type: "sheet", title: "Kalshi · Market", x: 56, y: 88, w: 720, h: 200 },
+    { id: "chart", type: "chart", source: "sheet-chart", sourceSheetId: "trades", x: 56, y: 320, w: 720, h: 280 },
+    { id: "trades", type: "sheet", title: "Kalshi · Trades", table: "trades", x: 56, y: 620, w: 720, h: 520 },
+  ]);
+  assert.equal(tucked[tucked.length - 1].id, "fn");
+  assert.ok(tucked[tucked.length - 1].y >= 620 + 520);
+  assert.equal(
+    tucked.find((block) => block.id === "stats")?.y,
+    88,
+    "Place stats keep their packed y",
+  );
 }
 
 console.log("workspaceTabDuplicate.test.js ok");
