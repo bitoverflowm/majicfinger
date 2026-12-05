@@ -100,8 +100,107 @@ export function cleanFormulaModes(modes, max = 4000) {
 }
 
 /**
- * Ask the user for live vs snapshot when committing a formula.
- * Returns null when the environment has no prompt (tests / SSR) — caller should default.
+ * Sheet titles referenced via click-as-pointer / Excel style (`'Trades'!Size`, `Kalshi!A1`).
+ * Skips double-quoted string literals. Used to gate the live-feed modal.
+ *
+ * @param {unknown} formula
+ * @returns {string[]}
+ */
+export function extractFormulaSheetTitles(formula) {
+  const text = String(formula || "");
+  /** @type {string[]} */
+  const titles = [];
+  const seen = new Set();
+  const add = (raw) => {
+    const title = String(raw || "").trim();
+    if (!title) return;
+    const key = title.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    titles.push(title);
+  };
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') {
+      i += 1;
+      while (i < text.length && text[i] !== '"') i += text[i] === "\\" ? 2 : 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "'") {
+      const end = text.indexOf("'", i + 1);
+      if (end > i && text[end + 1] === "!") {
+        add(text.slice(i + 1, end));
+        i = end + 2;
+        continue;
+      }
+    }
+    if (/[A-Za-z_]/.test(ch) && (i === 0 || !/[A-Za-z0-9_]/.test(text[i - 1] || ""))) {
+      let j = i + 1;
+      while (/[A-Za-z0-9_]/.test(text[j] || "")) j += 1;
+      let k = j;
+      while (text[k] === " ") k += 1;
+      if (text[k] === "!") {
+        add(text.slice(i, j));
+        i = k + 1;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return titles;
+}
+
+/**
+ * True when the formula names at least one sheet whose title is in `liveSheetTitles`
+ * (case-insensitive). Titles should be the uniquified workbook titles users insert.
+ *
+ * @param {unknown} formula
+ * @param {Iterable<string> | null | undefined} liveSheetTitles
+ */
+export function formulaTouchesLiveFeed(formula, liveSheetTitles) {
+  const live = new Set(
+    [...(liveSheetTitles || [])].map((title) => String(title || "").trim().toLowerCase()).filter(Boolean),
+  );
+  if (!live.size) return false;
+  return extractFormulaSheetTitles(formula).some((title) => live.has(title.toLowerCase()));
+}
+
+/**
+ * Decide how to set formulaModes on commit — no UI.
+ *
+ * - clear: not a Formualizer formula (or WHERE sugar)
+ * - keep: mode already set — do not nag
+ * - silent: static refs only — default live without a modal
+ * - prompt: references a live feed and mode is unset — show Update | Snapshot
+ *
+ * @param {{
+ *   formula?: unknown,
+ *   existingMode?: unknown,
+ *   touchesLiveFeed?: boolean,
+ * }} [options]
+ * @returns {
+ *   | { action: "clear" }
+ *   | { action: "keep", mode: FormulaRecalcMode }
+ *   | { action: "silent", mode: FormulaRecalcMode }
+ *   | { action: "prompt" }
+ * }
+ */
+export function resolveFormulaRecalcModeChoice(options = {}) {
+  const trimmed = String(options.formula ?? "").trim();
+  if (!trimmed.startsWith("=") || formulaHasWhereSugar(trimmed)) {
+    return { action: "clear" };
+  }
+  const existing = parseFormulaRecalcMode(options.existingMode);
+  if (existing) return { action: "keep", mode: existing };
+  if (!options.touchesLiveFeed) return { action: "silent", mode: FORMULA_RECALC_LIVE };
+  return { action: "prompt" };
+}
+
+/**
+ * Legacy sync prompt (tests / non-UI). Product UI uses the live-feed modal instead.
+ * Returns null when the environment has no prompt (SSR) — caller should default.
  *
  * @param {{ existing?: FormulaRecalcMode, promptFn?: typeof window.prompt }} [options]
  * @returns {FormulaRecalcMode | null}

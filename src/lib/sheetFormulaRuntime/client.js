@@ -19,6 +19,9 @@ export {
   getCellFormulaRecalcMode,
   setCellFormulaRecalcMode,
   cleanFormulaModes,
+  extractFormulaSheetTitles,
+  formulaTouchesLiveFeed,
+  resolveFormulaRecalcModeChoice,
   promptFormulaRecalcMode,
   formulaHasWhereSugar,
 } from "./formulaModes.js";

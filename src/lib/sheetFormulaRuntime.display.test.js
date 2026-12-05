@@ -10,12 +10,15 @@ import {
   FORMULA_RECALC_SNAPSHOT,
   applyFormulaDisplayEntries,
   buildSheetFormulaDisplayMap,
+  extractFormulaSheetTitles,
   formulaHasWhereSugar,
+  formulaTouchesLiveFeed,
   getCachedFormulaDisplay,
   getCellFormulaRecalcMode,
   normalizeFormulaRecalcMode,
   promptFormulaRecalcMode,
   resetSheetFormulaDisplayForTests,
+  resolveFormulaRecalcModeChoice,
   setCellFormulaRecalcMode,
   shouldUseSheetFormulaDisplay,
   SHEET_FORMULA_RUNTIME_FLAG,
@@ -78,6 +81,51 @@ assert.equal(
   promptFormulaRecalcMode({ existing: "snapshot", promptFn: () => null }),
   FORMULA_RECALC_SNAPSHOT,
   "cancel keeps existing mode",
+);
+
+assert.deepEqual(
+  extractFormulaSheetTitles(`=SUMIF('Polymarket trades'!Outcome,"yes",'Polymarket trades'!Size)`),
+  ["Polymarket trades"],
+);
+assert.deepEqual(extractFormulaSheetTitles("=Kalshi!Size + A1"), ["Kalshi"]);
+assert.deepEqual(
+  extractFormulaSheetTitles('=SUMIF(A1:A3,"x",B1:B3)'),
+  [],
+  "no sheet bang → no titles",
+);
+assert.equal(
+  formulaTouchesLiveFeed("=SUMIF('Kalshi trades'!Size,1,'Kalshi trades'!Size)", ["Kalshi trades"]),
+  true,
+);
+assert.equal(
+  formulaTouchesLiveFeed("=A1*2", ["Kalshi trades"]),
+  false,
+  "static same-sheet formula does not touch live feed",
+);
+
+assert.deepEqual(
+  resolveFormulaRecalcModeChoice({ formula: "=A1*2", touchesLiveFeed: false }),
+  { action: "silent", mode: FORMULA_RECALC_LIVE },
+);
+assert.deepEqual(
+  resolveFormulaRecalcModeChoice({
+    formula: "=SUMIF('Trades'!Size,1,'Trades'!Size)",
+    touchesLiveFeed: true,
+  }),
+  { action: "prompt" },
+);
+assert.deepEqual(
+  resolveFormulaRecalcModeChoice({
+    formula: "=SUMIF('Trades'!Size,1,'Trades'!Size)",
+    existingMode: "snapshot",
+    touchesLiveFeed: true,
+  }),
+  { action: "keep", mode: FORMULA_RECALC_SNAPSHOT },
+  "do not nag when mode already set",
+);
+assert.deepEqual(
+  resolveFormulaRecalcModeChoice({ formula: "=SUM(Size WHERE Outcome = B1)", touchesLiveFeed: true }),
+  { action: "clear" },
 );
 
 await resetSheetFormulaDisplayForTests();

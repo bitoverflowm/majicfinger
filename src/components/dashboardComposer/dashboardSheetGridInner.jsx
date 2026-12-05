@@ -23,18 +23,22 @@ import {
   shouldCommitFormulaOnBlur,
 } from "@/lib/calculationSheet";
 import {
+  FORMULA_RECALC_LIVE,
+  FORMULA_RECALC_SNAPSHOT,
   formulaHasWhereSugar,
+  formulaTouchesLiveFeed,
   getCachedFormulaDisplay,
   isSheetFormulaRuntimeEnabled,
   isSheetFormulaShadowEnabled,
   liveRecordsFingerprint,
   overlayLiveRecordsOntoFormulaSheets,
-  promptFormulaRecalcMode,
+  resolveFormulaRecalcModeChoice,
   scheduleSheetFormulaDisplay,
   scheduleSheetFormulaShadow,
   setCellFormulaRecalcMode,
   shouldUseSheetFormulaDisplay,
 } from "@/lib/sheetFormulaRuntime/client";
+import { realtimeTargetForBlock } from "@/lib/realtime/sheetRealtime";
 
 const ROW_COUNT = 24;
 
@@ -130,6 +134,8 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const [formulaBarText, setFormulaBarText] = useState("");
   const [formulaCaret, setFormulaCaret] = useState(0);
   const [formulaFocusToken, setFormulaFocusToken] = useState(0);
+  /** Pending live-feed Update | Snapshot choice after formula commit. */
+  const [liveFeedPrompt, setLiveFeedPrompt] = useState(null);
   formulaBarTextRef.current = formulaBarText;
   const columns = useMemo(() => columnsOf(block), [block?.columns]);
   const theme = useMemo(() => glideThemeFor(dark, fontFamily), [dark, fontFamily]);
@@ -190,6 +196,31 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     if (block?.id && block?.formulaModes) out[String(block.id)] = block.formulaModes;
     return out;
   }, [block?.formulaModes, block?.id, canvas?.blocks, canvas?.blocksByPage]);
+
+  /** Workbook titles for sheets with live transport (Kalshi/Polymarket-style). */
+  const liveFeedSheetTitles = useMemo(() => {
+    /** @type {Map<string, object>} */
+    const blocksById = new Map();
+    const pages =
+      canvas?.blocksByPage && typeof canvas.blocksByPage === "object"
+        ? Object.values(canvas.blocksByPage)
+        : [canvas?.blocks || []];
+    for (const list of pages) {
+      for (const item of list || []) {
+        if (item?.id) blocksById.set(String(item.id), item);
+      }
+    }
+    if (block?.id) blocksById.set(String(block.id), block);
+    /** @type {string[]} */
+    const titles = [];
+    for (const sheet of workbookSheets) {
+      const source = blocksById.get(String(sheet?.id || "")) || null;
+      if (!source || !realtimeTargetForBlock(source)) continue;
+      const title = String(sheet?.title || "").trim();
+      if (title) titles.push(title);
+    }
+    return titles;
+  }, [block, canvas?.blocks, canvas?.blocksByPage, workbookSheets]);
 
   // P2/P3/P4: Formualizer display values for calc / blank sheets when runtime flag is on.
   // Live tape overlays change workbookSheets / liveTapeSignature; scheduler patches
@@ -551,34 +582,46 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
 
   const resolveFormulaModesPatch = useCallback(
     (col, row, value) => {
-      if (!isSheetFormulaRuntimeEnabled() || !formulaDisplayCutover) return null;
+      if (!isSheetFormulaRuntimeEnabled() || !formulaDisplayCutover) {
+        return { patch: null, needsLivePrompt: false };
+      }
       const trimmed = String(value ?? "").trim();
-      if (!trimmed.startsWith("=") || formulaHasWhereSugar(trimmed)) {
+      const choice = resolveFormulaRecalcModeChoice({
+        formula: trimmed,
+        existingMode: block?.formulaModes?.[`${col},${row}`],
+        touchesLiveFeed: formulaTouchesLiveFeed(trimmed, liveFeedSheetTitles),
+      });
+      if (choice.action === "clear") {
         const nextModes = setCellFormulaRecalcMode(block?.formulaModes, col, row, null);
         const prior = block?.formulaModes;
         const priorKeys = prior && typeof prior === "object" ? Object.keys(prior) : [];
         const nextKeys = Object.keys(nextModes);
         if (priorKeys.length === nextKeys.length && nextKeys.every((key) => prior?.[key] === nextModes[key])) {
-          return null;
+          return { patch: null, needsLivePrompt: false };
         }
-        return nextModes;
+        return { patch: nextModes, needsLivePrompt: false };
       }
-      const mode = promptFormulaRecalcMode({
-        existing: block?.formulaModes?.[`${col},${row}`],
-      });
-      return setCellFormulaRecalcMode(block?.formulaModes, col, row, mode || "live");
+      if (choice.action === "prompt") {
+        // Commit formula text first; mode lands when the user picks Update / Snapshot.
+        return { patch: null, needsLivePrompt: true };
+      }
+      return {
+        patch: setCellFormulaRecalcMode(block?.formulaModes, col, row, choice.mode || FORMULA_RECALC_LIVE),
+        needsLivePrompt: false,
+      };
     },
-    [block?.formulaModes, formulaDisplayCutover],
+    [block?.formulaModes, formulaDisplayCutover, liveFeedSheetTitles],
   );
 
   const writeStoredCell = useCallback(
     (col, row, text) => {
       if (!Number.isInteger(col) || !Number.isInteger(row)) return;
       const value = String(text ?? "");
-      const formulaModesPatch = resolveFormulaModesPatch(col, row, value);
+      const { patch: formulaModesPatch, needsLivePrompt } = resolveFormulaModesPatch(col, row, value);
       if (fullSheet) {
         const line = fullSheet.rows[row];
         if (line) line[col] = value;
+        if (needsLivePrompt) setLiveFeedPrompt({ col, row });
         return;
       }
       if (records) {
@@ -600,6 +643,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
           records: next,
           ...(formulaModesPatch ? { formulaModes: formulaModesPatch } : {}),
         });
+        if (needsLivePrompt) setLiveFeedPrompt({ col, row });
         return;
       }
       const key = `${col},${row}`;
@@ -610,8 +654,25 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         cells: next,
         ...(formulaModesPatch ? { formulaModes: formulaModesPatch } : {}),
       });
+      if (needsLivePrompt) setLiveFeedPrompt({ col, row });
     },
     [cells, columns, fullSheet, onChange, records, resolveFormulaModesPatch],
+  );
+
+  const applyLiveFeedMode = useCallback(
+    (mode) => {
+      const pending = liveFeedPrompt;
+      setLiveFeedPrompt(null);
+      if (!pending || !Number.isInteger(pending.col) || !Number.isInteger(pending.row)) return;
+      const nextModes = setCellFormulaRecalcMode(
+        block?.formulaModes,
+        pending.col,
+        pending.row,
+        mode === FORMULA_RECALC_SNAPSHOT ? FORMULA_RECALC_SNAPSHOT : FORMULA_RECALC_LIVE,
+      );
+      onChange?.({ formulaModes: nextModes });
+    },
+    [block?.formulaModes, liveFeedPrompt, onChange],
   );
 
   const openFormulaBar = useCallback(
@@ -1132,6 +1193,39 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       data-sheet-grid=""
       className={showFormulaBar ? "relative flex min-h-0 flex-1 flex-col overflow-hidden" : "min-h-0 flex-1 overflow-hidden"}
     >
+      {liveFeedPrompt ? (
+        <div className="fixed inset-0 z-[700] flex items-center justify-center bg-black/40 p-6">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="live-feed-formula-title"
+            className="w-full max-w-md rounded-xl border border-border/70 bg-background p-6 shadow-sm"
+          >
+            <h2 id="live-feed-formula-title" className="text-[15px] font-semibold text-foreground">
+              Live feed detected
+            </h2>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+              This formula uses a live / changing feed. Update as new data arrives, or keep a snapshot from now?
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                className="inline-flex h-8 items-center rounded-md border border-border/70 px-3 text-[13px] font-medium hover:bg-muted"
+                onClick={() => applyLiveFeedMode(FORMULA_RECALC_SNAPSHOT)}
+              >
+                Snapshot
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-8 items-center rounded-md bg-[#0d99ff] px-3 text-[13px] font-medium text-white hover:bg-[#0b87e0]"
+                onClick={() => applyLiveFeedMode(FORMULA_RECALC_LIVE)}
+              >
+                Update
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {showFormulaBar ? (
         <div
           ref={formulaBarRef}
