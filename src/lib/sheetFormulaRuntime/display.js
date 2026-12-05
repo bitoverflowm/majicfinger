@@ -239,29 +239,46 @@ export async function buildSheetFormulaDisplayMap(options = {}) {
 /**
  * Apply evaluated entries into the module display cache.
  * @param {Array<FormulaDisplayEntry & { sheetId: string, col: number, row: number }>} entries
+ * @returns {Array<{
+ *   sheetId: string,
+ *   col: number,
+ *   row: number,
+ *   displayChanged: boolean,
+ *   appeared: boolean,
+ * }>}
  */
 export function applyFormulaDisplayEntries(entries) {
-  /** @type {Array<{ sheetId: string, col: number, row: number }>} */
+  /** @type {Array<{ sheetId: string, col: number, row: number, displayChanged: boolean, appeared: boolean }>} */
   const updated = [];
   for (const entry of entries || []) {
     const key = cacheKey(entry.sheetId, entry.col, entry.row);
     const prior = displayCache.get(key);
+    const nextError = entry.error || "";
+    const nextMode = entry.mode || FORMULA_RECALC_LIVE;
     displayCache.set(key, {
       value: entry.value,
       display: entry.display,
-      error: entry.error || "",
+      error: nextError,
       formula: entry.formula,
-      mode: entry.mode || FORMULA_RECALC_LIVE,
+      mode: nextMode,
       ...(entry.whereGap ? { whereGap: true } : {}),
     });
+    const appeared = !prior;
+    const displayChanged = !!(prior && prior.display !== entry.display);
     if (
-      !prior ||
-      prior.display !== entry.display ||
-      prior.error !== (entry.error || "") ||
+      appeared ||
+      displayChanged ||
+      prior.error !== nextError ||
       prior.formula !== entry.formula ||
-      prior.mode !== entry.mode
+      prior.mode !== nextMode
     ) {
-      updated.push({ sheetId: entry.sheetId, col: entry.col, row: entry.row });
+      updated.push({
+        sheetId: entry.sheetId,
+        col: entry.col,
+        row: entry.row,
+        displayChanged,
+        appeared,
+      });
     }
   }
   return updated;
@@ -277,7 +294,7 @@ export function applyFormulaDisplayEntries(entries) {
  *   sheetId?: string,
  *   formulaModesBySheetId?: Record<string, Record<string, string>>,
  *   debounceMs?: number,
- *   onReady?: (updated: Array<{ sheetId: string, col: number, row: number }>, meta?: { incremental?: boolean }) => void,
+ *   onReady?: (updated: Array<{ sheetId: string, col: number, row: number, displayChanged: boolean, appeared: boolean }>, meta?: { incremental?: boolean }) => void,
  *   force?: boolean,
  *   forceFull?: boolean,
  * }} options
