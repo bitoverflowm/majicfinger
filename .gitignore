@@ -45,5 +45,8 @@ videos/*
 !videos/*.ts
 public/_next-video
 
+# Formualizer Worker assets (copied from node_modules by sync-formualizer-vendor.mjs)
+/public/sheet-formula/vendor/
+
 # local Mongo dumps / tooling artifacts
 .local/

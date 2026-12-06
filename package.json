@@ -8,7 +8,9 @@
   "scripts": {
     "dev": "node scripts/run-dev.js",
     "dev:prod-db": "node scripts/run-dev.js --prod-db",
-    "build": "node scripts/build-search-index.js && next build",
+    "postinstall": "node scripts/sync-formualizer-vendor.mjs",
+    "sync:formualizer": "node scripts/sync-formualizer-vendor.mjs",
+    "build": "node scripts/sync-formualizer-vendor.mjs && node scripts/build-search-index.js && next build",
     "start": "next start",
     "lint": "next lint",
     "athena:smoke": "node scripts/athena-smoke-test.js",
