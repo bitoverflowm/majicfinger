@@ -497,6 +497,31 @@ const allPaged = await pageMarketTrades({ fetchPage: allFeed.fetchPage, params: 
 assert.equal(allPaged.rows.length, 1500);
 assert.equal(allPaged.rows[0].timestamp, 100000);
 assert.equal(allFeed.calls[1].limit, "500");
+// Empty page with next_cursor must continue (Data API v2: short/empty ≠ EOF).
+{
+  let step = 0;
+  const emptyThenMore = async (query) => {
+    step += 1;
+    if (step === 1) {
+      return { data: [], pagination: { next_cursor: "2", has_more: true } };
+    }
+    return {
+      data: [
+        { timestamp: 50, token_id: "yes" },
+        { timestamp: 49, token_id: "yes" },
+      ],
+      pagination: { next_cursor: null, has_more: false },
+    };
+  };
+  const recovered = await pageMarketTrades({
+    fetchPage: emptyThenMore,
+    params: {},
+    target: 10,
+    window: null,
+  });
+  assert.equal(recovered.rows.length, 2);
+  assert.equal(step, 2);
+}
 const windowFeed = fakeTradeFeed(feedTimes, 1000);
 const windowPaged = await pageMarketTrades({ fetchPage: windowFeed.fetchPage, params: {}, target: 100000, window: { start: 96500, end: 97999 } });
 assert.equal(windowPaged.rows.length, 1500);
