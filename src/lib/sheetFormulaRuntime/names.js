@@ -150,6 +150,8 @@ function consumeExcelWholeColumn(input, index, letters) {
 /**
  * Expand Lychee pointer-style formula text to Excel A1 for Formualizer.
  * Leaves WHERE formulas unchanged (compatibility path).
+ * Incomplete sheet refs (`Trades!` while typing) and already-Excel A1 after a
+ * sheet name (`'Long Title'!A:A`) pass through — never throw mid-expand.
  *
  * @param {string} formula
  * @param {{
@@ -192,7 +194,13 @@ export function expandLycheeFormula(formula, context = {}) {
     if (sheetHit) while (body[cursor] === " ") cursor += 1;
     const pool = sheetHit ? sheetHit.sheet.columns : selfColumns;
     const hit = findColumn(body, cursor, pool || []);
-    if (sheetHit && !hit) throw new Error(`Can't find that column on ${sheetHit.sheet.title}.`);
+    if (sheetHit && !hit) {
+      // Incomplete `Sheet!` while typing, or already-Excel `Sheet!A:A` after a prior
+      // expand — pass the sheet prefix through instead of throwing (hydrate must stay soft).
+      out += body.slice(i, cursor);
+      i = cursor;
+      continue;
+    }
 
     if (hit) {
       const cell = readCellRow(body, hit.next);

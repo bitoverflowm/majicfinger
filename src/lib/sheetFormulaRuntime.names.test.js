@@ -80,6 +80,35 @@ assert.equal(
   "already-Excel whole-column refs are not double-expanded",
 );
 assert.equal(
+  expandLycheeFormula("=Trades!", { sheets: [trades, calc], sheetId: "sheet-calc" }),
+  "=Trades!",
+  "incomplete Sheet! while typing must not throw",
+);
+assert.equal(
+  expandLycheeFormula("=Polymarket", {
+    sheets: [{ ...trades, title: "Polymarket · Trades · Live", alias: "Trades" }, calc],
+    sheetId: "sheet-calc",
+  }),
+  "=Polymarket",
+  "bare market name while typing stays literal (Formualizer #NAME?)",
+);
+assert.equal(
+  expandLycheeFormula("=Kalshi", {
+    sheets: [{ ...trades, title: "Kalshi · Markets · Live", alias: "Markets" }, calc],
+    sheetId: "sheet-calc",
+  }),
+  "=Kalshi",
+  "bare Kalshi while typing stays literal",
+);
+assert.equal(
+  expandLycheeFormula("=SUM('Polymarket · Trades · Live'!A:A)", {
+    sheets: [{ ...trades, title: "Polymarket · Trades · Live", alias: "Trades" }, calc],
+    sheetId: "sheet-calc",
+  }),
+  "=SUM('Polymarket · Trades · Live'!A:A)",
+  "already-expanded Excel A1 after long sheet title must not throw on re-expand",
+);
+assert.equal(
   expandLycheeFormula("=SUM(Size WHERE Outcome = \"yes\")", {
     sheets: [trades],
     sheetId: "sheet-trades",

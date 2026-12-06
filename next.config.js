@@ -61,10 +61,25 @@ const nextConfig = {
           },
         ],
       },
+      // Formualizer Worker WASM must be application/wasm for ES module imports.
+      {
+        source: '/sheet-formula/vendor/pkg/:file*.wasm',
+        headers: [
+          {
+            key: 'Content-Type',
+            value: 'application/wasm',
+          },
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
     ]
   },
   // formualizer stays off transpilePackages: its bundler-target .wasm breaks webpack parse.
-  // Browser loads it via /public Worker + CDN; Node tests import it directly.
+  // Browser loads it via /public Worker + vendored npm copy; avoid esm.sh rewrite
+  // which drops WASM start and throws "(void 0) is not a function". Node tests import directly.
   transpilePackages: ["@nivo", "@duckdb/duckdb-wasm", "apache-arrow", "react-tweet", "maplibre-gl"],
   experimental: {
     esmExternals: 'loose',
