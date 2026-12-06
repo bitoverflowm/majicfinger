@@ -1358,7 +1358,9 @@ function tradePage(payload) {
     ? root.data.filter((item) => item && typeof item === "object")
     : objectRows(payload);
   const cursor = root?.pagination?.next_cursor ? String(root.pagination.next_cursor) : "";
-  return { rows, cursor };
+  const rawMore = root?.pagination?.has_more;
+  const hasMore = rawMore === true ? true : rawMore === false ? false : null;
+  return { rows, cursor, hasMore };
 }
 
 const TRADE_PAGE_CAP = 1000;
@@ -1406,7 +1408,12 @@ export async function pageMarketTrades({ fetchPage, params, target, window, keep
       rows.push(row);
       if (rows.length >= target) break;
     }
-    if (passedStart || !unpacked.cursor || !unpacked.rows.length) {
+    // Data API v2: short/empty pages are not EOF — follow next_cursor; has_more is exact.
+    const continuePaging =
+      Boolean(unpacked.cursor) &&
+      unpacked.cursor !== cursor &&
+      unpacked.hasMore !== false;
+    if (passedStart || !continuePaging) {
       reached = true;
       break;
     }
