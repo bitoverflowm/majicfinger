@@ -7,9 +7,9 @@
 import { loadKalshiLiveTradesForTicker } from "@/components/dashboardComposer/integrationBuildCatalog";
 import { polymarketLiveBuildColumns, tradeSheetRow } from "@/components/dashboardComposer/polymarketLiveBuild";
 import {
-  freshTradesEnd,
   planTradeSources as planPolymarketTradeSources,
   polymarketGet,
+  polymarketTradeHistoryLooksShort,
   pullPolymarketTradeHistory,
   shouldContinuePolymarketTradePages,
   toMs as polymarketToMs,
@@ -137,16 +137,17 @@ async function pullPolymarketRecentLive(polyPick, limit, onProgress) {
   const rows = [];
   let cursor = "";
   let moreRemaining = false;
-  // Pin end + page size for the whole walk — changing filters mid-cursor re-anchors `/v2/trades`.
-  const end = freshTradesEnd();
-  const pageLimit = String(Math.min(LIVE_PAGE, Math.max(1, Math.floor(Number(limit) || LIVE_PAGE))));
+  let suspiciousEof = false;
+  // Stable page size; omit `end` on condition walks (Data API ignores it but filter changes re-anchor).
+  const pageLimitNum = Math.min(LIVE_PAGE, Math.max(1, Math.floor(Number(limit) || LIVE_PAGE)));
+  const pageLimit = String(pageLimitNum);
   while (rows.length < limit) {
+    if (cursor) await wait(120);
     const body = await polymarketGet(
       "getTradesByMarket",
       {
         condition: conditionId,
         limit: pageLimit,
-        end,
         ...(cursor ? { cursor } : {}),
       },
       undefined,
@@ -164,16 +165,21 @@ async function pullPolymarketRecentLive(polyPick, limit, onProgress) {
     onProgress?.(`Polymarket Live · ${rows.length.toLocaleString()} trades`);
     const continuePaging = shouldContinuePolymarketTradePages({ cursor, next, hasMore });
     moreRemaining = continuePaging;
+    if (!continuePaging && page.length >= pageLimitNum && rows.length < limit) {
+      suspiciousEof = true;
+      moreRemaining = true;
+    }
     if (!continuePaging || rows.length >= limit) break;
     cursor = next;
   }
+  const volumeShort = polymarketTradeHistoryLooksShort({ rows, volume: polyPick.volume });
   return {
     venue: "polymarket",
     integrationId: "polymarket",
     table: "getTradesByMarket",
     columns,
     rows: rows.slice(0, limit),
-    truncated: rows.length >= limit && moreRemaining,
+    truncated: (rows.length >= limit && moreRemaining) || suspiciousEof || volumeShort,
     label: polyPick.title || polyPick.slug || conditionId,
     pick: polyPick,
   };
@@ -396,6 +402,7 @@ export async function backfillCrossVenueTrades({
       openMs: Number(polyPick.openMs) || polymarketToMs(polyPick.openTime || polyPick.startDate),
       closeMs: Number(polyPick.closeMs) || polymarketToMs(polyPick.closeTime || polyPick.endDate),
       closed: Boolean(polyPick.closed),
+      volume: Number(polyPick.volumeNum ?? polyPick.volume) || 0,
     };
     const plan = planPolymarketTradeSources(meta);
     // Recent windows are capped (e.g. 500). `!truncated` only means we exhausted *within

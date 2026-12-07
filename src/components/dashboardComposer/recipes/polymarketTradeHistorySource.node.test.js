@@ -5,6 +5,8 @@ import {
   unpackPolymarketTradesPage,
   pullPolymarketTradeHistory,
   planTradeSources,
+  polymarketTradeHistoryLooksShort,
+  polymarketTradeNotional,
 } from "./polymarketTradeHistorySource.js";
 
 test("shouldContinuePolymarketTradePages follows next_cursor and honors has_more", () => {
@@ -31,7 +33,14 @@ test("unpackPolymarketTradesPage reads cursor and has_more", () => {
   assert.equal(done.hasMore, false);
 });
 
-test("live trade paging keeps end+limit stable and walks past short pages", async () => {
+test("polymarketTradeHistoryLooksShort flags large volume gaps only", () => {
+  assert.equal(polymarketTradeNotional([{ size: 10 }, { size: "20.5" }]), 30.5);
+  assert.equal(polymarketTradeHistoryLooksShort({ rows: [{ size: 100 }], volume: 1000 }), false);
+  assert.equal(polymarketTradeHistoryLooksShort({ rows: [{ size: 100 }], volume: 100000 }), true);
+  assert.equal(polymarketTradeHistoryLooksShort({ rows: [{ size: 40000 }], volume: 42737 }), false);
+});
+
+test("live trade paging omits end, keeps limit stable, and walks past short pages", async () => {
   const times = Array.from({ length: 250 }, (_, index) => 1_000_000 - index);
   const calls = [];
   const originalFetch = globalThis.fetch;
@@ -82,6 +91,7 @@ test("live trade paging keeps end+limit stable and walks past short pages", asyn
       outcomes: ["Yes", "No"],
       openMs: Date.UTC(2026, 5, 1),
       closed: false,
+      volume: 250,
     };
     const plan = planTradeSources(meta);
     assert.equal(plan.kind, "live");
@@ -90,13 +100,51 @@ test("live trade paging keeps end+limit stable and walks past short pages", asyn
     assert.equal(pulled.truncated, false);
     assert.ok(calls.length >= 3, `expected multiple pages, got ${calls.length}`);
     assert.ok(
-      calls.every((call) => call.end === calls[0].end),
-      "end must stay pinned for the whole cursor walk",
+      calls.every((call) => call.end === ""),
+      "condition walks must not send end (Data API ignores it; filter changes re-anchor)",
     );
     assert.ok(
       calls.every((call) => call.limit === calls[0].limit),
       "limit must stay stable across pages so the feed does not re-anchor",
     );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("full-page EOF without next_cursor marks truncated for hydrate retry", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    json: async () => ({
+      data: Array.from({ length: 1000 }, (_, index) => ({
+        timestamp: 2_000_000 - index,
+        token_id: "1",
+        side: "BUY",
+        price: 0.5,
+        size: 1,
+        transaction_hash: `0x${index}`,
+        proxy_wallet: "0xabc",
+      })),
+      pagination: { next_cursor: null, has_more: false },
+    }),
+  });
+  try {
+    const meta = {
+      conditionId: "0x" + "ef".repeat(32),
+      marketId: "2",
+      title: "High volume",
+      tokenIds: ["1", "2"],
+      outcomes: ["Yes", "No"],
+      openMs: Date.UTC(2026, 6, 1),
+      closed: false,
+    };
+    const pulled = await pullPolymarketTradeHistory(meta, planTradeSources(meta));
+    assert.equal(pulled.rows.length, 1000);
+    assert.equal(pulled.truncated, true);
+    assert.equal(pulled.incompleteReason, "full-page-eof");
   } finally {
     globalThis.fetch = originalFetch;
   }

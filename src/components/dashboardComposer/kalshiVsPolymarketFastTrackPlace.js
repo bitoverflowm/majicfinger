@@ -48,13 +48,14 @@ import {
   takeKalshiVsPolymarketDuplicateRerun,
 } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 
-const CHART_PROBE_ROWS = 200;
 const PREVIEW_ROWS = 50;
 /** Cap heavy non-trade joins so Place stays interactive (token history was hanging 5+ minutes). */
 const PLACE_SHEET_CAP = 400;
 /** First paint: recent window, then lifetime backfill up to the recipe row limit. */
 const PLACE_TRADE_RECENT = Math.min(CROSS_VENUE_RECENT_LIVE_CAP, 500);
 const PLACE_TRADE_LIFETIME_CAP = RECIPE_TRADE_ROW_LIMIT;
+/** Trade-line charts should see the full Place tape, not a 200-row recent probe. */
+const CHART_PROBE_ROWS = PLACE_TRADE_LIFETIME_CAP;
 const HEAVY_POLY_JOINS = new Set(["getTokenPriceHistory", "getBatchPricesHistory", "getTradesByMarket"]);
 
 /** Wide 2-col Place layout: charts above taller trade sheets, healthy canvas margins. */
@@ -294,6 +295,21 @@ export async function placeKalshiVsPolymarketFastTrack({
       polyPick = await ensurePolymarketMarketPick(polyPick);
     } catch {
       /* keep unresolved pick */
+    }
+    // Lifetime completeness checks need Gamma volume (share notional) on the pick.
+    if (polyPick.conditionId && !(Number(polyPick.volume) > 0 || Number(polyPick.volumeNum) > 0)) {
+      try {
+        const resolved = await resolvePolymarketMarket(polyPick.conditionId);
+        if (resolved?.volume != null) {
+          polyPick = { ...polyPick, volume: resolved.volume, volumeNum: resolved.volume };
+        }
+        if (resolved?.openMs && !polyPick.openMs) polyPick = { ...polyPick, openMs: resolved.openMs };
+        if (resolved?.tokenIds?.length && !polyPick.tokenIds?.length) {
+          polyPick = { ...polyPick, tokenIds: resolved.tokenIds, outcomes: resolved.outcomes };
+        }
+      } catch {
+        /* volume optional */
+      }
     }
   }
 

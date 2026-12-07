@@ -382,7 +382,10 @@ async function fetchJson(url, opts = {}) {
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(text || res.statusText);
+    const err = new Error(text || res.statusText);
+    err.status = res.status;
+    err.retryAfter = res.headers.get("Retry-After");
+    throw err;
   }
   const text = await res.text();
   const preserved = preserveTokenIdsInJson(text);
@@ -2357,6 +2360,7 @@ export default async function handler(req, res) {
           body = await fetchJson(`${DATA_API_BASE}/v2/trades?${tradesParams.toString()}`);
         } catch (err) {
           const text = err instanceof Error ? err.message : "Trade history request failed";
+          const upstreamStatus = Number(err?.status) || 0;
           let parsed = null;
           try {
             parsed = JSON.parse(text);
@@ -2364,9 +2368,17 @@ export default async function handler(req, res) {
             parsed = null;
           }
           const detail = parsed && typeof parsed.error === "string" ? parsed.error : text;
+          // Pass 429 through so browser clients honor Retry-After (multi-market Place load).
+          if (upstreamStatus === 429) {
+            const retryAfter = String(err?.retryAfter || "").trim();
+            if (retryAfter) res.setHeader("Retry-After", retryAfter);
+            return res.status(429).json({ message: detail || "Too many requests" });
+          }
           return res.status(400).json({ message: detail });
         }
         data = body && typeof body === "object" ? body : { data: [], pagination: { next_cursor: null, has_more: false } };
+        // Condition trade pages must not be cached — URL reuse was returning stale short pages.
+        res.setHeader("Cache-Control", "no-store");
         break;
       }
       case "getHoldersByMarket": {

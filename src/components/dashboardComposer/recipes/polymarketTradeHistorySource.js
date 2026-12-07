@@ -311,11 +311,9 @@ function marketRef(meta) {
 
 /** Newest first. With `since`, paging stops at the first trade older than it. */
 /**
- * Polymarket's trade feed caches each URL for minutes, so a repeated newest-first request returns an
- * old page. An `end` bound a little past now makes the URL unique for this walk.
- *
- * Pin this value for the **whole** cursor walk. Data API v2 trade feeds re-anchor silently when any
- * filter changes mid-walk (`end` included), which truncated Place history under multi-market load.
+ * Optional URL cache-bust for catch-up / single-shot reads. Do **not** send `end` on a multi-page
+ * `/v2/trades?condition=` walk: Data API v2 ignores start/end for condition feeds but still treats
+ * filter changes as a silent re-anchor. Prefer omitting it for lifetime Place pulls.
  */
 export function freshTradesEnd() {
   return String(Math.floor(Date.now() / 1000) + 120);
@@ -346,26 +344,52 @@ export function unpackPolymarketTradesPage(body) {
   return { root, page, next, hasMore };
 }
 
+/** Sum of trade sizes (Polymarket volume is share notional). */
+export function polymarketTradeNotional(rows) {
+  let sum = 0;
+  for (const row of rows || []) {
+    const n = Number(row?.size);
+    if (Number.isFinite(n) && n > 0) sum += n;
+  }
+  return sum;
+}
+
+/**
+ * True when pulled share notional is far below Gamma market volume — a signal the walk stopped early.
+ * Small markets / sparse tapes can legitimately sit under volume; only flag large gaps.
+ */
+export function polymarketTradeHistoryLooksShort({ rows, volume, minVolume = 5000 } = {}) {
+  const vol = Number(volume);
+  if (!Number.isFinite(vol) || vol < minVolume) return false;
+  const notional = polymarketTradeNotional(rows);
+  if (notional <= 0) return true;
+  return notional < vol * 0.5;
+}
+
 async function liveTrades(meta, limit, onProgress, { since = 0, signal, onPage } = {}) {
   const rows = [];
   let cursor = "";
   let reachedSince = false;
   let moreRemaining = false;
-  // Same `end` + page size on every page so the cursor walk stays anchored.
-  const end = freshTradesEnd();
-  const pageLimit = String(Math.min(LIVE_PAGE_SIZE, Math.max(1, Math.floor(Number(limit) || LIVE_PAGE_SIZE))));
+  let suspiciousEof = false;
+  // Stable page size; do not send `end` on condition walks (re-anchors / useless for this shape).
+  const pageLimitNum = Math.min(LIVE_PAGE_SIZE, Math.max(1, Math.floor(Number(limit) || LIVE_PAGE_SIZE)));
+  const pageLimit = String(pageLimitNum);
   while (rows.length < limit) {
+    if (cursor) {
+      // Soft gap so multi-market Place + hydrate do not stampede the Data API soft limit.
+      await wait(120, signal);
+    }
     const body = await polymarketGet(
       "getTradesByMarket",
       {
         condition: meta.conditionId,
         limit: pageLimit,
-        end,
         ...(cursor ? { cursor } : {}),
       },
       signal,
       {
-        retries: 6,
+        retries: 8,
         onWait: (seconds) => onProgress?.(`Read ${rows.length.toLocaleString()} trades from Polymarket Live · retrying in ${seconds}s`),
       },
     );
@@ -382,11 +406,24 @@ async function liveTrades(meta, limit, onProgress, { since = 0, signal, onPage }
     onPage?.(rows);
     const continuePaging = shouldContinuePolymarketTradePages({ cursor, next, hasMore });
     moreRemaining = continuePaging && !reachedSince;
+    // A full page with no continuation is suspicious (upstream glitch) — keep truncated so hydrate retries.
+    if (!continuePaging && !reachedSince && page.length >= pageLimitNum && rows.length < limit) {
+      suspiciousEof = true;
+      moreRemaining = true;
+    }
     // Stop on since-cutoff, end of tape, stuck cursor, or row cap — never on a short/empty page alone.
     if (reachedSince || !continuePaging || rows.length >= limit) break;
     cursor = next;
   }
-  return { rows: rows.slice(0, limit), truncated: rows.length >= limit && moreRemaining };
+  const volumeShort = polymarketTradeHistoryLooksShort({ rows, volume: meta.volume });
+  const truncated =
+    (rows.length >= limit && moreRemaining) ||
+    ((suspiciousEof || volumeShort) && !reachedSince && rows.length < limit);
+  return {
+    rows: rows.slice(0, limit),
+    truncated,
+    incompleteReason: suspiciousEof ? "full-page-eof" : volumeShort ? "volume-gap" : undefined,
+  };
 }
 
 function lakeTrades(meta, limit, onProgress, onPage) {
@@ -476,13 +513,22 @@ export async function pullPolymarketTradeHistory(meta, plan, { onProgress, onRow
     table: "getTradesByMarket",
     columns: liveColumns,
     rows: pulled.rows,
-    truncated: pulled.truncated,
+    truncated: Boolean(pulled.truncated),
     label,
+    ...(pulled.incompleteReason ? { incompleteReason: pulled.incompleteReason } : {}),
   });
   const send = pacedRows(onRows);
   const liveSoFar = (label) => (rows) => send(() => asLive({ rows: rows.slice(), truncated: false }, label));
   const finish = async (result) => {
     await send.flush?.();
+    // Stamp volume gaps even when Live said EOF — Place hydrate can re-page.
+    if (
+      result?.integrationId === "polymarket" &&
+      !result.truncated &&
+      polymarketTradeHistoryLooksShort({ rows: result.rows, volume: meta.volume })
+    ) {
+      return { ...result, truncated: true, incompleteReason: "volume-gap" };
+    }
     return result;
   };
 
