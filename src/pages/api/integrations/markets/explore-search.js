@@ -5,6 +5,10 @@ import {
 } from "@/lib/kalshiLive/kalshiLiveEmbeddingSearch";
 import { dualVenueMarketsFromNlSearch } from "@/lib/markets/dualVenueExplore";
 import { isPolymarketPublicSearchEligible } from "@/lib/polymarketLive/polymarketPublicSearch";
+import {
+  canonicalSportsSearchLabel,
+  expandSportsSearchQueries,
+} from "@/lib/sportsMatching";
 
 const GAMMA_BASE =
   (typeof process !== "undefined" && process.env.POLYMARKET_GAMMA_API_URL?.trim()) ||
@@ -129,29 +133,67 @@ export default async function handler(req, res) {
     return res.status(200).json({ q: "", markets: [], counts: { polymarket: 0, kalshi: 0, shown: 0 } });
   }
 
-  const wantPoly = isPolymarketPublicSearchEligible(q);
-  const wantKalshi = isKalshiEmbeddingSearchEligible(q);
+  const sportsExpand = expandSportsSearchQueries(q);
+  const searchQueries = sportsExpand.queries.slice(0, 3);
+  const canonicalQueryLabel = canonicalSportsSearchLabel(q) || sportsExpand.displayName;
+
+  const wantPoly = searchQueries.some((query) => isPolymarketPublicSearchEligible(query));
+  const wantKalshi = searchQueries.some((query) => isKalshiEmbeddingSearchEligible(query));
   if (!wantPoly && !wantKalshi) {
     return res.status(200).json({
       q,
       markets: [],
       counts: { polymarket: 0, kalshi: 0, shown: 0 },
       hint: "Type a longer search (at least 2 characters; Kalshi needs a 5+ letter word).",
+      ...(canonicalQueryLabel ? { sportsCanonicalName: canonicalQueryLabel } : {}),
     });
   }
 
   try {
-    const [polySettled, kalshiSettled] = await Promise.allSettled([
-      wantPoly ? fetchPolymarketNlSuggestions(q, Math.ceil(limit * 0.6)) : Promise.resolve([]),
-      wantKalshi ? fetchKalshiEmbeddingSearchSuggestions(q) : Promise.resolve({ suggestions: [] }),
+    const polyJobs = wantPoly
+      ? searchQueries
+          .filter((query) => isPolymarketPublicSearchEligible(query))
+          .slice(0, 2)
+          .map((query) => fetchPolymarketNlSuggestions(query, Math.ceil(limit * 0.6)))
+      : [];
+    const kalshiJobs = wantKalshi
+      ? searchQueries
+          .filter((query) => isKalshiEmbeddingSearchEligible(query))
+          .slice(0, 2)
+          .map((query) => fetchKalshiEmbeddingSearchSuggestions(query))
+      : [];
+
+    const [polySettledList, kalshiSettledList] = await Promise.all([
+      Promise.allSettled(polyJobs),
+      Promise.allSettled(kalshiJobs),
     ]);
 
-    const polySuggestions =
-      polySettled.status === "fulfilled" && Array.isArray(polySettled.value) ? polySettled.value : [];
-    const kalshiSuggestions =
-      kalshiSettled.status === "fulfilled" && Array.isArray(kalshiSettled.value?.suggestions)
-        ? kalshiSettled.value.suggestions
-        : [];
+    /** @type {Record<string, unknown>[]} */
+    const polySuggestions = [];
+    const seenPoly = new Set();
+    for (const settled of polySettledList) {
+      if (settled.status !== "fulfilled" || !Array.isArray(settled.value)) continue;
+      for (const row of settled.value) {
+        const key = String(row?.conditionId || row?.id || row?.slug || "");
+        if (!key || seenPoly.has(key)) continue;
+        seenPoly.add(key);
+        polySuggestions.push(row);
+      }
+    }
+
+    /** @type {unknown[]} */
+    const kalshiSuggestions = [];
+    const seenKalshi = new Set();
+    for (const settled of kalshiSettledList) {
+      if (settled.status !== "fulfilled") continue;
+      const suggestions = Array.isArray(settled.value?.suggestions) ? settled.value.suggestions : [];
+      for (const row of suggestions) {
+        const key = String(row?.ticker || row?.eventTicker || row?.title || "");
+        if (!key || seenKalshi.has(key)) continue;
+        seenKalshi.add(key);
+        kalshiSuggestions.push(row);
+      }
+    }
 
     const markets = dualVenueMarketsFromNlSearch({
       polySuggestions,
@@ -162,11 +204,15 @@ export default async function handler(req, res) {
     const kalshiCount = markets.filter((row) => row.venue === "kalshi").length;
 
     const errors = [];
-    if (polySettled.status === "rejected") {
-      errors.push(polySettled.reason instanceof Error ? polySettled.reason.message : "Polymarket search failed");
+    for (const settled of polySettledList) {
+      if (settled.status === "rejected") {
+        errors.push(settled.reason instanceof Error ? settled.reason.message : "Polymarket search failed");
+      }
     }
-    if (kalshiSettled.status === "rejected") {
-      errors.push(kalshiSettled.reason instanceof Error ? kalshiSettled.reason.message : "Kalshi search failed");
+    for (const settled of kalshiSettledList) {
+      if (settled.status === "rejected") {
+        errors.push(settled.reason instanceof Error ? settled.reason.message : "Kalshi search failed");
+      }
     }
 
     res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
@@ -174,6 +220,8 @@ export default async function handler(req, res) {
       q,
       markets,
       counts: { polymarket: polyCount, kalshi: kalshiCount, shown: markets.length },
+      ...(canonicalQueryLabel ? { sportsCanonicalName: canonicalQueryLabel } : {}),
+      ...(sportsExpand.resolution?.status === "ambiguous" ? { sportsAmbiguous: true } : {}),
       ...(errors.length ? { partialErrors: errors } : {}),
     });
   } catch (err) {

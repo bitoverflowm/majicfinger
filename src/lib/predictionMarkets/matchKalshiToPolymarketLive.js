@@ -15,6 +15,10 @@ import {
   polymarketRealtimeMarketKey,
   polymarketRealtimeMarketsFromEventSuggestion,
 } from "@/lib/polymarketLive/polymarketRealtimeCompose";
+import {
+  expandCrossVenueSportsQueries,
+  applySportsVerificationToCandidates,
+} from "@/lib/sportsMatching";
 
 /** @typedef {"exact" | "close" | "related" | "none"} MatchTier */
 /** @typedef {"btc" | "eth" | "sol" | "gold"} CryptoAsset */
@@ -238,6 +242,16 @@ export function polymarketMatchQueriesFromKalshi(kalshi) {
   };
   push(pattern);
   if (!pattern) {
+    // Prefer destination-venue sports names (e.g. Kalshi "New York G" → Polymarket "Giants").
+    const sports = expandCrossVenueSportsQueries(source, {
+      sourceVenue: "kalshi",
+      destVenue: "polymarket",
+    });
+    if (!sports.ambiguous) {
+      for (const sportsQuery of sports.queries.slice(0, 4)) {
+        push(cleanKalshiTextForPolymarketSearch(sportsQuery));
+      }
+    }
     // Lead with the candidate/outcome name so NL search finds "Tiger Woods", not only the event.
     push(cleanKalshiTextForPolymarketSearch(outcome));
     push(cleanKalshiTextForPolymarketSearch(preferredKalshiSearchText(source)));
@@ -698,6 +712,30 @@ export async function findPolymarketLiveMatchesForKalshi(kalshi, opts = {}) {
 
   const nowMs = typeof opts.nowMs === "number" ? opts.nowMs : Date.now();
   let candidates = rankPolymarketCandidatesForKalshi(kalshi, merged, { nowMs });
+  if (!candidates.length) {
+    return {
+      query,
+      candidates: [],
+      preselected: null,
+      emptyMessage: POLY_NO_MATCH_MESSAGE,
+    };
+  }
+
+  const sportsGate = applySportsVerificationToCandidates(candidates, (row) => row.market, {
+    sourceMarket: /** @type {Record<string, unknown>} */ (kalshi || {}),
+    sourceVenue: "kalshi",
+    candidateVenue: "polymarket",
+  });
+  if (sportsGate.blocked) {
+    return {
+      query,
+      candidates: [],
+      preselected: null,
+      emptyMessage: sportsGate.reason || POLY_NO_MATCH_MESSAGE,
+    };
+  }
+  candidates = /** @type {PolymarketMatchCandidate[]} */ (sportsGate.candidates);
+  candidates.sort((a, b) => b.score - a.score || a.tier.localeCompare(b.tier));
   if (!candidates.length) {
     return {
       query,

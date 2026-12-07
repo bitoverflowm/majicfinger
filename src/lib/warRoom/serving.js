@@ -800,6 +800,7 @@ function activityRows(bundle) {
 function featureFromMarket(market) {
   const geometry = market.geometry;
   if (!geometry || geometry.type !== "Point") return null;
+  // Adapters already canonicalize sports titles; keep pin label = market.title.
   return {
     type: "Feature",
     id: market.id,

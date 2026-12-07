@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "notes": "Manual sports dictionary overrides. Applied by the refresh script and at load time. Prefer venue IDs + verified abbreviations; aliases here are exact-match only. Ambiguous city labels must stay unresolved without opponent context.",
+  "competitionAliases": {
+    "nfl": ["pro football", "national football league"],
+    "epl": ["premier league", "english premier league"],
+    "atp": ["atp tour", "mens tennis"]
+  },
+  "participantAliases": [
+    {
+      "competitionId": "nfl",
+      "participantId": "nfl:nyg",
+      "aliases": ["New York G", "NY Giants", "N.Y. Giants"]
+    },
+    {
+      "competitionId": "nfl",
+      "participantId": "nfl:nyj",
+      "aliases": ["New York J", "NY Jets", "N.Y. Jets"]
+    },
+    {
+      "competitionId": "epl",
+      "participantId": "epl:ars",
+      "aliases": ["Gunners", "AFC Arsenal"]
+    },
+    {
+      "competitionId": "atp",
+      "participantId": "atp:djokovi",
+      "aliases": ["Djokovic", "Nole", "Novak Djokovic", "N. Djokovic"]
+    }
+  ],
+  "forceLink": [
+    {
+      "competitionId": "nfl",
+      "participantId": "nfl:nyg",
+      "displayName": "New York Giants",
+      "polymarketTeamId": 100034,
+      "kalshiStructuredTargetId": "4fa3f3ec-f7e7-41ec-9383-a40af2d26297"
+    },
+    {
+      "competitionId": "nfl",
+      "participantId": "nfl:nyj",
+      "displayName": "New York Jets",
+      "polymarketTeamId": 100044,
+      "kalshiStructuredTargetId": "ccc2af2d-5c4d-4717-8036-5ba6bec5cfbd"
+    },
+    {
+      "competitionId": "epl",
+      "participantId": "epl:ars",
+      "displayName": "Arsenal FC",
+      "polymarketTeamId": 100005,
+      "kalshiStructuredTargetId": "246a91c5-f145-401f-bf0d-2a436e25a5f6"
+    },
+    {
+      "competitionId": "atp",
+      "participantId": "atp:djokovi",
+      "displayName": "Novak Djokovic",
+      "kind": "individual",
+      "polymarketTeamId": 147175,
+      "kalshiStructuredTargetId": "90202eeb-fd7c-44dd-a9bc-498b4bf25547"
+    }
+  ],
+  "ambiguousExactAliases": [
+    {
+      "competitionId": "nfl",
+      "alias": "New York",
+      "note": "Shared Kalshi market city label for Giants and Jets — must stay unresolved without opponent/time"
+    },
+    {
+      "competitionId": "nfl",
+      "alias": "NY",
+      "note": "Ambiguous New York abbreviation across Giants/Jets"
+    }
+  ],
+  "ignorePolymarketTeamIds": [],
+  "ignoreKalshiStructuredTargetIds": []
+}

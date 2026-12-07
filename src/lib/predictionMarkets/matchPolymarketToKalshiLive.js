@@ -20,6 +20,10 @@ import {
   KALSHI_EMBEDDING_SEARCH_QUERY_MAX,
 } from "@/lib/kalshiLive/kalshiLiveEmbeddingSearch";
 import { impliedChancePctFromMarketRow } from "@/lib/kalshiLive/eventCandlesticksPowerMove";
+import {
+  expandCrossVenueSportsQueries,
+  applySportsVerificationToCandidates,
+} from "@/lib/sportsMatching";
 
 /** @typedef {"exact" | "close" | "related" | "none"} MatchTier */
 
@@ -165,6 +169,16 @@ export function parseWinElectionTitle(title) {
 
 export function buildKalshiMatchQueryFromPolymarket(polymarket) {
   const market = polymarket && typeof polymarket === "object" ? polymarket : {};
+  const sports = expandCrossVenueSportsQueries(market, {
+    sourceVenue: "polymarket",
+    destVenue: "kalshi",
+  });
+  // Prefer destination-venue sports names/codes when the dictionary resolves cleanly.
+  if (!sports.ambiguous && sports.queries[0]) {
+    const sportsQuery = clipKalshiEmbeddingSearchQuery(sports.queries[0]);
+    if (sportsQuery && isKalshiEmbeddingSearchEligible(sportsQuery)) return sportsQuery;
+  }
+
   const title = str(market.title || market.question || market.slug);
   const outcomes = Array.isArray(market.outcomes)
     ? market.outcomes.map((o) => str(o)).filter(Boolean)
@@ -616,9 +630,13 @@ function isRecoverableKalshiMatchSearchError(err) {
 export async function findKalshiLiveMatchesForPolymarket(polymarket, opts = {}) {
   const query = buildKalshiMatchQueryFromPolymarket(polymarket);
   const alternates = buildKalshiMatchQueryAlternatesFromPolymarket(polymarket);
+  const sports = expandCrossVenueSportsQueries(
+    polymarket && typeof polymarket === "object" ? polymarket : {},
+    { sourceVenue: "polymarket", destVenue: "kalshi" },
+  );
   const emptyMessage = KALSHI_NO_MATCH_MESSAGE;
-  // Primary + a few keyword/event alts. Cap keeps Poly→Kalshi match snappy.
-  const queries = [query, ...alternates]
+  // Primary + sports destination names + keyword/event alts. Cap keeps match snappy.
+  const queries = [query, ...(sports.ambiguous ? [] : sports.queries), ...alternates]
     .filter((q, index, all) => isKalshiEmbeddingSearchEligible(q) && all.indexOf(q) === index)
     .slice(0, 5);
 
@@ -682,7 +700,28 @@ export async function findKalshiLiveMatchesForPolymarket(polymarket, opts = {}) 
     }
   }
 
-  const candidates = rankKalshiCandidatesForPolymarket(polymarket, mergedSuggestions);
+  let candidates = rankKalshiCandidatesForPolymarket(polymarket, mergedSuggestions);
+
+  const sportsGate = applySportsVerificationToCandidates(
+    candidates,
+    (row) => /** @type {Record<string, unknown>} */ (row.market || {}),
+    {
+      sourceMarket: polymarket && typeof polymarket === "object" ? polymarket : {},
+      sourceVenue: "polymarket",
+      candidateVenue: "kalshi",
+    },
+  );
+  if (sportsGate.blocked) {
+    return {
+      query,
+      candidates: [],
+      preselected: null,
+      requiresUserChoice: true,
+      emptyMessage: sportsGate.reason || emptyMessage,
+    };
+  }
+  candidates = /** @type {KalshiMatchCandidate[]} */ (sportsGate.candidates);
+  candidates.sort((a, b) => b.score - a.score || a.tier.localeCompare(b.tier));
 
   if (!candidates.length) {
     return {

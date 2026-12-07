@@ -11,6 +11,7 @@ import {
   normalizeTags,
 } from "@/lib/markets/exploreCategories";
 import { warRoomMarketId } from "@/lib/warRoom/ids";
+import { canonicalSportsMarketLabel, canonicalizeSportsText } from "@/lib/sportsMatching";
 
 /**
  * @typedef {"kalshi" | "polymarket"} ExploreVenue
@@ -426,6 +427,27 @@ export function marketCardTitleParts(market) {
     heading = `${heading} · ${league}`;
   }
   if (outcome && outcome.toLowerCase() === heading.toLowerCase()) outcome = "";
+
+  // Recognize sports aliases and show canonical dictionary names when resolved.
+  const sportsMeta = {
+    title: heading || question,
+    question,
+    eventTitle,
+    seriesTicker: market?.seriesTicker || market?.ticker,
+    ticker: market?.ticker,
+    outcomes: market?.outcomes,
+    tags,
+    sport: market?.raw?.sport || market?.raw?.league,
+  };
+  const sportsLabel = canonicalSportsMarketLabel(sportsMeta, {
+    venue: market?.venue === "kalshi" || market?.venue === "polymarket" ? market.venue : undefined,
+  });
+  const competitionId = sportsLabel.competitionId;
+  heading = canonicalizeSportsText(heading, { competitionId });
+  outcome = canonicalizeSportsText(outcome, { competitionId });
+  if ((!heading || isGenericKalshiSeriesTitle(heading)) && sportsLabel.canonical && sportsLabel.label) {
+    heading = sportsLabel.label;
+  }
 
   return { heading, outcome, league };
 }

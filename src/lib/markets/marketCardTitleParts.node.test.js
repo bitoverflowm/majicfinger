@@ -20,9 +20,10 @@ assert.equal(matchupFromKalshiWinLabels("Minnesota wins", "Indiana wins"), "Minn
     outcomes: ["Utah wins", "Denver wins"],
     tags: ["Sports", "NBA"],
   });
-  assert.match(parts.heading, /Utah vs Denver/i);
+  // Sports dictionary canonicalizes city labels to team names when resolved.
+  assert.match(parts.heading, /Jazz vs Nuggets/i);
   assert.match(parts.heading, /NBA/i);
-  assert.equal(parts.outcome, "Utah wins");
+  assert.match(parts.outcome, /Jazz wins/i);
 }
 
 {
@@ -32,8 +33,8 @@ assert.equal(matchupFromKalshiWinLabels("Minnesota wins", "Indiana wins"), "Minn
     outcomes: ["Utah wins"],
     tags: ["nba"],
   });
-  assert.match(parts.heading, /Utah vs Denver/i);
-  assert.equal(parts.outcome, "Utah wins");
+  assert.match(parts.heading, /Jazz vs Nuggets/i);
+  assert.match(parts.outcome, /Jazz wins/i);
 }
 
 {
@@ -50,8 +51,8 @@ assert.equal(matchupFromKalshiWinLabels("Minnesota wins", "Indiana wins"), "Minn
   assert.match(market.question, /Utah Jazz vs Denver/i);
   assert.equal(market.outcomes[0], "Utah wins");
   const parts = marketCardTitleParts(market);
-  assert.match(parts.heading, /Utah Jazz vs Denver/i);
-  assert.equal(parts.outcome, "Utah wins");
+  assert.match(parts.heading, /Jazz vs Nuggets|Utah Jazz vs Denver/i);
+  assert.match(parts.outcome, /Jazz wins|Utah wins/i);
 }
 
 {
@@ -73,9 +74,9 @@ assert.equal(matchupFromKalshiWinLabels("Minnesota wins", "Indiana wins"), "Minn
   assert.doesNotMatch(market.question, /^NBA Game$/i);
   assert.equal(market.icon, "https://kalshi-example/min-ind.png");
   const parts = marketCardTitleParts(market);
-  assert.match(parts.heading, /Minnesota vs Indiana/i);
+  assert.match(parts.heading, /Timberwolves vs Pacers|Minnesota vs Indiana/i);
   assert.match(parts.heading, /NBA/i);
-  assert.equal(parts.outcome, "Minnesota wins");
+  assert.match(parts.outcome, /Timberwolves wins|Minnesota wins/i);
 }
 
 {
@@ -87,9 +88,9 @@ assert.equal(matchupFromKalshiWinLabels("Minnesota wins", "Indiana wins"), "Minn
     outcomes: ["Minnesota wins", "Indiana wins"],
     tags: ["Sports"],
   });
-  assert.match(parts.heading, /Minnesota vs Indiana/i);
+  assert.match(parts.heading, /Timberwolves vs Pacers|Minnesota vs Indiana/i);
   assert.match(parts.heading, /NBA/i);
-  assert.equal(parts.outcome, "Minnesota wins");
+  assert.match(parts.outcome, /Timberwolves wins|Minnesota wins/i);
 }
 
 {

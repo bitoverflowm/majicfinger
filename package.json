@@ -15,6 +15,7 @@
     "lint": "next lint",
     "athena:smoke": "node scripts/athena-smoke-test.js",
     "test:workspace": "node --import ./scripts/register-alias.mjs ./scripts/run-workspace-unit-tests.mjs",
+    "sports:refresh-dictionary": "node --import ./scripts/register-alias.mjs ./scripts/refresh-sports-dictionary.mjs",
     "test:sheet-formula": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.node.test.js",
     "test:sheet-formula-shadow": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.shadow.test.js",
     "test:sheet-formula-display": "node --import ./scripts/register-alias.mjs ./src/lib/sheetFormulaRuntime.display.test.js",

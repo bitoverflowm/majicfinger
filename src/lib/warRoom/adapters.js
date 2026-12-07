@@ -5,6 +5,7 @@ import {
   featuredOutcomePriceDollars,
   fetchPolymarketLiveFeaturedMarkets,
 } from "@/lib/polymarketLive/fetchPolymarketLiveFeaturedMarkets";
+import { canonicalSportsMarketLabel } from "@/lib/sportsMatching";
 import { fetchWarRoomActivity } from "./activity";
 import {
   GEOPOLITICS_SERIES,
@@ -19,6 +20,31 @@ import {
 } from "./geography";
 import { warRoomMarketId, warRoomSignalId } from "./ids";
 import { fetchKalshiHighNySeries, fetchNwsNyc, weatherStoryFromLive } from "./weather";
+
+/**
+ * Prefer dictionary-canonical sports names for War Room pins/labels.
+ * @param {Record<string, unknown>} market
+ * @param {"kalshi" | "polymarket"} venue
+ * @param {string} fallback
+ */
+function sportsAwareTitle(market, venue, fallback) {
+  const label = canonicalSportsMarketLabel(
+    {
+      title: fallback,
+      question: fallback,
+      eventTitle: market.eventTitle || market.event_title,
+      seriesTicker: market.seriesTicker || market.series_ticker,
+      ticker: market.ticker,
+      outcomes: market.outcomes,
+      tags: market.tags,
+      yesSubtitle: market.yesSubtitle || market.yes_sub_title,
+      noSubtitle: market.noSubtitle || market.no_sub_title,
+      sport: market.sport || market.league,
+    },
+    { venue },
+  );
+  return label.canonical && label.label ? label.label : fallback;
+}
 
 function toNum(raw) {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
@@ -59,7 +85,7 @@ export function fromKalshiFeatured(market, observedTs) {
   const ticker = String(market.ticker || "").trim().toUpperCase();
   if (!ticker) return null;
   const seriesTicker = String(market.seriesTicker || market.series_ticker || "").trim().toUpperCase();
-  const title = String(market.title || ticker);
+  const title = sportsAwareTitle(market, "kalshi", String(market.title || ticker));
   const geo = locateMarketOrFallback(
     {
       seriesTicker,
@@ -148,7 +174,11 @@ export function fromKalshiFeatured(market, observedTs) {
 export function fromPolymarketFeatured(market, observedTs) {
   const conditionId = String(market.conditionId || market.id || "").trim();
   if (!conditionId) return null;
-  const title = String(market.title || market.eventTitle || conditionId);
+  const title = sportsAwareTitle(
+    market,
+    "polymarket",
+    String(market.title || market.eventTitle || conditionId),
+  );
   const tags = normalizeTags(market.tags);
   const geo = locateMarketOrFallback(
     { title: `${title} ${market.eventTitle || ""}`, tags },

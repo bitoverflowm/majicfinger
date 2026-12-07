@@ -144,8 +144,51 @@ function marketFamilyKey(title: string, venue: string) {
 }
 
 async function searchRelatedMarkets(headline: string, signal: AbortSignal): Promise<MarketRow[]> {
-  const q = headline.replace(/\s+/g, " ").trim().slice(0, 140);
-  if (!q) return [];
+  const raw = headline.replace(/\s+/g, " ").trim().slice(0, 140);
+  if (!raw) return [];
+  // Prefer dual explore-search so sports aliases resolve via the shared dictionary.
+  try {
+    const exploreRes = await fetch(
+      `/api/integrations/markets/explore-search?${new URLSearchParams({ q: raw, limit: "16" })}`,
+      { signal, credentials: "same-origin" },
+    );
+    if (exploreRes.ok) {
+      const body = await exploreRes.json().catch(() => ({}));
+      const markets = Array.isArray(body?.markets) ? body.markets : [];
+      if (markets.length) {
+        const out: MarketRow[] = [];
+        const seenIds = new Set<string>();
+        const seenFamilies = new Set<string>();
+        for (const row of markets) {
+          const mapped = pulseMarketToRow(
+            {
+              venue: row.venue,
+              title: row.question || row.eventTitle || row.slug || row.ticker,
+              condition_id: row.conditionId || row.venueMarketId,
+              slug: row.slug,
+              ticker: row.ticker,
+              price: Array.isArray(row.prices) ? row.prices[0] : null,
+              volume_24h: row.volume24h,
+              imageUrl: row.icon || null,
+            },
+            undefined,
+            out.length,
+          );
+          if (!mapped?.id || seenIds.has(mapped.id)) continue;
+          const family = marketFamilyKey(mapped.title, mapped.venue);
+          if (seenFamilies.has(family)) continue;
+          seenIds.add(mapped.id);
+          seenFamilies.add(family);
+          out.push(mapped);
+        }
+        if (out.length) return out;
+      }
+    }
+  } catch {
+    // Fall through to legacy dual fetches.
+  }
+
+  const q = raw;
   const [polyRes, kalshiRes] = await Promise.allSettled([
     fetch(
       `/api/integrations/polymarket?${new URLSearchParams({
