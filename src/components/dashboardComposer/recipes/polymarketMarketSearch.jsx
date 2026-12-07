@@ -31,13 +31,17 @@ function statusLabel(status, winner) {
   return "";
 }
 
+/** Shared chrome for MarketStatsCard Open/status + Kalshi/Polymarket venue tags. */
+export const MARKET_TAG_PILL_CLASS =
+  "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide leading-none";
+
 export function StatusPill({ status, winner }) {
   const label = statusLabel(status, winner);
   if (!label) return null;
   return (
     <span
       className={cn(
-        "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+        MARKET_TAG_PILL_CLASS,
         label === "Open" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-muted text-muted-foreground",
       )}
     >
@@ -119,8 +123,8 @@ export function MarketStatsCard({ meta, compact = false, bare = false }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2">
             <p className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-foreground">{meta.title}</p>
-            <div className="flex items-start gap-1">
-              {meta.venue ? <VenueTag venue={meta.venue} /> : null}
+            <div className="flex items-center gap-1 self-start">
+              {meta.venue ? <VenueTag venue={meta.venue} className={MARKET_TAG_PILL_CLASS} /> : null}
               <StatusPill status={meta.status} winner={meta.winner} />
             </div>
           </div>
