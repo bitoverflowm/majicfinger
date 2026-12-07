@@ -91,6 +91,7 @@ import "@/components/dashboardComposer/enrichPreview.test.js";
 import "@/components/dashboardComposer/landingDemoViewportOverlay.node.test.js";
 import "@/components/dashboardComposer/sheetTradeAlerts.node.test.js";
 import "@/components/dashboardComposer/crossVenueTradesPull.node.test.js";
+import "@/components/dashboardComposer/crossVenueSideMapping.node.test.js";
 import "@/components/dashboardComposer/recipes/polymarketTradeHistorySource.node.test.js";
 import "@/components/dashboardComposer/integrationRunSheets.layout.test.js";
 import "@/lib/workspaceDashboardDocument.untitled.test.js";

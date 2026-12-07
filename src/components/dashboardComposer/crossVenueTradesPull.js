@@ -233,14 +233,83 @@ export async function pullCrossVenueRecentTrades({
   recentLimit,
   kalshiRange = {},
   onProgress,
+  venueOrder,
 } = {}) {
   const limit = Math.max(1, Math.floor(Number(recentLimit) || LIVE_PAGE));
   const results = [];
 
-  if (polyPick) {
+  const sanitizedOrder =
+    Array.isArray(venueOrder) && venueOrder.length
+      ? venueOrder.filter((v) => v === "kalshi" || v === "polymarket")
+      : ["polymarket", "kalshi"];
+  const seen = new Set();
+
+  for (const venue of sanitizedOrder) {
+    if (seen.has(venue)) continue;
+
+    if (venue === "polymarket" && polyPick) {
+      onProgress?.("Pulling most recent Polymarket trades", "polymarket-trades");
+      try {
+        results.push(
+          await pullPolymarketRecentLive(polyPick, limit, (text) => onProgress?.(text, "polymarket-trades")),
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Polymarket trades failed";
+        onProgress?.(message, "polymarket-trades");
+        results.push({
+          venue: "polymarket",
+          integrationId: "polymarket",
+          table: "getTradesByMarket",
+          columns: polymarketLiveBuildColumns("getTradesByMarket"),
+          rows: [],
+          truncated: false,
+          label: polyPick.title || polyPick.slug || "Polymarket",
+          pick: polyPick,
+          error: message,
+        });
+      }
+      seen.add("polymarket");
+      continue;
+    }
+
+    if (venue === "kalshi" && kalshiMeta?.ticker) {
+      onProgress?.("Pulling most recent Kalshi trades", "kalshi-trades");
+      try {
+        results.push(
+          await pullKalshiRecentLive(
+            kalshiMeta,
+            limit,
+            (text) => onProgress?.(text, "kalshi-trades"),
+            kalshiRange,
+          ),
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Kalshi trades failed";
+        onProgress?.(message, "kalshi-trades");
+        results.push({
+          venue: "kalshi",
+          integrationId: "kalshiLive",
+          table: "trades",
+          columns: (await loadKalshiLiveTradesForTicker(kalshiMeta.ticker, 1, { empty: true })).columns,
+          rows: [],
+          truncated: false,
+          label: kalshiMeta.title || kalshiMeta.ticker,
+          ticker: kalshiMeta.ticker,
+          meta: kalshiMeta,
+          error: message,
+        });
+      }
+      seen.add("kalshi");
+    }
+  }
+
+  // If caller passed a partial order, still return both venues when available.
+  if (polyPick && !seen.has("polymarket")) {
     onProgress?.("Pulling most recent Polymarket trades", "polymarket-trades");
     try {
-      results.push(await pullPolymarketRecentLive(polyPick, limit, (text) => onProgress?.(text, "polymarket-trades")));
+      results.push(
+        await pullPolymarketRecentLive(polyPick, limit, (text) => onProgress?.(text, "polymarket-trades")),
+      );
     } catch (err) {
       const message = err instanceof Error ? err.message : "Polymarket trades failed";
       onProgress?.(message, "polymarket-trades");
@@ -257,12 +326,16 @@ export async function pullCrossVenueRecentTrades({
       });
     }
   }
-
-  if (kalshiMeta?.ticker) {
+  if (kalshiMeta?.ticker && !seen.has("kalshi")) {
     onProgress?.("Pulling most recent Kalshi trades", "kalshi-trades");
     try {
       results.push(
-        await pullKalshiRecentLive(kalshiMeta, limit, (text) => onProgress?.(text, "kalshi-trades"), kalshiRange),
+        await pullKalshiRecentLive(
+          kalshiMeta,
+          limit,
+          (text) => onProgress?.(text, "kalshi-trades"),
+          kalshiRange,
+        ),
       );
     } catch (err) {
       const message = err instanceof Error ? err.message : "Kalshi trades failed";
@@ -297,12 +370,21 @@ export async function backfillCrossVenueTrades({
   backfillLimit,
   onProgress,
   onRows,
+  venueOrder,
 } = {}) {
   const cap = Math.max(1, Math.floor(Number(backfillLimit) || LIVE_PAGE));
   const out = [];
 
   const polyRecent = (recent || []).find((item) => item.venue === "polymarket");
-  if (polyPick?.conditionId && polyRecent) {
+  const kalshiRecent = (recent || []).find((item) => item.venue === "kalshi");
+
+  const sanitizedOrder =
+    Array.isArray(venueOrder) && venueOrder.length
+      ? venueOrder.filter((v) => v === "kalshi" || v === "polymarket")
+      : ["polymarket", "kalshi"];
+
+  const stagePolymarket = async () => {
+    if (!polyPick?.conditionId || !polyRecent) return;
     const meta = {
       conditionId: String(polyPick.conditionId),
       marketId: polyPick.entityId,
@@ -318,7 +400,6 @@ export async function backfillCrossVenueTrades({
     const plan = planPolymarketTradeSources(meta);
     // Recent windows are capped (e.g. 500). `!truncated` only means we exhausted *within
     // that window* — still run the lifetime recipe unless we already hold the recipe cap.
-    // Skipping on any short non-truncated recent left Place stuck at ~tens of Poly rows.
     const recentCount = Array.isArray(polyRecent.rows) ? polyRecent.rows.length : 0;
     const polyComplete = !polyRecent.truncated && recentCount >= cap;
     try {
@@ -360,10 +441,10 @@ export async function backfillCrossVenueTrades({
       out.push(failed);
       await onRows?.("polymarket", failed);
     }
-  }
+  };
 
-  const kalshiRecent = (recent || []).find((item) => item.venue === "kalshi");
-  if (kalshiMeta?.ticker && kalshiRecent) {
+  const stageKalshi = async () => {
+    if (!kalshiMeta?.ticker || !kalshiRecent) return;
     const plan = planKalshiTradeSources(kalshiMeta, null);
     const recentCount = Array.isArray(kalshiRecent.rows) ? kalshiRecent.rows.length : 0;
     const kalshiComplete = !kalshiRecent.truncated && recentCount >= cap;
@@ -410,6 +491,11 @@ export async function backfillCrossVenueTrades({
       out.push(failed);
       await onRows?.("kalshi", failed);
     }
+  };
+
+  for (const venue of sanitizedOrder) {
+    if (venue === "polymarket") await stagePolymarket();
+    if (venue === "kalshi") await stageKalshi();
   }
 
   return out;

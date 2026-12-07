@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { formatDay, resolvePolymarketMarket, searchPolymarketMarkets } from "./polymarketTradeHistorySource";
+import { VenueTag } from "@/components/warRoom/VenueTag";
 
 export function formatCents(value) {
   return value == null ? "—" : `${Math.round(value * 1000) / 10}¢`;
@@ -118,7 +119,10 @@ export function MarketStatsCard({ meta, compact = false, bare = false }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2">
             <p className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-foreground">{meta.title}</p>
-            <StatusPill status={meta.status} winner={meta.winner} />
+            <div className="flex items-start gap-1">
+              {meta.venue ? <VenueTag venue={meta.venue} /> : null}
+              <StatusPill status={meta.status} winner={meta.winner} />
+            </div>
           </div>
           {meta.subtitle ? <p className="mt-0.5 text-[12px] text-muted-foreground">{meta.subtitle}</p> : null}
           <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground">{meta.slug || meta.conditionId}</p>

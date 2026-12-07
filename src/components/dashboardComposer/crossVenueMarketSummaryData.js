@@ -192,6 +192,7 @@ export function marketStatsMetaFromSummary(market) {
   const closed = Boolean(market.closed) || (closeMs != null && closeMs < Date.now());
   const status = normalizeStatus(market.status, closed, closeMs);
   return {
+    venue: market.venue,
     title: String(market.question || market.title || market.ticker || market.slug || "Market").trim(),
     subtitle: String(market.subtitle || market.eventTitle || "").trim(),
     icon: String(market.icon || market.imageUrl || "").trim(),

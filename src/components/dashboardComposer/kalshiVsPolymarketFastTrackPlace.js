@@ -33,6 +33,7 @@ import {
   crossVenueSummaryMarketFromParts,
   summaryRowFromMarket,
 } from "@/components/dashboardComposer/crossVenueMarketSummaryData";
+import { crossVenueSideMappingFromSelectionOrder } from "@/components/dashboardComposer/crossVenueSideMapping";
 import {
   alignPolymarketSummaryToPrimary,
   outcomeLabelsMatch,
@@ -180,6 +181,23 @@ export async function placeKalshiVsPolymarketFastTrack({
 
   // Capture before dialog close / early returns can clear the Duplicate → Rerun handoff.
   const duplicateRerun = takeKalshiVsPolymarketDuplicateRerun();
+
+  // Selection click order → deterministic left/right placement.
+  // `sourceVenue` is the first clicked venue in the fast-track modal.
+  const sideMapping = crossVenueSideMappingFromSelectionOrder({
+    selectionOrder: [sourceVenue, sourceVenue === "kalshi" ? "polymarket" : "kalshi"],
+    exchangeMetaByVenue: {
+      kalshi: { venue: "kalshi", summaryChildId: "summary-kalshi", tradesChildId: "kalshi-trades" },
+      polymarket: {
+        venue: "polymarket",
+        summaryChildId: "summary-poly",
+        tradesChildId: "polymarket-trades",
+      },
+    },
+  });
+  const leftVenue = sideMapping.leftVenue;
+  const rightVenue = sideMapping.rightVenue;
+  const venueOrder = [leftVenue, rightVenue];
 
   const PLACE_TRADE_JOIN_IDS = new Set(["trades", "getTradesByMarket"]);
   const ids = joinIds instanceof Set ? [...joinIds] : Array.isArray(joinIds) ? [...joinIds] : [];
@@ -331,28 +349,51 @@ export async function placeKalshiVsPolymarketFastTrack({
 
   reporter.start("pull");
   const childPlan = [
-    { id: "summary-kalshi", name: "Kalshi summary card", status: "pending", parallel: false },
-    { id: "summary-poly", name: "Polymarket summary card", status: "pending", parallel: false },
+    {
+      id: sideMapping.left.summaryChildId,
+      name: `${sideMapping.left.venue === "kalshi" ? "Kalshi" : "Polymarket"} summary card`,
+      status: "pending",
+      parallel: false,
+    },
+    {
+      id: sideMapping.right.summaryChildId,
+      name: `${sideMapping.right.venue === "kalshi" ? "Kalshi" : "Polymarket"} summary card`,
+      status: "pending",
+      parallel: false,
+    },
   ];
   if (tradeJoins) {
     childPlan.push(
-      { id: "polymarket-trades", name: "Polymarket Trades", status: "pending", parallel: false },
-      { id: "kalshi-trades", name: "Kalshi Trades", status: "pending", parallel: false },
+      {
+        id: sideMapping.left.tradesChildId,
+        name: `${sideMapping.left.venue === "kalshi" ? "Kalshi" : "Polymarket"} Trades`,
+        status: "pending",
+        parallel: false,
+      },
+      {
+        id: sideMapping.right.tradesChildId,
+        name: `${sideMapping.right.venue === "kalshi" ? "Kalshi" : "Polymarket"} Trades`,
+        status: "pending",
+        parallel: false,
+      },
     );
   }
   for (const id of otherIds) {
-    childPlan.push({
+    const polyChild = {
       id: `poly-${id}`,
       name: `Polymarket · ${joinTitle("polymarket", id.startsWith("get") ? id : id === "orderbook" ? "getOrderbooks" : "getTokenPriceHistory")}`,
       status: "pending",
       parallel: false,
-    });
-    childPlan.push({
+    };
+    const kalshiChild = {
       id: `kalshi-${id}`,
       name: `Kalshi · ${joinTitle("kalshi", id.startsWith("get") ? (id.includes("Order") ? "orderbook" : "candlesticks") : id)}`,
       status: "pending",
       parallel: false,
-    });
+    };
+    const leftIsPolymarket = leftVenue === "polymarket";
+    childPlan.push(leftIsPolymarket ? polyChild : kalshiChild);
+    childPlan.push(leftIsPolymarket ? kalshiChild : polyChild);
   }
   reporter.setChildren("pull", childPlan);
 
@@ -483,21 +524,21 @@ export async function placeKalshiVsPolymarketFastTrack({
     patch(childId, { status: "success", result: market.question || market.ticker || market.slug || "Card placed" });
   };
 
-  try {
-    await stageSummaryCard("kalshi");
-  } catch (err) {
-    patch("summary-kalshi", {
-      status: "error",
-      result: err instanceof Error ? err.message : "Kalshi summary failed",
-    });
-  }
-  try {
-    await stageSummaryCard("polymarket");
-  } catch (err) {
-    patch("summary-poly", {
-      status: "error",
-      result: err instanceof Error ? err.message : "Polymarket summary failed",
-    });
+  for (const venue of venueOrder) {
+    try {
+      await stageSummaryCard(venue);
+    } catch (err) {
+      const childId = venue === "kalshi" ? "summary-kalshi" : "summary-poly";
+      patch(childId, {
+        status: "error",
+        result:
+          err instanceof Error
+            ? err.message
+            : venue === "kalshi"
+              ? "Kalshi summary failed"
+              : "Polymarket summary failed",
+      });
+    }
   }
 
   /** @type {Record<string, string>} */
@@ -616,6 +657,7 @@ export async function placeKalshiVsPolymarketFastTrack({
         polyPick,
         kalshiMeta,
         recentLimit: PLACE_TRADE_RECENT,
+        venueOrder,
         onProgress: (text, childId) => patch(childId, { status: "running", result: text }),
       });
 
@@ -630,6 +672,7 @@ export async function placeKalshiVsPolymarketFastTrack({
           polyPick,
           kalshiMeta,
           backfillLimit: PLACE_TRADE_LIFETIME_CAP,
+          venueOrder,
           onProgress: (text, childId) => patch(childId, { status: "running", result: text }),
           onRows: async (venue, partial) => {
             await stageTradeSheet(
@@ -683,7 +726,13 @@ export async function placeKalshiVsPolymarketFastTrack({
     if (seenDual.has(sig)) continue;
     seenDual.add(sig);
 
-    if (pair.poly && polyPick) {
+    const stagePolyPair = async () => {
+      if (!pair.poly) return;
+      if (!polyPick) {
+        patch(`poly-${pair.key}`, { status: "error", result: "No Polymarket market" });
+        return;
+      }
+
       const childId = `poly-${pair.key}`;
       patch(childId, { status: "running", result: `Pulling ${joinTitle("polymarket", pair.poly)}` });
       try {
@@ -691,10 +740,19 @@ export async function placeKalshiVsPolymarketFastTrack({
         const result = await loadPolymarketLiveJoin(pair.poly, polyPick, { rowLimit, planLimit: rowLimit });
         const rows = result.rows || [];
         const label = polyPick.title || polyPick.slug || "Polymarket";
-        const id = claim(`run-xvenue-${pair.poly}-${slugPart(polyPick.conditionId || polyPick.slug || label)}`);
+        const id = claim(
+          `run-xvenue-${pair.poly}-${slugPart(polyPick.conditionId || polyPick.slug || label)}`,
+        );
         if ((result.columns || []).length) {
           if (rows.length > PREVIEW_ROWS) {
-            rememberTradeSheet(id, label, result.columns || [], displayMatrix(result.columns || [], rows), PLACE_SHEET_CAP, accountId);
+            rememberTradeSheet(
+              id,
+              label,
+              result.columns || [],
+              displayMatrix(result.columns || [], rows),
+              PLACE_SHEET_CAP,
+              accountId,
+            );
           }
           await stageSheet({
             id,
@@ -727,11 +785,15 @@ export async function placeKalshiVsPolymarketFastTrack({
           result: err instanceof Error ? err.message : "Join failed",
         });
       }
-    } else if (pair.poly) {
-      patch(`poly-${pair.key}`, { status: "error", result: "No Polymarket market" });
-    }
+    };
 
-    if (pair.kalshi && kalshiMeta?.ticker) {
+    const stageKalshiPair = async () => {
+      if (!pair.kalshi) return;
+      if (!kalshiMeta?.ticker) {
+        patch(`kalshi-${pair.key}`, { status: "error", result: "No Kalshi ticker" });
+        return;
+      }
+
       const childId = `kalshi-${pair.key}`;
       patch(childId, { status: "running", result: `Pulling ${joinTitle("kalshi", pair.kalshi)}` });
       try {
@@ -741,7 +803,14 @@ export async function placeKalshiVsPolymarketFastTrack({
         const id = claim(`run-xvenue-${pair.kalshi}-${slugPart(kalshiMeta.ticker)}`);
         if ((result.columns || []).length) {
           if (rows.length > PREVIEW_ROWS) {
-            rememberTradeSheet(id, label, result.columns || [], displayMatrix(result.columns || [], rows), PLACE_SHEET_CAP, accountId);
+            rememberTradeSheet(
+              id,
+              label,
+              result.columns || [],
+              displayMatrix(result.columns || [], rows),
+              PLACE_SHEET_CAP,
+              accountId,
+            );
           }
           await stageSheet({
             id,
@@ -772,8 +841,14 @@ export async function placeKalshiVsPolymarketFastTrack({
           result: err instanceof Error ? err.message : "Join failed",
         });
       }
-    } else if (pair.kalshi) {
-      patch(`kalshi-${pair.key}`, { status: "error", result: "No Kalshi ticker" });
+    };
+
+    if (venueOrder[0] === "polymarket") {
+      await stagePolyPair();
+      await stageKalshiPair();
+    } else {
+      await stageKalshiPair();
+      await stagePolyPair();
     }
   }
 
