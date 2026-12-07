@@ -73,9 +73,15 @@ const DEFAULT_KALSHI_JOINS = ["trades"];
 function placeJoinChoices(sourceVenue) {
   const targetVenue = sourceVenue === "kalshi" ? "polymarket" : "kalshi";
   const raw = targetVenue === "polymarket" ? polymarketLiveMarketJoins() : KALSHI_LIVE_MARKET_JOINS;
-  return raw.map((item) => {
+  const mapped = raw.map((item) => {
     const enabled = PLACE_TRADE_JOIN_IDS.has(item.id);
     return enabled ? item : { ...item, disabled: true, comingSoon: true };
+  });
+  // Trades first so the live option is not buried under Coming soon rows.
+  return [...mapped].sort((a, b) => {
+    const aLive = PLACE_TRADE_JOIN_IDS.has(a.id) ? 0 : 1;
+    const bLive = PLACE_TRADE_JOIN_IDS.has(b.id) ? 0 : 1;
+    return aLive - bLive;
   });
 }
 

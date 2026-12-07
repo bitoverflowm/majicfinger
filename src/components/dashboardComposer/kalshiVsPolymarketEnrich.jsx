@@ -126,12 +126,16 @@ export function MatchCandidateDetails({ venue, market, score, tier, relatedNote 
 export function LiveJoinList({ choices, selected, onToggle, windows, onWindow, life = null, withWindows = true }) {
   return (
     <div className="space-y-1.5">
-      {choices.map((item) => {
+      {choices.map((item, index) => {
         const disabled = Boolean(item.disabled || item.comingSoon);
         const on = !disabled && selected.has(item.id);
         const filters = windows?.[item.id] || defaultJoinWindowFilters(item.id);
+        const prev = choices[index - 1];
+        const prevLive = Boolean(prev) && !prev.disabled && !prev.comingSoon;
+        // Gap below the live Trades row so Coming soon options scan as a separate block.
+        const separateComingSoon = disabled && prevLive;
         return (
-          <div key={item.id}>
+          <div key={item.id} className={cn(separateComingSoon && "mt-3 pt-3")}>
             <button
               type="button"
               aria-pressed={on}
