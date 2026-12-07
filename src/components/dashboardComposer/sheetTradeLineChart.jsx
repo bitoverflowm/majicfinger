@@ -144,8 +144,9 @@ export function SheetTradeLineChart({ sheet, live = false, rows }) {
       <HubKalshiLiveDemoTradesChart
         series={series}
         livePulse={Boolean(live)}
-        emphasizeLiveDots={Boolean(live)}
-        showDots={!live}
+        // Smooth line by default — no per-trade point markers (All / Minute / Hour / Day still apply).
+        showDots={false}
+        emphasizeLiveDots={false}
         animate={false}
         className="min-h-0 flex-1"
       />

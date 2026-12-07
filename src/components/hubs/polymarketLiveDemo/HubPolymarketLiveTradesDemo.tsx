@@ -1039,7 +1039,6 @@ export function HubPolymarketLiveTradesDemo({
                 hiddenSeriesIds={hiddenSeriesIds}
                 onToggleSeries={toggleSeries}
                 onChangeSeriesColor={changeSeriesColor}
-                emphasizeLiveDots
                 livePulse={!livePaused && socketLive}
                 animate
                 className="min-h-[12rem] flex-1"

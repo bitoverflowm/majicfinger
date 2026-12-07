@@ -31,7 +31,7 @@ type HubKalshiLiveDemoTradesChartProps = {
   onToggleSeries?: (id: string) => void;
   onChangeSeriesColor?: (id: string, tokenId: DemoChartColorTokenId) => void;
   className?: string;
-  /** When false, draw the line without per-point dots. Default true. */
+  /** When true, draw a circle on every plottable point. Default false (smooth line only). */
   showDots?: boolean;
   /**
    * Draw the full path as a line and only mark points tagged `source: "live"`
@@ -149,7 +149,7 @@ export const HubKalshiLiveDemoTradesChart = forwardRef<
   onToggleSeries,
   onChangeSeriesColor,
   className,
-  showDots = true,
+  showDots = false,
   emphasizeLiveDots = false,
   livePulse = false,
   animate = false,
@@ -348,6 +348,10 @@ export const HubKalshiLiveDemoTradesChart = forwardRef<
                           color={`var(--color-${item.key})`}
                         />
                       );
+                    }
+                    // Tip marker only when dots are enabled; default is a clean line.
+                    if (!showDots && !emphasizeLiveDots) {
+                      return <g key={`${item.key}-tip-hidden`} />;
                     }
                     return (
                       <circle
