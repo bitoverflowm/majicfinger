@@ -59,7 +59,11 @@ export async function polymarketGet(query, params, signal, { retries = 0, onWait
     const body = await res.json().catch(() => ({}));
     if (res.ok) return body;
     if (attempt < retries) {
-      const seconds = Math.min(30, 2 ** Math.min(attempt + 1, 5));
+      const retryAfter = Number(res.headers.get("Retry-After"));
+      const seconds =
+        res.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0
+          ? Math.min(60, retryAfter)
+          : Math.min(30, 2 ** Math.min(attempt + 1, 5));
       onWait?.(seconds);
       await wait(seconds * 1000, signal);
       continue;
@@ -308,24 +312,54 @@ function marketRef(meta) {
 /** Newest first. With `since`, paging stops at the first trade older than it. */
 /**
  * Polymarket's trade feed caches each URL for minutes, so a repeated newest-first request returns an
- * old page. An `end` bound a little past now makes the URL new each second and the page current.
+ * old page. An `end` bound a little past now makes the URL unique for this walk.
+ *
+ * Pin this value for the **whole** cursor walk. Data API v2 trade feeds re-anchor silently when any
+ * filter changes mid-walk (`end` included), which truncated Place history under multi-market load.
  */
 export function freshTradesEnd() {
   return String(Math.floor(Date.now() / 1000) + 120);
+}
+
+/**
+ * Whether another `/v2/trades` page should be fetched.
+ * Follow `next_cursor`; `has_more` is exact. Short/empty pages are not EOF.
+ * @param {{ cursor?: string, next?: string, hasMore?: boolean | null }} args
+ */
+export function shouldContinuePolymarketTradePages({ cursor = "", next = "", hasMore = null } = {}) {
+  const nxt = String(next || "").trim();
+  if (!nxt || nxt === String(cursor || "").trim()) return false;
+  if (hasMore === false) return false;
+  return true;
+}
+
+/**
+ * Unpack one getTradesByMarket / `/v2/trades` page.
+ * @param {unknown} body
+ */
+export function unpackPolymarketTradesPage(body) {
+  const root = Array.isArray(body) ? body[0] : body;
+  const page = Array.isArray(root?.data) ? root.data.filter((row) => row && typeof row === "object") : [];
+  const next = String(root?.pagination?.next_cursor || root?.next_cursor || "").trim();
+  const rawMore = root?.pagination?.has_more;
+  const hasMore = rawMore === true ? true : rawMore === false ? false : null;
+  return { root, page, next, hasMore };
 }
 
 async function liveTrades(meta, limit, onProgress, { since = 0, signal, onPage } = {}) {
   const rows = [];
   let cursor = "";
   let reachedSince = false;
-  // Fresh `end` each page so Polymarket's URL cache cannot stall paging mid-tape.
+  let moreRemaining = false;
+  // Same `end` + page size on every page so the cursor walk stays anchored.
+  const end = freshTradesEnd();
+  const pageLimit = String(Math.min(LIVE_PAGE_SIZE, Math.max(1, Math.floor(Number(limit) || LIVE_PAGE_SIZE))));
   while (rows.length < limit) {
-    const end = freshTradesEnd();
     const body = await polymarketGet(
       "getTradesByMarket",
       {
         condition: meta.conditionId,
-        limit: String(Math.min(LIVE_PAGE_SIZE, limit - rows.length)),
+        limit: pageLimit,
         end,
         ...(cursor ? { cursor } : {}),
       },
@@ -335,8 +369,7 @@ async function liveTrades(meta, limit, onProgress, { since = 0, signal, onPage }
         onWait: (seconds) => onProgress?.(`Read ${rows.length.toLocaleString()} trades from Polymarket Live · retrying in ${seconds}s`),
       },
     );
-    const root = Array.isArray(body) ? body[0] : body;
-    const page = Array.isArray(root?.data) ? root.data.filter((row) => row && typeof row === "object") : [];
+    const { page, next, hasMore } = unpackPolymarketTradesPage(body);
     for (const row of page) {
       if (since && Number(row.timestamp) * 1000 < since) {
         reachedSince = true;
@@ -347,12 +380,13 @@ async function liveTrades(meta, limit, onProgress, { since = 0, signal, onPage }
     }
     onProgress?.(`Read ${rows.length.toLocaleString()} trades from Polymarket Live`);
     onPage?.(rows);
-    const next = String(root?.pagination?.next_cursor || root?.next_cursor || "").trim();
-    // Stop on empty page, end of tape, or a stuck cursor that would loop forever.
-    if (reachedSince || !next || !page.length || next === cursor) break;
+    const continuePaging = shouldContinuePolymarketTradePages({ cursor, next, hasMore });
+    moreRemaining = continuePaging && !reachedSince;
+    // Stop on since-cutoff, end of tape, stuck cursor, or row cap — never on a short/empty page alone.
+    if (reachedSince || !continuePaging || rows.length >= limit) break;
     cursor = next;
   }
-  return { rows: rows.slice(0, limit), truncated: rows.length >= limit && Boolean(cursor) && !reachedSince };
+  return { rows: rows.slice(0, limit), truncated: rows.length >= limit && moreRemaining };
 }
 
 function lakeTrades(meta, limit, onProgress, onPage) {
@@ -447,6 +481,10 @@ export async function pullPolymarketTradeHistory(meta, plan, { onProgress, onRow
   });
   const send = pacedRows(onRows);
   const liveSoFar = (label) => (rows) => send(() => asLive({ rows: rows.slice(), truncated: false }, label));
+  const finish = async (result) => {
+    await send.flush?.();
+    return result;
+  };
 
   if (plan.kind === "historical") {
     const lake = await abortable(
@@ -462,7 +500,7 @@ export async function pullPolymarketTradeHistory(meta, plan, { onProgress, onRow
       ),
     );
     if (lake.rows.length) {
-      return {
+      return finish({
         integrationId: "polymarketHistorical",
         table: "trades",
         columns: lake.columns,
@@ -470,17 +508,19 @@ export async function pullPolymarketTradeHistory(meta, plan, { onProgress, onRow
         truncated: lake.rows.length >= cap,
         label: SOURCE_LABELS.polymarketHistorical,
         composeRequest: lake.request,
-      };
+      });
     }
     onProgress?.("No trades in Polymarket Historical. Trying Polymarket Live");
-    return asLive(await liveTrades(meta, cap, onProgress, { signal, onPage: liveSoFar() }));
+    return finish(asLive(await liveTrades(meta, cap, onProgress, { signal, onPage: liveSoFar() })));
   }
 
-  if (plan.kind === "live") return asLive(await liveTrades(meta, cap, onProgress, { signal, onPage: liveSoFar() }));
+  if (plan.kind === "live") {
+    return finish(asLive(await liveTrades(meta, cap, onProgress, { signal, onPage: liveSoFar() })));
+  }
 
   const label = describePlan(plan).label;
   const live = await liveTrades(meta, cap, onProgress, { since: plan.split, signal, onPage: liveSoFar(label) });
-  if (live.rows.length >= cap) return asLive(live);
+  if (live.rows.length >= cap) return finish(asLive(live));
   const lake = await abortable(
     lakeTrades(meta, cap, onProgress, (fills) =>
       send(() => asLive({ rows: live.rows.concat(liveRowsFromFills(fills, meta, plan.split)), truncated: false }, label)),
@@ -489,8 +529,8 @@ export async function pullPolymarketTradeHistory(meta, plan, { onProgress, onRow
   const older = liveRowsFromFills(lake.rows, meta, plan.split);
   if (!older.length) {
     onProgress?.("No older trades in Polymarket Historical. Reading them from Polymarket Live");
-    return asLive(await liveTrades(meta, cap, onProgress, { signal, onPage: liveSoFar() }));
+    return finish(asLive(await liveTrades(meta, cap, onProgress, { signal, onPage: liveSoFar() })));
   }
   const rows = dedupeTrades([...live.rows, ...older]).slice(0, cap);
-  return asLive({ rows, truncated: rows.length >= cap }, label);
+  return finish(asLive({ rows, truncated: rows.length >= cap }, label));
 }

@@ -11,7 +11,9 @@ import {
   planTradeSources as planPolymarketTradeSources,
   polymarketGet,
   pullPolymarketTradeHistory,
+  shouldContinuePolymarketTradePages,
   toMs as polymarketToMs,
+  unpackPolymarketTradesPage,
 } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
 import {
   planTradeSources as planKalshiTradeSources,
@@ -134,13 +136,16 @@ async function pullPolymarketRecentLive(polyPick, limit, onProgress) {
   };
   const rows = [];
   let cursor = "";
+  let moreRemaining = false;
+  // Pin end + page size for the whole walk — changing filters mid-cursor re-anchors `/v2/trades`.
+  const end = freshTradesEnd();
+  const pageLimit = String(Math.min(LIVE_PAGE, Math.max(1, Math.floor(Number(limit) || LIVE_PAGE))));
   while (rows.length < limit) {
-    const end = freshTradesEnd();
     const body = await polymarketGet(
       "getTradesByMarket",
       {
         condition: conditionId,
-        limit: String(Math.min(LIVE_PAGE, limit - rows.length)),
+        limit: pageLimit,
         end,
         ...(cursor ? { cursor } : {}),
       },
@@ -151,15 +156,15 @@ async function pullPolymarketRecentLive(polyPick, limit, onProgress) {
           onProgress?.(`Polymarket Live · ${rows.length.toLocaleString()} trades · pausing ${seconds}s for rate limit`),
       },
     );
-    const root = Array.isArray(body) ? body[0] : body;
-    const page = Array.isArray(root?.data) ? root.data.filter((row) => row && typeof row === "object") : [];
+    const { page, next, hasMore } = unpackPolymarketTradesPage(body);
     for (const row of page) {
       rows.push(tradeSheetRow(row, marketRef));
       if (rows.length >= limit) break;
     }
     onProgress?.(`Polymarket Live · ${rows.length.toLocaleString()} trades`);
-    const next = String(root?.pagination?.next_cursor || root?.next_cursor || "").trim();
-    if (!next || !page.length || next === cursor) break;
+    const continuePaging = shouldContinuePolymarketTradePages({ cursor, next, hasMore });
+    moreRemaining = continuePaging;
+    if (!continuePaging || rows.length >= limit) break;
     cursor = next;
   }
   return {
@@ -168,7 +173,7 @@ async function pullPolymarketRecentLive(polyPick, limit, onProgress) {
     table: "getTradesByMarket",
     columns,
     rows: rows.slice(0, limit),
-    truncated: rows.length >= limit && Boolean(cursor),
+    truncated: rows.length >= limit && moreRemaining,
     label: polyPick.title || polyPick.slug || conditionId,
     pick: polyPick,
   };
@@ -321,11 +326,12 @@ export async function backfillCrossVenueTrades({
         onProgress?.("Loading Polymarket lifetime trades", "polymarket-trades");
         const pulled = await pullPolymarketTradeHistory(meta, plan, {
           onProgress: (text) => onProgress?.(text, "polymarket-trades"),
-          onRows: (partial) =>
-            onRows?.("polymarket", {
+          onRows: async (partial) => {
+            await onRows?.("polymarket", {
               ...partial,
               rows: (partial.rows || []).slice(0, cap),
-            }),
+            });
+          },
         });
         const capped = {
           venue: "polymarket",
@@ -334,10 +340,25 @@ export async function backfillCrossVenueTrades({
           truncated: (pulled.rows || []).length > cap || Boolean(pulled.truncated),
         };
         out.push(capped);
-        onRows?.("polymarket", capped);
+        await onRows?.("polymarket", capped);
       }
     } catch (err) {
-      onProgress?.(err instanceof Error ? err.message : "Polymarket backfill failed", "polymarket-trades");
+      const message = err instanceof Error ? err.message : "Polymarket backfill failed";
+      onProgress?.(message, "polymarket-trades");
+      // Keep recent rows but mark truncated so realtime hydrate re-pages instead of sticking.
+      const failed = {
+        venue: "polymarket",
+        integrationId: "polymarket",
+        table: "getTradesByMarket",
+        columns: polyRecent.columns || polymarketLiveBuildColumns("getTradesByMarket"),
+        rows: Array.isArray(polyRecent.rows) ? polyRecent.rows.slice(0, cap) : [],
+        truncated: true,
+        label: polyPick.title || polyPick.slug || meta.conditionId,
+        pick: polyPick,
+        error: message,
+      };
+      out.push(failed);
+      await onRows?.("polymarket", failed);
     }
   }
 
@@ -353,11 +374,12 @@ export async function backfillCrossVenueTrades({
         // pages the full live tape to the recipe cap (not just the recent window).
         const pulled = await pullKalshiTradeHistory(kalshiMeta, plan, {
           onProgress: (text) => onProgress?.(text, "kalshi-trades"),
-          onRows: (partial) =>
-            onRows?.("kalshi", {
+          onRows: async (partial) => {
+            await onRows?.("kalshi", {
               ...partial,
               rows: (partial.rows || []).slice(0, cap),
-            }),
+            });
+          },
         });
         const capped = {
           venue: "kalshi",
@@ -366,10 +388,27 @@ export async function backfillCrossVenueTrades({
           truncated: (pulled.rows || []).length > cap || Boolean(pulled.truncated),
         };
         out.push(capped);
-        onRows?.("kalshi", capped);
+        await onRows?.("kalshi", capped);
       }
     } catch (err) {
-      onProgress?.(err instanceof Error ? err.message : "Kalshi backfill failed", "kalshi-trades");
+      const message = err instanceof Error ? err.message : "Kalshi backfill failed";
+      onProgress?.(message, "kalshi-trades");
+      const failed = {
+        venue: "kalshi",
+        integrationId: "kalshiLive",
+        table: "trades",
+        columns:
+          kalshiRecent.columns ||
+          (await loadKalshiLiveTradesForTicker(kalshiMeta.ticker, 1, { empty: true })).columns,
+        rows: Array.isArray(kalshiRecent.rows) ? kalshiRecent.rows.slice(0, cap) : [],
+        truncated: true,
+        label: kalshiMeta.title || kalshiMeta.ticker,
+        ticker: kalshiMeta.ticker,
+        meta: kalshiMeta,
+        error: message,
+      };
+      out.push(failed);
+      await onRows?.("kalshi", failed);
     }
   }
 

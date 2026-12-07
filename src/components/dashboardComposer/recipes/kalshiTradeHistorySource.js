@@ -437,14 +437,18 @@ export async function pullKalshiTradeHistory(meta, plan, { onProgress, onRows } 
   const send = pacedRows(onRows);
   const soFar = (integrationId, label, before = []) => (rows) =>
     send(() => asTrades(integrationId, { rows: before.concat(rows), truncated: false }, label));
+  const finish = async (result) => {
+    await send.flush?.();
+    return result;
+  };
 
   if (plan.kind === "live" || plan.kind === "live+v2") {
     const label = plan.kind === "live" ? SOURCE_LABELS.kalshiLive : describePlan(plan).label;
     const live = await liveTrades(ticker, cap, onProgress, soFar("kalshiLive", label));
-    if (plan.kind === "live" || live.rows.length >= cap) return asTrades("kalshiLive", live);
+    if (plan.kind === "live" || live.rows.length >= cap) return finish(asTrades("kalshiLive", live));
     const older = await v2Trades(ticker, cap - live.rows.length, onProgress, soFar("kalshiLive", label, live.rows));
     const rows = dedupeTrades([...live.rows, ...older.rows]).slice(0, cap);
-    return asTrades("kalshiLive", { rows, truncated: older.truncated }, label);
+    return finish(asTrades("kalshiLive", { rows, truncated: older.truncated }, label));
   }
 
   if (plan.kind === "v1") {
@@ -464,7 +468,7 @@ export async function pullKalshiTradeHistory(meta, plan, { onProgress, onRows } 
         })),
     });
     if (lake.rows.length) {
-      return {
+      return finish({
         integrationId: "kalshiHistorical",
         table: "trades",
         columns: lake.columns,
@@ -472,21 +476,21 @@ export async function pullKalshiTradeHistory(meta, plan, { onProgress, onRows } 
         truncated: lake.rows.length >= cap,
         label: SOURCE_LABELS.kalshiHistorical,
         composeRequest: lake.request,
-      };
+      });
     }
     onProgress?.("No trades in the v1 lake. Trying Kalshi Historical v2");
   }
 
   const tape = await v2Trades(ticker, cap, onProgress, soFar("kalshiHistoricalV2"));
-  if (tape.rows.length) return asTrades("kalshiHistoricalV2", tape);
+  if (tape.rows.length) return finish(asTrades("kalshiHistoricalV2", tape));
   const candles = await v2Candles(meta, onProgress);
   const { columns: candleColumns } = await loadKalshiLiveCandlesticksForTicker(ticker, 1, { empty: true });
-  return {
+  return finish({
     integrationId: "kalshiHistoricalV2",
     table: "candlesticks",
     columns: candleColumns,
     rows: candles,
     truncated: false,
     label: SOURCE_LABELS.kalshiHistoricalV2,
-  };
+  });
 }
