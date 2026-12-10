@@ -36,7 +36,7 @@ const UPDATES = [
   { tag: "Research", color: "text-[#2f6fed] bg-[#2f6fed]/10", title: "Are 90% markets 90% likely?", when: "Mon" },
   { tag: "Guide", color: "text-[#0f9f6e] bg-[#10b981]/10", title: "Kalshi trades in a sheet", when: "Wed" },
   { tag: "New", color: "text-[#a855f7] bg-[#a855f7]/10", title: "15-min crypto terminals", when: "Thu" },
-  { tag: "Offer", color: "text-orange-600 bg-orange-500/10 dark:text-orange-400", title: "Black Friday first look", when: "Soon" },
+  { tag: "Update", color: "text-orange-600 bg-orange-500/10 dark:text-orange-400", title: "Jarvis early access notes", when: "Soon" },
 ] as const;
 
 const STYLES = `

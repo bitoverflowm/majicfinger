@@ -365,7 +365,7 @@ export const landingPageV2Config = {
     },
     {
       question: "What is Jarvis, and which plans include it?",
-      answer: `Jarvis is Lychee’s coming research assistant for ChatGPT, Claude, Cursor, and X. Every paid plan includes Jarvis when it launches, and each month your plan accrues tokens to spend on it: ${JARVIS_MONTHLY_TOKENS.lite} on Lite, ${JARVIS_MONTHLY_TOKENS.researcher} on Pro, and ${JARVIS_MONTHLY_TOKENS.quant} on Max. A Black Friday annual purchase also includes 3 months of free Jarvis usage at launch.`,
+      answer: `Jarvis is Lychee’s coming research assistant for ChatGPT, Claude, Cursor, and X. Every paid plan includes Jarvis when it launches, and each month your plan accrues tokens to spend on it: ${JARVIS_MONTHLY_TOKENS.lite} on Lite, ${JARVIS_MONTHLY_TOKENS.researcher} on Pro, and ${JARVIS_MONTHLY_TOKENS.quant} on Max.`,
     },
     {
       question: "Why use Lychee instead of APIs, CSVs, or Python scripts?",
