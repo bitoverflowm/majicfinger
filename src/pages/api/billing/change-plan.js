@@ -8,7 +8,6 @@ import {
   syncUserFromSubscription,
 } from "@/lib/stripe/membership";
 import { notifyCheckoutAlert } from "@/lib/telegram/checkoutAlert";
-import { BLACK_FRIDAY, blackFridayAppliesTo } from "@/lib/promo/blackFriday";
 
 function usd(cents) {
   return typeof cents === "number" ? `$${(cents / 100).toFixed(2)}` : undefined;
@@ -94,13 +93,11 @@ export default async function handler(req, res) {
     return res.status(400).json({ success: false, message: "You're already on this plan." });
   }
 
-  const discounts = blackFridayAppliesTo(target) ? [{ coupon: BLACK_FRIDAY.couponId }] : undefined;
   const alertFields = {
     User: String(member.dbUser._id),
     Email: member.dbUser.email,
     From: current.planKey || current.priceId,
     To: target.key,
-    Promo: discounts ? `${BLACK_FRIDAY.name} (${BLACK_FRIDAY.couponId})` : undefined,
   };
 
   const requestedDate = Number(req.body?.prorationDate);
@@ -118,7 +115,6 @@ export default async function handler(req, res) {
         subscription_items: [{ id: item.id, price: resolved.priceId }],
         subscription_proration_behavior: "always_invoice",
         subscription_proration_date: prorationDate,
-        ...(discounts ? { discounts } : {}),
       });
       return res.status(200).json({
         success: true,
@@ -152,9 +148,8 @@ export default async function handler(req, res) {
         proration_date: prorationDate,
         payment_behavior: "pending_if_incomplete",
         expand: ["latest_invoice"],
-        ...(discounts ? { discounts } : {}),
       },
-      { idempotencyKey: `plan-change:${sub.id}:${resolved.priceId}:${prorationDate}${discounts ? ":bf" : ""}` },
+      { idempotencyKey: `plan-change:${sub.id}:${resolved.priceId}:${prorationDate}` },
     );
 
     const invoice = typeof updated.latest_invoice === "object" ? updated.latest_invoice : null;
@@ -169,19 +164,6 @@ export default async function handler(req, res) {
         code: "PAYMENT_REQUIRED",
         message: "Your card couldn't be charged for the new plan. You're still on your current plan.",
         invoiceUrl: invoice?.hosted_invoice_url || null,
-      });
-    }
-
-    const discounted = (invoice?.total_discount_amounts || []).reduce((sum, d) => sum + (d?.amount || 0), 0);
-    if (discounts && invoice && invoice.subtotal > 0 && discounted === 0) {
-      await notifyCheckoutAlert({
-        title: `${BLACK_FRIDAY.name}: plan change charged without the 50% discount`,
-        fields: {
-          ...alertFields,
-          Paid: usd(invoice.amount_paid),
-          Invoice: invoice.id,
-          Fix: "Refund the difference in Stripe",
-        },
       });
     }
 

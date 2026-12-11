@@ -190,7 +190,7 @@ export function getProductsNavData(): ProductsNavData {
         label: "Jarvis",
         href: "/jarvis",
         description:
-          "Coming soon. Included in Black Friday — preorder or a sale purchase includes 3 months of free usage at launch.",
+          "Coming soon. Every paid plan includes Jarvis at launch — preregister for founding access and 3 months of free usage.",
         badge: "Coming",
       },
       {
