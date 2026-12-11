@@ -119,10 +119,12 @@ function VenuePane({ venue, payload, loading }) {
 }
 
 /**
- * Right-panel Related markets — Kalshi / Polymarket tabs with sameOccurrence + broader.
+ * Canvas chrome Related markets — Kalshi / Polymarket tabs with sameOccurrence + broader.
  * Seeds from dashboard canvas market sheets (match-flow place included).
+ * @param {{ className?: string, embedded?: boolean }} props
+ *   embedded: chrome side panel (Realtime / Related markets / Tab properties) — hide duplicate title.
  */
-export function RelatedMarketsPanel({ className }) {
+export function RelatedMarketsPanel({ className, embedded = false }) {
   const canvas = useWorkspaceCanvas();
   const [venueTab, setVenueTab] = useState("kalshi");
   const [loading, setLoading] = useState(false);
@@ -180,15 +182,25 @@ export function RelatedMarketsPanel({ className }) {
   }, [canvas, selectionKey, reloadNonce]);
 
   return (
-    <div className={cn("flex h-full min-h-0 w-full min-w-0 flex-col gap-2 overflow-hidden p-2", className)}>
-      <div className="flex shrink-0 items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[12px] font-semibold text-foreground">
-            <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            Related markets
+    <div
+      className={cn(
+        "flex h-full min-h-0 w-full min-w-0 flex-col gap-2 overflow-hidden",
+        embedded ? "px-1.5 py-2" : "p-2",
+        className,
+      )}
+    >
+      <div className="flex shrink-0 items-center justify-between gap-2 px-0.5">
+        {embedded ? (
+          <p className={cn(MUTED, "min-w-0 flex-1")}>Same occurrence and broader series.</p>
+        ) : (
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-foreground">
+              <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              Related markets
+            </div>
+            <p className={MUTED}>Same occurrence and broader series from each venue’s APIs.</p>
           </div>
-          <p className={MUTED}>Same occurrence and broader series from each venue’s APIs.</p>
-        </div>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -202,7 +214,7 @@ export function RelatedMarketsPanel({ className }) {
         </Button>
       </div>
 
-      {error ? <p className="text-[10px] text-amber-700 dark:text-amber-400">{error}</p> : null}
+      {error ? <p className="px-0.5 text-[10px] text-amber-700 dark:text-amber-400">{error}</p> : null}
 
       <Tabs value={venueTab} onValueChange={setVenueTab} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <TabsList className="h-7 w-full shrink-0 justify-start gap-0.5 rounded bg-slate-100 p-px dark:bg-slate-800">
