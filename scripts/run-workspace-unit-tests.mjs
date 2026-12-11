@@ -129,6 +129,7 @@ import "@/lib/markets/marketLocation.test.js";
 import "@/lib/kalshiLive/liveMarketAttributeQuery.node.test.js";
 import "@/lib/textTermMatch.test.js";
 import "@/lib/predictionMarkets/matchKalshiToPolymarketLive.test.js";
+import "@/lib/relatedMarkets/relatedMarkets.node.test.js";
 import "@/lib/sportsMatching/sportsMatching.test.js";
 import "@/lib/polymarketLive/polymarketRealtimeCompose.test.js";
 import "@/lib/polymarketLive/polymarketRealtimeSeed.test.js";

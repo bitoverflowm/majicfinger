@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { dedupeEventTickers, dedupeRelatedMarkets } from "./dedupe.js";
+import { kalshiRelatedLabel, polymarketRelatedLabel } from "./labels.js";
+import {
+  collectKalshiOccurrenceEventTickers,
+  pickKalshiOccurrenceMilestone,
+  resolveKalshiBroaderSeriesTicker,
+  normalizeKalshiRelatedMarket,
+} from "./kalshiRelated.js";
+import {
+  normalizePolymarketRelatedMarket,
+  polymarketEventsLookSameOccurrence,
+} from "./polymarketRelated.js";
+
+assert.equal(kalshiRelatedLabel({ seriesTicker: "KXNFLGAME", competitionScope: "Game" }), "KXNFLGAME · Game");
+assert.equal(polymarketRelatedLabel({ sportsMarketType: "spreads", line: -3.5 }), "spreads · -3.5");
+assert.equal(polymarketRelatedLabel({ sportsMarketType: "moneyline" }), "moneyline");
+
+const milestone = {
+  type: "football_game",
+  primary_event_tickers: ["KXNFLGAME-26DEC10MINNE", "KXNFLSPREAD-26DEC10MINNE"],
+  related_event_tickers: ["KXNFLTOTAL-26DEC10MINNE", "KXNFLGAME-26DEC10MINNE"],
+};
+assert.equal(pickKalshiOccurrenceMilestone([milestone], "KXNFLSPREAD-26DEC10MINNE")?.type, "football_game");
+assert.deepEqual(collectKalshiOccurrenceEventTickers(milestone, "KXNFLSPREAD-26DEC10MINNE").slice(0, 3), [
+  "KXNFLSPREAD-26DEC10MINNE",
+  "KXNFLGAME-26DEC10MINNE",
+  "KXNFLTOTAL-26DEC10MINNE",
+]);
+assert.equal(resolveKalshiBroaderSeriesTicker(milestone, "KXNFLSPREAD"), "KXNFLGAME");
+assert.deepEqual(dedupeEventTickers(["a", "A", "", "b"]), ["A", "B"]);
+
+const kalshiRow = normalizeKalshiRelatedMarket(
+  { ticker: "KXNFLGAME-26DEC10MINNE-MIN", yes_sub_title: "Minnesota wins", status: "finalized" },
+  {
+    event_ticker: "KXNFLGAME-26DEC10MINNE",
+    series_ticker: "KXNFLGAME",
+    product_metadata: { competition_scope: "Game" },
+  },
+);
+assert.equal(kalshiRow.label, "KXNFLGAME · Game");
+assert.equal(kalshiRow.venue, "kalshi");
+
+const polyRow = normalizePolymarketRelatedMarket(
+  { id: "7364484", slug: "nfl-min-ne-2026-12-11", sportsMarketType: "moneyline", question: "Vikings vs. Patriots" },
+  { id: "1462125", slug: "nfl-min-ne-2026-12-11" },
+);
+assert.equal(polyRow.label, "moneyline");
+assert.equal(polyRow.id, "7364484");
+
+const deduped = dedupeRelatedMarkets(
+  [kalshiRow, { ...kalshiRow }, polyRow, { ...polyRow, title: "dup" }],
+  { excludeKalshiTicker: kalshiRow.ticker, excludePolymarketId: "" },
+);
+assert.equal(deduped.length, 1);
+assert.equal(deduped[0].venue, "polymarket");
+
+assert.equal(
+  polymarketEventsLookSameOccurrence({ gameId: 19648 }, { gameId: 19648, title: "Vikings vs. Patriots" }),
+  true,
+);
+assert.equal(
+  polymarketEventsLookSameOccurrence({ gameId: 19648 }, { gameId: 999, title: "Other" }),
+  false,
+);
+
+console.log("relatedMarkets.node.test.js: ok");

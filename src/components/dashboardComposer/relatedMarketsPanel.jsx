@@ -1,0 +1,227 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { GitBranch, Loader2, RefreshCw } from "lucide-react";
+import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
+import { fetchRelatedMarketsFromCanvas } from "@/lib/relatedMarkets";
+
+const SECTION_LABEL =
+  "font-mono text-[10px] font-medium uppercase tracking-wide text-muted-foreground";
+const MUTED = "text-[10px] leading-snug text-muted-foreground";
+
+function MarketRow({ market }) {
+  const label = String(market?.label || "").trim();
+  const title = String(market?.title || market?.ticker || market?.slug || market?.id || "").trim();
+  const sub =
+    market?.venue === "kalshi"
+      ? String(market?.ticker || "")
+      : String(market?.slug || market?.id || "");
+  return (
+    <li className="min-w-0 rounded border border-border/60 bg-background/80 px-2 py-1.5">
+      <div className="truncate text-[11px] font-medium leading-tight text-foreground" title={title}>
+        {title}
+      </div>
+      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        {label ? (
+          <span className="rounded bg-muted/70 px-1 py-px text-[9px] font-medium text-foreground/80">
+            {label}
+          </span>
+        ) : null}
+        {sub ? (
+          <span className={cn(MUTED, "min-w-0 truncate font-mono")} title={sub}>
+            {sub}
+          </span>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+function RelatedList({ title, markets, empty }) {
+  const list = Array.isArray(markets) ? markets : [];
+  return (
+    <section className="grid min-w-0 gap-1">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className={SECTION_LABEL}>{title}</h3>
+        <span className={MUTED}>{list.length}</span>
+      </div>
+      {list.length ? (
+        <ul className="grid min-w-0 gap-1">
+          {list.map((market) => (
+            <MarketRow
+              key={`${market.venue}:${market.id || market.ticker || market.slug}`}
+              market={market}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className={MUTED}>{empty}</p>
+      )}
+    </section>
+  );
+}
+
+function VenuePane({ venue, payload, loading }) {
+  if (loading && !payload) {
+    return (
+      <div className="flex items-center gap-2 py-6 text-[11px] text-muted-foreground">
+        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+        Loading related markets…
+      </div>
+    );
+  }
+  if (!payload) {
+    return <p className={cn(MUTED, "py-4")}>No data yet.</p>;
+  }
+  if (payload.error && !payload.sameOccurrence?.length && !payload.broader?.length) {
+    return <p className={cn(MUTED, "py-4")}>{payload.error}</p>;
+  }
+  if (payload.meta?.unresolvedParent) {
+    return (
+      <p className={cn(MUTED, "py-4")}>
+        Could not resolve a parent Polymarket event from this market’s slug or id. Related markets
+        need that parent — no guesswork.
+      </p>
+    );
+  }
+  const seedTitle = String(payload.seed?.title || payload.meta?.marketTicker || payload.meta?.marketId || "").trim();
+  return (
+    <div className="grid min-w-0 gap-3">
+      {seedTitle ? (
+        <p className={cn(MUTED, "truncate")} title={seedTitle}>
+          Seed · {seedTitle}
+        </p>
+      ) : null}
+      {payload.error ? <p className="text-[10px] text-amber-700 dark:text-amber-400">{payload.error}</p> : null}
+      <RelatedList
+        title="Same occurrence"
+        markets={payload.sameOccurrence}
+        empty={
+          venue === "kalshi"
+            ? "No sibling Kalshi markets for this event yet."
+            : "No sibling Polymarket markets for this event yet."
+        }
+      />
+      <RelatedList
+        title="Broader"
+        markets={payload.broader}
+        empty={
+          venue === "kalshi"
+            ? "No other open events in this series."
+            : "No other open events in this series."
+        }
+      />
+    </div>
+  );
+}
+
+/**
+ * Right-panel Related markets — Kalshi / Polymarket tabs with sameOccurrence + broader.
+ * Seeds from dashboard canvas market sheets (match-flow place included).
+ */
+export function RelatedMarketsPanel({ className }) {
+  const canvas = useWorkspaceCanvas();
+  const [venueTab, setVenueTab] = useState("kalshi");
+  const [loading, setLoading] = useState(false);
+  const [byVenue, setByVenue] = useState(null);
+  const [error, setError] = useState("");
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const selectionKey = useMemo(() => {
+    const blocks = Array.isArray(canvas?.blocks) ? canvas.blocks : [];
+    const ids = blocks
+      .map((block) => {
+        const pull = block?.pull || {};
+        return [
+          block?.id,
+          pull.ticker,
+          pull.conditionId,
+          pull.eventTicker,
+          block?.enrichment?.operation,
+        ].join(":");
+      })
+      .join("|");
+    return `${canvas?.selectedId || ""}::${ids}`;
+  }, [canvas?.blocks, canvas?.selectedId]);
+
+  useEffect(() => {
+    if (!canvas) {
+      setByVenue(null);
+      setError("Open a dashboard with market sheets to load related markets.");
+      return undefined;
+    }
+    const abort = new AbortController();
+    setLoading(true);
+    setError("");
+    fetchRelatedMarketsFromCanvas(canvas, { signal: abort.signal })
+      .then((result) => {
+        if (abort.signal.aborted) return;
+        setByVenue(result);
+        // Prefer the selected sheet's venue tab when available.
+        const selected = (canvas.blocks || []).find((b) => b?.id === canvas.selectedId);
+        const family = String(selected?.pull?.venue || selected?.integrationId || "").toLowerCase();
+        if (family.includes("poly") && result.polymarket && !result.polymarket.meta?.unavailable) {
+          setVenueTab("polymarket");
+        } else if (family.includes("kalshi") && result.kalshi && !result.kalshi.meta?.unavailable) {
+          setVenueTab("kalshi");
+        }
+      })
+      .catch((err) => {
+        if (abort.signal.aborted) return;
+        setError(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setLoading(false);
+      });
+    return () => abort.abort();
+  }, [canvas, selectionKey, reloadNonce]);
+
+  return (
+    <div className={cn("flex h-full min-h-0 w-full min-w-0 flex-col gap-2 overflow-hidden p-2", className)}>
+      <div className="flex shrink-0 items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[12px] font-semibold text-foreground">
+            <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            Related markets
+          </div>
+          <p className={MUTED}>Same occurrence and broader series from each venue’s APIs.</p>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 shrink-0"
+          onClick={() => setReloadNonce((n) => n + 1)}
+          aria-label="Refresh related markets"
+          disabled={loading}
+        >
+          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+        </Button>
+      </div>
+
+      {error ? <p className="text-[10px] text-amber-700 dark:text-amber-400">{error}</p> : null}
+
+      <Tabs value={venueTab} onValueChange={setVenueTab} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <TabsList className="h-7 w-full shrink-0 justify-start gap-0.5 rounded bg-slate-100 p-px dark:bg-slate-800">
+          <TabsTrigger value="kalshi" className="h-6 flex-1 px-2 text-[10px]">
+            Kalshi
+          </TabsTrigger>
+          <TabsTrigger value="polymarket" className="h-6 flex-1 px-2 text-[10px]">
+            Polymarket
+          </TabsTrigger>
+        </TabsList>
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden pt-2">
+          <TabsContent value="kalshi" className="m-0">
+            <VenuePane venue="kalshi" payload={byVenue?.kalshi} loading={loading} />
+          </TabsContent>
+          <TabsContent value="polymarket" className="m-0">
+            <VenuePane venue="polymarket" payload={byVenue?.polymarket} loading={loading} />
+          </TabsContent>
+        </div>
+      </Tabs>
+    </div>
+  );
+}

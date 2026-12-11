@@ -33,6 +33,7 @@ import {
   BarChart3,
   Cable,
   FunctionSquare,
+  GitBranch,
   History,
   ChevronLeft,
   ChevronRight,
@@ -47,6 +48,7 @@ import {
   GripVertical,
 } from "lucide-react";
 import { FormulaEquationsCatalog } from "@/components/dashboardComposer/formulaEquationsCatalog";
+import { RelatedMarketsPanel } from "@/components/dashboardComposer/relatedMarketsPanel";
 import { resolvePaletteSeedForNewChart } from "@/lib/chartPaletteSnapshot";
 import { isPlottableBuilderSnapshot } from "@/lib/inferDefaultBuilderSnapshot";
 import { cn } from "@/lib/utils";
@@ -179,6 +181,7 @@ const RIGHT_PANEL_TAB_ITEMS = [
   { value: "integrations", label: "Integrations", Icon: Cable },
   { value: "powerMoves", label: "Power moves", Icon: Zap },
   { value: "equations", label: "Equations", Icon: FunctionSquare },
+  { value: "relatedMarkets", label: "Related markets", Icon: GitBranch },
   { value: "charts", label: "Charts", Icon: BarChart3 },
   { value: "dashboard", label: "Dashboard", Icon: LayoutDashboard },
   { value: "export", label: "Export", Icon: Share2 },
@@ -616,6 +619,7 @@ export default function DataSheetWithIntegration({
       "requestHistory",
       "powerMoves",
       "equations",
+      "relatedMarkets",
       "charts",
       "dashboard",
       "export",
@@ -1244,6 +1248,7 @@ export default function DataSheetWithIntegration({
     rightPanelTab === "requestHistory" ||
     rightPanelTab === "powerMoves" ||
     rightPanelTab === "equations" ||
+    rightPanelTab === "relatedMarkets" ||
     rightPanelTab === "export";
   const connectHomeInAnalyzeContext = connectHomeAnalyzeActive || hasConnectSheetData;
   const connectHomeDrawerAllowed =
@@ -2029,6 +2034,13 @@ export default function DataSheetWithIntegration({
                         className="m-0 h-full w-full min-w-0 max-w-full overflow-auto"
                       >
                         <FormulaEquationsCatalog className="p-3" />
+                      </TabsContent>
+
+                      <TabsContent
+                        value="relatedMarkets"
+                        className="m-0 h-full w-full min-w-0 max-w-full overflow-hidden"
+                      >
+                        <RelatedMarketsPanel />
                       </TabsContent>
 
                       <TabsContent

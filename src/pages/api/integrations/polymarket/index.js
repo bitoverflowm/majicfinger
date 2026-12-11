@@ -56,6 +56,8 @@ const EVENTS_KEYSET_PARAMS = [
   "live",
   "featured",
   "series_id",
+  "game_id",
+  "tag_id",
 ];
 
 const SERIES_PARAMS = [

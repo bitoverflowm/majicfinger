@@ -460,7 +460,7 @@ export async function placeKalshiVsPolymarketFastTrack({
     if (venue === "kalshi" && kalshiMeta?.ticker) {
       try {
         const raw = await fetchKalshiLiveMarket({ marketTicker: kalshiMeta.ticker });
-        return crossVenueSummaryMarketFromParts({
+        const summary = crossVenueSummaryMarketFromParts({
           venue: "kalshi",
           kalshiMeta: {
             ...kalshiMeta,
@@ -490,6 +490,11 @@ export async function placeKalshiVsPolymarketFastTrack({
             imageUrl: seed?.imageUrl || seed?.icon || raw.image_url,
           },
         });
+        return {
+          ...summary,
+          eventTicker: String(raw.event_ticker || kalshiMeta.eventTicker || "").trim().toUpperCase(),
+          seriesTicker: String(raw.series_ticker || kalshiMeta.seriesTicker || "").trim().toUpperCase(),
+        };
       } catch {
         return crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick, kalshiMeta });
       }
@@ -514,6 +519,16 @@ export async function placeKalshiVsPolymarketFastTrack({
       venue === "kalshi" ? market.ticker || market.question : market.conditionId || market.slug || market.question,
     );
     const id = claim(`run-xvenue-summary-${venue}-${slugBase}`);
+    const kalshiEventTicker = String(
+      market.eventTicker || market.event_ticker || kalshiMeta?.eventTicker || kalshiMeta?.event_ticker || "",
+    )
+      .trim()
+      .toUpperCase();
+    const kalshiSeriesTicker = String(
+      market.seriesTicker || market.series_ticker || kalshiMeta?.seriesTicker || kalshiMeta?.series_ticker || "",
+    )
+      .trim()
+      .toUpperCase();
     await stageSheet({
       id,
       title: venue === "kalshi" ? `Kalshi · ${market.question || market.ticker}` : `Polymarket · ${market.question || market.slug}`,
@@ -534,6 +549,18 @@ export async function placeKalshiVsPolymarketFastTrack({
         venue,
         ticker: venue === "kalshi" ? market.ticker : market.slug || market.conditionId,
         table: "market-summary",
+        ...(venue === "kalshi"
+          ? {
+              ...(kalshiEventTicker ? { eventTicker: kalshiEventTicker } : {}),
+              ...(kalshiSeriesTicker ? { seriesTicker: kalshiSeriesTicker } : {}),
+            }
+          : {
+              ...(market.conditionId ? { conditionId: market.conditionId } : {}),
+              ...(market.slug ? { slug: market.slug } : {}),
+              ...(polyPick?.entityId || market.entityId
+                ? { entityId: String(polyPick?.entityId || market.entityId) }
+                : {}),
+            }),
       },
       summary: `${venue === "kalshi" ? "Kalshi" : "Polymarket"} · market summary · cross-venue`,
     });
