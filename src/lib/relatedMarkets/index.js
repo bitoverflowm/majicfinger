@@ -4,7 +4,8 @@ import { fetchPolymarketRelatedMarkets } from "@/lib/relatedMarkets/polymarketRe
 import { relatedMarketSeedKey } from "@/lib/relatedMarkets/seedIdentity";
 import { listVisibleRelatedMarketSeeds } from "@/lib/relatedMarkets/seedFromBlock";
 
-const RELATED_FETCH_CONCURRENCY = 3;
+/** Keep fan-out gentle so Kalshi/Polymarket rate limits stay happy. */
+const RELATED_FETCH_CONCURRENCY = 2;
 
 /**
  * Fetch related markets for one venue seed.
@@ -28,52 +29,60 @@ export async function fetchRelatedMarketsForVenue(seed) {
   throw new Error("Related markets need a Kalshi or Polymarket seed.");
 }
 
+function emptyResult(seed, extra = {}) {
+  return {
+    key: relatedMarketSeedKey(seed),
+    seed,
+    sameOccurrence: [],
+    broader: [],
+    meta: { venue: seed.venue },
+    status: "pending",
+    ...extra,
+  };
+}
+
 /**
- * Load related markets for every distinct market visible on the current canvas tab.
- * Each seed uses only its own venue API flow — no cross-venue matching, no one-seed picker.
+ * Stream related markets for every distinct market on the current canvas tab.
+ * Calls onSeeds immediately, then onResult as each seed finishes (progressive UI).
  *
  * @param {{ selectedId?: string | null, blocks?: object[] | null }} canvas
- * @param {{ signal?: AbortSignal }} [opts]
- * @returns {Promise<{
- *   seeds: object[],
- *   results: Array<{
- *     key: string,
- *     seed: object,
- *     sameOccurrence: object[],
- *     broader: object[],
- *     meta: object,
- *     error?: string,
- *   }>,
- *   byVenue: { kalshi: object[], polymarket: object[] },
- * }>}
+ * @param {{
+ *   signal?: AbortSignal,
+ *   onSeeds?: (seeds: object[]) => void,
+ *   onResult?: (row: object) => void,
+ * }} [opts]
  */
-export async function fetchRelatedMarketsFromCanvas(canvas, opts = {}) {
+export async function streamRelatedMarketsFromCanvas(canvas, opts = {}) {
   const signal = opts.signal;
   const seeds = listVisibleRelatedMarketSeeds(canvas);
+  opts.onSeeds?.(seeds);
 
   const results = await mapPool(seeds, RELATED_FETCH_CONCURRENCY, async (seed) => {
     const key = relatedMarketSeedKey(seed);
+    opts.onResult?.(emptyResult(seed, { status: "loading", key }));
     try {
       const fetched =
         seed.venue === "kalshi"
           ? await fetchKalshiRelatedMarkets({ ...seed, signal })
           : await fetchPolymarketRelatedMarkets({ ...seed, signal });
-      return {
+      const row = {
         key,
         seed,
         sameOccurrence: fetched.sameOccurrence || [],
         broader: fetched.broader || [],
         meta: fetched.meta || { venue: seed.venue },
+        status: "ready",
       };
+      opts.onResult?.(row);
+      return row;
     } catch (err) {
-      return {
+      const row = emptyResult(seed, {
         key,
-        seed,
-        sameOccurrence: [],
-        broader: [],
-        meta: { venue: seed.venue },
+        status: "error",
         error: err instanceof Error ? err.message : String(err),
-      };
+      });
+      opts.onResult?.(row);
+      return row;
     }
   });
 
@@ -85,6 +94,14 @@ export async function fetchRelatedMarketsFromCanvas(canvas, opts = {}) {
       polymarket: results.filter((row) => row.seed?.venue === "polymarket"),
     },
   };
+}
+
+/**
+ * Load related markets for every distinct market visible on the current canvas tab.
+ * Prefer streamRelatedMarketsFromCanvas for progressive UI.
+ */
+export async function fetchRelatedMarketsFromCanvas(canvas, opts = {}) {
+  return streamRelatedMarketsFromCanvas(canvas, opts);
 }
 
 export { relatedMarketSeedKey } from "@/lib/relatedMarkets/seedIdentity";

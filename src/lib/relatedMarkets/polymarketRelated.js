@@ -1,5 +1,6 @@
 import { dedupeRelatedMarkets } from "@/lib/relatedMarkets/dedupe";
 import { polymarketRelatedLabel } from "@/lib/relatedMarkets/labels";
+import { venueFetchJson } from "@/lib/relatedMarkets/venueFetch";
 
 export const POLY_SAME_OCCURRENCE_MARKET_CAP = 120;
 export const POLY_BROADER_MARKET_CAP = 40;
@@ -22,16 +23,11 @@ async function polymarketGet(query, params = {}, { signal } = {}) {
   for (const [key, value] of Object.entries(params)) {
     if (value != null && String(value).trim() !== "") search.set(key, String(value));
   }
-  const res = await fetch(`/api/integrations/polymarket?${search}`, {
-    credentials: "same-origin",
-    headers: { Accept: "application/json" },
+  const { body } = await venueFetchJson(`/api/integrations/polymarket?${search}`, {
     signal,
+    minGapMs: 60,
   });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(json.message || json.error || "Polymarket request failed");
-  }
-  return json;
+  return body;
 }
 
 function asObject(value) {

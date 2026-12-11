@@ -2,13 +2,13 @@ import { fetchKalshiLiveEvent } from "@/lib/kalshiLive/fetchKalshiLiveEvent";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 import { dedupeEventTickers, dedupeRelatedMarkets } from "@/lib/relatedMarkets/dedupe";
 import { kalshiRelatedLabel } from "@/lib/relatedMarkets/labels";
-import { mapPool } from "@/lib/relatedMarkets/mapPool";
+import { venueFetchJson } from "@/lib/relatedMarkets/venueFetch";
 
-/** Prefer primary event tickers; cap related so sameOccurrence stays responsive. */
-export const KALSHI_SAME_OCCURRENCE_EVENT_CAP = 24;
-export const KALSHI_SAME_OCCURRENCE_MARKET_CAP = 120;
+/** Display cap so the chrome panel stays usable; meta keeps the full count. */
+export const KALSHI_SAME_OCCURRENCE_MARKET_CAP = 300;
 export const KALSHI_BROADER_MARKET_CAP = 40;
-const EVENT_FETCH_CONCURRENCY = 4;
+/** Kalshi discovery validates ≤100 event tickers per Get Events call. */
+export const KALSHI_EVENTS_TICKERS_CHUNK = 100;
 
 /**
  * @param {{ relatedEventTicker: string, signal?: AbortSignal, limit?: number }} opts
@@ -20,21 +20,9 @@ export async function fetchKalshiMilestones(opts) {
     related_event_ticker: relatedEventTicker,
     limit: String(opts.limit ?? 10),
   });
-  const res = await fetch(`/api/integrations/kalshi-live/milestones?${qs}`, {
-    credentials: "same-origin",
-    headers: { Accept: "application/json" },
+  const { body } = await venueFetchJson(`/api/integrations/kalshi-live/milestones?${qs}`, {
     signal: opts.signal,
   });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(
-      typeof body?.error === "string"
-        ? body.error
-        : typeof body?.message === "string"
-          ? body.message
-          : res.statusText || "Milestones request failed",
-    );
-  }
   return Array.isArray(body?.milestones) ? body.milestones : [];
 }
 
@@ -72,7 +60,6 @@ export function resolveKalshiBroaderSeriesTicker(milestone, seedSeriesTicker) {
     if (/GAME$/i.test(series)) return series;
   }
   if (/GAME$/i.test(seed)) return seed;
-  // Spread/total/prop series → sibling GAME series when present on the milestone.
   if (seed && !/GAME$/i.test(seed)) {
     const gameish = seed.replace(/(SPREAD|TOTAL|TEAMTOTAL|DELAY|1H|2H|TD)$/i, "GAME");
     if (/GAME$/i.test(gameish) && gameish !== seed) {
@@ -84,6 +71,7 @@ export function resolveKalshiBroaderSeriesTicker(milestone, seedSeriesTicker) {
 }
 
 /**
+ * All deduped occurrence event tickers (no small cap — batch Get Events handles the set).
  * @param {Record<string, unknown> | null} milestone
  * @param {string} seedEventTicker
  */
@@ -95,8 +83,7 @@ export function collectKalshiOccurrenceEventTickers(milestone, seedEventTicker) 
   const related = Array.isArray(milestone?.related_event_tickers)
     ? milestone.related_event_tickers
     : [];
-  const ordered = dedupeEventTickers([seed, ...primary, ...related]);
-  return ordered.slice(0, KALSHI_SAME_OCCURRENCE_EVENT_CAP);
+  return dedupeEventTickers([seed, ...primary, ...related]);
 }
 
 /**
@@ -131,25 +118,45 @@ export function normalizeKalshiRelatedMarket(market, event) {
   };
 }
 
-async function marketsForEventTicker(eventTicker, signal) {
-  const ticker = String(eventTicker || "").trim().toUpperCase();
-  if (!ticker) return { event: null, markets: [] };
-  try {
-    const { event, markets } = await fetchKalshiLiveEvent({
-      eventTicker: ticker,
-      withNestedMarkets: true,
-      signal,
-    });
-    const nested = Array.isArray(markets) && markets.length
-      ? markets
-      : Array.isArray(event?.markets)
-        ? event.markets
-        : [];
-    if (nested.length) return { event, markets: nested };
-  } catch {
-    // Fall through to historical when live event is past cutoff / missing nested markets.
-  }
+function chunkTickers(tickers, size) {
+  const list = Array.isArray(tickers) ? tickers : [];
+  const out = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
 
+/**
+ * Batch sameOccurrence via Get Events tickers filter (not one GET /events/{ticker} per row).
+ * @see https://docs.kalshi.com/api-reference/events/get-events
+ * @param {string[]} eventTickers
+ * @param {AbortSignal | undefined} signal
+ */
+export async function fetchKalshiEventsByTickersBatched(eventTickers, signal) {
+  const tickers = dedupeEventTickers(eventTickers);
+  const chunks = chunkTickers(tickers, KALSHI_EVENTS_TICKERS_CHUNK);
+  /** @type {Record<string, unknown>[]} */
+  const events = [];
+  for (let i = 0; i < chunks.length; i += 1) {
+    const chunk = chunks[i];
+    const qs = new URLSearchParams({
+      tickers: chunk.join(","),
+      with_nested_markets: "true",
+      limit: "200",
+    });
+    const { body } = await venueFetchJson(`/api/integrations/kalshi-live/events?${qs}`, {
+      signal,
+      minGapMs: i === 0 ? 0 : 120,
+    });
+    for (const event of Array.isArray(body?.events) ? body.events : []) {
+      if (event && typeof event === "object") events.push(event);
+    }
+  }
+  return events;
+}
+
+async function historicalMarketsForEventTicker(eventTicker, signal) {
+  const ticker = String(eventTicker || "").trim().toUpperCase();
+  if (!ticker) return [];
   const qs = new URLSearchParams({
     discovery: "1",
     ticker_scope: "event",
@@ -157,19 +164,13 @@ async function marketsForEventTicker(eventTicker, signal) {
     limit: "200",
   });
   try {
-    const res = await fetch(`/api/integrations/kalshi-live/historical/markets?${qs}`, {
-      credentials: "same-origin",
-      headers: { Accept: "application/json" },
+    const { body } = await venueFetchJson(`/api/integrations/kalshi-live/historical/markets?${qs}`, {
       signal,
+      minGapMs: 80,
     });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) return { event: { event_ticker: ticker }, markets: [] };
-    return {
-      event: { event_ticker: ticker, series_ticker: String(body?.markets?.[0]?.event_ticker || ticker).split("-")[0] },
-      markets: Array.isArray(body?.markets) ? body.markets : [],
-    };
+    return Array.isArray(body?.markets) ? body.markets : [];
   } catch {
-    return { event: { event_ticker: ticker }, markets: [] };
+    return [];
   }
 }
 
@@ -202,7 +203,6 @@ export async function resolveKalshiRelatedSeed(seed) {
   }
 
   if (!eventTicker && seriesTicker) {
-    // Series-only seed: broader still works; sameOccurrence needs an event.
     return { marketTicker, eventTicker: "", seriesTicker };
   }
 
@@ -238,27 +238,46 @@ export async function fetchKalshiRelatedMarkets(seed) {
     ? collectKalshiOccurrenceEventTickers(milestone, eventTicker)
     : dedupeEventTickers([eventTicker]);
 
-  const occurrenceLoads = await mapPool(occurrenceTickers, EVENT_FETCH_CONCURRENCY, (ticker) =>
-    marketsForEventTicker(ticker, signal),
-  );
+  const liveEvents = await fetchKalshiEventsByTickersBatched(occurrenceTickers, signal);
+  const eventsByTicker = new Map();
+  for (const event of liveEvents) {
+    const et = String(event?.event_ticker || "").trim().toUpperCase();
+    if (et) eventsByTicker.set(et, event);
+  }
 
   const sameRaw = [];
   const occurrenceEventSet = new Set(occurrenceTickers);
-  let seedEvent = null;
-  for (const load of occurrenceLoads) {
-    if (!load?.event) continue;
-    if (String(load.event.event_ticker || "").toUpperCase() === eventTicker) seedEvent = load.event;
-    for (const market of load.markets || []) {
-      const row = normalizeKalshiRelatedMarket(market, load.event);
+  let seedEvent = eventsByTicker.get(eventTicker) || null;
+
+  for (const et of occurrenceTickers) {
+    const event = eventsByTicker.get(et);
+    const nested = Array.isArray(event?.markets) ? event.markets : [];
+    if (nested.length) {
+      for (const market of nested) {
+        const row = normalizeKalshiRelatedMarket(market, event);
+        if (row) sameRaw.push(row);
+      }
+      continue;
+    }
+    // Older / past-cutoff contracts: historical markets fallback per missing event.
+    const historical = await historicalMarketsForEventTicker(et, signal);
+    const stub = event || { event_ticker: et, series_ticker: et.split("-")[0] || "" };
+    if (!seedEvent && et === eventTicker) seedEvent = stub;
+    for (const market of historical) {
+      const row = normalizeKalshiRelatedMarket(market, stub);
       if (row) sameRaw.push(row);
     }
   }
 
-  const sameOccurrence = dedupeRelatedMarkets(sameRaw, {
+  const sameAll = dedupeRelatedMarkets(sameRaw, {
     excludeKalshiTicker: marketTicker,
-  }).slice(0, KALSHI_SAME_OCCURRENCE_MARKET_CAP);
+  });
+  const sameOccurrence = sameAll.slice(0, KALSHI_SAME_OCCURRENCE_MARKET_CAP);
 
-  const broaderSeries = resolveKalshiBroaderSeriesTicker(milestone, seriesTicker || seedEvent?.series_ticker);
+  const broaderSeries = resolveKalshiBroaderSeriesTicker(
+    milestone,
+    seriesTicker || String(seedEvent?.series_ticker || ""),
+  );
   let broader = [];
   if (broaderSeries) {
     const qs = new URLSearchParams({
@@ -267,20 +286,17 @@ export async function fetchKalshiRelatedMarkets(seed) {
       with_nested_markets: "true",
       limit: "20",
     });
-    const res = await fetch(`/api/integrations/kalshi-live/events?${qs}`, {
-      credentials: "same-origin",
-      headers: { Accept: "application/json" },
-      signal,
-    });
-    const body = await res.json().catch(() => ({}));
-    if (res.ok) {
+    try {
+      const { body } = await venueFetchJson(`/api/integrations/kalshi-live/events?${qs}`, {
+        signal,
+        minGapMs: 100,
+      });
       const events = Array.isArray(body?.events) ? body.events : [];
       const broaderRaw = [];
       for (const event of events) {
         const et = String(event?.event_ticker || "").trim().toUpperCase();
         if (!et || occurrenceEventSet.has(et)) continue;
         const nested = Array.isArray(event?.markets) ? event.markets : [];
-        // Keep a small per-event slice so the right panel stays scannable.
         for (const market of nested.slice(0, 2)) {
           const row = normalizeKalshiRelatedMarket(market, event);
           if (row) broaderRaw.push(row);
@@ -289,6 +305,8 @@ export async function fetchKalshiRelatedMarkets(seed) {
       broader = dedupeRelatedMarkets(broaderRaw, {
         excludeKalshiTicker: marketTicker,
       }).slice(0, KALSHI_BROADER_MARKET_CAP);
+    } catch {
+      broader = [];
     }
   }
 
@@ -302,6 +320,8 @@ export async function fetchKalshiRelatedMarkets(seed) {
       marketTicker,
       milestoneType: milestone ? String(milestone.type || "") : "",
       occurrenceEventCount: occurrenceTickers.length,
+      sameOccurrenceTotal: sameAll.length,
+      sameOccurrenceTruncated: sameAll.length > sameOccurrence.length,
     },
   };
 }

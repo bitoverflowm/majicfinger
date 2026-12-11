@@ -23,12 +23,20 @@ const milestone = {
   related_event_tickers: ["KXNFLTOTAL-26DEC10MINNE", "KXNFLGAME-26DEC10MINNE"],
 };
 assert.equal(pickKalshiOccurrenceMilestone([milestone], "KXNFLSPREAD-26DEC10MINNE")?.type, "football_game");
-assert.deepEqual(collectKalshiOccurrenceEventTickers(milestone, "KXNFLSPREAD-26DEC10MINNE").slice(0, 3), [
+assert.deepEqual(collectKalshiOccurrenceEventTickers(milestone, "KXNFLSPREAD-26DEC10MINNE"), [
   "KXNFLSPREAD-26DEC10MINNE",
   "KXNFLGAME-26DEC10MINNE",
   "KXNFLTOTAL-26DEC10MINNE",
 ]);
 assert.equal(resolveKalshiBroaderSeriesTicker(milestone, "KXNFLSPREAD"), "KXNFLGAME");
+{
+  const many = {
+    type: "football_game",
+    primary_event_tickers: ["KXNFLGAME-1"],
+    related_event_tickers: Array.from({ length: 90 }, (_, i) => `KXNFLPROP-${i}`),
+  };
+  assert.equal(collectKalshiOccurrenceEventTickers(many, "KXNFLGAME-1").length, 91);
+}
 assert.deepEqual(dedupeEventTickers(["a", "A", "", "b"]), ["A", "B"]);
 
 const kalshiRow = normalizeKalshiRelatedMarket(
