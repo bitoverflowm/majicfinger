@@ -1,8 +1,12 @@
 import { sheetMarketSubject } from "@/components/dashboardComposer/sheetMarketLookup";
+import { collapseSeedsByIdentity, relatedMarketSeedKey } from "@/lib/relatedMarkets/seedIdentity";
+
+export { relatedMarketSeedKey } from "@/lib/relatedMarkets/seedIdentity";
 
 /**
  * Resolve a Related-markets seed from a dashboard canvas sheet block.
  * Uses pull + enrichment.detail + column subject; does not invent parent ids.
+ * How the market was placed (match flow, integration, war room, etc.) does not matter.
  *
  * @param {object | null | undefined} block
  * @returns {{
@@ -16,6 +20,7 @@ import { sheetMarketSubject } from "@/components/dashboardComposer/sheetMarketLo
  *   eventId: string,
  *   token: string,
  *   title: string,
+ *   blockId: string,
  * } | null}
  */
 export function relatedMarketSeedFromBlock(block) {
@@ -89,51 +94,68 @@ export function relatedMarketSeedFromBlock(block) {
     eventId,
     token,
     title: String(pull.marketTitle || block.title || detail.title || "").trim(),
+    blockId: String(block.id || "").trim(),
   };
 }
 
+function seedRank(block, seed) {
+  const table = String(block?.table || block?.pull?.table || "").toLowerCase();
+  return (
+    (table === "market-summary" ? 4 : 0) +
+    (block?.presentation === "market-card" ? 2 : 0) +
+    (seed?.title ? 1 : 0)
+  );
+}
+
 /**
- * Pick the best canvas block for a venue. Prefer the selected sheet when it matches.
+ * Every distinct Kalshi/Polymarket market visible on the current canvas tab.
+ * Dedupes by market identity (not by block), so a summary card + trades sheet
+ * for the same contract yield one seed. Prefers market-summary/card metadata.
  *
+ * @param {{ blocks?: object[] | null, selectedId?: string | null }} canvas
+ * @returns {Array<ReturnType<typeof relatedMarketSeedFromBlock>>}
+ */
+export function listVisibleRelatedMarketSeeds(canvas) {
+  const blocks = Array.isArray(canvas?.blocks) ? canvas.blocks : [];
+  const ranked = [];
+
+  for (const block of blocks) {
+    const seed = relatedMarketSeedFromBlock(block);
+    if (!seed) continue;
+    if (!relatedMarketSeedKey(seed)) continue;
+    const rank = seedRank(block, seed) + (block?.id && block.id === canvas?.selectedId ? 0.5 : 0);
+    ranked.push({ seed, rank });
+  }
+
+  return collapseSeedsByIdentity(ranked);
+}
+
+/**
+ * @deprecated Prefer listVisibleRelatedMarketSeeds — one-seed-per-venue is no longer used.
  * @param {{ selectedId?: string | null, blocks?: object[] | null }} canvas
  * @param {"kalshi" | "polymarket"} venue
  */
 export function pickRelatedMarketsBlockForVenue(canvas, venue) {
   const wanted = String(venue || "").toLowerCase();
-  const blocks = Array.isArray(canvas?.blocks) ? canvas.blocks : [];
-  const selected = blocks.find((block) => block?.id && block.id === canvas?.selectedId) || null;
+  const seeds = listVisibleRelatedMarketSeeds(canvas).filter((seed) => seed.venue === wanted);
+  if (!seeds.length) return null;
+  const selected = (Array.isArray(canvas?.blocks) ? canvas.blocks : []).find(
+    (block) => block?.id && block.id === canvas?.selectedId,
+  );
   if (selected) {
     const seed = relatedMarketSeedFromBlock(selected);
     if (seed?.venue === wanted) return selected;
   }
-  // Prefer market-summary / market sheets from cross-venue place.
-  const ranked = blocks
-    .map((block) => {
-      const seed = relatedMarketSeedFromBlock(block);
-      if (!seed || seed.venue !== wanted) return null;
-      const table = String(block?.table || block?.pull?.table || "").toLowerCase();
-      const score =
-        (table === "market-summary" ? 4 : 0) +
-        (block?.presentation === "market-card" ? 2 : 0) +
-        (block?.enrichment?.operation === "kalshiVsPolymarket" ? 1 : 0);
-      return { block, score };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.score - a.score);
-  return ranked[0]?.block || null;
+  const wantId = seeds[0]?.blockId;
+  return (Array.isArray(canvas?.blocks) ? canvas.blocks : []).find((block) => block?.id === wantId) || null;
 }
 
 /**
  * @param {{ selectedId?: string | null, blocks?: object[] | null }} canvas
  */
 export function pickRelatedMarketsBlock(canvas) {
-  const blocks = Array.isArray(canvas?.blocks) ? canvas.blocks : [];
-  const selected = blocks.find((block) => block?.id && block.id === canvas?.selectedId);
-  if (selected && relatedMarketSeedFromBlock(selected)) return selected;
-  return (
-    pickRelatedMarketsBlockForVenue(canvas, "kalshi") ||
-    pickRelatedMarketsBlockForVenue(canvas, "polymarket") ||
-    selected ||
-    null
-  );
+  const seeds = listVisibleRelatedMarketSeeds(canvas);
+  if (!seeds.length) return null;
+  const wantId = seeds[0].blockId;
+  return (Array.isArray(canvas?.blocks) ? canvas.blocks : []).find((block) => block?.id === wantId) || null;
 }

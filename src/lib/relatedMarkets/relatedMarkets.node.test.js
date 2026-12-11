@@ -11,6 +11,7 @@ import {
   normalizePolymarketRelatedMarket,
   polymarketEventsLookSameOccurrence,
 } from "./polymarketRelated.js";
+import { collapseSeedsByIdentity, relatedMarketSeedKey } from "./seedIdentity.js";
 
 assert.equal(kalshiRelatedLabel({ seriesTicker: "KXNFLGAME", competitionScope: "Game" }), "KXNFLGAME · Game");
 assert.equal(polymarketRelatedLabel({ sportsMarketType: "spreads", line: -3.5 }), "spreads · -3.5");
@@ -63,5 +64,32 @@ assert.equal(
   polymarketEventsLookSameOccurrence({ gameId: 19648 }, { gameId: 999, title: "Other" }),
   false,
 );
+
+assert.equal(
+  relatedMarketSeedKey({ venue: "kalshi", kalshiTicker: "KXNFLGAME-26DEC10MINNE-MIN" }),
+  "kalshi:KXNFLGAME-26DEC10MINNE-MIN",
+);
+assert.equal(
+  relatedMarketSeedKey({ venue: "polymarket", slug: "heat-vs-pacers", conditionId: "0xabc" }),
+  "polymarket:0xabc",
+);
+
+const collapsed = collapseSeedsByIdentity([
+  {
+    rank: 1,
+    seed: { venue: "kalshi", kalshiTicker: "KX-A", title: "Trades sheet", blockId: "trades" },
+  },
+  {
+    rank: 6,
+    seed: { venue: "kalshi", kalshiTicker: "KX-A", title: "Summary card", blockId: "summary" },
+  },
+  {
+    rank: 4,
+    seed: { venue: "polymarket", slug: "heat-pacers", title: "Poly card", blockId: "poly" },
+  },
+]);
+assert.equal(collapsed.length, 2);
+assert.equal(collapsed[0].title, "Summary card");
+assert.equal(collapsed[1].venue, "polymarket");
 
 console.log("relatedMarkets.node.test.js: ok");

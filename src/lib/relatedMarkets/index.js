@@ -1,9 +1,10 @@
 import { fetchKalshiRelatedMarkets } from "@/lib/relatedMarkets/kalshiRelated";
+import { mapPool } from "@/lib/relatedMarkets/mapPool";
 import { fetchPolymarketRelatedMarkets } from "@/lib/relatedMarkets/polymarketRelated";
-import {
-  pickRelatedMarketsBlockForVenue,
-  relatedMarketSeedFromBlock,
-} from "@/lib/relatedMarkets/seedFromBlock";
+import { relatedMarketSeedKey } from "@/lib/relatedMarkets/seedIdentity";
+import { listVisibleRelatedMarketSeeds } from "@/lib/relatedMarkets/seedFromBlock";
+
+const RELATED_FETCH_CONCURRENCY = 3;
 
 /**
  * Fetch related markets for one venue seed.
@@ -28,57 +29,68 @@ export async function fetchRelatedMarketsForVenue(seed) {
 }
 
 /**
- * Load both venue tabs from dashboard canvas blocks.
- * Each tab uses that venue's own market metadata — no new cross-venue matching.
+ * Load related markets for every distinct market visible on the current canvas tab.
+ * Each seed uses only its own venue API flow — no cross-venue matching, no one-seed picker.
  *
  * @param {{ selectedId?: string | null, blocks?: object[] | null }} canvas
  * @param {{ signal?: AbortSignal }} [opts]
+ * @returns {Promise<{
+ *   seeds: object[],
+ *   results: Array<{
+ *     key: string,
+ *     seed: object,
+ *     sameOccurrence: object[],
+ *     broader: object[],
+ *     meta: object,
+ *     error?: string,
+ *   }>,
+ *   byVenue: { kalshi: object[], polymarket: object[] },
+ * }>}
  */
 export async function fetchRelatedMarketsFromCanvas(canvas, opts = {}) {
   const signal = opts.signal;
-  /** @type {Record<string, { sameOccurrence: object[], broader: object[], meta: object, seed?: object | null, error?: string }>} */
-  const byVenue = {};
+  const seeds = listVisibleRelatedMarketSeeds(canvas);
 
-  await Promise.all(
-    (["kalshi", "polymarket"]).map(async (venue) => {
-      const block = pickRelatedMarketsBlockForVenue(canvas, venue);
-      const seed = block ? relatedMarketSeedFromBlock(block) : null;
-      if (!seed) {
-        byVenue[venue] = {
-          sameOccurrence: [],
-          broader: [],
-          meta: { venue, unavailable: true },
-          seed: null,
-          error:
-            venue === "kalshi"
-              ? "Add a Kalshi market to this dashboard to load Kalshi related markets."
-              : "Add a Polymarket market to this dashboard to load Polymarket related markets.",
-        };
-        return;
-      }
-      try {
-        const result =
-          venue === "kalshi"
-            ? await fetchKalshiRelatedMarkets({ ...seed, signal })
-            : await fetchPolymarketRelatedMarkets({ ...seed, signal });
-        byVenue[venue] = { ...result, seed };
-      } catch (err) {
-        byVenue[venue] = {
-          sameOccurrence: [],
-          broader: [],
-          meta: { venue },
-          seed,
-          error: err instanceof Error ? err.message : String(err),
-        };
-      }
-    }),
-  );
+  const results = await mapPool(seeds, RELATED_FETCH_CONCURRENCY, async (seed) => {
+    const key = relatedMarketSeedKey(seed);
+    try {
+      const fetched =
+        seed.venue === "kalshi"
+          ? await fetchKalshiRelatedMarkets({ ...seed, signal })
+          : await fetchPolymarketRelatedMarkets({ ...seed, signal });
+      return {
+        key,
+        seed,
+        sameOccurrence: fetched.sameOccurrence || [],
+        broader: fetched.broader || [],
+        meta: fetched.meta || { venue: seed.venue },
+      };
+    } catch (err) {
+      return {
+        key,
+        seed,
+        sameOccurrence: [],
+        broader: [],
+        meta: { venue: seed.venue },
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  });
 
-  return byVenue;
+  return {
+    seeds,
+    results,
+    byVenue: {
+      kalshi: results.filter((row) => row.seed?.venue === "kalshi"),
+      polymarket: results.filter((row) => row.seed?.venue === "polymarket"),
+    },
+  };
 }
 
+export { relatedMarketSeedKey } from "@/lib/relatedMarkets/seedIdentity";
 export {
   relatedMarketSeedFromBlock,
+  listVisibleRelatedMarketSeeds,
   pickRelatedMarketsBlock,
   pickRelatedMarketsBlockForVenue,
 } from "@/lib/relatedMarkets/seedFromBlock";

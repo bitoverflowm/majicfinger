@@ -64,8 +64,65 @@ function RelatedList({ title, markets, empty }) {
   );
 }
 
-function VenuePane({ venue, payload, loading }) {
-  if (loading && !payload) {
+function seedHeading(seed) {
+  return String(
+    seed?.title || seed?.kalshiTicker || seed?.slug || seed?.conditionId || seed?.polymarketId || "Market",
+  ).trim();
+}
+
+function SeedRelatedCard({ venue, row }) {
+  const seed = row?.seed;
+  const title = seedHeading(seed);
+  const identity =
+    venue === "kalshi"
+      ? String(seed?.kalshiTicker || seed?.eventTicker || "")
+      : String(seed?.slug || seed?.conditionId || seed?.polymarketId || "");
+
+  return (
+    <article className="min-w-0 rounded-md border border-border/70 bg-muted/10 px-2 py-2">
+      <header className="mb-2 min-w-0">
+        <div className="truncate text-[11px] font-semibold leading-tight text-foreground" title={title}>
+          {title}
+        </div>
+        {identity ? (
+          <div className={cn(MUTED, "mt-0.5 truncate font-mono")} title={identity}>
+            {identity}
+          </div>
+        ) : null}
+      </header>
+      {row.error ? <p className="mb-2 text-[10px] text-amber-700 dark:text-amber-400">{row.error}</p> : null}
+      {row.meta?.unresolvedParent ? (
+        <p className={cn(MUTED, "mb-2")}>
+          Could not resolve a parent Polymarket event from this market’s slug or id.
+        </p>
+      ) : null}
+      <div className="grid min-w-0 gap-2.5">
+        <RelatedList
+          title="Same occurrence"
+          markets={row.sameOccurrence}
+          empty={
+            venue === "kalshi"
+              ? "No sibling Kalshi markets for this event yet."
+              : "No sibling Polymarket markets for this event yet."
+          }
+        />
+        <RelatedList
+          title="Broader"
+          markets={row.broader}
+          empty={
+            venue === "kalshi"
+              ? "No other open events in this series."
+              : "No other open events in this series."
+          }
+        />
+      </div>
+    </article>
+  );
+}
+
+function VenuePane({ venue, rows, loading, emptyMessage }) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (loading && !list.length) {
     return (
       <div className="flex items-center gap-2 py-6 text-[11px] text-muted-foreground">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -73,62 +130,28 @@ function VenuePane({ venue, payload, loading }) {
       </div>
     );
   }
-  if (!payload) {
-    return <p className={cn(MUTED, "py-4")}>No data yet.</p>;
+  if (!list.length) {
+    return <p className={cn(MUTED, "py-4")}>{emptyMessage}</p>;
   }
-  if (payload.error && !payload.sameOccurrence?.length && !payload.broader?.length) {
-    return <p className={cn(MUTED, "py-4")}>{payload.error}</p>;
-  }
-  if (payload.meta?.unresolvedParent) {
-    return (
-      <p className={cn(MUTED, "py-4")}>
-        Could not resolve a parent Polymarket event from this market’s slug or id. Related markets
-        need that parent — no guesswork.
-      </p>
-    );
-  }
-  const seedTitle = String(payload.seed?.title || payload.meta?.marketTicker || payload.meta?.marketId || "").trim();
   return (
     <div className="grid min-w-0 gap-3">
-      {seedTitle ? (
-        <p className={cn(MUTED, "truncate")} title={seedTitle}>
-          Seed · {seedTitle}
-        </p>
-      ) : null}
-      {payload.error ? <p className="text-[10px] text-amber-700 dark:text-amber-400">{payload.error}</p> : null}
-      <RelatedList
-        title="Same occurrence"
-        markets={payload.sameOccurrence}
-        empty={
-          venue === "kalshi"
-            ? "No sibling Kalshi markets for this event yet."
-            : "No sibling Polymarket markets for this event yet."
-        }
-      />
-      <RelatedList
-        title="Broader"
-        markets={payload.broader}
-        empty={
-          venue === "kalshi"
-            ? "No other open events in this series."
-            : "No other open events in this series."
-        }
-      />
+      {list.map((row) => (
+        <SeedRelatedCard key={row.key || row.seed?.blockId || seedHeading(row.seed)} venue={venue} row={row} />
+      ))}
     </div>
   );
 }
 
 /**
- * Canvas chrome Related markets — Kalshi / Polymarket tabs with sameOccurrence + broader.
- * Seeds from dashboard canvas market sheets (match-flow place included).
+ * Canvas chrome Related markets — Kalshi / Polymarket tabs.
+ * One sameOccurrence + broader block per distinct market visible on the current tab.
  * @param {{ className?: string, embedded?: boolean }} props
- *   embedded: chrome side panel (Realtime / Related markets / Tab properties) — hide duplicate title.
  */
 export function RelatedMarketsPanel({ className, embedded = false }) {
   const canvas = useWorkspaceCanvas();
   const [venueTab, setVenueTab] = useState("kalshi");
   const [loading, setLoading] = useState(false);
-  const [byVenue, setByVenue] = useState(null);
+  const [payload, setPayload] = useState(null);
   const [error, setError] = useState("");
   const [reloadNonce, setReloadNonce] = useState(0);
 
@@ -142,6 +165,7 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
           pull.ticker,
           pull.conditionId,
           pull.eventTicker,
+          pull.slug,
           block?.enrichment?.operation,
         ].join(":");
       })
@@ -151,7 +175,7 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
 
   useEffect(() => {
     if (!canvas) {
-      setByVenue(null);
+      setPayload(null);
       setError("Open a dashboard with market sheets to load related markets.");
       return undefined;
     }
@@ -161,15 +185,15 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
     fetchRelatedMarketsFromCanvas(canvas, { signal: abort.signal })
       .then((result) => {
         if (abort.signal.aborted) return;
-        setByVenue(result);
-        // Prefer the selected sheet's venue tab when available.
+        setPayload(result);
         const selected = (canvas.blocks || []).find((b) => b?.id === canvas.selectedId);
         const family = String(selected?.pull?.venue || selected?.integrationId || "").toLowerCase();
-        if (family.includes("poly") && result.polymarket && !result.polymarket.meta?.unavailable) {
-          setVenueTab("polymarket");
-        } else if (family.includes("kalshi") && result.kalshi && !result.kalshi.meta?.unavailable) {
-          setVenueTab("kalshi");
-        }
+        const polyCount = result.byVenue?.polymarket?.length || 0;
+        const kalshiCount = result.byVenue?.kalshi?.length || 0;
+        if (family.includes("poly") && polyCount) setVenueTab("polymarket");
+        else if (family.includes("kalshi") && kalshiCount) setVenueTab("kalshi");
+        else if (!kalshiCount && polyCount) setVenueTab("polymarket");
+        else if (kalshiCount) setVenueTab("kalshi");
       })
       .catch((err) => {
         if (abort.signal.aborted) return;
@@ -181,6 +205,10 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
     return () => abort.abort();
   }, [canvas, selectionKey, reloadNonce]);
 
+  const kalshiRows = payload?.byVenue?.kalshi || [];
+  const polyRows = payload?.byVenue?.polymarket || [];
+  const seedCount = payload?.seeds?.length || 0;
+
   return (
     <div
       className={cn(
@@ -191,14 +219,18 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
     >
       <div className="flex shrink-0 items-center justify-between gap-2 px-0.5">
         {embedded ? (
-          <p className={cn(MUTED, "min-w-0 flex-1")}>Same occurrence and broader series.</p>
+          <p className={cn(MUTED, "min-w-0 flex-1")}>
+            {seedCount
+              ? `Related for ${seedCount} market${seedCount === 1 ? "" : "s"} on this tab.`
+              : "Same occurrence and broader for each market on this tab."}
+          </p>
         ) : (
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[12px] font-semibold text-foreground">
               <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden />
               Related markets
             </div>
-            <p className={MUTED}>Same occurrence and broader series from each venue’s APIs.</p>
+            <p className={MUTED}>Per visible market on this tab — venue APIs only.</p>
           </div>
         )}
         <Button
@@ -219,18 +251,28 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
       <Tabs value={venueTab} onValueChange={setVenueTab} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <TabsList className="h-7 w-full shrink-0 justify-start gap-0.5 rounded bg-slate-100 p-px dark:bg-slate-800">
           <TabsTrigger value="kalshi" className="h-6 flex-1 px-2 text-[10px]">
-            Kalshi
+            Kalshi{kalshiRows.length ? ` · ${kalshiRows.length}` : ""}
           </TabsTrigger>
           <TabsTrigger value="polymarket" className="h-6 flex-1 px-2 text-[10px]">
-            Polymarket
+            Polymarket{polyRows.length ? ` · ${polyRows.length}` : ""}
           </TabsTrigger>
         </TabsList>
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden pt-2">
           <TabsContent value="kalshi" className="m-0">
-            <VenuePane venue="kalshi" payload={byVenue?.kalshi} loading={loading} />
+            <VenuePane
+              venue="kalshi"
+              rows={kalshiRows}
+              loading={loading}
+              emptyMessage="No Kalshi markets on this tab."
+            />
           </TabsContent>
           <TabsContent value="polymarket" className="m-0">
-            <VenuePane venue="polymarket" payload={byVenue?.polymarket} loading={loading} />
+            <VenuePane
+              venue="polymarket"
+              rows={polyRows}
+              loading={loading}
+              emptyMessage="No Polymarket markets on this tab."
+            />
           </TabsContent>
         </div>
       </Tabs>
