@@ -8,8 +8,13 @@ import {
   normalizeKalshiRelatedMarket,
 } from "./kalshiRelated.js";
 import {
+  isCredibleGammaSlug,
+  isGammaEventId,
+  isPolymarketTimeoutError,
+  mergePolymarketOccurrenceEvents,
   normalizePolymarketRelatedMarket,
   polymarketEventsLookSameOccurrence,
+  unwrapSkipFlatten,
 } from "./polymarketRelated.js";
 import { collapseSeedsByIdentity, relatedMarketSeedKey } from "./seedIdentity.js";
 
@@ -99,5 +104,38 @@ const collapsed = collapseSeedsByIdentity([
 assert.equal(collapsed.length, 2);
 assert.equal(collapsed[0].title, "Summary card");
 assert.equal(collapsed[1].venue, "polymarket");
+
+assert.equal(isCredibleGammaSlug("nfl-min-ne-2026-12-11"), true);
+assert.equal(isCredibleGammaSlug("run-xvenue-summary-polymarket-heat"), false);
+assert.equal(isCredibleGammaSlug("sheet-trade-line-abc"), false);
+assert.equal(isCredibleGammaSlug(""), false);
+assert.equal(isGammaEventId("1472340"), true);
+assert.equal(isGammaEventId("run-xvenue"), false);
+
+assert.equal(unwrapSkipFlatten([{ id: "1462125", gameId: 19648, markets: [{ id: "1" }] }])?.id, "1462125");
+assert.equal(unwrapSkipFlatten({ id: "1472340", markets: [] })?.id, "1472340");
+assert.equal(unwrapSkipFlatten([]), null);
+
+{
+  const parent = { id: "1462125", gameId: 19648, markets: [{ id: "a" }] };
+  const firstTd = {
+    id: "1525947",
+    gameId: 19648,
+    title: "Vikings vs. Patriots - First Touchdown Scorer",
+    markets: [{ id: "b" }],
+  };
+  const merged = mergePolymarketOccurrenceEvents(parent, [firstTd]);
+  assert.deepEqual(
+    merged.map((e) => e.id),
+    ["1462125", "1525947"],
+  );
+  // Sibling failure path: empty siblings still keeps parent.
+  assert.equal(mergePolymarketOccurrenceEvents(parent, []).length, 1);
+  assert.equal(mergePolymarketOccurrenceEvents(parent, [])[0].id, "1462125");
+}
+
+assert.equal(isPolymarketTimeoutError(Object.assign(new Error("Aborted"), { name: "TimeoutError" })), true);
+assert.equal(isPolymarketTimeoutError(new Error("Request timed out")), true);
+assert.equal(isPolymarketTimeoutError(new Error("boom")), false);
 
 console.log("relatedMarkets.node.test.js: ok");

@@ -1,4 +1,5 @@
 import { sheetMarketSubject } from "@/components/dashboardComposer/sheetMarketLookup";
+import { isCredibleGammaSlug, isGammaEventId, isGammaMarketId } from "@/lib/relatedMarkets/polymarketRelated";
 import { collapseSeedsByIdentity, relatedMarketSeedKey } from "@/lib/relatedMarkets/seedIdentity";
 
 export { relatedMarketSeedKey } from "@/lib/relatedMarkets/seedIdentity";
@@ -60,23 +61,28 @@ export function relatedMarketSeedFromBlock(block) {
     .trim()
     .toUpperCase();
 
-  const slug = String(
-    subject.slug ||
-      (venue === "polymarket" && !String(pull.ticker || "").startsWith("0x") ? pull.ticker : "") ||
-      detail.slug ||
-      "",
-  ).trim();
+  const rawSlugCandidates = [
+    pull.slug,
+    detail.slug,
+    subject.slug,
+    venue === "polymarket" && !String(pull.ticker || "").startsWith("0x") ? pull.ticker : "",
+  ];
+  const slug =
+    rawSlugCandidates.map((value) => String(value || "").trim()).find((value) => isCredibleGammaSlug(value)) ||
+    "";
   const conditionId = String(
     subject.conditionId || pull.conditionId || pull.condition_id || detail.conditionId || "",
   ).trim();
-  const polymarketId = String(
+  const rawMarketId = String(
     pull.entityId ||
       pull.marketId ||
       detail.entityId ||
       detail.marketId ||
       (/^\d+$/.test(String(pull.ticker || "")) ? pull.ticker : ""),
   ).trim();
-  const eventId = String(pull.eventId || pull.event_id || detail.eventId || "").trim();
+  const polymarketId = isGammaMarketId(rawMarketId) ? rawMarketId : "";
+  const rawEventId = String(pull.eventId || pull.event_id || detail.eventId || "").trim();
+  const eventId = isGammaEventId(rawEventId) ? rawEventId : "";
   const token = String(subject.token || "").trim();
 
   if (venue === "kalshi" && !(kalshiTicker || eventTicker || seriesTicker)) return null;

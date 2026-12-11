@@ -6,7 +6,13 @@ import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanv
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { listVisibleRelatedMarketSeeds, relatedMarketSeedKey, streamRelatedMarketsFromCanvas } from "@/lib/relatedMarkets";
+import {
+  fetchRelatedMarketsForVenue,
+  listVisibleRelatedMarketSeeds,
+  relatedMarketSeedKey,
+  streamRelatedMarketsFromCanvas,
+} from "@/lib/relatedMarkets";
+import { isPolymarketTimeoutError } from "@/lib/relatedMarkets/polymarketRelated";
 
 const SECTION_LABEL =
   "font-mono text-[10px] font-medium uppercase tracking-wide text-muted-foreground";
@@ -73,14 +79,19 @@ function seedHeading(seed) {
   ).trim();
 }
 
-function SeedRelatedCard({ venue, row }) {
+function SeedRelatedCard({ venue, row, onRetrySeed }) {
   const seed = row?.seed;
   const title = seedHeading(seed);
   const identity =
     venue === "kalshi"
       ? String(seed?.kalshiTicker || seed?.eventTicker || "")
-      : String(seed?.slug || seed?.conditionId || seed?.polymarketId || "");
+      : String(seed?.slug || seed?.eventId || seed?.conditionId || seed?.polymarketId || "");
   const pending = row?.status === "pending" || row?.status === "loading";
+  const partial = row?.status === "partial";
+  const retry = row?.status === "retry" || row?.retryable;
+  const hasMarkets =
+    (Array.isArray(row?.sameOccurrence) && row.sameOccurrence.length > 0) ||
+    (Array.isArray(row?.broader) && row.broader.length > 0);
 
   return (
     <article className="min-w-0 rounded-md border border-border/70 bg-muted/10 px-2 py-2">
@@ -95,17 +106,45 @@ function SeedRelatedCard({ venue, row }) {
             </div>
           ) : null}
         </div>
-        {pending ? <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : null}
+        {pending || partial ? (
+          <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+        ) : null}
       </header>
-      {pending ? (
+      {pending && !hasMarkets ? (
         <p className={MUTED}>Loading related markets…</p>
       ) : (
         <>
-          {row.error ? <p className="mb-2 text-[10px] text-amber-700 dark:text-amber-400">{row.error}</p> : null}
+          {retry ? (
+            <div className="mb-2 flex min-w-0 items-start justify-between gap-2">
+              <p className="text-[10px] leading-snug text-amber-700 dark:text-amber-400">
+                Polymarket timed out for this market. Other venues on this tab are unchanged.
+              </p>
+              {typeof onRetrySeed === "function" ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 shrink-0 px-1.5 text-[10px]"
+                  onClick={() => onRetrySeed(seed)}
+                >
+                  Retry
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {row.error && !retry ? (
+            <p className="mb-2 text-[10px] text-amber-700 dark:text-amber-400">{row.error}</p>
+          ) : null}
           {row.meta?.unresolvedParent ? (
             <p className={cn(MUTED, "mb-2")}>
-              Could not resolve a parent Polymarket event from this market’s slug or id.
+              Could not resolve a parent Polymarket event from this market’s saved event id or Gamma slug.
             </p>
+          ) : null}
+          {partial && hasMarkets ? (
+            <p className={cn(MUTED, "mb-2")}>Parent markets loaded — checking sibling events…</p>
+          ) : null}
+          {row.meta?.siblingsFailed ? (
+            <p className={cn(MUTED, "mb-2")}>Sibling events failed; showing parent event markets.</p>
           ) : null}
           <div className="grid min-w-0 gap-2.5">
             <RelatedList
@@ -134,7 +173,7 @@ function SeedRelatedCard({ venue, row }) {
   );
 }
 
-function VenuePane({ venue, rows, emptyMessage }) {
+function VenuePane({ venue, rows, emptyMessage, onRetrySeed }) {
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) {
     return <p className={cn(MUTED, "py-4")}>{emptyMessage}</p>;
@@ -142,7 +181,12 @@ function VenuePane({ venue, rows, emptyMessage }) {
   return (
     <div className="grid min-w-0 gap-3">
       {list.map((row) => (
-        <SeedRelatedCard key={row.key || row.seed?.blockId || seedHeading(row.seed)} venue={venue} row={row} />
+        <SeedRelatedCard
+          key={row.key || row.seed?.blockId || seedHeading(row.seed)}
+          venue={venue}
+          row={row}
+          onRetrySeed={onRetrySeed}
+        />
       ))}
     </div>
   );
@@ -265,7 +309,78 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
   const kalshiRows = orderedResults.filter((row) => row.seed?.venue === "kalshi");
   const polyRows = orderedResults.filter((row) => row.seed?.venue === "polymarket");
   const seedCount = seeds.length;
-  const readyCount = orderedResults.filter((row) => row.status === "ready" || row.status === "error").length;
+  const readyCount = orderedResults.filter(
+    (row) => row.status === "ready" || row.status === "error" || row.status === "retry",
+  ).length;
+
+  const retryPolymarketSeed = async (seed) => {
+    if (!seed || seed.venue !== "polymarket") return;
+    const key = relatedMarketSeedKey(seed);
+    if (!key) return;
+    setResultsByKey((prev) => {
+      const next = new Map(prev);
+      const prior = next.get(key);
+      next.set(key, {
+        key,
+        seed,
+        sameOccurrence: prior?.sameOccurrence || [],
+        broader: prior?.broader || [],
+        meta: prior?.meta || { venue: "polymarket" },
+        status: "loading",
+        error: "",
+        retryable: false,
+      });
+      return next;
+    });
+    try {
+      const fetched = await fetchRelatedMarketsForVenue({
+        ...seed,
+        onPartial: (partial) => {
+          setResultsByKey((prev) => {
+            const next = new Map(prev);
+            next.set(key, {
+              key,
+              seed,
+              sameOccurrence: partial.sameOccurrence || [],
+              broader: partial.broader || [],
+              meta: partial.meta || { venue: "polymarket" },
+              status: "partial",
+            });
+            return next;
+          });
+        },
+      });
+      setResultsByKey((prev) => {
+        const next = new Map(prev);
+        next.set(key, {
+          key,
+          seed,
+          sameOccurrence: fetched.sameOccurrence || [],
+          broader: fetched.broader || [],
+          meta: fetched.meta || { venue: "polymarket" },
+          status: "ready",
+        });
+        return next;
+      });
+    } catch (err) {
+      const timeout = isPolymarketTimeoutError(err);
+      setResultsByKey((prev) => {
+        const next = new Map(prev);
+        const prior = next.get(key);
+        next.set(key, {
+          key,
+          seed,
+          sameOccurrence: prior?.sameOccurrence || [],
+          broader: prior?.broader || [],
+          meta: prior?.meta || { venue: "polymarket" },
+          status: timeout ? "retry" : "error",
+          error: err instanceof Error ? err.message : String(err),
+          retryable: timeout,
+        });
+        return next;
+      });
+    }
+  };
 
   return (
     <div
@@ -330,6 +445,7 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
               venue="polymarket"
               rows={polyRows}
               emptyMessage="No Polymarket markets on this tab."
+              onRetrySeed={retryPolymarketSeed}
             />
           </TabsContent>
         </div>

@@ -250,6 +250,7 @@ export async function resolvePolymarketMarket(conditionId, signal) {
     slug: String(raw.slug || "").trim(),
     title,
     subtitle: eventTitle && eventTitle !== title ? eventTitle : "",
+    eventId: event?.id != null ? String(event.id) : "",
     eventSlug: String(event.slug || "").trim(),
     icon: String(raw.icon || raw.image || event.icon || event.image || "").trim(),
     tokenIds,

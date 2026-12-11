@@ -560,6 +560,10 @@ export async function placeKalshiVsPolymarketFastTrack({
               ...(polyPick?.entityId || market.entityId
                 ? { entityId: String(polyPick?.entityId || market.entityId) }
                 : {}),
+              // Saved Gamma parent event id — Related markets prefers this over slug lookup.
+              ...(String(market.eventId || polyPick?.eventId || "").trim()
+                ? { eventId: String(market.eventId || polyPick?.eventId).trim() }
+                : {}),
             }),
       },
       summary: `${venue === "kalshi" ? "Kalshi" : "Polymarket"} · market summary · cross-venue`,

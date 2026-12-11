@@ -1,6 +1,9 @@
 import { fetchKalshiRelatedMarkets } from "@/lib/relatedMarkets/kalshiRelated";
 import { mapPool } from "@/lib/relatedMarkets/mapPool";
-import { fetchPolymarketRelatedMarkets } from "@/lib/relatedMarkets/polymarketRelated";
+import {
+  fetchPolymarketRelatedMarkets,
+  isPolymarketTimeoutError,
+} from "@/lib/relatedMarkets/polymarketRelated";
 import { relatedMarketSeedKey } from "@/lib/relatedMarkets/seedIdentity";
 import { listVisibleRelatedMarketSeeds } from "@/lib/relatedMarkets/seedFromBlock";
 
@@ -28,6 +31,8 @@ export async function fetchRelatedMarketsForVenue(seed) {
   if (venue === "polymarket") return fetchPolymarketRelatedMarkets(seed);
   throw new Error("Related markets need a Kalshi or Polymarket seed.");
 }
+
+export { isPolymarketTimeoutError } from "@/lib/relatedMarkets/polymarketRelated";
 
 function emptyResult(seed, extra = {}) {
   return {
@@ -61,10 +66,34 @@ export async function streamRelatedMarketsFromCanvas(canvas, opts = {}) {
     const key = relatedMarketSeedKey(seed);
     opts.onResult?.(emptyResult(seed, { status: "loading", key }));
     try {
-      const fetched =
-        seed.venue === "kalshi"
-          ? await fetchKalshiRelatedMarkets({ ...seed, signal })
-          : await fetchPolymarketRelatedMarkets({ ...seed, signal });
+      if (seed.venue === "kalshi") {
+        const fetched = await fetchKalshiRelatedMarkets({ ...seed, signal });
+        const row = {
+          key,
+          seed,
+          sameOccurrence: fetched.sameOccurrence || [],
+          broader: fetched.broader || [],
+          meta: fetched.meta || { venue: seed.venue },
+          status: "ready",
+        };
+        opts.onResult?.(row);
+        return row;
+      }
+
+      const fetched = await fetchPolymarketRelatedMarkets({
+        ...seed,
+        signal,
+        onPartial: (partial) => {
+          opts.onResult?.({
+            key,
+            seed,
+            sameOccurrence: partial.sameOccurrence || [],
+            broader: partial.broader || [],
+            meta: partial.meta || { venue: "polymarket" },
+            status: "partial",
+          });
+        },
+      });
       const row = {
         key,
         seed,
@@ -76,10 +105,13 @@ export async function streamRelatedMarketsFromCanvas(canvas, opts = {}) {
       opts.onResult?.(row);
       return row;
     } catch (err) {
+      const timeout = seed.venue === "polymarket" && isPolymarketTimeoutError(err);
       const row = emptyResult(seed, {
         key,
-        status: "error",
+        // Timeout isolates to this Polymarket seed only — Kalshi batch stays untouched.
+        status: timeout ? "retry" : "error",
         error: err instanceof Error ? err.message : String(err),
+        retryable: timeout,
       });
       opts.onResult?.(row);
       return row;

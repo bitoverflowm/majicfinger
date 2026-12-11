@@ -6,6 +6,11 @@ export const POLY_SAME_OCCURRENCE_MARKET_CAP = 120;
 export const POLY_BROADER_MARKET_CAP = 40;
 export const POLY_BROADER_PER_EVENT = 2;
 
+/** Gamma market/event slugs are lowercase kebab; never invent from Lychee block ids. */
+const GAMMA_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)+$/;
+const LYCHEE_SLUG_NOISE =
+  /^(?:run|sheet|chart|block|trade|xvenue|lychee|canvas|figma|summary|trades?)(?:-|$)|(?:^|-)(?:xvenue|lychee|trade-line|generated)(?:-|$)/i;
+
 function sportsTypeRank(type) {
   const t = String(type || "").toLowerCase();
   if (t === "moneyline" || t === "ml") return 0;
@@ -18,16 +23,33 @@ function preferMainMarkets(markets) {
   return [...markets].sort((a, b) => sportsTypeRank(a?.sportsMarketType) - sportsTypeRank(b?.sportsMarketType));
 }
 
-async function polymarketGet(query, params = {}, { signal } = {}) {
-  const search = new URLSearchParams({ query, skipFlatten: "true" });
-  for (const [key, value] of Object.entries(params)) {
-    if (value != null && String(value).trim() !== "") search.set(key, String(value));
-  }
-  const { body } = await venueFetchJson(`/api/integrations/polymarket?${search}`, {
-    signal,
-    minGapMs: 60,
-  });
-  return body;
+/**
+ * True when `value` looks like a real Gamma market/event slug — not a Lychee block,
+ * trade-line, or generated chart id.
+ * @param {unknown} value
+ */
+export function isCredibleGammaSlug(value) {
+  const slug = String(value || "").trim();
+  if (!slug || !GAMMA_SLUG.test(slug)) return false;
+  if (LYCHEE_SLUG_NOISE.test(slug)) return false;
+  if (slug.length > 120) return false;
+  return true;
+}
+
+/**
+ * @param {unknown} value
+ */
+export function isGammaEventId(value) {
+  const id = String(value || "").trim();
+  return /^\d{4,}$/.test(id);
+}
+
+/**
+ * @param {unknown} value
+ */
+export function isGammaMarketId(value) {
+  const id = String(value || "").trim();
+  return /^\d{4,}$/.test(id);
 }
 
 function asObject(value) {
@@ -38,9 +60,24 @@ function asArray(value) {
   return Array.isArray(value) ? value : [];
 }
 
+/**
+ * `skipFlatten=true` wraps a single Gamma object as `[row]`. Keep markets[] / gameId.
+ * @param {unknown} payload
+ */
+export function unwrapSkipFlatten(payload) {
+  if (Array.isArray(payload)) {
+    const first = payload[0];
+    if (asObject(first)) return first;
+    return null;
+  }
+  return asObject(payload);
+}
+
 function firstMarketRow(payload) {
-  if (Array.isArray(payload)) return asObject(payload[0]);
-  if (asObject(payload)?.id || asObject(payload)?.slug) return asObject(payload);
+  const unwrapped = unwrapSkipFlatten(payload);
+  if (unwrapped?.id || unwrapped?.slug || unwrapped?.conditionId || unwrapped?.condition_id) {
+    return unwrapped;
+  }
   const data = asArray(payload?.data);
   return asObject(data[0]);
 }
@@ -52,8 +89,56 @@ function eventsFromKeyset(payload) {
   return [];
 }
 
+function isNotFoundError(err) {
+  const status = Number(err?.status);
+  if (status === 404) return true;
+  const message = String(err?.message || "");
+  return /\b404\b|not found|no event|no market/i.test(message);
+}
+
+export function isPolymarketTimeoutError(err) {
+  if (!err) return false;
+  if (err.name === "AbortError" || err.name === "TimeoutError") return true;
+  const message = String(err.message || err || "");
+  return /timeout|timed out|aborted|deadline/i.test(message);
+}
+
+async function polymarketGet(query, params = {}, { signal } = {}) {
+  const search = new URLSearchParams({ query, skipFlatten: "true" });
+  for (const [key, value] of Object.entries(params)) {
+    if (value != null && String(value).trim() !== "") search.set(key, String(value));
+  }
+  const url = `/api/integrations/polymarket?${search}`;
+  const started = Date.now();
+  try {
+    const { res, body } = await venueFetchJson(url, {
+      signal,
+      minGapMs: 60,
+    });
+    const durationMs = Date.now() - started;
+    console.info(
+      `[related-markets:polymarket] ${query}`,
+      `status=${res.status}`,
+      `durationMs=${durationMs}`,
+      params,
+    );
+    return body;
+  } catch (err) {
+    const durationMs = Date.now() - started;
+    console.info(
+      `[related-markets:polymarket] ${query}`,
+      `status=${err?.status || "error"}`,
+      `durationMs=${durationMs}`,
+      params,
+      String(err?.message || err),
+    );
+    throw err;
+  }
+}
+
 /**
- * Prefer slug endpoint for parent event (plan: /markets/{id} often omits events[]).
+ * Prefer saved Gamma parent event id; else resolve via real market slug → events[].
+ * Never sends Lychee block / trade-line / chart ids as Gamma slugs.
  * @param {{
  *   polymarketId?: string,
  *   slug?: string,
@@ -65,59 +150,82 @@ function eventsFromKeyset(payload) {
  */
 export async function resolvePolymarketParentEvent(seed) {
   const signal = seed?.signal;
-  const knownEventId = String(seed?.eventId || "").trim();
+  const knownEventId = isGammaEventId(seed?.eventId) ? String(seed.eventId).trim() : "";
   if (knownEventId) {
-    const event = asObject(await polymarketGet("getEvent", { id: knownEventId }, { signal }));
-    if (event?.id) {
-      return {
-        event,
-        marketId: String(seed?.polymarketId || "").trim(),
-        slug: String(seed?.slug || "").trim(),
-      };
+    try {
+      const event = unwrapSkipFlatten(await polymarketGet("getEvent", { id: knownEventId }, { signal }));
+      if (event?.id != null) {
+        return {
+          event,
+          marketId: isGammaMarketId(seed?.polymarketId) ? String(seed.polymarketId).trim() : "",
+          slug: isCredibleGammaSlug(seed?.slug) ? String(seed.slug).trim() : "",
+        };
+      }
+    } catch (err) {
+      if (isNotFoundError(err)) {
+        return {
+          event: null,
+          marketId: "",
+          slug: isCredibleGammaSlug(seed?.slug) ? String(seed.slug).trim() : "",
+          unresolved: true,
+        };
+      }
+      throw err;
     }
   }
 
   let market = null;
-  const slug = String(seed?.slug || "").trim();
+  const slug = isCredibleGammaSlug(seed?.slug) ? String(seed.slug).trim() : "";
   if (slug) {
     try {
       market = firstMarketRow(await polymarketGet("getMarketBySlug", { slug }, { signal }));
-    } catch {
+    } catch (err) {
+      if (!isNotFoundError(err)) throw err;
       market = null;
     }
   }
 
-  if (!market) {
-    const id = String(seed?.polymarketId || "").trim();
-    if (id) {
-      try {
-        market = firstMarketRow(await polymarketGet("getMarket", { id }, { signal }));
-      } catch {
-        market = null;
-      }
+  if (!market && isGammaMarketId(seed?.polymarketId)) {
+    try {
+      market = firstMarketRow(
+        await polymarketGet("getMarket", { id: String(seed.polymarketId).trim() }, { signal }),
+      );
+    } catch (err) {
+      if (!isNotFoundError(err)) throw err;
+      market = null;
     }
   }
 
   if (!market && seed?.conditionId) {
-    const rows = asArray(
-      await polymarketGet(
-        "listMarkets",
-        { condition_ids: String(seed.conditionId), limit: "1" },
-        { signal },
-      ),
-    );
-    market = asObject(rows[0]);
+    try {
+      const rows = asArray(
+        await polymarketGet(
+          "listMarkets",
+          { condition_ids: String(seed.conditionId), limit: "1" },
+          { signal },
+        ),
+      );
+      market = asObject(rows[0]) || firstMarketRow(rows);
+    } catch (err) {
+      if (!isNotFoundError(err)) throw err;
+      market = null;
+    }
   }
 
   if (!market && seed?.token) {
-    const rows = asArray(
-      await polymarketGet(
-        "listMarkets",
-        { clob_token_ids: String(seed.token), limit: "1" },
-        { signal },
-      ),
-    );
-    market = asObject(rows[0]);
+    try {
+      const rows = asArray(
+        await polymarketGet(
+          "listMarkets",
+          { clob_token_ids: String(seed.token), limit: "1" },
+          { signal },
+        ),
+      );
+      market = asObject(rows[0]) || firstMarketRow(rows);
+    } catch (err) {
+      if (!isNotFoundError(err)) throw err;
+      market = null;
+    }
   }
 
   if (!market) {
@@ -126,23 +234,34 @@ export async function resolvePolymarketParentEvent(seed) {
 
   const parent = asArray(market.events).map(asObject).find(Boolean);
   const parentId = parent?.id != null ? String(parent.id) : "";
-  if (!parentId) {
-    // Do not guess a parent from slug prefixes — leave unresolved per plan.
+  if (!isGammaEventId(parentId)) {
     return {
       event: null,
-      marketId: String(market.id || seed?.polymarketId || "").trim(),
+      marketId: String(market.id || "").trim(),
       slug: String(market.slug || slug).trim(),
       unresolved: true,
     };
   }
 
-  const event = asObject(await polymarketGet("getEvent", { id: parentId }, { signal }));
-  return {
-    event,
-    marketId: String(market.id || seed?.polymarketId || "").trim(),
-    slug: String(market.slug || slug).trim(),
-    unresolved: !event?.id,
-  };
+  try {
+    const event = unwrapSkipFlatten(await polymarketGet("getEvent", { id: parentId }, { signal }));
+    return {
+      event,
+      marketId: String(market.id || seed?.polymarketId || "").trim(),
+      slug: String(market.slug || slug).trim(),
+      unresolved: !event?.id,
+    };
+  } catch (err) {
+    if (isNotFoundError(err)) {
+      return {
+        event: null,
+        marketId: String(market.id || "").trim(),
+        slug: String(market.slug || slug).trim(),
+        unresolved: true,
+      };
+    }
+    throw err;
+  }
 }
 
 /**
@@ -199,6 +318,7 @@ export function normalizePolymarketRelatedMarket(market, event) {
     conditionId: String(market?.conditionId || market?.condition_id || "").trim(),
     eventId: String(event?.id || "").trim(),
     eventSlug: String(event?.slug || "").trim(),
+    eventTitle: String(event?.title || "").trim(),
     sportsMarketType,
     line,
     label: polymarketRelatedLabel({ sportsMarketType, line }),
@@ -220,6 +340,32 @@ function flattenEventMarkets(events, seedEvent) {
 }
 
 /**
+ * Merge parent + sibling events; always keep parent even when siblings are empty/invalid.
+ * Dedupe by Gamma event id, parent first.
+ * @param {Record<string, unknown>} parent
+ * @param {Record<string, unknown>[]} siblings
+ */
+export function mergePolymarketOccurrenceEvents(parent, siblings) {
+  const byId = new Map();
+  if (parent?.id != null) byId.set(String(parent.id), parent);
+  for (const sibling of Array.isArray(siblings) ? siblings : []) {
+    if (!sibling?.id) continue;
+    if (parent && !polymarketEventsLookSameOccurrence(parent, sibling)) continue;
+    const id = String(sibling.id);
+    if (!byId.has(id)) byId.set(id, sibling);
+  }
+  return [...byId.values()];
+}
+
+function sameOccurrenceFromEvents(events, seedEvent, excludeId) {
+  return preferMainMarkets(
+    dedupeRelatedMarkets(flattenEventMarkets(events, seedEvent), {
+      excludePolymarketId: excludeId,
+    }),
+  ).slice(0, POLY_SAME_OCCURRENCE_MARKET_CAP);
+}
+
+/**
  * @param {{
  *   polymarketId?: string,
  *   slug?: string,
@@ -227,10 +373,32 @@ function flattenEventMarkets(events, seedEvent) {
  *   token?: string,
  *   eventId?: string,
  *   signal?: AbortSignal,
+ *   onPartial?: (partial: object) => void,
  * }} seed
  */
 export async function fetchPolymarketRelatedMarkets(seed) {
   const signal = seed?.signal;
+  const onPartial = typeof seed?.onPartial === "function" ? seed.onPartial : null;
+
+  const hasLookup =
+    isGammaEventId(seed?.eventId) ||
+    isCredibleGammaSlug(seed?.slug) ||
+    isGammaMarketId(seed?.polymarketId) ||
+    String(seed?.conditionId || "").trim() ||
+    String(seed?.token || "").trim();
+
+  if (!hasLookup) {
+    return {
+      sameOccurrence: [],
+      broader: [],
+      meta: {
+        venue: "polymarket",
+        marketId: "",
+        unresolvedParent: true,
+      },
+    };
+  }
+
   const resolved = await resolvePolymarketParentEvent(seed);
   if (resolved.unresolved || !resolved.event?.id) {
     return {
@@ -238,7 +406,7 @@ export async function fetchPolymarketRelatedMarkets(seed) {
       broader: [],
       meta: {
         venue: "polymarket",
-        marketId: resolved.marketId || String(seed?.polymarketId || ""),
+        marketId: resolved.marketId || (isGammaMarketId(seed?.polymarketId) ? String(seed.polymarketId) : ""),
         unresolvedParent: true,
       },
     };
@@ -247,9 +415,30 @@ export async function fetchPolymarketRelatedMarkets(seed) {
   const event = resolved.event;
   const eventId = String(event.id);
   const gameId = event.gameId != null && String(event.gameId).trim() ? String(event.gameId) : "";
-  const excludeId = String(resolved.marketId || seed?.polymarketId || "").trim();
+  const excludeId = String(resolved.marketId || (isGammaMarketId(seed?.polymarketId) ? seed.polymarketId : "") || "").trim();
 
+  // Parent markets first — render immediately even if siblings fail later.
   let sameEvents = [event];
+  let sameOccurrence = sameOccurrenceFromEvents(sameEvents, event, excludeId);
+  const parentMarketCount = sameOccurrence.length;
+
+  onPartial?.({
+    sameOccurrence,
+    broader: [],
+    meta: {
+      venue: "polymarket",
+      eventId,
+      gameId,
+      seriesId: "",
+      marketId: excludeId,
+      unresolvedParent: false,
+      parentOnly: true,
+      parentMarketCount,
+      siblingsFailed: false,
+    },
+  });
+
+  let siblingsFailed = false;
   if (gameId) {
     try {
       const keyset = await polymarketGet(
@@ -258,17 +447,20 @@ export async function fetchPolymarketRelatedMarkets(seed) {
         { signal },
       );
       const siblings = eventsFromKeyset(keyset);
-      if (siblings.length) sameEvents = siblings;
-    } catch {
+      sameEvents = mergePolymarketOccurrenceEvents(event, siblings);
+      sameOccurrence = sameOccurrenceFromEvents(sameEvents, event, excludeId);
+    } catch (err) {
+      siblingsFailed = true;
+      console.info(
+        "[related-markets:polymarket] siblings failed; keeping parent",
+        { eventId, gameId, error: String(err?.message || err) },
+      );
+      // Keep parent sameOccurrence — do not clear.
       sameEvents = [event];
+      sameOccurrence = sameOccurrenceFromEvents(sameEvents, event, excludeId);
     }
   }
 
-  const sameOccurrence = preferMainMarkets(
-    dedupeRelatedMarkets(flattenEventMarkets(sameEvents, event), {
-      excludePolymarketId: excludeId,
-    }),
-  ).slice(0, POLY_SAME_OCCURRENCE_MARKET_CAP);
   const sameEventIds = new Set(
     sameEvents.map((row) => String(row?.id || "").trim()).filter(Boolean),
   );
@@ -305,7 +497,6 @@ export async function fetchPolymarketRelatedMarkets(seed) {
       broader = [];
     }
   } else {
-    // Topic discovery only when no series — use a specific tag_id if present on the event.
     const tagId =
       asArray(event.tags)
         .map(asObject)
@@ -336,6 +527,10 @@ export async function fetchPolymarketRelatedMarkets(seed) {
       seriesId,
       marketId: excludeId,
       unresolvedParent: false,
+      parentOnly: false,
+      parentMarketCount,
+      siblingsFailed,
+      occurrenceEventIds: [...sameEventIds],
     },
   };
 }

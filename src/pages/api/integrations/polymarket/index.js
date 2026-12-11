@@ -376,20 +376,46 @@ function preserveTokenIdsInJson(text) {
 const REQUEST_HEADERS = { Accept: "application/json", "User-Agent": "Lychee/1.0 (+https://lycheedata.com)" };
 
 async function fetchJson(url, opts = {}) {
-  const res = await fetch(url, {
-    method: "GET",
-    headers: REQUEST_HEADERS,
-    signal: AbortSignal.timeout(20000),
-    ...opts,
-  });
+  const { timeoutMs = 20000, signal, ...rest } = opts;
+  const started = Date.now();
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "GET",
+      headers: REQUEST_HEADERS,
+      signal: signal ?? AbortSignal.timeout(timeoutMs),
+      ...rest,
+    });
+  } catch (err) {
+    const durationMs = Date.now() - started;
+    console.info("[polymarket] upstream fetch failed", {
+      url,
+      durationMs,
+      error: String(err?.message || err),
+    });
+    throw err;
+  }
   if (!res.ok) {
     const text = await res.text();
+    const durationMs = Date.now() - started;
+    console.info("[polymarket] upstream", {
+      url,
+      status: res.status,
+      durationMs,
+    });
     const err = new Error(text || res.statusText);
     err.status = res.status;
     err.retryAfter = res.headers.get("Retry-After");
     throw err;
   }
   const text = await res.text();
+  const durationMs = Date.now() - started;
+  console.info("[polymarket] upstream", {
+    url,
+    status: res.status,
+    durationMs,
+    bytes: text.length,
+  });
   const preserved = preserveTokenIdsInJson(text);
   return JSON.parse(preserved);
 }
@@ -1361,7 +1387,11 @@ export default async function handler(req, res) {
         if (incChat === "true" || incChat === "false") eventParams.set("include_chat", incChat);
         if (incTpl === "true" || incTpl === "false") eventParams.set("include_template", incTpl);
         const eventQs = eventParams.toString();
-        data = await fetchJson(`${GAMMA_BASE}/events/${encodeURIComponent(id)}${eventQs ? `?${eventQs}` : ""}`);
+        // Parent events can be multi‑MB (hundreds of markets); allow longer than the default 20s.
+        data = await fetchJson(
+          `${GAMMA_BASE}/events/${encodeURIComponent(id)}${eventQs ? `?${eventQs}` : ""}`,
+          { timeoutMs: 45000 },
+        );
         break;
       }
       case "getEventBySlug": {
@@ -2515,7 +2545,9 @@ export default async function handler(req, res) {
         message: "Polymarket rejected this price-history range. Reduce the time window or use a coarser interval.",
       });
     }
-    return res.status(500).json({
+    const status = Number(err?.status);
+    const passThrough = Number.isFinite(status) && status >= 400 && status < 500;
+    return res.status(passThrough ? status : 500).json({
       message: err.message || "Request failed",
     });
   }
