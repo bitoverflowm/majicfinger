@@ -460,10 +460,11 @@ function TabPropertiesPanel() {
   );
 }
 
+/** short = always-visible chrome strip label; label = tooltip / aria (full name). */
 const SIDE_PANELS = [
-  { id: "realtime", label: "Realtime", icon: Radio },
-  { id: "relatedMarkets", label: "Related markets", icon: GitBranch },
-  { id: "tab", label: "Tab properties", icon: SlidersHorizontal },
+  { id: "realtime", short: "Realtime", label: "Realtime", icon: Radio },
+  { id: "relatedMarkets", short: "Related", label: "Related markets", icon: GitBranch },
+  { id: "tab", short: "Tab", label: "Tab properties", icon: SlidersHorizontal },
 ];
 
 function feedToneDotClass(tone) {
@@ -487,9 +488,9 @@ function RightSidePanel({ panel, onPanelChange }) {
       <div
         role="tablist"
         aria-label="Side panel"
-        className="flex min-h-9 shrink-0 flex-wrap items-center gap-0.5 border-b border-black/[0.06] px-2 py-1 dark:border-white/10"
+        className="grid h-9 shrink-0 grid-cols-3 gap-0.5 border-b border-black/[0.06] px-1.5 dark:border-white/10"
       >
-        {SIDE_PANELS.map(({ id, label, icon: Icon }) => {
+        {SIDE_PANELS.map(({ id, short, label, icon: Icon }) => {
           const active = panel === id;
           return (
             <button
@@ -501,15 +502,17 @@ function RightSidePanel({ panel, onPanelChange }) {
               title={label}
               onClick={() => onPanelChange?.(id)}
               className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors",
+                "inline-flex h-7 min-w-0 items-center justify-center gap-1 self-center rounded-md px-1 text-[11px] font-medium transition-colors",
                 active
                   ? "bg-[#e5f4ff] text-[#0d99ff] dark:bg-[#0d99ff]/20 dark:text-[#8ecaff]"
                   : "text-neutral-600 hover:bg-black/[0.04] hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100",
               )}
             >
               <Icon className="size-3.5 shrink-0" aria-hidden />
-              <span className="truncate">{label}</span>
-              {id === "realtime" && liveCount ? <span className="tabular-nums">{liveCount}</span> : null}
+              <span className="truncate">{short}</span>
+              {id === "realtime" && liveCount ? (
+                <span className="shrink-0 tabular-nums">{liveCount}</span>
+              ) : null}
             </button>
           );
         })}
