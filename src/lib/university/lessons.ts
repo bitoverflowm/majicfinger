@@ -11,12 +11,27 @@ export function clusterLabel(cluster: string): string {
     .join(" ");
 }
 
+function normalizeClusters(primary: string, extra: unknown): string[] {
+  const out: string[] = [];
+  const push = (value: unknown) => {
+    if (typeof value !== "string") return;
+    const id = value.trim().toLowerCase();
+    if (!id || out.includes(id)) return;
+    out.push(id);
+  };
+  push(primary);
+  if (Array.isArray(extra)) extra.forEach(push);
+  else push(extra);
+  return out.length ? out : ["general"];
+}
+
 /** Lessons in course order: lesson 1, then later lessons. */
 export function listUniversityLessons(): UniversityLesson[] {
   return getAllContent("university")
     .map((item): UniversityLesson => {
       const fm = item.frontmatter;
       const cluster = (fm.cluster || "general").trim().toLowerCase();
+      const clusters = normalizeClusters(cluster, fm.clusters);
       const image = fm.coverImage || fm.image || undefined;
       return {
         slug: item.slug,
@@ -29,6 +44,8 @@ export function listUniversityLessons(): UniversityLesson[] {
         lesson: typeof fm.lesson === "number" ? fm.lesson : Number.MAX_SAFE_INTEGER,
         cluster,
         clusterLabel: clusterLabel(cluster),
+        clusters,
+        clusterLabels: clusters.map(clusterLabel),
         image,
         featured: Boolean(fm.featured),
         videoUrl: fm.videoUrl?.trim() || undefined,

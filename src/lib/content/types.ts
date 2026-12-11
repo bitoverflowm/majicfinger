@@ -43,6 +43,8 @@ export type BaseContent = {
   /** Editorial taxonomy — optional MDX frontmatter (content organization UI). */
   contentType?: string;
   cluster?: string;
+  /** Extra university filter tags; primary `cluster` still drives the lesson kicker. */
+  clusters?: string[];
   intent?: string;
   difficulty?: string;
   /** University lesson number. Lesson 1 is the start of the course. */

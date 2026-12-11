@@ -147,6 +147,14 @@ import {
   WinRateCashExplorer,
 } from "@/components/university/win-rate-vs-profit-animations";
 import {
+  CoverTheLineExplorer,
+  MidpointVsQuotesExplorer,
+  MoneylineVsSpreadEvExplorer,
+  TwoKindsOfSpreadAnimation,
+  VikingsYesBookAnimation,
+  WhoWinsVsCoverAnimation,
+} from "@/components/university/point-spread-vs-bid-ask-animations";
+import {
   ContractQuestionAnimation,
   TradeNewsTimeline,
   WhichHeadlineExplorer,
@@ -316,6 +324,9 @@ function MdxHr() {
  * - Win rate vs profit lesson: `<HighWinRateLossAnimation />`, `<WinRateCashExplorer />`, `<ExpectedValueExplorer />`,
  *   `<BreakEvenPriceExplorer />`, `<PositiveEvCanLoseAnimation />`, `<WhatCountsAsWinExplorer />`,
  *   `<RecordBesideWinRateAnimation />`
+ * - Point spread vs bid–ask lesson: `<TwoKindsOfSpreadAnimation />`, `<VikingsYesBookAnimation />`,
+ *   `<MidpointVsQuotesExplorer />`, `<WhoWinsVsCoverAnimation />`, `<CoverTheLineExplorer />`,
+ *   `<MoneylineVsSpreadEvExplorer />`
  * - Trade versus news guide: `<TradeNewsTimeline />`, `<WhichHeadlineExplorer />`, `<ContractQuestionAnimation />`,
  *   `<KnessetTradeNewsChart />`
  * - PnL by market guide: `<BothSidesMarketNet />`, `<ProfitLossBookAnimation />`, `<ContestablePnlByQuestionSnapshot />`,
@@ -471,6 +482,12 @@ export function useMDXComponents(components?: MDXComponents): MDXComponents {
     PositiveEvCanLoseAnimation,
     WhatCountsAsWinExplorer,
     RecordBesideWinRateAnimation,
+    TwoKindsOfSpreadAnimation,
+    VikingsYesBookAnimation,
+    MidpointVsQuotesExplorer,
+    WhoWinsVsCoverAnimation,
+    CoverTheLineExplorer,
+    MoneylineVsSpreadEvExplorer,
     TradeNewsTimeline,
     WhichHeadlineExplorer,
     ContractQuestionAnimation,
