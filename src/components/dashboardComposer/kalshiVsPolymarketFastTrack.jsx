@@ -496,6 +496,10 @@ function MatchStep({
     [onSelectMatch],
   );
 
+  // Multi-outcome Polymarket: show header + outcome picker first; stats only after a pick
+  // so the price/volume grid doesn’t look like a frozen ready state.
+  const awaitPolyOutcome = needsOutcome && !polyOutcome;
+
   const seedCard = (
     <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/70">
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -505,7 +509,14 @@ function MatchStep({
         >
           {sourceVenue === "kalshi" ? "Kalshi selection" : "Polymarket selection"}
         </p>
-        {summaryMarket ? <CrossVenueMarketSummaryCard market={summaryMarket} live={summaryLive} bare /> : null}
+        {summaryMarket ? (
+          <CrossVenueMarketSummaryCard
+            market={summaryMarket}
+            live={summaryLive}
+            bare
+            headerOnly={awaitPolyOutcome}
+          />
+        ) : null}
         {pairReady && summaryMarket?.venue === "polymarket" && showPolyPrimarySwitch ? (
           <PolyPrimaryOutcomeSwitch
             market={summaryMarket}
@@ -545,7 +556,7 @@ function MatchStep({
                 </div>
               </div>
             ) : null}
-            {sourceVenue === "polymarket" && needsOutcome && !polyOutcome ? (
+            {sourceVenue === "polymarket" && awaitPolyOutcome ? (
               <p className="text-[12px] text-muted-foreground">Select an outcome to load Kalshi matches.</p>
             ) : null}
           </div>
