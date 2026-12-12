@@ -44,6 +44,17 @@ export async function resolveSummaryForVenue(venue, source, signal) {
   const ticker = String(source.ticker || source.marketTicker || source.venueMarketId || "").trim();
   const base = crossVenueSummaryMarketFromParts({ venue: "kalshi", kalshiMeta: source });
   if (!ticker) return { market: base, live: false };
+
+  // Connect's addLivePick may already have hydrated the market row (last_price_dollars,
+  // etc.). Prefer that so Related stats clear the skeleton without a second round-trip
+  // that can lose an AbortSignal race against the pick loading→ready update.
+  if (kalshiSourceHasQuoteStats(source)) {
+    return {
+      market: base,
+      live: String(source.status || "").toLowerCase() === "active",
+    };
+  }
+
   try {
     const raw = await fetchKalshiLiveMarket({ marketTicker: ticker, signal });
     if (signal?.aborted || !raw) return { market: base, live: false };
@@ -69,4 +80,17 @@ export async function resolveSummaryForVenue(venue, source, signal) {
     if (err?.name === "AbortError") throw err;
     return { market: base, live: false };
   }
+}
+
+/** @param {Record<string, unknown>} source */
+function kalshiSourceHasQuoteStats(source) {
+  return (
+    source.last_price_dollars != null ||
+    source.lastPriceDollars != null ||
+    source.lastPrice != null ||
+    source.yes_bid_dollars != null ||
+    source.yes_ask_dollars != null ||
+    source.yes_bid != null ||
+    source.yes_ask != null
+  );
 }

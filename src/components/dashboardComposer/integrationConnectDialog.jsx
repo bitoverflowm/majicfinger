@@ -9,6 +9,10 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  shouldIgnoreDialogEscapeDismiss,
+  shouldIgnoreDialogOutsideDismiss,
+} from "@/lib/dialogOutsideDismiss";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   KALSHI_HISTORICAL_DEEP_CAPTION,
@@ -982,6 +986,43 @@ export function IntegrationConnectDialog({
           // The first focusable is a recipe row; focusing it would slide its preview over the picker.
           event.preventDefault();
           event.currentTarget?.focus?.();
+        }}
+        onPointerDownOutside={(event) => {
+          // Cursor/Grok Design Mode selection chrome sits outside DialogContent and must
+          // not close Related → Connect (or any Connect build) mid-select — only the backdrop may.
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onFocusOutside={(event) => {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onInteractOutside={(event) => {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onEscapeKeyDown={(event) => {
+          if (shouldIgnoreDialogEscapeDismiss()) {
+            event.preventDefault();
+          }
         }}
         overlayClassName="z-[560] bg-black/40"
         className={cn(

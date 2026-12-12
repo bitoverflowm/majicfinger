@@ -10,6 +10,10 @@ import {
   CrossVenueMarketSummaryCard,
   crossVenueSummaryMarketFromParts,
 } from "@/components/dashboardComposer/crossVenueMarketSummaryCard";
+import {
+  relatedStatsSeedFromPick,
+  relatedStatsSeedKey,
+} from "@/components/dashboardComposer/relatedMarketStatsSeed";
 import { resolveSummaryForVenue } from "@/components/dashboardComposer/resolveCrossVenueSummary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -26,27 +30,8 @@ const POLYMARKET_BLUE = "#2E5CFF";
  * }} props
  */
 export function RelatedMarketStatsPane({ venue, pick, className, compact = false }) {
-  const seed = useMemo(() => {
-    if (!pick || typeof pick !== "object") return null;
-    if (venue === "kalshi") {
-      return {
-        ticker: pick.ticker || String(pick.id || "").replace(/^market:/i, ""),
-        title: pick.title || pick.label,
-        yesSubtitle: pick.yesSubtitle || pick.yes_sub_title,
-        eventTitle: pick.eventTitle || pick.event_title,
-        eventTicker: pick.eventTicker || pick.event_ticker,
-        ...pick,
-      };
-    }
-    return {
-      ...pick,
-      conditionId: pick.conditionId || pick.condition_id,
-      title: pick.title || pick.question || pick.label,
-      slug: pick.slug,
-      tokenIds: pick.tokenIds || pick.clobTokenIds,
-      outcomes: pick.outcomes,
-    };
-  }, [pick, venue]);
+  const seedKey = useMemo(() => relatedStatsSeedKey(venue, pick), [pick, venue]);
+  const seed = useMemo(() => relatedStatsSeedFromPick(venue, pick), [pick, venue]);
 
   const [summaryMarket, setSummaryMarket] = useState(() =>
     seed ? crossVenueSummaryMarketFromParts({ venue, ...(venue === "kalshi" ? { kalshiMeta: seed } : { polyPick: seed }) }) : null,
@@ -55,34 +40,77 @@ export function RelatedMarketStatsPane({ venue, pick, className, compact = false
   const [loading, setLoading] = useState(Boolean(seed));
 
   useEffect(() => {
-    if (!seed) {
+    if (!seedKey) {
       setSummaryMarket(null);
       setLive(false);
       setLoading(false);
       return undefined;
     }
+
+    // Rebuild from current pick inside the effect so status/rows can hydrate the
+    // card without changing seedKey / aborting a successful resolve.
+    const current = relatedStatsSeedFromPick(venue, pick);
+    if (!current) {
+      setSummaryMarket(null);
+      setLive(false);
+      setLoading(false);
+      return undefined;
+    }
+
     const base = crossVenueSummaryMarketFromParts({
       venue,
-      ...(venue === "kalshi" ? { kalshiMeta: seed } : { polyPick: seed }),
+      ...(venue === "kalshi" ? { kalshiMeta: current } : { polyPick: current }),
     });
     setSummaryMarket(base);
     setLive(false);
     setLoading(true);
+
+    let cancelled = false;
     const ac = new AbortController();
     (async () => {
       try {
-        const next = await resolveSummaryForVenue(venue, seed, ac.signal);
-        if (ac.signal.aborted) return;
+        const next = await resolveSummaryForVenue(venue, current, ac.signal);
+        if (cancelled) return;
         if (next.market) setSummaryMarket(next.market);
         setLive(next.live);
       } catch (err) {
-        if (err?.name === "AbortError") return;
+        if (err?.name === "AbortError" || cancelled) return;
       } finally {
-        if (!ac.signal.aborted) setLoading(false);
+        // Always clear for this run when it is still the active one. Aborted
+        // runs must not leave the pane stuck on skeleton after a 200 that
+        // lost the race to addLivePick's pick update.
+        if (!cancelled) setLoading(false);
       }
     })();
-    return () => ac.abort();
-  }, [seed, venue]);
+
+    return () => {
+      cancelled = true;
+      ac.abort();
+    };
+    // seedKey is the stable identity; pick is read for latest rows hydration.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: ignore status/rows identity churn
+  }, [seedKey, venue]);
+
+  // When Connect finishes loading the market row, merge stats without restarting
+  // the resolve (seedKey unchanged) so the card fills even if resolve was aborted.
+  const readyRowSig =
+    pick?.status === "ready" && Array.isArray(pick.rows) && pick.rows[0] && typeof pick.rows[0] === "object"
+      ? String(pick.rows[0].ticker || pick.rows[0].conditionId || pick.rows[0].last_price_dollars || "ready")
+      : "";
+
+  useEffect(() => {
+    if (!seedKey || !readyRowSig) return;
+    const hydrated = relatedStatsSeedFromPick(venue, pick);
+    if (!hydrated) return;
+    setSummaryMarket(
+      crossVenueSummaryMarketFromParts({
+        venue,
+        ...(venue === "kalshi" ? { kalshiMeta: hydrated } : { polyPick: hydrated }),
+      }),
+    );
+    setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- readyRowSig captures row identity
+  }, [seedKey, venue, readyRowSig]);
 
   const accent = venue === "kalshi" ? KALSHI_GREEN : POLYMARKET_BLUE;
   const label = venue === "kalshi" ? "Kalshi selection" : "Polymarket selection";
