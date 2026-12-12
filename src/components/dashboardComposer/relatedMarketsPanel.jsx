@@ -4,11 +4,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, GitBranch, Loader2, RefreshCw } from "lucide-react";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
+import { formatCents } from "@/components/dashboardComposer/recipes/polymarketMarketSearch";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import {
+  LYCHEE_DEFAULT_KALSHI_ICON,
+  LYCHEE_DEFAULT_POLYMARKET_ICON,
+} from "@/lib/markets/marketOutcomeIcons";
 import {
   fetchRelatedMarketsForVenue,
   groupRelatedMarkets,
@@ -23,17 +28,121 @@ import { isPolymarketTimeoutError } from "@/lib/relatedMarkets/polymarketRelated
 import { relatedMarketToConnectPick } from "@/lib/relatedMarkets/relatedMarketToConnectPick";
 
 const SECTION_LABEL =
-  "font-mono text-[10px] font-medium uppercase tracking-wide text-muted-foreground";
+  "text-[10px] font-medium uppercase tracking-wide text-muted-foreground";
 const MUTED = "text-[10px] leading-snug text-muted-foreground";
 
 function marketRowKey(market) {
   return `${market?.venue || ""}:${market?.id || market?.ticker || market?.slug || ""}`;
 }
 
+function asPrice01(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  if (n > 1 && n <= 100) return n / 100;
+  if (n < 0 || n > 1) return null;
+  return n;
+}
+
+function relatedYesNo(market) {
+  const yes =
+    asPrice01(market?.yesPrice) ??
+    asPrice01(Array.isArray(market?.prices) ? market.prices[0] : null) ??
+    asPrice01(market?.lastPrice) ??
+    asPrice01(market?.yesBid) ??
+    null;
+  const no =
+    asPrice01(market?.noPrice) ??
+    asPrice01(Array.isArray(market?.prices) ? market.prices[1] : null) ??
+    (yes != null ? Math.max(0, Math.min(1, 1 - yes)) : null);
+  return { yes, no };
+}
+
+function RelatedMarketIcon({ market }) {
+  const [broken, setBroken] = useState(false);
+  const venue = String(market?.venue || "").toLowerCase();
+  const kalshi = venue === "kalshi";
+  const src = String(market?.icon || market?.imageUrl || "").trim();
+  const fallback = kalshi ? LYCHEE_DEFAULT_KALSHI_ICON : LYCHEE_DEFAULT_POLYMARKET_ICON;
+  const letter = String(market?.title || market?.ticker || market?.slug || "?").trim().charAt(0).toUpperCase();
+  const show = !broken && (src || fallback);
+  const wordmark = /\/kalshi\.png$|\/landing\/logos\/kalshi|\/polymarket\.png$/i.test(src || fallback);
+
+  if (!show) {
+    return (
+      <span
+        className={cn(
+          "flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md text-[12px] font-semibold",
+          kalshi ? "bg-[#28CC95] text-slate-950" : "bg-[#2E5CFF]/15 text-[#2E5CFF]",
+        )}
+        aria-hidden
+      >
+        {letter}
+      </span>
+    );
+  }
+
+  if (wordmark || (!src && fallback)) {
+    return (
+      <span
+        className={cn(
+          "flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md p-1.5",
+          kalshi ? "bg-[#28CC95]" : "bg-[#2E5CFF]",
+        )}
+        aria-hidden
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={src || fallback}
+          alt=""
+          loading="lazy"
+          onError={() => setBroken(true)}
+          className="size-full object-contain"
+        />
+      </span>
+    );
+  }
+
+  return (
+    <span className="relative size-8 shrink-0 overflow-hidden rounded-md bg-muted" aria-hidden>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        onError={() => setBroken(true)}
+        className="absolute inset-0 size-full object-cover"
+      />
+    </span>
+  );
+}
+
+function YesNoPrices({ market }) {
+  const { yes, no } = relatedYesNo(market);
+  if (yes == null && no == null) return null;
+  return (
+    <div className="grid shrink-0 gap-0.5 text-right tabular-nums leading-none">
+      <div className="flex items-baseline justify-end gap-1">
+        <span className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">Yes</span>
+        <span className="text-[12px] font-semibold text-foreground">{formatCents(yes)}</span>
+      </div>
+      <div className="flex items-baseline justify-end gap-1">
+        <span className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">No</span>
+        <span className="text-[11px] font-medium text-muted-foreground">{formatCents(no)}</span>
+      </div>
+    </div>
+  );
+}
+
 function MarketRow({ market, onSelect, selecting }) {
   const label = String(market?.label || "").trim();
   const title = String(market?.title || market?.ticker || market?.slug || market?.id || "").trim();
-  const sub =
+  const eventTitle = String(market?.eventTitle || "").trim();
+  const yesSubtitle = String(market?.yesSubtitle || market?.groupItemTitle || "").trim();
+  const infoLine = [label, yesSubtitle && yesSubtitle !== title ? yesSubtitle : "", eventTitle && eventTitle !== title ? eventTitle : ""]
+    .filter(Boolean)
+    .join(" · ");
+  const identityHint =
     market?.venue === "kalshi"
       ? String(market?.ticker || "")
       : String(market?.slug || market?.id || "");
@@ -44,35 +153,32 @@ function MarketRow({ market, onSelect, selecting }) {
         type="button"
         disabled={!clickable || selecting}
         onClick={() => onSelect?.(market)}
+        title={identityHint ? `${title}\n${identityHint}` : title}
         className={cn(
-          "w-full min-w-0 rounded border border-border/60 bg-background/80 px-2 py-1.5 text-left transition",
+          "w-full min-w-0 rounded-md border border-border/50 bg-background/90 px-2 py-1.5 text-left transition",
           clickable && !selecting
             ? "hover:border-border hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             : "",
           selecting ? "opacity-70" : "",
         )}
       >
-        <div className="flex min-w-0 items-start justify-between gap-1.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <RelatedMarketIcon market={market} />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[11px] font-medium leading-tight text-foreground" title={title}>
+            <div className="line-clamp-2 text-[12px] font-semibold leading-snug text-foreground">
               {title}
             </div>
-            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              {label ? (
-                <span className="rounded bg-muted/70 px-1 py-px text-[9px] font-medium text-foreground/80">
-                  {label}
-                </span>
-              ) : null}
-              {sub ? (
-                <span className={cn(MUTED, "min-w-0 truncate font-mono")} title={sub}>
-                  {sub}
-                </span>
-              ) : null}
-            </div>
+            {infoLine ? (
+              <div className={cn(MUTED, "mt-0.5 truncate")} title={infoLine}>
+                {infoLine}
+              </div>
+            ) : null}
           </div>
           {selecting ? (
-            <Loader2 className="mt-0.5 h-3 w-3 shrink-0 animate-spin text-muted-foreground" aria-hidden />
-          ) : null}
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+          ) : (
+            <YesNoPrices market={market} />
+          )}
         </div>
       </button>
     </li>
@@ -121,7 +227,7 @@ function FamilySection({ family, defaultOpen, onSelectMarket, selectingKey }) {
               {family?.title || "Markets"}
             </span>
             {subtitle ? (
-              <span className={cn(MUTED, "mt-0.5 block truncate font-mono")} title={subtitle}>
+              <span className={cn(MUTED, "mt-0.5 block truncate")} title={subtitle}>
                 {subtitle}
               </span>
             ) : null}
@@ -247,11 +353,18 @@ function SkeletonRows({ count = 3 }) {
       {Array.from({ length: count }, (_, index) => (
         <li
           key={index}
-          className="min-w-0 rounded border border-border/60 bg-background/80 px-2 py-1.5"
+          className="flex min-w-0 items-center gap-2 rounded-md border border-border/50 bg-background/90 px-2 py-1.5"
           style={{ animationDelay: `${index * 70}ms` }}
         >
-          <Skeleton className="h-3 w-[75%] max-w-[12rem]" style={{ animationDelay: `${index * 70}ms` }} />
-          <Skeleton className="mt-1.5 h-2.5 w-[48%] max-w-[8rem]" style={{ animationDelay: `${index * 90}ms` }} />
+          <Skeleton className="size-8 shrink-0 rounded-md" style={{ animationDelay: `${index * 70}ms` }} />
+          <div className="min-w-0 flex-1">
+            <Skeleton className="h-3 w-[78%] max-w-[12rem]" style={{ animationDelay: `${index * 70}ms` }} />
+            <Skeleton className="mt-1.5 h-2.5 w-[46%] max-w-[8rem]" style={{ animationDelay: `${index * 90}ms` }} />
+          </div>
+          <div className="grid shrink-0 gap-1">
+            <Skeleton className="ml-auto h-2.5 w-10" style={{ animationDelay: `${index * 80}ms` }} />
+            <Skeleton className="ml-auto h-2.5 w-8" style={{ animationDelay: `${index * 95}ms` }} />
+          </div>
         </li>
       ))}
     </ul>
@@ -261,6 +374,7 @@ function SkeletonRows({ count = 3 }) {
 function SeedRelatedCard({ venue, row, onRetrySeed, onSelectMarket, selectingKey }) {
   const seed = row?.seed;
   const title = seedHeading(seed);
+  const eventHint = String(seed?.eventTitle || seed?.seriesTicker || seed?.sportsMarketType || "").trim();
   const identity =
     venue === "kalshi"
       ? String(seed?.kalshiTicker || seed?.eventTicker || "")
@@ -279,15 +393,13 @@ function SeedRelatedCard({ venue, row, onRetrySeed, onSelectMarket, selectingKey
     !(Array.isArray(row?.broader) && row.broader.length > 0);
 
   return (
-    <article className="min-w-0 rounded-md border border-border/70 bg-muted/10 px-2 py-2">
-      <header className="mb-2 min-w-0">
-        <div className="truncate text-[11px] font-semibold leading-tight text-foreground" title={title}>
+    <article className="min-w-0 rounded-lg border border-border/60 bg-muted/10 px-2.5 py-2.5">
+      <header className="mb-2.5 min-w-0" title={identity || title}>
+        <div className="line-clamp-2 text-[12px] font-semibold leading-snug text-foreground">
           {title}
         </div>
-        {identity ? (
-          <div className={cn(MUTED, "mt-0.5 truncate font-mono")} title={identity}>
-            {identity}
-          </div>
+        {eventHint && eventHint !== title ? (
+          <div className={cn(MUTED, "mt-0.5 truncate")}>{eventHint}</div>
         ) : null}
       </header>
       {showSkeleton ? (

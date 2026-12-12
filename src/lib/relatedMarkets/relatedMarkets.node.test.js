@@ -72,7 +72,13 @@ assert.equal(resolveKalshiBroaderSeriesTicker(milestone, "KXNFLSPREAD"), "KXNFLG
 assert.deepEqual(dedupeEventTickers(["a", "A", "", "b"]), ["A", "B"]);
 
 const kalshiRow = normalizeKalshiRelatedMarket(
-  { ticker: "KXNFLGAME-26DEC10MINNE-MIN", yes_sub_title: "Minnesota wins", status: "finalized" },
+  {
+    ticker: "KXNFLGAME-26DEC10MINNE-MIN",
+    yes_sub_title: "Minnesota wins",
+    status: "finalized",
+    last_price_dollars: "0.42",
+    yes_bid_dollars: "0.41",
+  },
   {
     event_ticker: "KXNFLGAME-26DEC10MINNE",
     series_ticker: "KXNFLGAME",
@@ -82,6 +88,9 @@ const kalshiRow = normalizeKalshiRelatedMarket(
 assert.equal(kalshiRow.label, "KXNFLGAME · Game");
 assert.equal(kalshiRow.venue, "kalshi");
 assert.equal(kalshiRow.yesSubtitle, "Minnesota wins");
+assert.equal(kalshiRow.yesPrice, 0.42);
+assert.equal(kalshiRow.noPrice, 0.58);
+assert.ok(kalshiRow.icon);
 
 const polyRow = normalizePolymarketRelatedMarket(
   {
@@ -92,12 +101,17 @@ const polyRow = normalizePolymarketRelatedMarket(
     conditionId: "0xabc",
     clobTokenIds: '["tok-yes","tok-no"]',
     outcomes: '["Yes","No"]',
+    outcomePrices: '["0.55","0.45"]',
+    icon: "https://example.com/vikings.png",
   },
   { id: "1462125", slug: "nfl-min-ne-2026-12-11", title: "Vikings vs. Patriots" },
 );
 assert.equal(polyRow.label, "moneyline");
 assert.equal(polyRow.id, "7364484");
 assert.equal(polyRow.conditionId, "0xabc");
+assert.equal(polyRow.yesPrice, 0.55);
+assert.equal(polyRow.noPrice, 0.45);
+assert.equal(polyRow.icon, "https://example.com/vikings.png");
 assert.deepEqual(polyRow.tokenIds, ["tok-yes", "tok-no"]);
 assert.deepEqual(polyRow.outcomes, ["Yes", "No"]);
 assert.equal(polyRow.eventTitle, "Vikings vs. Patriots");
