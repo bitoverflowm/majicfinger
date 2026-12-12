@@ -5,6 +5,7 @@ import {
   isSheetTradeAlertSource,
   seedSheetTradeAlertKeys,
   sheetTradeAlertKey,
+  sheetTradeAlertVenue,
 } from "./sheetTradeAlertsLogic.js";
 import { realtimeTargetForBlock } from "@/lib/realtime/sheetRealtime.js";
 
@@ -91,28 +92,54 @@ test("first snapshot seeds without reporting fresh; later ids alert once", () =>
   assert.deepEqual(collectFreshSheetTrades(seen, next), []);
 });
 
-test("formatSheetTradeAlertLine maps Kalshi fields into skim copy", () => {
-  const bought = formatSheetTradeAlertLine({
-    taker_book_side: "bid",
-    taker_outcome_side: "yes",
-    count_fp: 12,
-    yes_price_dollars: 0.61,
-    ticker: "KXSEASF",
-  });
-  assert.equal(bought.verb, "Bought");
-  assert.match(bought.detail, /12/);
-  assert.match(bought.detail, /YES/);
-  assert.match(bought.detail, /61¢/);
+test("sheetTradeAlertVenue maps integration ids to VenueTag venues", () => {
+  assert.equal(sheetTradeAlertVenue("polymarket"), "polymarket");
+  assert.equal(sheetTradeAlertVenue("kalshiLive"), "kalshi");
+  assert.equal(sheetTradeAlertVenue("kalshi-live"), "kalshi");
+  assert.equal(sheetTradeAlertVenue(""), "");
+});
+
+test("formatSheetTradeAlertLine is venue tag + BUY/SELL + YES/NO + cents + count", () => {
+  const bought = formatSheetTradeAlertLine(
+    {
+      taker_book_side: "bid",
+      taker_outcome_side: "yes",
+      count_fp: 12,
+      yes_price_dollars: 0.61,
+      ticker: "KXSEASF",
+    },
+    "kalshiLive",
+  );
+  assert.equal(bought.venue, "kalshi");
+  assert.equal(bought.side, "BUY");
+  assert.equal(bought.outcome, "YES");
+  assert.equal(bought.price, "61¢");
+  assert.equal(bought.count, "12");
+  assert.equal(bought.line, "BUY YES 61¢ 12");
   assert.equal(bought.market, "KXSEASF");
 
-  const sold = formatSheetTradeAlertLine({
-    taker_book_side: "ask",
-    taker_outcome_side: "no",
-    count_fp: 3,
-    no_price_dollars: 0.22,
-    ticker: "KXSEASF",
-  });
-  assert.equal(sold.verb, "Sold");
-  assert.match(sold.detail, /NO/);
-  assert.match(sold.detail, /22¢/);
+  const sold = formatSheetTradeAlertLine(
+    {
+      taker_book_side: "ask",
+      taker_outcome_side: "no",
+      count_fp: 3,
+      no_price_dollars: 0.22,
+      ticker: "KXSEASF",
+    },
+    "kalshiLive",
+  );
+  assert.equal(sold.side, "SELL");
+  assert.equal(sold.line, "SELL NO 22¢ 3");
+
+  const poly = formatSheetTradeAlertLine(
+    {
+      side: "BUY",
+      outcome: "Yes",
+      size: 12,
+      price: 0.63,
+    },
+    "polymarket",
+  );
+  assert.equal(poly.venue, "polymarket");
+  assert.equal(poly.line, "BUY YES 63¢ 12");
 });

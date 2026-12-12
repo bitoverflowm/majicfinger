@@ -2460,6 +2460,7 @@ function SheetBlockBody({ block, onChange, booting }) {
     ready: tradeAlertsReady,
     sheetId: String(block.id || ""),
     title: String(block.title || "Trades").trim() || "Trades",
+    venue: String(block.integrationId || block.provenance?.integrationId || "").trim(),
     viewRef: bodyRef,
     onView: () => {
       canvas?.revealBlock?.(block.id);

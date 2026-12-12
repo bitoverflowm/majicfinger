@@ -78,44 +78,69 @@ export function seedSheetTradeAlertKeys(rows) {
 }
 
 /**
- * Short line for the toast body (Kalshi fields + generic fallbacks).
+ * Map an integration id / hint to a VenueTag venue (`kalshi` | `polymarket`).
+ *
+ * @param {unknown} hint
+ * @returns {"kalshi" | "polymarket" | ""}
+ */
+export function sheetTradeAlertVenue(hint) {
+  const raw = String(hint || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, "-");
+  if (!raw) return "";
+  if (raw.includes("poly")) return "polymarket";
+  if (raw.includes("kalshi")) return "kalshi";
+  return "";
+}
+
+/**
+ * One skim line for trade toasts: venue tag + BUY/SELL + YES/NO + cents + count.
+ * Example: `[Polymarket] BUY YES 63¢ 12`
  *
  * @param {Record<string, unknown> | null | undefined} trade
- * @returns {{ verb: string; detail: string; market: string }}
+ * @param {string} [venueHint] integration id or venue from the sheet block
+ * @returns {{
+ *   venue: "kalshi" | "polymarket" | "";
+ *   side: string;
+ *   outcome: string;
+ *   price: string;
+ *   count: string;
+ *   line: string;
+ *   market: string;
+ * }}
  */
-export function formatSheetTradeAlertLine(trade) {
+export function formatSheetTradeAlertLine(trade, venueHint = "") {
   const row = trade && typeof trade === "object" ? trade : {};
-  const outcome = String(row.taker_outcome_side || row.outcome || row.side || "").trim();
-  const book = String(row.taker_book_side || "").trim().toLowerCase();
-  const legacySide = String(row.side || "").trim().toUpperCase();
+  const venue = sheetTradeAlertVenue(venueHint || row.venue || row.exchange || row.source || "");
 
-  let verb = "Traded";
+  const book = String(row.taker_book_side || "").trim().toLowerCase();
+  const legacySide = String(row.side || row.taker_side || "").trim().toUpperCase();
+  let side = "";
   if (legacySide === "SELL" || legacySide === "BUY") {
-    verb = legacySide === "SELL" ? "Sold" : "Bought";
+    side = legacySide;
   } else if (book === "ask") {
-    verb = "Sold";
+    side = "SELL";
   } else if (book === "bid") {
-    verb = "Bought";
+    side = "BUY";
   }
+
+  const outcomeRaw = String(row.taker_outcome_side || row.outcome || "").trim();
+  const outcome = outcomeRaw ? outcomeRaw.toUpperCase() : "";
 
   const sizeRaw = row.count_fp ?? row.size ?? row.quantity;
   const sizeNum = Number(sizeRaw);
-  const size =
+  const count =
     Number.isFinite(sizeNum) && sizeNum !== 0
       ? sizeNum.toLocaleString("en", { maximumFractionDigits: 2 })
       : sizeRaw != null && sizeRaw !== ""
         ? String(sizeRaw)
         : "";
 
-  const outcomeLabel = outcome ? outcome.toUpperCase() : "contracts";
   const price = sheetTradeAlertPrice(row);
-  const parts = [];
-  if (size) parts.push(size);
-  parts.push(outcomeLabel);
-  if (price) parts.push(`at ${price}`);
-
+  const line = [side, outcome, price, count].filter(Boolean).join(" ");
   const market = String(row.ticker || row.title || row.market || "").trim();
-  return { verb, detail: parts.join(" "), market };
+  return { venue, side, outcome, price, count, line, market };
 }
 
 /**

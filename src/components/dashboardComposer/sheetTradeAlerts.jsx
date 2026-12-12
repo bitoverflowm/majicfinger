@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pause, Play } from "lucide-react";
+import { Pause, Play, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { VenueTag } from "@/components/warRoom/VenueTag";
 import {
   SHEET_TRADE_ALERTS_PAUSE_EVENT,
   SHEET_TRADE_ALERTS_PAUSE_KEY,
@@ -12,9 +13,10 @@ import {
   isSheetTradeAlertSource,
   seedSheetTradeAlertKeys,
   sheetTradeAlertKey,
+  sheetTradeAlertVenue,
 } from "@/components/dashboardComposer/sheetTradeAlertsLogic";
 
-/** Visible window for NEW TRADE alerts; Pause/View still dismiss immediately. */
+/** Visible window for NEW TRADE alerts; Pause/View/Close still dismiss immediately. */
 const TOAST_MS = 5000;
 
 export {
@@ -22,24 +24,42 @@ export {
   SHEET_TRADE_ALERTS_PAUSE_KEY,
   isSheetTradeAlertSource,
   sheetTradeAlertKey,
+  sheetTradeAlertVenue,
 };
 
-function SheetTradeLine({ trade }) {
-  const line = formatSheetTradeAlertLine(trade);
+function SheetTradeLine({ trade, venue }) {
+  const line = formatSheetTradeAlertLine(trade, venue);
+  const tagVenue = line.venue || sheetTradeAlertVenue(venue);
   return (
-    <p className="text-[13.5px] font-semibold leading-snug">
-      <span className={line.verb === "Sold" ? "text-rose-500" : "text-emerald-500"}>{line.verb}</span>{" "}
-      {line.detail}
+    <p className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-semibold leading-snug">
+      {tagVenue ? <VenueTag venue={tagVenue} className="px-1.5 py-0.5 text-[10px]" /> : null}
+      <span className="min-w-0 truncate">
+        {line.side ? (
+          <span className={line.side === "SELL" ? "text-rose-500" : "text-emerald-500"}>{line.side}</span>
+        ) : null}
+        {line.side && (line.outcome || line.price || line.count) ? " " : null}
+        {[line.outcome, line.price, line.count].filter(Boolean).join(" ")}
+      </span>
     </p>
   );
 }
 
-export function SheetTradeToast({ title, trades, onPause, onView }) {
+export function SheetTradeToast({ title, trades, venue, onPause, onView, onClose }) {
   const [first, ...rest] = trades;
   const more = rest.length;
-  const market = formatSheetTradeAlertLine(first).market;
   return (
-    <div className="w-[356px] rounded-xl border border-border bg-background p-3.5 text-foreground shadow-lg">
+    <div className="relative w-[356px] rounded-xl border border-border bg-background p-3.5 pr-9 text-foreground shadow-lg">
+      {onClose ? (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Dismiss alert"
+          title="Dismiss"
+          className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-3.5" aria-hidden />
+        </button>
+      ) : null}
       <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-[#0b7fd4]">
         <span className="relative flex size-2" aria-hidden>
           <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#0d99ff] opacity-75" />
@@ -48,17 +68,17 @@ export function SheetTradeToast({ title, trades, onPause, onView }) {
         <span className="truncate">{more ? `${trades.length} new trades · ${title}` : `New trade · ${title}`}</span>
       </div>
       <div className="mt-2">
-        <SheetTradeLine trade={first} />
-        {market ? <p className="mt-1 truncate text-[12px] text-muted-foreground">{market}</p> : null}
+        <SheetTradeLine trade={first} venue={venue} />
       </div>
       {more ? (
         <ul className="mt-2 space-y-0.5 text-[12px] text-muted-foreground">
           {rest.slice(0, 2).map((trade) => {
-            const line = formatSheetTradeAlertLine(trade);
+            const line = formatSheetTradeAlertLine(trade, venue);
+            const tag = line.venue || sheetTradeAlertVenue(venue);
             return (
-              <li key={sheetTradeAlertKey(trade)} className="truncate">
-                {line.verb} {line.detail}
-                {line.market ? ` · ${line.market}` : ""}
+              <li key={sheetTradeAlertKey(trade)} className="flex min-w-0 items-center gap-1.5 truncate">
+                {tag ? <VenueTag venue={tag} className="px-1 py-px text-[9px]" /> : null}
+                <span className="truncate">{line.line}</span>
               </li>
             );
           })}
@@ -93,11 +113,12 @@ export function SheetTradeToast({ title, trades, onPause, onView }) {
  *   ready: boolean,
  *   sheetId: string,
  *   title: string,
+ *   venue?: string,
  *   viewRef: import("react").RefObject<HTMLElement | null>,
  *   onView: () => void,
  * }} props
  */
-export function useSheetTradeAlerts({ rows, ready, sheetId, title, viewRef, onView }) {
+export function useSheetTradeAlerts({ rows, ready, sheetId, title, venue, viewRef, onView }) {
   const [paused, setPausedState] = useState(false);
   const pausedRef = useRef(false);
   pausedRef.current = paused;
@@ -105,6 +126,8 @@ export function useSheetTradeAlerts({ rows, ready, sheetId, title, viewRef, onVi
   const toastRef = useRef(null);
   const titleRef = useRef(title);
   titleRef.current = title;
+  const venueRef = useRef(venue);
+  venueRef.current = venue;
   const onViewRef = useRef(onView);
   onViewRef.current = onView;
 
@@ -172,7 +195,9 @@ export function useSheetTradeAlerts({ rows, ready, sheetId, title, viewRef, onVi
       (id) => (
         <SheetTradeToast
           title={titleRef.current}
+          venue={venueRef.current}
           trades={trades}
+          onClose={() => toast.dismiss(id)}
           onPause={() => {
             toast.dismiss(id);
             setPaused(true);
