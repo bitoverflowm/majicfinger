@@ -65,9 +65,25 @@ export async function streamRelatedMarketsFromCanvas(canvas, opts = {}) {
   const results = await mapPool(seeds, RELATED_FETCH_CONCURRENCY, async (seed) => {
     const key = relatedMarketSeedKey(seed);
     opts.onResult?.(emptyResult(seed, { status: "loading", key }));
+
+    const emitPartial = (partial, venue) => {
+      opts.onResult?.({
+        key,
+        seed,
+        sameOccurrence: partial.sameOccurrence || [],
+        broader: partial.broader || [],
+        meta: partial.meta || { venue },
+        status: "partial",
+      });
+    };
+
     try {
       if (seed.venue === "kalshi") {
-        const fetched = await fetchKalshiRelatedMarkets({ ...seed, signal });
+        const fetched = await fetchKalshiRelatedMarkets({
+          ...seed,
+          signal,
+          onPartial: (partial) => emitPartial(partial, "kalshi"),
+        });
         const row = {
           key,
           seed,
@@ -83,16 +99,7 @@ export async function streamRelatedMarketsFromCanvas(canvas, opts = {}) {
       const fetched = await fetchPolymarketRelatedMarkets({
         ...seed,
         signal,
-        onPartial: (partial) => {
-          opts.onResult?.({
-            key,
-            seed,
-            sameOccurrence: partial.sameOccurrence || [],
-            broader: partial.broader || [],
-            meta: partial.meta || { venue: "polymarket" },
-            status: "partial",
-          });
-        },
+        onPartial: (partial) => emitPartial(partial, "polymarket"),
       });
       const row = {
         key,
@@ -136,7 +143,12 @@ export async function fetchRelatedMarketsFromCanvas(canvas, opts = {}) {
   return streamRelatedMarketsFromCanvas(canvas, opts);
 }
 
-export { relatedMarketSeedKey } from "@/lib/relatedMarkets/seedIdentity";
+export {
+  relatedMarketSeedKey,
+  relatedSeedSetKey,
+  mergeRelatedPanelRow,
+  retainRelatedResultsForSeeds,
+} from "@/lib/relatedMarkets/seedIdentity";
 export {
   relatedMarketSeedFromBlock,
   listVisibleRelatedMarketSeeds,

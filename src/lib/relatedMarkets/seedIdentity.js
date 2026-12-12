@@ -30,6 +30,88 @@ export function relatedMarketSeedKey(seed) {
 }
 
 /**
+ * Fingerprint for the visible Related-markets seed set.
+ * Stable across canvas context churn when the same markets remain on the tab.
+ * @param {Array<object | null | undefined> | null | undefined} seeds
+ */
+export function relatedSeedSetKey(seeds) {
+  return (Array.isArray(seeds) ? seeds : [])
+    .map((seed) => relatedMarketSeedKey(seed))
+    .filter(Boolean)
+    .join("|");
+}
+
+function rowHasMarkets(row) {
+  return (
+    (Array.isArray(row?.sameOccurrence) && row.sameOccurrence.length > 0) ||
+    (Array.isArray(row?.broader) && row.broader.length > 0)
+  );
+}
+
+/**
+ * Merge an incoming stream/refetch row onto a prior panel row.
+ * Keeps already-shown markets when the incoming row is an empty loading/error overlay.
+ * @param {object | undefined} prior
+ * @param {object} incoming
+ */
+export function mergeRelatedPanelRow(prior, incoming) {
+  if (!incoming?.key) return prior || incoming;
+  if (!prior || prior.key !== incoming.key) return incoming;
+  if (!rowHasMarkets(prior) || rowHasMarkets(incoming)) return incoming;
+
+  const status = String(incoming.status || "");
+  if (status !== "loading" && status !== "pending" && status !== "error" && status !== "retry") {
+    return incoming;
+  }
+
+  return {
+    ...incoming,
+    sameOccurrence: prior.sameOccurrence || [],
+    broader: prior.broader || [],
+    meta: { ...(prior.meta || {}), ...(incoming.meta || {}) },
+    status: status === "loading" || status === "pending" ? "partial" : status,
+  };
+}
+
+/**
+ * Build the next results map for a seed set without wiping rows whose keys still exist.
+ * @param {Map<string, object> | null | undefined} prev
+ * @param {object[]} visible
+ */
+export function retainRelatedResultsForSeeds(prev, visible) {
+  /** @type {Map<string, object>} */
+  const next = new Map();
+  const prior = prev instanceof Map ? prev : new Map();
+  for (const seed of Array.isArray(visible) ? visible : []) {
+    const key = relatedMarketSeedKey(seed);
+    if (!key) continue;
+    const existing = prior.get(key);
+    if (existing) {
+      next.set(key, {
+        ...existing,
+        key,
+        seed,
+        status: rowHasMarkets(existing)
+          ? existing.status === "ready"
+            ? "partial"
+            : existing.status || "partial"
+          : "pending",
+      });
+    } else {
+      next.set(key, {
+        key,
+        seed,
+        sameOccurrence: [],
+        broader: [],
+        meta: { venue: seed.venue },
+        status: "pending",
+      });
+    }
+  }
+  return next;
+}
+
+/**
  * Dedupe seeds by market identity, keeping the highest-ranked entry.
  * @param {Array<{ seed: object, rank: number }>} ranked
  */

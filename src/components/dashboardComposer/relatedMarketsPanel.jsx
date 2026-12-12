@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, GitBranch, Loader2, RefreshCw } from "lucide-react";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,10 @@ import {
   fetchRelatedMarketsForVenue,
   groupRelatedMarkets,
   listVisibleRelatedMarketSeeds,
+  mergeRelatedPanelRow,
   relatedMarketSeedKey,
+  relatedSeedSetKey,
+  retainRelatedResultsForSeeds,
   streamRelatedMarketsFromCanvas,
 } from "@/lib/relatedMarkets";
 import { isPolymarketTimeoutError } from "@/lib/relatedMarkets/polymarketRelated";
@@ -193,6 +196,22 @@ function seedHeading(seed) {
   ).trim();
 }
 
+function SkeletonRows({ count = 3 }) {
+  return (
+    <ul className="grid min-w-0 gap-1" aria-hidden>
+      {Array.from({ length: count }, (_, index) => (
+        <li
+          key={index}
+          className="min-w-0 rounded border border-border/40 bg-muted/30 px-2 py-1.5"
+        >
+          <div className="h-3 w-3/4 max-w-[12rem] animate-pulse rounded bg-muted-foreground/15" />
+          <div className="mt-1.5 h-2.5 w-1/2 max-w-[8rem] animate-pulse rounded bg-muted-foreground/10" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function SeedRelatedCard({ venue, row, onRetrySeed }) {
   const seed = row?.seed;
   const title = seedHeading(seed);
@@ -206,6 +225,12 @@ function SeedRelatedCard({ venue, row, onRetrySeed }) {
   const hasMarkets =
     (Array.isArray(row?.sameOccurrence) && row.sameOccurrence.length > 0) ||
     (Array.isArray(row?.broader) && row.broader.length > 0);
+  const showSkeleton = (pending || partial) && !hasMarkets;
+  const waitingBroader =
+    partial &&
+    Array.isArray(row?.sameOccurrence) &&
+    row.sameOccurrence.length > 0 &&
+    !(Array.isArray(row?.broader) && row.broader.length > 0);
 
   return (
     <article className="min-w-0 rounded-md border border-border/70 bg-muted/10 px-2 py-2">
@@ -224,8 +249,17 @@ function SeedRelatedCard({ venue, row, onRetrySeed }) {
           <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden />
         ) : null}
       </header>
-      {pending && !hasMarkets ? (
-        <p className={MUTED}>Loading related markets…</p>
+      {showSkeleton ? (
+        <div className="grid min-w-0 gap-2.5">
+          <section className="grid min-w-0 gap-1">
+            <h3 className={SECTION_LABEL}>Same occurrence</h3>
+            <SkeletonRows count={3} />
+          </section>
+          <section className="grid min-w-0 gap-1">
+            <h3 className={SECTION_LABEL}>Broader</h3>
+            <SkeletonRows count={2} />
+          </section>
+        </div>
       ) : (
         <>
           {retry ? (
@@ -254,8 +288,11 @@ function SeedRelatedCard({ venue, row, onRetrySeed }) {
               Could not resolve a parent Polymarket event from this market’s saved event id or Gamma slug.
             </p>
           ) : null}
-          {partial && hasMarkets ? (
+          {partial && hasMarkets && venue === "polymarket" && row.meta?.parentOnly ? (
             <p className={cn(MUTED, "mb-2")}>Parent markets loaded — checking sibling events…</p>
+          ) : null}
+          {waitingBroader && venue === "kalshi" ? (
+            <p className={cn(MUTED, "mb-2")}>Same occurrence loaded — checking broader series…</p>
           ) : null}
           {row.meta?.siblingsFailed ? (
             <p className={cn(MUTED, "mb-2")}>Sibling events failed; showing parent event markets.</p>
@@ -273,16 +310,23 @@ function SeedRelatedCard({ venue, row, onRetrySeed }) {
                   : "No sibling Polymarket markets for this event yet."
               }
             />
-            <RelatedList
-              title="Broader"
-              markets={row.broader}
-              venue={venue}
-              empty={
-                venue === "kalshi"
-                  ? "No other open events in this series."
-                  : "No other open events in this series."
-              }
-            />
+            {waitingBroader && !(Array.isArray(row?.broader) && row.broader.length) ? (
+              <section className="grid min-w-0 gap-1">
+                <h3 className={SECTION_LABEL}>Broader</h3>
+                <SkeletonRows count={2} />
+              </section>
+            ) : (
+              <RelatedList
+                title="Broader"
+                markets={row.broader}
+                venue={venue}
+                empty={
+                  venue === "kalshi"
+                    ? "No other open events in this series."
+                    : "No other open events in this series."
+                }
+              />
+            )}
           </div>
         </>
       )}
@@ -316,6 +360,8 @@ function VenuePane({ venue, rows, emptyMessage, onRetrySeed }) {
  */
 export function RelatedMarketsPanel({ className, embedded = false }) {
   const canvas = useWorkspaceCanvas();
+  const canvasRef = useRef(canvas);
+  canvasRef.current = canvas;
   const [venueTab, setVenueTab] = useState("kalshi");
   const [loading, setLoading] = useState(false);
   const [seeds, setSeeds] = useState([]);
@@ -323,65 +369,44 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
   const [error, setError] = useState("");
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  const selectionKey = useMemo(() => {
-    const blocks = Array.isArray(canvas?.blocks) ? canvas.blocks : [];
-    const ids = blocks
-      .map((block) => {
-        const pull = block?.pull || {};
-        return [
-          block?.id,
-          pull.ticker,
-          pull.conditionId,
-          pull.eventTicker,
-          pull.slug,
-          block?.enrichment?.operation,
-        ].join(":");
-      })
-      .join("|");
-    return `${canvas?.selectedId || ""}::${ids}`;
+  // Fingerprint seed identity only — ignore canvas context churn (realtime ticks, enrichment, etc.).
+  const seedSetKey = useMemo(() => {
+    if (!canvas) return "";
+    return relatedSeedSetKey(listVisibleRelatedMarketSeeds(canvas));
+  }, [canvas]);
+
+  const selectedVenueHint = useMemo(() => {
+    const selected = (canvas?.blocks || []).find((b) => b?.id === canvas?.selectedId);
+    return String(selected?.pull?.venue || selected?.integrationId || "").toLowerCase();
   }, [canvas?.blocks, canvas?.selectedId]);
 
   useEffect(() => {
-    if (!canvas) {
+    const polyCount = seeds.filter((s) => s.venue === "polymarket").length;
+    const kalshiCount = seeds.filter((s) => s.venue === "kalshi").length;
+    if (selectedVenueHint.includes("poly") && polyCount) setVenueTab("polymarket");
+    else if (selectedVenueHint.includes("kalshi") && kalshiCount) setVenueTab("kalshi");
+    else if (!kalshiCount && polyCount) setVenueTab("polymarket");
+    else if (kalshiCount) setVenueTab("kalshi");
+  }, [selectedVenueHint, seeds]);
+
+  useEffect(() => {
+    const canvasNow = canvasRef.current;
+    if (!canvasNow) {
       setSeeds([]);
       setResultsByKey(new Map());
       setError("Open a dashboard with market sheets to load related markets.");
       return undefined;
     }
 
-    const visible = listVisibleRelatedMarketSeeds(canvas);
-    const pending = new Map(
-      visible.map((seed) => {
-        const key = relatedMarketSeedKey(seed);
-        return [
-          key,
-          {
-            key,
-            seed,
-            sameOccurrence: [],
-            broader: [],
-            meta: { venue: seed.venue },
-            status: "pending",
-          },
-        ];
-      }),
-    );
+    const visible = listVisibleRelatedMarketSeeds(canvasNow);
     setSeeds(visible);
-    setResultsByKey(pending);
+    // Keep already-shown rows for seeds that still exist; only new keys start pending.
+    setResultsByKey((prev) => retainRelatedResultsForSeeds(prev, visible));
     setError("");
     setLoading(true);
 
-    const selected = (canvas.blocks || []).find((b) => b?.id === canvas.selectedId);
-    const family = String(selected?.pull?.venue || selected?.integrationId || "").toLowerCase();
-    const polyCount = visible.filter((s) => s.venue === "polymarket").length;
-    const kalshiCount = visible.filter((s) => s.venue === "kalshi").length;
-    if (family.includes("poly") && polyCount) setVenueTab("polymarket");
-    else if (family.includes("kalshi") && kalshiCount) setVenueTab("kalshi");
-    else if (!kalshiCount && polyCount) setVenueTab("polymarket");
-    else if (kalshiCount) setVenueTab("kalshi");
-
     const abort = new AbortController();
-    streamRelatedMarketsFromCanvas(canvas, {
+    streamRelatedMarketsFromCanvas(canvasNow, {
       signal: abort.signal,
       onSeeds: (nextSeeds) => {
         if (abort.signal.aborted) return;
@@ -391,7 +416,7 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
         if (abort.signal.aborted || !row?.key) return;
         setResultsByKey((prev) => {
           const next = new Map(prev);
-          next.set(row.key, row);
+          next.set(row.key, mergeRelatedPanelRow(prev.get(row.key), row));
           return next;
         });
       },
@@ -405,7 +430,8 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
       });
 
     return () => abort.abort();
-  }, [canvas, selectionKey, reloadNonce]);
+    // seedSetKey (not canvas) — refetch only when visible market identities change or user refreshes.
+  }, [seedSetKey, reloadNonce]);
 
   const orderedResults = useMemo(() => {
     return seeds.map((seed) => {
@@ -436,17 +462,19 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
     if (!key) return;
     setResultsByKey((prev) => {
       const next = new Map(prev);
-      const prior = next.get(key);
-      next.set(key, {
+      next.set(
         key,
-        seed,
-        sameOccurrence: prior?.sameOccurrence || [],
-        broader: prior?.broader || [],
-        meta: prior?.meta || { venue: "polymarket" },
-        status: "loading",
-        error: "",
-        retryable: false,
-      });
+        mergeRelatedPanelRow(prev.get(key), {
+          key,
+          seed,
+          sameOccurrence: [],
+          broader: [],
+          meta: { venue: "polymarket" },
+          status: "loading",
+          error: "",
+          retryable: false,
+        }),
+      );
       return next;
     });
     try {
@@ -455,14 +483,17 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
         onPartial: (partial) => {
           setResultsByKey((prev) => {
             const next = new Map(prev);
-            next.set(key, {
+            next.set(
               key,
-              seed,
-              sameOccurrence: partial.sameOccurrence || [],
-              broader: partial.broader || [],
-              meta: partial.meta || { venue: "polymarket" },
-              status: "partial",
-            });
+              mergeRelatedPanelRow(prev.get(key), {
+                key,
+                seed,
+                sameOccurrence: partial.sameOccurrence || [],
+                broader: partial.broader || [],
+                meta: partial.meta || { venue: "polymarket" },
+                status: "partial",
+              }),
+            );
             return next;
           });
         },
@@ -483,17 +514,19 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
       const timeout = isPolymarketTimeoutError(err);
       setResultsByKey((prev) => {
         const next = new Map(prev);
-        const prior = next.get(key);
-        next.set(key, {
+        next.set(
           key,
-          seed,
-          sameOccurrence: prior?.sameOccurrence || [],
-          broader: prior?.broader || [],
-          meta: prior?.meta || { venue: "polymarket" },
-          status: timeout ? "retry" : "error",
-          error: err instanceof Error ? err.message : String(err),
-          retryable: timeout,
-        });
+          mergeRelatedPanelRow(prev.get(key), {
+            key,
+            seed,
+            sameOccurrence: [],
+            broader: [],
+            meta: { venue: "polymarket" },
+            status: timeout ? "retry" : "error",
+            error: err instanceof Error ? err.message : String(err),
+            retryable: timeout,
+          }),
+        );
         return next;
       });
     }

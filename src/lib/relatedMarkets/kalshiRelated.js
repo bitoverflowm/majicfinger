@@ -223,6 +223,7 @@ export async function resolveKalshiRelatedSeed(seed) {
  *   eventTicker?: string,
  *   seriesTicker?: string,
  *   signal?: AbortSignal,
+ *   onPartial?: (partial: object) => void,
  * }} seed
  * @returns {Promise<{ sameOccurrence: object[], broader: object[], meta: object }>}
  */
@@ -230,6 +231,7 @@ export async function fetchKalshiRelatedMarkets(seed) {
   const resolved = await resolveKalshiRelatedSeed(seed);
   const { marketTicker, eventTicker, seriesTicker } = resolved;
   const signal = seed?.signal;
+  const onPartial = typeof seed?.onPartial === "function" ? seed.onPartial : null;
 
   let milestones = [];
   try {
@@ -282,6 +284,24 @@ export async function fetchKalshiRelatedMarkets(seed) {
     milestone,
     seriesTicker || String(seedEvent?.series_ticker || ""),
   );
+
+  // Same-occurrence first — render immediately while broader series loads.
+  onPartial?.({
+    sameOccurrence,
+    broader: [],
+    meta: {
+      venue: "kalshi",
+      eventTicker,
+      seriesTicker: broaderSeries || seriesTicker,
+      marketTicker,
+      milestoneType: milestone ? String(milestone.type || "") : "",
+      occurrenceEventCount: occurrenceTickers.length,
+      sameOccurrenceTotal: sameAll.length,
+      sameOccurrenceTruncated: sameAll.length > sameOccurrence.length,
+      sameOnly: true,
+    },
+  });
+
   let broader = [];
   if (broaderSeries) {
     const qs = new URLSearchParams({

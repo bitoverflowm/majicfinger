@@ -16,7 +16,13 @@ import {
   polymarketEventsLookSameOccurrence,
   unwrapSkipFlatten,
 } from "./polymarketRelated.js";
-import { collapseSeedsByIdentity, relatedMarketSeedKey } from "./seedIdentity.js";
+import {
+  collapseSeedsByIdentity,
+  mergeRelatedPanelRow,
+  relatedMarketSeedKey,
+  relatedSeedSetKey,
+  retainRelatedResultsForSeeds,
+} from "./seedIdentity.js";
 import {
   groupRelatedMarkets,
   groupKalshiRelatedMarkets,
@@ -94,6 +100,57 @@ assert.equal(
   relatedMarketSeedKey({ venue: "polymarket", slug: "heat-vs-pacers", conditionId: "0xabc" }),
   "polymarket:0xabc",
 );
+
+assert.equal(
+  relatedSeedSetKey([
+    { venue: "kalshi", kalshiTicker: "KXNFLGAME-26DEC10MINNE-MIN" },
+    { venue: "polymarket", conditionId: "0xabc" },
+  ]),
+  "kalshi:KXNFLGAME-26DEC10MINNE-MIN|polymarket:0xabc",
+);
+
+{
+  const prior = {
+    key: "kalshi:KX",
+    seed: { venue: "kalshi", kalshiTicker: "KX" },
+    sameOccurrence: [{ id: "a", venue: "kalshi" }],
+    broader: [{ id: "b", venue: "kalshi" }],
+    meta: { venue: "kalshi" },
+    status: "ready",
+  };
+  const wiped = mergeRelatedPanelRow(prior, {
+    key: "kalshi:KX",
+    seed: prior.seed,
+    sameOccurrence: [],
+    broader: [],
+    meta: { venue: "kalshi" },
+    status: "loading",
+  });
+  assert.equal(wiped.status, "partial");
+  assert.equal(wiped.sameOccurrence.length, 1);
+  assert.equal(wiped.broader.length, 1);
+
+  const richer = mergeRelatedPanelRow(prior, {
+    key: "kalshi:KX",
+    seed: prior.seed,
+    sameOccurrence: [{ id: "a" }, { id: "c" }],
+    broader: [],
+    meta: { venue: "kalshi", sameOnly: true },
+    status: "partial",
+  });
+  assert.equal(richer.sameOccurrence.length, 2);
+  assert.equal(richer.status, "partial");
+
+  const retained = retainRelatedResultsForSeeds(
+    new Map([["kalshi:KX", prior], ["kalshi:GONE", { key: "kalshi:GONE", sameOccurrence: [{ id: "z" }] }]]),
+    [{ venue: "kalshi", kalshiTicker: "KX" }, { venue: "kalshi", kalshiTicker: "NEW" }],
+  );
+  assert.equal(retained.has("kalshi:KX"), true);
+  assert.equal(retained.get("kalshi:KX").sameOccurrence.length, 1);
+  assert.equal(retained.get("kalshi:KX").status, "partial");
+  assert.equal(retained.has("kalshi:GONE"), false);
+  assert.equal(retained.get("kalshi:NEW").status, "pending");
+}
 
 const collapsed = collapseSeedsByIdentity([
   {
