@@ -21,7 +21,11 @@ import { WORKSPACE_PROJECT_PARAM, WorkspaceProjectProvider } from "@/components/
 import { userSwrFetcher } from "@/lib/hooks"
 import { rememberTerminalRequest } from "@/lib/terminalRequest"
 import { AuthenticatedJourneyInit } from "@/components/analytics/AuthenticatedJourneyInit"
-import { readShellSurfaceParam, SHELL_SURFACES } from "@/lib/projectsShellLaunch"
+import {
+  peekShellCuratedConnectBoot,
+  readShellSurfaceParam,
+  SHELL_SURFACES,
+} from "@/lib/projectsShellLaunch"
 import { ShellKalshiCompareBoot } from "@/components/projects/shellKalshiCompareBoot"
 
 if (typeof window !== "undefined") preloadDashboardViews()
@@ -38,8 +42,15 @@ function shellInitialSettings(surface) {
     if (surface === SHELL_SURFACES.integrations) {
         return { viewing: "integrations" }
     }
-    if (surface === SHELL_SURFACES.historical || surface === SHELL_SURFACES.present) {
-        return { viewing: "welcome", landingDemoSurface: surface }
+    // Prefer URL surface; fall back to remount-safe session boot (Present / Historical).
+    const curatedSurface =
+        surface === SHELL_SURFACES.historical || surface === SHELL_SURFACES.present
+            ? surface
+            : typeof window !== "undefined"
+              ? peekShellCuratedConnectBoot()
+              : null
+    if (curatedSurface === SHELL_SURFACES.historical || curatedSurface === SHELL_SURFACES.present) {
+        return { viewing: "welcome", landingDemoSurface: curatedSurface }
     }
     if (surface === SHELL_SURFACES.markets || surface === SHELL_SURFACES.holders) {
         return { viewing: "welcome", landingDemoSurface: surface }

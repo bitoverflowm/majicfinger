@@ -43,6 +43,10 @@ import { cn } from "@/lib/utils";
 import {
   KalshiVsPolymarketFastTrackDialog,
 } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
+import {
+  consumeShellCuratedConnectBoot,
+  peekShellCuratedConnectBoot,
+} from "@/lib/projectsShellLaunch";
 
 const loadBuildWorkspace = () => import("@/components/dashboardComposer/integrationBuildWorkspace");
 
@@ -1112,13 +1116,22 @@ export function IntegrationConnectProvider({ children, inlineStart = false, inli
     const recipeId = url.searchParams.get("recipe");
     const integrationId = url.searchParams.get("integration");
     const surface = url.searchParams.get("surface");
+    const bootSurface = peekShellCuratedConnectBoot();
     const openConnect = url.searchParams.get("connect") === "1";
-    const openCurated = surface === "historical" || surface === "present";
+    // Session boot survives Strict Mode / ProjectMount remount after URL surface was stripped.
+    const openCurated =
+      surface === "historical" ||
+      surface === "present" ||
+      bootSurface === "historical" ||
+      bootSurface === "present";
     if (!recipeId && !integrationId && !openCurated && !openConnect) return;
     url.searchParams.delete("recipe");
     url.searchParams.delete("integration");
     url.searchParams.delete("connect");
-    if (openCurated) url.searchParams.delete("surface");
+    // Strip surface from the URL for cleanliness, but keep session boot until Connect closes.
+    if (surface === "historical" || surface === "present") {
+      url.searchParams.delete("surface");
+    }
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
     if (recipeId && RECIPE_VIEWS[recipeId]) {
       requestLandingDemoRecipe(recipeId);
@@ -1141,7 +1154,11 @@ export function IntegrationConnectProvider({ children, inlineStart = false, inli
 
   const onDialogOpenChange = useCallback((next) => {
     setOpen(next);
-    if (!next) setArrival(null);
+    if (!next) {
+      setArrival(null);
+      // Drop remount-safe Present/Historical boot only after the user dismisses Connect.
+      consumeShellCuratedConnectBoot();
+    }
   }, []);
 
   const value = useMemo(
@@ -1152,6 +1169,7 @@ export function IntegrationConnectProvider({ children, inlineStart = false, inli
         setInlineOpen(false);
         setCompareOpen(false);
         setArrival(null);
+        consumeShellCuratedConnectBoot();
       },
       openKalshiVsPolymarketFastTrack: () => setCompareOpen(true),
       inlineOpen,
