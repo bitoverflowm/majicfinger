@@ -3217,7 +3217,22 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     );
     setSortKeys([]);
     setRowLimit("");
-    setLivePicks([]);
+    // Related click arms a durable seed. Wiping picks here after take() used to leave
+    // RelatedMarketStatsPane on an empty skeleton even when markets/get returned 200
+    // (Strict Mode / table-load re-run). Keep Related picks + fetch gate when the
+    // active seed still matches this markets table; the seed effect below re-applies
+    // if picks are still empty.
+    const relatedSeed = peekRelatedConnectSeed();
+    const relatedMarketsTable =
+      relatedSeed &&
+      relatedSeed.integrationId === integrationId &&
+      relatedSeed.pick &&
+      ((integrationId === "kalshiLive" && tableId === "markets") ||
+        (integrationId === "polymarket" && tableId === (source?.defaultTable || "getMarkets")));
+    if (!relatedMarketsTable) {
+      setLivePicks([]);
+      liveFetchRef.current = new Set();
+    }
     setDirectQuery(defaultKalshiLiveDirectQuery(tableId));
     setDirectPreview({ status: "idle", rows: [], error: "", ticker: "", events: [] });
     setPolymarketDirected({ status: "idle", rows: [], error: "" });
@@ -3227,7 +3242,6 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     setEventCandleMarkets({});
     eventCandleLoadsRef.current = new Set();
     setLiveScan({ status: "idle", rows: [], error: "", exhausted: true, truncated: false });
-    liveFetchRef.current = new Set();
     setPreviewRefreshing(false);
     usingFilteredSample.current = false;
     setUniverse(null);
@@ -4068,15 +4082,17 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   }
 
   // Related markets panel → single-venue Connect: apply armed live pick after table reset.
+  // Declared after the table-load effect so it re-runs in the same commit and restores
+  // picks after `setLivePicks([])` (including React Strict Mode's double invoke).
+  // `takeRelatedConnectSeed` keeps an `active` copy until dialog clear — taking once
+  // must not leave RelatedMarketStatsPane on a permanent empty skeleton.
   useEffect(() => {
-    const pending = peekRelatedConnectSeed();
-    if (!pending || pending.integrationId !== integrationId || !pending.pick) return;
+    const seed = takeRelatedConnectSeed();
+    if (!seed || seed.integrationId !== integrationId || !seed.pick) return;
     const marketTable =
       (integrationId === "kalshiLive" && tableId === "markets") ||
       (integrationId === "polymarket" && tableId === (source?.defaultTable || "getMarkets"));
     if (!marketTable) return;
-    const seed = takeRelatedConnectSeed();
-    if (!seed?.pick) return;
     if (seed.relatedFlow !== false) setRelatedMarketFlow(true);
     if (integrationId === "kalshiLive") {
       addLivePick(seed.pick);

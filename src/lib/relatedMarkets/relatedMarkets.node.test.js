@@ -377,7 +377,12 @@ assert.equal(isPolymarketTimeoutError(new Error("boom")), false);
   assert.equal(peekRelatedConnectSeed()?.integrationId, "kalshiLive");
   assert.equal(peekRelatedConnectSeed()?.relatedFlow, true);
   assert.equal(takeRelatedConnectSeed()?.pick?.ticker, "KXTEST");
+  // Active seed survives take so table-load Strict Mode re-runs can re-apply the pick.
+  assert.equal(takeRelatedConnectSeed()?.pick?.ticker, "KXTEST");
+  assert.equal(peekRelatedConnectSeed()?.pick?.ticker, "KXTEST");
+  clearRelatedConnectSeed();
   assert.equal(takeRelatedConnectSeed(), null);
+  assert.equal(peekRelatedConnectSeed(), null);
 }
 
 {

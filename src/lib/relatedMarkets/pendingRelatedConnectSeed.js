@@ -1,11 +1,18 @@
 /**
  * Related panel → single-venue Integration Connect build handoff.
- * Arms a live pick; IntegrationBuildWorkspace takes it once on mount.
+ * Arms a live pick; IntegrationBuildWorkspace claims it on the markets table.
  * `relatedFlow` skips Connect search and lands on MatchStep-style stats.
+ *
+ * `pending` is the one-shot handoff. `active` survives `take` / React Strict Mode
+ * effect re-runs so the table-load wipe (`setLivePicks([])`) can re-apply the
+ * same Related pick instead of leaving RelatedMarketStatsPane on an empty skeleton.
  */
 
 /** @type {{ integrationId: string, pick: Record<string, unknown>, relatedFlow: boolean } | null} */
 let pending = null;
+
+/** @type {{ integrationId: string, pick: Record<string, unknown>, relatedFlow: boolean } | null} */
+let active = null;
 
 /**
  * @param {{ integrationId?: string, pick?: Record<string, unknown>, relatedFlow?: boolean } | null | undefined} seed
@@ -17,18 +24,26 @@ export function armRelatedConnectSeed(seed) {
     integrationId && pick
       ? { integrationId, pick, relatedFlow: seed?.relatedFlow !== false }
       : null;
+  active = pending;
 }
 
 export function peekRelatedConnectSeed() {
-  return pending;
+  return pending || active;
 }
 
+/**
+ * Claim the armed Related pick for Connect. Clears `pending` but keeps `active`
+ * until `clearRelatedConnectSeed` so table-load effect re-runs can re-apply it.
+ */
 export function takeRelatedConnectSeed() {
-  const next = pending;
-  pending = null;
-  return next;
+  if (pending) {
+    active = pending;
+    pending = null;
+  }
+  return active;
 }
 
 export function clearRelatedConnectSeed() {
   pending = null;
+  active = null;
 }
