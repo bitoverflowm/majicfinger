@@ -2809,6 +2809,14 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   const [functionHelp, setFunctionHelp] = useState(false);
   const [visibleCount, setVisibleCount] = useState(0);
   const [livePicks, setLivePicks] = useState([]);
+  // Fall back to the durable module seed when livePicks was wiped — stats pane must
+  // still receive a pick so CrossVenueMarketSummaryCard can render.
+  const relatedSeedPick = peekRelatedConnectSeed();
+  const relatedStatsPick =
+    livePicks.find((item) => item?.kind === "market") ||
+    livePicks[0] ||
+    (relatedSeedPick?.integrationId === integrationId ? relatedSeedPick.pick : null) ||
+    null;
   const [seriesCategoryState, setSeriesCategoryState] = useState({ status: "idle", categories: [] });
   const [directQuery, setDirectQuery] = useState(() => defaultKalshiLiveDirectQuery("trades"));
   const [directPreview, setDirectPreview] = useState({ status: "idle", rows: [], error: "", ticker: "" });
@@ -4033,9 +4041,17 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   }, [liveMarketSearch, liveNarrowing, previewRefreshNonce, integrationId, tableId]);
 
   function addLivePick(pick) {
-    if (!pick?.id || liveFetchRef.current.has(pick.id)) return;
+    if (!pick?.id) return;
+    // Always re-insert the pick into state before the fetch gate. Related flow can
+    // lose the row while liveFetchRef still holds the id (table-load Strict Mode /
+    // wipe races) — gating first left RelatedMarketStatsPane on a null-pick skeleton.
+    setLivePicks((prev) =>
+      prev.some((item) => item.id === pick.id)
+        ? prev
+        : [...prev, { ...pick, status: "loading", rows: [], error: "" }],
+    );
+    if (liveFetchRef.current.has(pick.id)) return;
     liveFetchRef.current.add(pick.id);
-    setLivePicks((prev) => (prev.some((item) => item.id === pick.id) ? prev : [...prev, { ...pick, status: "loading", rows: [], error: "" }]));
     const load =
       pick.kind === "market"
         ? loadKalshiLiveMarketByTicker(pick.ticker).then((row) => (row ? [row] : []))
@@ -4046,27 +4062,30 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     load
       .then((rows) => {
         const ready = Array.isArray(rows) ? rows : [];
-        setLivePicks((list) =>
-          list.map((item) =>
-            item.id === pick.id
-              ? {
-                  ...item,
-                  status: ready.length ? "ready" : "error",
-                  rows: ready,
-                  error: ready.length ? "" : "No markets returned",
-                }
-              : item,
-          ),
-        );
+        setLivePicks((list) => {
+          const found = list.some((item) => item.id === pick.id);
+          const nextItem = {
+            ...pick,
+            status: ready.length ? "ready" : "error",
+            rows: ready,
+            error: ready.length ? "" : "No markets returned",
+          };
+          if (!found) return [...list, nextItem];
+          return list.map((item) => (item.id === pick.id ? { ...item, ...nextItem } : item));
+        });
       })
       .catch((err) => {
-        setLivePicks((list) =>
-          list.map((item) =>
-            item.id === pick.id
-              ? { ...item, status: "error", rows: [], error: err instanceof Error ? err.message : "Market request failed" }
-              : item,
-          ),
-        );
+        setLivePicks((list) => {
+          const found = list.some((item) => item.id === pick.id);
+          const nextItem = {
+            ...pick,
+            status: "error",
+            rows: [],
+            error: err instanceof Error ? err.message : "Market request failed",
+          };
+          if (!found) return [...list, nextItem];
+          return list.map((item) => (item.id === pick.id ? { ...item, ...nextItem } : item));
+        });
       });
   }
 
@@ -4086,6 +4105,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   // picks after `setLivePicks([])` (including React Strict Mode's double invoke).
   // `takeRelatedConnectSeed` keeps an `active` copy until dialog clear — taking once
   // must not leave RelatedMarketStatsPane on a permanent empty skeleton.
+  // Also re-run when livePicks is emptied so a wipe cannot stick the stats pane on null pick.
   useEffect(() => {
     const seed = takeRelatedConnectSeed();
     if (!seed || seed.integrationId !== integrationId || !seed.pick) return;
@@ -4103,7 +4123,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         prev.some((item) => item.id === seed.pick.id) ? prev : [...prev, seed.pick],
       );
     }
-  }, [integrationId, tableId, source?.defaultTable]);
+  }, [integrationId, tableId, source?.defaultTable, livePicks.length]);
 
   function addDirectPick(pick) {
     const forecastPick = tableId === "event_forecast" && (pick?.kind === "event" || pick?.kind === "series");
@@ -11880,7 +11900,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             <div className="mx-auto flex h-full max-w-xl flex-col justify-start pt-2">
               <RelatedMarketStatsPane
                 venue={liveMarketSearch ? "kalshi" : "polymarket"}
-                pick={livePicks.find((item) => item?.kind === "market") || livePicks[0] || null}
+                pick={relatedStatsPick}
               />
             </div>
           ) : showSummarizeExplainer ? (

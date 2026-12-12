@@ -21,6 +21,14 @@ import { cn } from "@/lib/utils";
 const KALSHI_GREEN = "#28CC95";
 const POLYMARKET_BLUE = "#2E5CFF";
 
+function summaryFromSeed(venue, seed) {
+  if (!seed) return null;
+  return crossVenueSummaryMarketFromParts({
+    venue,
+    ...(venue === "kalshi" ? { kalshiMeta: seed } : { polyPick: seed }),
+  });
+}
+
 /**
  * @param {{
  *   venue: "kalshi" | "polymarket",
@@ -32,10 +40,11 @@ const POLYMARKET_BLUE = "#2E5CFF";
 export function RelatedMarketStatsPane({ venue, pick, className, compact = false }) {
   const seedKey = useMemo(() => relatedStatsSeedKey(venue, pick), [pick, venue]);
   const seed = useMemo(() => relatedStatsSeedFromPick(venue, pick), [pick, venue]);
+  // Derive a card immediately from the pick so a late-arriving pick never paints the
+  // empty-skeleton branch while resolve is in flight (useState init alone misses that).
+  const seedMarket = useMemo(() => summaryFromSeed(venue, seed), [seed, venue]);
 
-  const [summaryMarket, setSummaryMarket] = useState(() =>
-    seed ? crossVenueSummaryMarketFromParts({ venue, ...(venue === "kalshi" ? { kalshiMeta: seed } : { polyPick: seed }) }) : null,
-  );
+  const [summaryMarket, setSummaryMarket] = useState(() => seedMarket);
   const [live, setLive] = useState(false);
   const [loading, setLoading] = useState(Boolean(seed));
 
@@ -47,8 +56,6 @@ export function RelatedMarketStatsPane({ venue, pick, className, compact = false
       return undefined;
     }
 
-    // Rebuild from current pick inside the effect so status/rows can hydrate the
-    // card without changing seedKey / aborting a successful resolve.
     const current = relatedStatsSeedFromPick(venue, pick);
     if (!current) {
       setSummaryMarket(null);
@@ -57,10 +64,7 @@ export function RelatedMarketStatsPane({ venue, pick, className, compact = false
       return undefined;
     }
 
-    const base = crossVenueSummaryMarketFromParts({
-      venue,
-      ...(venue === "kalshi" ? { kalshiMeta: current } : { polyPick: current }),
-    });
+    const base = summaryFromSeed(venue, current);
     setSummaryMarket(base);
     setLive(false);
     setLoading(true);
@@ -76,9 +80,6 @@ export function RelatedMarketStatsPane({ venue, pick, className, compact = false
       } catch (err) {
         if (err?.name === "AbortError" || cancelled) return;
       } finally {
-        // Always clear for this run when it is still the active one. Aborted
-        // runs must not leave the pane stuck on skeleton after a 200 that
-        // lost the race to addLivePick's pick update.
         if (!cancelled) setLoading(false);
       }
     })();
@@ -87,12 +88,9 @@ export function RelatedMarketStatsPane({ venue, pick, className, compact = false
       cancelled = true;
       ac.abort();
     };
-    // seedKey is the stable identity; pick is read for latest rows hydration.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: ignore status/rows identity churn
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seedKey is the stable identity
   }, [seedKey, venue]);
 
-  // When Connect finishes loading the market row, merge stats without restarting
-  // the resolve (seedKey unchanged) so the card fills even if resolve was aborted.
   const readyRowSig =
     pick?.status === "ready" && Array.isArray(pick.rows) && pick.rows[0] && typeof pick.rows[0] === "object"
       ? String(pick.rows[0].ticker || pick.rows[0].conditionId || pick.rows[0].last_price_dollars || "ready")
@@ -102,18 +100,16 @@ export function RelatedMarketStatsPane({ venue, pick, className, compact = false
     if (!seedKey || !readyRowSig) return;
     const hydrated = relatedStatsSeedFromPick(venue, pick);
     if (!hydrated) return;
-    setSummaryMarket(
-      crossVenueSummaryMarketFromParts({
-        venue,
-        ...(venue === "kalshi" ? { kalshiMeta: hydrated } : { polyPick: hydrated }),
-      }),
-    );
+    setSummaryMarket(summaryFromSeed(venue, hydrated));
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- readyRowSig captures row identity
   }, [seedKey, venue, readyRowSig]);
 
   const accent = venue === "kalshi" ? KALSHI_GREEN : POLYMARKET_BLUE;
   const label = venue === "kalshi" ? "Kalshi selection" : "Polymarket selection";
+  // Prefer resolved/hydrated market; fall back to seed-derived card so we never show
+  // the empty skeleton while a Related pick is present.
+  const displayMarket = summaryMarket || seedMarket;
 
   return (
     <section
@@ -126,9 +122,9 @@ export function RelatedMarketStatsPane({ venue, pick, className, compact = false
       <p className="px-4 pt-3 text-[10px] font-semibold uppercase tracking-wide" style={{ color: accent }}>
         {label}
       </p>
-      {summaryMarket ? (
+      {displayMarket ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <CrossVenueMarketSummaryCard market={summaryMarket} live={live} bare />
+          <CrossVenueMarketSummaryCard market={displayMarket} live={live} bare />
           {loading ? (
             <div className="grid grid-cols-2 gap-2 px-3 pb-3" aria-hidden>
               <Skeleton className="h-14 rounded-lg" />
