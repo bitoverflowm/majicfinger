@@ -89,7 +89,7 @@ assert.equal(kalshiRow.label, "KXNFLGAME · Game");
 assert.equal(kalshiRow.venue, "kalshi");
 assert.equal(kalshiRow.yesSubtitle, "Minnesota wins");
 assert.equal(kalshiRow.yesPrice, 0.42);
-assert.equal(kalshiRow.noPrice, 0.58);
+assert.ok(Math.abs(kalshiRow.noPrice - 0.58) < 1e-9);
 assert.ok(kalshiRow.icon);
 
 const polyRow = normalizePolymarketRelatedMarket(
