@@ -70,7 +70,6 @@ const STEPS = [
   { id: "match", label: "Match" },
   { id: "rules", label: "Rules" },
   { id: "pull", label: "Pull" },
-  { id: "place", label: "Place" },
 ];
 
 const DISCLAIMER = "Jarvis can make mistakes. Always check resolution rules before trading";
@@ -221,7 +220,7 @@ function asPolyDemoMarket(market) {
   };
 }
 
-/** Subtle MagicUI-style progress bar keyed to wizard step (Explore → Place). */
+/** Subtle MagicUI-style progress bar keyed to wizard step (Explore → Pull). */
 function StepProgress({ step }) {
   const index = Math.max(0, STEPS.findIndex((row) => row.id === step));
   const progress = STEPS.length <= 1 ? 1 : (index + 1) / STEPS.length;
@@ -1009,32 +1008,6 @@ function PullStep({ sourceVenue, joinIds, onToggle, onSelectAll }) {
   );
 }
 
-function PlaceStep({ pairSummary, joinCount, placing }) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-      <div className="space-y-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-          Place on dashboard
-        </p>
-        <h3 className="text-balance text-xl font-semibold tracking-tight text-foreground">
-          {pairSummary || "Kalshi vs Polymarket sheets"}
-        </h3>
-        <p className="mx-auto max-w-lg text-pretty text-[13px] leading-relaxed text-muted-foreground">
-          Places half-width Glide sheets and charts on this blank canvas for your {joinCount} selected
-          pull{joinCount === 1 ? "" : "s"} — same enrich join → place_sheets path. Polymarket
-          websocket + Kalshi poll turn on for live updates. No legacy compare board.
-        </p>
-      </div>
-      {placing ? (
-        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
-          Placing…
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 /**
  * Opinionated Kalshi vs Polymarket fast-track modal (same Dialog chrome as Integration).
  */
@@ -1358,23 +1331,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
           : polymarketRealtimeMarketKey(seed) || seed?.id || ""
         : "";
 
-  const pairSummary = useMemo(() => {
-    if (!seed || !selectedMatch) return "";
-    const kalshiOutcome = String(seed.yesSubtitle || seed.yes_sub_title || "").trim();
-    const left =
-      sourceVenue === "kalshi"
-        ? kalshiOutcome &&
-          !/^(yes|no)$/i.test(kalshiOutcome) &&
-          kalshiOutcome.toLowerCase() !== String(seed.title || "").toLowerCase()
-          ? `${seed.title || seed.ticker} · ${kalshiOutcome}`
-          : seed.title || seed.ticker
-        : polyOutcome?.outcome
-          ? `${seed.title} · ${polyOutcome.outcome}`
-          : seed.title;
-    const right = selectedMatch.label || selectedMatch.title || selectedMatch.ticker;
-    return `${left} vs ${right}`;
-  }, [polyOutcome, seed, selectedMatch, sourceVenue]);
-
   const canContinue = useMemo(() => {
     if (step === "explore") return Boolean(seed && sourceVenue);
     if (step === "match") {
@@ -1382,8 +1338,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
       return Boolean(selectedMatch);
     }
     if (step === "rules") return Boolean(selectedMatch) && !rulesLoading;
-    if (step === "pull") return joinIds.size > 0;
-    if (step === "place") return Boolean(selectedMatch && seed);
+    if (step === "pull") return joinIds.size > 0 && Boolean(selectedMatch && seed);
     return false;
   }, [joinIds, polyOutcome, rulesLoading, seed, selectedMatch, sourceVenue, step]);
 
@@ -1411,7 +1366,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
       if (!joins.size) return;
       setJoinIds(joins);
       setPlacing(true);
-      setStep("place");
       stayOnBlankCanvasForKalshiVsPolymarket(ctx);
       // Duplicate → Rerun: snap back onto the blank copy tab before Place starts writing.
       const pending = peekKalshiVsPolymarketDuplicateRerun();
@@ -1441,11 +1395,12 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
   );
 
   const onPrimary = () => {
-    if (step === "place") {
+    // Pull is the last step — Generate Dashboard places immediately (no confirm screen).
+    if (step === "pull") {
       placeOnDashboard();
       return;
     }
-    // Duplicate → Rerun: after rules accept, skip Pull/Place confirm — auto trades only.
+    // Duplicate → Rerun: after rules accept, skip Pull confirm — auto trades only.
     if (step === "rules" && peekKalshiVsPolymarketDuplicateRerun()) {
       const joins = new Set(["trades", "getTradesByMarket"]);
       placeOnDashboard(joins);
@@ -1586,9 +1541,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
               onSelectAll={selectAllJoins}
             />
           ) : null}
-          {step === "place" ? (
-            <PlaceStep pairSummary={pairSummary} joinCount={joinIds.size} placing={placing} />
-          ) : null}
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-border/70 px-5 py-3">
@@ -1618,14 +1570,14 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
               onClick={onPrimary}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-foreground px-3.5 text-[13px] font-semibold text-background transition-colors hover:bg-foreground/90 disabled:pointer-events-none disabled:opacity-40"
             >
-              {step === "place"
+              {step === "pull"
                 ? placing
-                  ? "Placing…"
-                  : "Place on dashboard"
+                  ? "Generating…"
+                  : "Generate Dashboard"
                 : step === "rules" && peekKalshiVsPolymarketDuplicateRerun()
                   ? "Place trades"
                   : "Continue"}
-              {step !== "place" ? <ArrowRight className="size-3.5" /> : null}
+              {step !== "pull" ? <ArrowRight className="size-3.5" /> : null}
             </button>
           </div>
         </div>
