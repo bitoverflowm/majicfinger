@@ -37,6 +37,13 @@ import {
   peekRelatedExploreSeed,
   takeRelatedExploreSeed,
 } from "./pendingRelatedExploreSeed.js";
+import {
+  armRelatedConnectSeed,
+  clearRelatedConnectSeed,
+  peekRelatedConnectSeed,
+  takeRelatedConnectSeed,
+} from "./pendingRelatedConnectSeed.js";
+import { relatedMarketToConnectPick } from "./relatedMarketToConnectPick.js";
 
 assert.equal(kalshiRelatedLabel({ seriesTicker: "KXNFLGAME", competitionScope: "Game" }), "KXNFLGAME · Game");
 assert.equal(polymarketRelatedLabel({ sportsMarketType: "spreads", line: -3.5 }), "spreads · -3.5");
@@ -344,6 +351,29 @@ assert.equal(isPolymarketTimeoutError(new Error("boom")), false);
   assert.equal(peekRelatedExploreSeed()?.ticker, "KXTEST");
   assert.equal(takeRelatedExploreSeed()?.ticker, "KXTEST");
   assert.equal(takeRelatedExploreSeed(), null);
+}
+
+{
+  clearRelatedConnectSeed();
+  armRelatedConnectSeed({
+    integrationId: "kalshiLive",
+    pick: { id: "market:KXTEST", kind: "market", ticker: "KXTEST" },
+  });
+  assert.equal(peekRelatedConnectSeed()?.integrationId, "kalshiLive");
+  assert.equal(takeRelatedConnectSeed()?.pick?.ticker, "KXTEST");
+  assert.equal(takeRelatedConnectSeed(), null);
+}
+
+{
+  const kalshi = await relatedMarketToConnectPick({
+    venue: "kalshi",
+    ticker: "KXNFLGAME-26DEC10MINNE-MIN",
+    title: "Minnesota wins",
+  });
+  assert.equal(kalshi?.integrationId, "kalshiLive");
+  assert.equal(kalshi?.pick?.ticker, "KXNFLGAME-26DEC10MINNE-MIN");
+  assert.equal(kalshi?.pick?.id, "market:KXNFLGAME-26DEC10MINNE-MIN");
+  assert.equal(kalshi?.pick?.kind, "market");
 }
 
 console.log("relatedMarkets.node.test.js: ok");

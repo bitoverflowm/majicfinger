@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, GitBranch, Loader2, RefreshCw } from "lucide-react";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
-import { openKalshiVsPolymarketFastTrack } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
+import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -19,7 +19,7 @@ import {
   streamRelatedMarketsFromCanvas,
 } from "@/lib/relatedMarkets";
 import { isPolymarketTimeoutError } from "@/lib/relatedMarkets/polymarketRelated";
-import { relatedMarketToExploreSeed } from "@/lib/relatedMarkets/relatedMarketToExploreSeed";
+import { relatedMarketToConnectPick } from "@/lib/relatedMarkets/relatedMarketToConnectPick";
 
 const SECTION_LABEL =
   "font-mono text-[10px] font-medium uppercase tracking-wide text-muted-foreground";
@@ -409,6 +409,7 @@ function VenuePane({ venue, rows, emptyMessage, onRetrySeed, onSelectMarket, sel
  */
 export function RelatedMarketsPanel({ className, embedded = false }) {
   const canvas = useWorkspaceCanvas();
+  const connect = useIntegrationConnect();
   const canvasRef = useRef(canvas);
   canvasRef.current = canvas;
   const [venueTab, setVenueTab] = useState("kalshi");
@@ -516,15 +517,20 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
     selectAbortRef.current = abort;
     setSelectingKey(key);
     try {
-      const seed = await relatedMarketToExploreSeed(market, { signal: abort.signal });
+      // Same-venue Connect only (Kalshi→kalshiLive, Poly→polymarket) — not MatchStep/fast-track.
+      const seed = await relatedMarketToConnectPick(market, { signal: abort.signal });
       if (abort.signal.aborted) return;
-      if (!seed) {
+      if (!seed?.integrationId || !seed?.pick) {
         const { toast } = await import("sonner");
-        toast.error("Could not open that market in Kalshi vs Polymarket.");
+        toast.error("Could not open that market in Connect.");
         return;
       }
-      // Existing Match → Rules → Pull → Place pipeline (skip Explore).
-      openKalshiVsPolymarketFastTrack({ market: seed });
+      if (typeof connect?.openBuildWithMarket !== "function") {
+        const { toast } = await import("sonner");
+        toast.error("Connect is unavailable on this screen.");
+        return;
+      }
+      connect.openBuildWithMarket(seed);
     } catch (err) {
       if (abort.signal.aborted || err?.name === "AbortError") return;
       const { toast } = await import("sonner");

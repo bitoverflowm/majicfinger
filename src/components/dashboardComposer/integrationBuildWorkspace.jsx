@@ -111,6 +111,10 @@ import {
 } from "@/components/dashboardComposer/polymarketLiveBuild";
 import { PolymarketLiveBuildSearch } from "@/components/dashboardComposer/polymarketLiveBuildSearch";
 import {
+  peekRelatedConnectSeed,
+  takeRelatedConnectSeed,
+} from "@/lib/relatedMarkets/pendingRelatedConnectSeed";
+import {
   POLYMARKET_MARKET_SCAN_CAP,
   formatPolymarketMatchEstimate,
   polymarketMarketAttributeColumns,
@@ -4048,6 +4052,27 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     if (!pick) return;
     setLivePicks((prev) => (prev.some((item) => item.id === pick.id) ? prev : [...prev, pick]));
   }
+
+  // Related markets panel → single-venue Connect: apply armed live pick after table reset.
+  useEffect(() => {
+    const pending = peekRelatedConnectSeed();
+    if (!pending || pending.integrationId !== integrationId || !pending.pick) return;
+    const marketTable =
+      (integrationId === "kalshiLive" && tableId === "markets") ||
+      (integrationId === "polymarket" && tableId === (source?.defaultTable || "getMarkets"));
+    if (!marketTable) return;
+    const seed = takeRelatedConnectSeed();
+    if (!seed?.pick) return;
+    if (integrationId === "kalshiLive") {
+      addLivePick(seed.pick);
+      return;
+    }
+    if (integrationId === "polymarket") {
+      setLivePicks((prev) =>
+        prev.some((item) => item.id === seed.pick.id) ? prev : [...prev, seed.pick],
+      );
+    }
+  }, [integrationId, tableId, source?.defaultTable]);
 
   function addDirectPick(pick) {
     const forecastPick = tableId === "event_forecast" && (pick?.kind === "event" || pick?.kind === "series");

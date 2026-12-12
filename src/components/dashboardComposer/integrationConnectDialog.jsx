@@ -47,6 +47,10 @@ import {
   consumeShellCuratedConnectBoot,
   peekShellCuratedConnectBoot,
 } from "@/lib/projectsShellLaunch";
+import {
+  armRelatedConnectSeed,
+  clearRelatedConnectSeed,
+} from "@/lib/relatedMarkets/pendingRelatedConnectSeed";
 
 const loadBuildWorkspace = () => import("@/components/dashboardComposer/integrationBuildWorkspace");
 
@@ -958,7 +962,13 @@ function IntegrationConnectFlow({
   );
 }
 
-export function IntegrationConnectDialog({ open, onOpenChange, startIntegrationId = null, takeRecipeRequests = false }) {
+export function IntegrationConnectDialog({
+  open,
+  onOpenChange,
+  startIntegrationId = null,
+  takeRecipeRequests = false,
+  flowKey = "flow",
+}) {
   const [phase, setPhase] = useState("pick");
 
   useEffect(() => {
@@ -983,6 +993,7 @@ export function IntegrationConnectDialog({ open, onOpenChange, startIntegrationI
       >
         {open ? (
           <IntegrationConnectFlow
+            key={flowKey}
             onCancel={() => onOpenChange(false)}
             onPhaseChange={setPhase}
             startIntegrationId={startIntegrationId}
@@ -1156,25 +1167,47 @@ export function IntegrationConnectProvider({ children, inlineStart = false, inli
     setOpen(next);
     if (!next) {
       setArrival(null);
+      clearRelatedConnectSeed();
       // Drop remount-safe Present/Historical boot only after the user dismisses Connect.
       consumeShellCuratedConnectBoot();
     }
   }, []);
 
+  const openBuildWithMarket = useCallback(
+    ({ integrationId, pick } = {}) => {
+      const id = String(integrationId || "").trim();
+      if (!id || !pick || typeof pick !== "object") return;
+      armRelatedConnectSeed({ integrationId: id, pick });
+      setCompareOpen(false);
+      // Fresh nonce remounts IntegrationConnectFlow (keeps Dialog open — no false close that
+      // would clear the armed Related pick before build can take it).
+      setArrival({ integrationId: id, flowKey: `related-${id}-${Date.now()}` });
+      if (inlineOnly) setInlineOpen(true);
+      else setOpen(true);
+    },
+    [inlineOnly],
+  );
+
   const value = useMemo(
     () => ({
-      open: () => (inlineOnly ? setInlineOpen(true) : setOpen(true)),
+      open: () => {
+        clearRelatedConnectSeed();
+        if (inlineOnly) setInlineOpen(true);
+        else setOpen(true);
+      },
       close: () => {
         setOpen(false);
         setInlineOpen(false);
         setCompareOpen(false);
         setArrival(null);
+        clearRelatedConnectSeed();
         consumeShellCuratedConnectBoot();
       },
+      openBuildWithMarket,
       openKalshiVsPolymarketFastTrack: () => setCompareOpen(true),
       inlineOpen,
     }),
-    [inlineOnly, inlineOpen],
+    [inlineOnly, inlineOpen, openBuildWithMarket],
   );
   return (
     <IntegrationConnectContext.Provider value={value}>
@@ -1184,6 +1217,7 @@ export function IntegrationConnectProvider({ children, inlineStart = false, inli
         onOpenChange={onDialogOpenChange}
         startIntegrationId={arrival?.integrationId || null}
         takeRecipeRequests={!!arrival?.recipe}
+        flowKey={arrival?.flowKey || arrival?.integrationId || "flow"}
       />
       {!inlineOnly ? (
         <KalshiVsPolymarketFastTrackDialog open={compareOpen} onOpenChange={setCompareOpen} />
