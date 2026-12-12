@@ -2,6 +2,35 @@ import { dedupeRelatedMarkets } from "@/lib/relatedMarkets/dedupe";
 import { polymarketRelatedLabel } from "@/lib/relatedMarkets/labels";
 import { venueFetchJson } from "@/lib/relatedMarkets/venueFetch";
 import { parseOutcomeList, parseTokenIdList } from "@/lib/polymarketLive/orderbooksCompose";
+import { resolvePolymarketMarketIconUrl } from "@/lib/markets/marketOutcomeIcons";
+
+/** Normalize Gamma / list price fields to 0–1 fractions. */
+function asPrice01(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  if (n > 1 && n <= 100) return n / 100;
+  if (n < 0 || n > 1) return null;
+  return n;
+}
+
+function parsePolymarketPrices(market) {
+  const fromList = Array.isArray(market?.prices) ? market.prices : null;
+  if (fromList?.length) {
+    return fromList.map(asPrice01).filter((n) => n != null);
+  }
+  const raw = market?.outcomePrices ?? market?.outcome_prices;
+  if (Array.isArray(raw)) return raw.map(asPrice01).filter((n) => n != null);
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.map(asPrice01).filter((n) => n != null);
+    } catch {
+      /* ignore */
+    }
+  }
+  return [];
+}
 
 export const POLY_SAME_OCCURRENCE_MARKET_CAP = 120;
 export const POLY_BROADER_MARKET_CAP = 40;
@@ -323,6 +352,10 @@ export function normalizePolymarketRelatedMarket(market, event) {
     market?.clobTokenIds || market?.clob_token_ids || market?.tokenIds,
   );
   const outcomes = parseOutcomeList(market?.outcomes || market?.outcome);
+  const prices = parsePolymarketPrices(market);
+  const yesPrice = prices[0] ?? null;
+  const noPrice = prices[1] ?? (yesPrice != null ? Math.max(0, Math.min(1, 1 - yesPrice)) : null);
+  const icon = resolvePolymarketMarketIconUrl(market, event);
   return {
     venue: "polymarket",
     id,
@@ -345,9 +378,15 @@ export function normalizePolymarketRelatedMarket(market, event) {
     // Match/Place inputs when Gamma nested markets already include CLOB tokens.
     tokenIds,
     clobTokenIds: tokenIds,
-    outcomes,
+    outcomes: outcomes.length ? outcomes : ["Yes", "No"],
+    prices,
+    yesPrice,
+    noPrice,
+    lastPrice: yesPrice,
     label: polymarketRelatedLabel({ sportsMarketType, line }),
     title,
+    icon,
+    imageUrl: icon,
     closed: market?.closed === true || market?.active === false,
   };
 }

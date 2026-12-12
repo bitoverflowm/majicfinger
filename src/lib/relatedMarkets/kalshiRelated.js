@@ -3,6 +3,47 @@ import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 import { dedupeEventTickers, dedupeRelatedMarkets } from "@/lib/relatedMarkets/dedupe";
 import { kalshiRelatedLabel } from "@/lib/relatedMarkets/labels";
 import { venueFetchJson } from "@/lib/relatedMarkets/venueFetch";
+import {
+  LYCHEE_DEFAULT_KALSHI_ICON,
+  resolveKalshiMarketIconUrl,
+} from "@/lib/markets/marketOutcomeIcons";
+
+/** Normalize Kalshi price fields (dollars 0–1 or cents 0–100) to a 0–1 fraction. */
+function asPrice01(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  if (n > 1 && n <= 100) return n / 100;
+  if (n < 0 || n > 1) return null;
+  return n;
+}
+
+function kalshiYesPrice(market) {
+  return (
+    asPrice01(market?.last_price_dollars) ??
+    asPrice01(market?.lastPriceDollars) ??
+    asPrice01(market?.last_price) ??
+    asPrice01(market?.lastPrice) ??
+    asPrice01(market?.yes_bid_dollars) ??
+    asPrice01(market?.yes_bid) ??
+    asPrice01(market?.yesBid) ??
+    null
+  );
+}
+
+function kalshiEventIcon(event, ticker) {
+  const meta =
+    event?.product_metadata && typeof event.product_metadata === "object"
+      ? event.product_metadata
+      : event?.productMetadata && typeof event.productMetadata === "object"
+        ? event.productMetadata
+        : null;
+  const fromMeta = resolveKalshiMarketIconUrl(meta, ticker);
+  if (fromMeta && fromMeta !== LYCHEE_DEFAULT_KALSHI_ICON) return fromMeta;
+  const direct =
+    String(event?.image_url || event?.imageUrl || event?.featured_image_url || event?.icon || "").trim();
+  return direct || fromMeta || LYCHEE_DEFAULT_KALSHI_ICON;
+}
 
 /** Display cap so the chrome panel stays usable; meta keeps the full count. */
 export const KALSHI_SAME_OCCURRENCE_MARKET_CAP = 300;
@@ -105,6 +146,11 @@ export function normalizeKalshiRelatedMarket(market, event) {
     ticker;
   const floorStrike = market?.floor_strike ?? market?.floorStrike ?? null;
   const capStrike = market?.cap_strike ?? market?.capStrike ?? null;
+  const yesBid = asPrice01(market?.yes_bid_dollars ?? market?.yes_bid ?? market?.yesBid);
+  const yesAsk = asPrice01(market?.yes_ask_dollars ?? market?.yes_ask ?? market?.yesAsk);
+  const yesPrice = kalshiYesPrice(market) ?? yesBid;
+  const noPrice = yesPrice != null ? Math.max(0, Math.min(1, 1 - yesPrice)) : null;
+  const icon = kalshiEventIcon(event, ticker);
   return {
     venue: "kalshi",
     id: ticker,
@@ -121,8 +167,15 @@ export function normalizeKalshiRelatedMarket(market, event) {
     noSubtitle: String(market?.no_sub_title || market?.noSubtitle || "").trim(),
     eventTitle: String(event?.title || market?.event_title || "").trim(),
     status: String(market?.status || "").trim(),
-    yesBid: market?.yes_bid_dollars ?? market?.yes_bid ?? null,
-    yesAsk: market?.yes_ask_dollars ?? market?.yes_ask ?? null,
+    yesBid,
+    yesAsk,
+    yesPrice,
+    noPrice,
+    lastPrice: yesPrice,
+    prices: yesPrice != null ? [yesPrice, noPrice] : [],
+    outcomes: ["Yes", "No"],
+    icon,
+    imageUrl: icon,
   };
 }
 

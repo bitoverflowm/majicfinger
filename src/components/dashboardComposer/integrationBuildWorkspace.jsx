@@ -110,6 +110,7 @@ import {
   polymarketRowsForMarket,
 } from "@/components/dashboardComposer/polymarketLiveBuild";
 import { PolymarketLiveBuildSearch } from "@/components/dashboardComposer/polymarketLiveBuildSearch";
+import { RelatedMarketStatsPane } from "@/components/dashboardComposer/relatedMarketStatsPane";
 import {
   peekRelatedConnectSeed,
   takeRelatedConnectSeed,
@@ -1296,6 +1297,7 @@ function EnrichStep({
   kalshiVsPolymarketJoinWindows = {},
   onKalshiVsPolymarketJoinWindow,
   kalshiVsPolymarketJoinLife = null,
+  relatedFlow = false,
 }) {
   const headerRef = useRef(null);
   const saveRunRef = useRef(null);
@@ -1398,18 +1400,28 @@ function EnrichStep({
   const sheetLimitLine = demoSheetLimit
     ? `The demo allows ${demoSheetLimit.toLocaleString()} sheets per pull.`
     : `Your plan allows ${marketCap.toLocaleString()} sheet pulls at once.`;
+  const enrichOptions = relatedFlow
+    ? ENRICH_OPTIONS.filter((option) => option.id === "join" || option.id === "function").map((option) =>
+        option.id === "join" ? { ...option, title: "Datasets" } : option,
+      )
+    : ENRICH_OPTIONS;
+
   return (
     <>
       <div ref={headerRef} className="px-4 pb-3 pt-4 pr-12">
-        <h2 className="text-[15px] font-semibold text-foreground">Enrich your data</h2>
+        <h2 className="text-[15px] font-semibold text-foreground">
+          {relatedFlow ? "Choose datasets to pull" : "Enrich your data"}
+        </h2>
         <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-          Add steps on top of this pull. You can combine them. The preview stays on the rows you queried.
+          {relatedFlow
+            ? "Pick trades, orderbook, price history, and other pulls for this market. Then Save and run to place sheets and charts."
+            : "Add steps on top of this pull. You can combine them. The preview stays on the rows you queried."}
         </p>
       </div>
-      <EnrichmentsFeatureTip anchorRef={headerRef} />
+      {relatedFlow ? null : <EnrichmentsFeatureTip anchorRef={headerRef} />}
       <fieldset className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-4">
-        <legend className="sr-only">Enrichment</legend>
-        {ENRICH_OPTIONS.map((option) => {
+        <legend className="sr-only">{relatedFlow ? "Datasets" : "Enrichment"}</legend>
+        {enrichOptions.map((option) => {
           const selected = chosen.has(option.id);
           const isJoin = option.id === "join";
           const isFunction = option.id === "function";
@@ -2698,6 +2710,8 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   const [saved, setSaved] = useState([]);
   const [pulls, setPulls] = useState([]);
   const [step, setStep] = useState("query");
+  /** Related panel click: skip Connect search; stats → joins → Same/New tab. */
+  const [relatedMarketFlow, setRelatedMarketFlow] = useState(false);
   const [lockedQuery, setLockedQuery] = useState(null);
   const [justSaved, setJustSaved] = useState(false);
   const restoreRef = useRef(null);
@@ -4063,6 +4077,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     if (!marketTable) return;
     const seed = takeRelatedConnectSeed();
     if (!seed?.pick) return;
+    if (seed.relatedFlow !== false) setRelatedMarketFlow(true);
     if (integrationId === "kalshiLive") {
       addLivePick(seed.pick);
       return;
@@ -4895,7 +4910,8 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   function onNext() {
     dismissFeatureTip(BUILD_TIP_IDS.continueStep);
     setLockedQuery({ ...querySnapshot(), lockedAt: Date.now() });
-    setEnrichPicks(new Set());
+    // Related flow: land on dataset multi-select (Join) — skip empty enrich menu.
+    setEnrichPicks(relatedMarketFlow ? new Set(["join"]) : new Set());
     setPreviewSheet("source");
     setFormulaOwner("");
     setHoverJoin(false);
@@ -5270,7 +5286,17 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     return Math.max(ratio, 8);
   })();
 
-  const canProceed = Boolean(pull) && !loading && !error && shownColumns.length > 0;
+  const relatedPickReady =
+    !relatedMarketFlow ||
+    livePicks.some(
+      (item) =>
+        item &&
+        (item.kind === "market" || item.ticker || item.conditionId || item.slug) &&
+        item.status !== "loading" &&
+        item.status !== "error",
+    );
+  const canProceed =
+    Boolean(pull) && !loading && !error && shownColumns.length > 0 && relatedPickReady;
   const joinOn = step === "enrich" && enrichPicks.has("join");
   const traderJoinKinds = traderJoinChoiceList.map((kind) => kind.id).filter((kind) => traderJoinIds.has(kind));
   const traderJoinOn = liveTraderList && joinOn && traderJoinKinds.length > 0;
@@ -11163,7 +11189,65 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
                   ? lifeOfMarket(kalshiVsPolymarketMatch.pick)
                   : null
             }
+            relatedFlow={relatedMarketFlow}
           />
+        ) : relatedMarketFlow ? (
+        <>
+        <div className="px-4 pb-3 pt-4 pr-12">
+          <button
+            type="button"
+            onClick={() => {
+              setRelatedMarketFlow(false);
+              onBack();
+            }}
+            className="mb-2 inline-flex size-8 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-muted"
+            aria-label="Back to integrations"
+          >
+            <ArrowLeft className="size-4" />
+          </button>
+          <h2 className="text-[15px] font-semibold text-foreground">Related market</h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+            Market is already selected — no search. Review stats on the right, then Next to multi-select pulls (trades, orderbook, price history).
+          </p>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4">
+          {(() => {
+            const pick = livePicks.find((item) => item?.kind === "market") || livePicks[0];
+            const title = String(pick?.title || pick?.label || pick?.ticker || pick?.slug || "Selected market").trim();
+            const sub = liveMarketSearch
+              ? String(pick?.ticker || "").trim()
+              : String(pick?.slug || pick?.conditionId || pick?.entityId || "").trim();
+            return (
+              <div className="rounded-xl border border-border/70 bg-background px-3 py-2.5">
+                <p
+                  className="text-[10px] font-semibold uppercase tracking-wide"
+                  style={{ color: liveMarketSearch ? "#28CC95" : "#2E5CFF" }}
+                >
+                  {liveMarketSearch ? "Kalshi" : "Polymarket"}
+                </p>
+                <p className="mt-1 text-[13px] font-semibold leading-snug text-foreground">{title}</p>
+                {sub ? <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">{sub}</p> : null}
+              </div>
+            );
+          })()}
+          {livePicks.some((item) => item?.status === "loading") ? (
+            <p className="text-[12px] text-muted-foreground">Loading market for placement…</p>
+          ) : livePicks.some((item) => item?.status === "error") ? (
+            <p className="text-[12px] text-amber-700 dark:text-amber-400">
+              {livePicks.find((item) => item?.status === "error")?.error || "Could not load this market."}
+            </p>
+          ) : (
+            <p className="text-[12px] leading-relaxed text-muted-foreground">
+              After Next, choose datasets, then Same tab or New tab. Sheets and charts use the existing Connect blueprints.
+            </p>
+          )}
+        </div>
+        <div className="flex items-center justify-end gap-2 border-t border-border/70 px-4 py-3">
+          <Button ref={continueButtonRef} type="button" onClick={onNext} disabled={!canProceed}>
+            Next
+          </Button>
+        </div>
+        </>
         ) : (
         <>
         <div className="px-4 pb-3 pt-4 pr-12">
@@ -11623,8 +11707,14 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#e6edf3] dark:bg-[#1c232b]">
         <div className="flex items-start justify-between gap-3 px-5 pb-2 pr-12 pt-5">
           <div className="min-w-0 pt-0.5">
-            <h2 className="text-[15px] font-semibold text-foreground">Preview</h2>
-            {pairStreamOn ? (
+            <h2 className="text-[15px] font-semibold text-foreground">
+              {relatedMarketFlow && step === "query" ? "Market stats" : "Preview"}
+            </h2>
+            {relatedMarketFlow && step === "query" ? (
+              <p className="mt-1 max-w-md text-[12px] leading-relaxed text-muted-foreground">
+                Same market card as Kalshi vs Polymarket match. Next chooses which datasets to pull for this market.
+              </p>
+            ) : pairStreamOn ? (
               <p className="mt-1 max-w-md text-[12px] leading-relaxed text-muted-foreground">
                 This preview streams live. After you run it, start realtime from the sheet on the dashboard to keep each pair streaming.
               </p>
@@ -11635,8 +11725,11 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             ) : null}
           </div>
           <div className="flex min-w-0 flex-col items-end">
+            {relatedMarketFlow && step === "query" ? null : (
             <p className="text-right text-[12px] text-muted-foreground">{paneLine}</p>
+            )}
             {typeof planLimit === "number" &&
+            !(relatedMarketFlow && step === "query") &&
             !(showJoinSheets && joinTab !== "markets") &&
             !showSummarizeExplainer &&
             !showFunctionExplainer &&
@@ -11713,7 +11806,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
           />
         </div>
         <SheetTabsReportContext.Provider value={setSheetTabs}>
-        {showSummarizeExplainer ? (
+        {relatedMarketFlow && step === "query" ? null : showSummarizeExplainer ? (
           <SummarizeExplainerTabs sheetTitle={sheetTitle} />
         ) : showBucketExplainer ? (
           <BucketExplainerTabs sheetTitle={sheetTitle} />
@@ -11767,7 +11860,14 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         )}
         </SheetTabsReportContext.Provider>
         <div className="min-h-0 flex-1 p-4">
-          {showSummarizeExplainer ? (
+          {relatedMarketFlow && step === "query" ? (
+            <div className="mx-auto flex h-full max-w-xl flex-col justify-start pt-2">
+              <RelatedMarketStatsPane
+                venue={liveMarketSearch ? "kalshi" : "polymarket"}
+                pick={livePicks.find((item) => item?.kind === "market") || livePicks[0] || null}
+              />
+            </div>
+          ) : showSummarizeExplainer ? (
             <SummarizeExplainer measure={summaryMeasure} />
           ) : showBucketExplainer ? (
             <BucketExplainer measure={summaryMeasure} />

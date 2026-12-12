@@ -50,6 +50,7 @@ import {
   outcomeLabelsMatch,
   primaryOutcomeLabelForAlign,
 } from "@/components/dashboardComposer/crossVenueOutcomeAlign";
+import { resolveSummaryForVenue } from "@/components/dashboardComposer/resolveCrossVenueSummary";
 import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useMyStateV2 } from "@/context/stateContextV2";
@@ -250,64 +251,6 @@ function StepProgress({ step }) {
       />
     </div>
   );
-}
-
-async function resolveSummaryForVenue(venue, source, signal) {
-  if (!source) return { market: null, live: false };
-  if (venue === "polymarket") {
-    const base = crossVenueSummaryMarketFromParts({ venue: "polymarket", polyPick: source });
-    const conditionId = String(source.conditionId || source.condition_id || source.venueMarketId || "").trim();
-    if (!conditionId) return { market: base, live: false };
-    try {
-      const resolved = await resolvePolymarketMarket(conditionId, signal);
-      if (signal?.aborted || !resolved) return { market: base, live: false };
-      return {
-        market: crossVenueSummaryMarketFromParts({
-          venue: "polymarket",
-          polyPick: {
-            ...source,
-            ...resolved,
-            title: resolved.title || source.title || source.question,
-            eventTitle: resolved.subtitle || source.eventTitle,
-            imageUrl: resolved.icon || source.imageUrl || source.icon,
-          },
-        }),
-        live: !resolved.closed,
-      };
-    } catch (err) {
-      if (err?.name === "AbortError") throw err;
-      return { market: base, live: false };
-    }
-  }
-
-  const ticker = String(source.ticker || source.marketTicker || source.venueMarketId || "").trim();
-  const base = crossVenueSummaryMarketFromParts({ venue: "kalshi", kalshiMeta: source });
-  if (!ticker) return { market: base, live: false };
-  try {
-    const raw = await fetchKalshiLiveMarket({ marketTicker: ticker, signal });
-    if (signal?.aborted || !raw) return { market: base, live: false };
-    return {
-      market: crossVenueSummaryMarketFromParts({
-        venue: "kalshi",
-        kalshiMeta: {
-          ...source,
-          ...raw,
-          ticker,
-          title: source.title || raw.title || raw.yes_sub_title || ticker,
-          eventTitle: source.eventTitle || raw.event_title,
-          yes_sub_title: source.yesSubtitle || source.yes_sub_title || raw.yes_sub_title,
-          no_sub_title: source.noSubtitle || source.no_sub_title || raw.no_sub_title,
-          yesSubtitle: source.yesSubtitle || source.yes_sub_title || raw.yes_sub_title,
-          noSubtitle: source.noSubtitle || source.no_sub_title || raw.no_sub_title,
-          imageUrl: source.imageUrl || source.icon || raw.image_url,
-        },
-      }),
-      live: String(raw.status || "").toLowerCase() === "active",
-    };
-  } catch (err) {
-    if (err?.name === "AbortError") throw err;
-    return { market: base, live: false };
-  }
 }
 
 /**

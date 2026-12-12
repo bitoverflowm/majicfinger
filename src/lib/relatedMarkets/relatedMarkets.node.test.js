@@ -360,6 +360,7 @@ assert.equal(isPolymarketTimeoutError(new Error("boom")), false);
     pick: { id: "market:KXTEST", kind: "market", ticker: "KXTEST" },
   });
   assert.equal(peekRelatedConnectSeed()?.integrationId, "kalshiLive");
+  assert.equal(peekRelatedConnectSeed()?.relatedFlow, true);
   assert.equal(takeRelatedConnectSeed()?.pick?.ticker, "KXTEST");
   assert.equal(takeRelatedConnectSeed(), null);
 }
