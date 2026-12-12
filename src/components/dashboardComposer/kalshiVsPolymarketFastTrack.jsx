@@ -530,9 +530,9 @@ function MatchStep({
             {needsOutcome ? (
               <div className="space-y-2">
                 <p className="text-[12px] font-semibold text-foreground">Pick a specific outcome</p>
-                <p className="text-[11px] text-muted-foreground">
-                  Maps cleaner to Kalshi’s usual single-outcome markets — avoid dual YES/NO framing.
-                </p>
+                {sourceVenue === "polymarket" && awaitPolyOutcome ? (
+                  <p className="text-[12px] text-muted-foreground">Select an outcome to load Kalshi matches.</p>
+                ) : null}
                 <div className="space-y-1.5">
                   {outcomes.map((row) => {
                     const on = polyOutcome?.tokenId === row.tokenId;
@@ -555,9 +555,6 @@ function MatchStep({
                   })}
                 </div>
               </div>
-            ) : null}
-            {sourceVenue === "polymarket" && awaitPolyOutcome ? (
-              <p className="text-[12px] text-muted-foreground">Select an outcome to load Kalshi matches.</p>
             ) : null}
           </div>
         ) : null}
