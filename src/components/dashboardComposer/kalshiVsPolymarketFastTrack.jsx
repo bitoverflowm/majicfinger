@@ -65,7 +65,7 @@ const STEPS = [
   { id: "place", label: "Place" },
 ];
 
-const DISCLAIMER = "Our engine can make mistakes — always check resolution rules before trading.";
+const DISCLAIMER = "Jarvis can make mistakes. Always check resolution rules before trading";
 const KALSHI_GREEN = "#28CC95";
 const POLYMARKET_BLUE = "#2E5CFF";
 

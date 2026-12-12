@@ -65,7 +65,7 @@ Be concrete. Do not invent rules that are not in the provided text. If text is t
       differences: result.differences || [],
       note:
         result.note ||
-        "Our engine can make mistakes — please check resolution rules on both venues before relying on a match.",
+        "Jarvis can make mistakes. Always check resolution rules before trading",
       source: "gpt",
     });
   } catch (err) {
