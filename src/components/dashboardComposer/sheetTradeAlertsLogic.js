@@ -15,21 +15,21 @@ export const TRADE_ALERTS_ROLE = "tradeAlerts";
 /** Cap rows kept on the Alerts panel so saves stay bounded. */
 export const TRADE_ALERTS_MAX_RECORDS = 500;
 
-/** ~1/8 of the 24-column tab grid. */
-export const TRADE_ALERTS_COL_SPAN = 3;
+/** ~10/24 of the tab grid — wide enough for venue/side/price/qty columns. */
+export const TRADE_ALERTS_COL_SPAN = 10;
 
 /** Tall enough for a skim table without dominating the tab. */
 export const TRADE_ALERTS_ROW_SPAN = 14;
 
 export const TRADE_ALERTS_COLUMNS = [
-  { id: "time", title: "Time", width: 72, type: "text" },
-  { id: "venue", title: "Venue", width: 72, type: "text" },
-  { id: "side", title: "Side", width: 52, type: "text" },
-  { id: "outcome", title: "Out", width: 44, type: "text" },
-  { id: "price", title: "Price", width: 52, type: "text" },
-  { id: "count", title: "Qty", width: 52, type: "text" },
-  { id: "market", title: "Market", width: 110, type: "text" },
-  { id: "source", title: "Sheet", width: 90, type: "text" },
+  { id: "time", title: "Time", width: 88, type: "text" },
+  { id: "venue", title: "Venue", width: 96, type: "text" },
+  { id: "side", title: "Side", width: 56, type: "text" },
+  { id: "outcome", title: "Out", width: 48, type: "text" },
+  { id: "price", title: "Price", width: 64, type: "text" },
+  { id: "count", title: "Qty", width: 64, type: "text" },
+  { id: "market", title: "Market", width: 160, type: "text" },
+  { id: "source", title: "Sheet", width: 120, type: "text" },
 ];
 
 /**
@@ -78,8 +78,27 @@ export function findTradeAlertsSheet(blocks) {
 }
 
 /**
+ * Normalize trade time to ms for soft alert keys (matches live tape dedupe).
+ * @param {Record<string, unknown> | null | undefined} row
+ * @returns {number}
+ */
+function sheetTradeAlertTimeMs(row) {
+  const raw = row?.observed_at ?? row?.created_time ?? row?.createdTime ?? row?.timestamp ?? row?.time;
+  if (raw == null || raw === "") return 0;
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 1e9) {
+    if (n > 1e17) return Math.floor(n / 1e6);
+    if (n > 1e14) return Math.floor(n / 1e3);
+    return n > 1e12 ? Math.floor(n) : Math.floor(n * 1000);
+  }
+  const parsed = Date.parse(String(raw));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
  * Stable id for "have we already alerted on this trade?"
- * Prefers trade_id (Kalshi); falls back to a composite for other sources.
+ * Prefers trade_id (Kalshi); then tx hash; then soft key aligned with Poly WS tape dedupe
+ * (asset/token + ms + price + size + side) so last_trade_price fills share Kalshi's path.
  *
  * @param {Record<string, unknown> | null | undefined} row
  * @returns {string}
@@ -92,13 +111,13 @@ export function sheetTradeAlertKey(row) {
   if (hash) {
     return `tx:${hash}|${row.token_id || row.asset_id || ""}|${row.side || ""}`;
   }
-  const ticker = String(row.ticker || row.market || "").trim();
   const side = String(row.taker_outcome_side || row.side || "").trim();
   const size = row.count_fp ?? row.size ?? row.quantity ?? "";
   const price = row.yes_price_dollars ?? row.price ?? row.yes_price ?? "";
-  const at = row.created_time ?? row.timestamp ?? row.time ?? "";
-  if (!ticker && !side && size === "" && price === "" && at === "") return "";
-  return `row:${ticker}|${side}|${size}|${price}|${at}`;
+  const asset = String(row.asset_id || row.token_id || row.ticker || row.market || "").trim();
+  const at = sheetTradeAlertTimeMs(row);
+  if (!asset && !side && size === "" && price === "" && !at) return "";
+  return `soft:${at}|${price}|${size}|${asset}|${side}`;
 }
 
 /**

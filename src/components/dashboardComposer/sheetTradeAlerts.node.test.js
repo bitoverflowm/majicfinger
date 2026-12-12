@@ -72,9 +72,20 @@ test("sheetTradeAlertKey prefers trade_id and falls back to a composite", () => 
       taker_outcome_side: "yes",
       count_fp: 10,
       yes_price_dollars: 0.42,
-      created_time: 1,
+      created_time: 1_700_000_000_000,
     }),
-    /^row:/,
+    /^soft:/,
+  );
+  // Polymarket WS last_trade_price (no hash) keys by asset + ms like live tape dedupe.
+  assert.equal(
+    sheetTradeAlertKey({
+      asset_id: "tok1",
+      side: "BUY",
+      price: 0.63,
+      size: 12,
+      timestamp: "1700000000",
+    }),
+    "soft:1700000000000|0.63|12|tok1|BUY",
   );
   assert.equal(sheetTradeAlertKey({}), "");
 });
@@ -150,7 +161,7 @@ test("formatSheetTradeAlertLine is venue tag + BUY/SELL + YES/NO + cents + count
   assert.equal(poly.line, "BUY YES 63¢ 12");
 });
 
-test("trade alerts sheet scaffold is a narrow Glide records sheet", () => {
+test("trade alerts sheet scaffold is a wide rich-table panel", () => {
   const fields = createTradeAlertsSheetFields();
   assert.equal(fields.type, "sheet");
   assert.equal(fields.role, TRADE_ALERTS_ROLE);
@@ -166,6 +177,32 @@ test("trade alerts sheet scaffold is a narrow Glide records sheet", () => {
     ])?.id,
     "b",
   );
+});
+
+test("polymarket WS fill with synthetic hash maps to alert record", () => {
+  const trade = {
+    asset_id: "tok-yes",
+    token_id: "tok-yes",
+    side: "BUY",
+    outcome: "Yes",
+    price: 0.55,
+    size: 8,
+    timestamp: "1700000000",
+    observed_at: "2023-11-14T22:13:20.000Z",
+    transaction_hash: "ws:tok-yes:1700000000000:0.55:8:BUY",
+  };
+  assert.equal(sheetTradeAlertKey(trade), "tx:ws:tok-yes:1700000000000:0.55:8:buy|tok-yes|BUY");
+  const row = tradeToAlertRecord(trade, {
+    venueHint: "polymarket",
+    sourceTitle: "Polymarket · Trades",
+    sourceSheetId: "poly-1",
+  });
+  assert.ok(row);
+  assert.equal(row.venue, "Polymarket");
+  assert.equal(row.side, "BUY");
+  assert.equal(row.outcome, "YES");
+  assert.equal(row.price, "55¢");
+  assert.equal(row.count, "8");
 });
 
 test("tradeToAlertRecord + mergeTradeAlertRecords prepend and bump new count", () => {

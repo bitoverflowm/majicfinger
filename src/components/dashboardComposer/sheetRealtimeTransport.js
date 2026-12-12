@@ -640,17 +640,26 @@ function polymarketRecords(endpoint, msg, block, rows) {
     const assetId = String(msg.asset_id || "").trim();
     const ms = polymarketTradeTimestampMs(msg);
     const seconds = Math.floor(ms / 1000);
+    const side = String(msg.side || "").trim().toUpperCase();
+    const price = msg.price;
+    const size = msg.size;
+    // CLOB last_trade_price has no settlement hash — stamp a stable synthetic id so
+    // alerts / tape dedupe match Kalshi trade_id path after liveRecordsFromRows.
+    const rawHash = String(msg.transaction_hash || msg.transactionHash || "").trim();
+    const transaction_hash =
+      rawHash || `ws:${assetId}:${ms}:${price ?? ""}:${size ?? ""}:${side}`;
     return [
       {
         asset_id: assetId,
         token_id: assetId,
-        price: msg.price,
-        size: msg.size,
-        side: msg.side,
+        price,
+        size,
+        side,
         timestamp: String(seconds),
         observed_at: new Date(ms).toISOString(),
         outcome: polymarketOutcomeForAsset(block, assetId, rows),
         time,
+        transaction_hash,
       },
     ];
   }

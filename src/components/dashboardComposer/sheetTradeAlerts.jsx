@@ -20,8 +20,6 @@ import {
 
 /** Visible window for NEW TRADE alerts when no Alerts panel is on the tab. */
 const TOAST_MS = 5000;
-/** Brief nudge once the Alerts panel is the durable stream. */
-const TOAST_MS_WITH_PANEL = 2200;
 
 export {
   SHEET_TRADE_ALERTS_PAUSE_EVENT,
@@ -121,8 +119,8 @@ export function SheetTradeToast({
  * Holder-style alerts when a live trades sheet receives new fills.
  * Seeds on the first ready snapshot (no toast), then diffs by trade key.
  * Paused alerts skip toasts; rows still update on the sheet.
- * When an Alerts panel exists on the tab, fresh fills append there (source of truth)
- * and the toast is a short nudge only.
+ * When an Alerts panel exists on the tab, fresh fills append there only —
+ * toasts are off entirely (panel is the only surface).
  *
  * @param {{
  *   rows: object[],
@@ -184,6 +182,13 @@ export function useSheetTradeAlerts({
     if (paused && toastRef.current) toast.dismiss(toastRef.current.id);
   }, [paused]);
 
+  // Panel becomes the only surface — dismiss any leftover toast immediately.
+  useEffect(() => {
+    if (!hasAlertsPanel) return;
+    if (toastRef.current) toast.dismiss(toastRef.current.id);
+    toastRef.current = null;
+  }, [hasAlertsPanel]);
+
   const setPaused = useCallback((next) => {
     try {
       window.localStorage.setItem(SHEET_TRADE_ALERTS_PAUSE_KEY, next ? "1" : "0");
@@ -214,28 +219,28 @@ export function useSheetTradeAlerts({
     const panelOn = !!hasPanelRef.current;
     if (panelOn) {
       onAppendRef.current?.(fresh);
+      return;
     }
 
     const onScreen = document.visibilityState === "visible" && viewRef.current?.offsetParent != null;
     if (!onScreen) return;
 
-    const toastMs = panelOn ? TOAST_MS_WITH_PANEL : TOAST_MS;
     const now = Date.now();
     const shown = toastRef.current;
     // Keep the original show clock when later fills join — resetting `at` (and
     // re-arming a full duration) left busy live sheets with a stuck toast.
-    const joining = shown && now - shown.at < toastMs;
+    const joining = shown && now - shown.at < TOAST_MS;
     const toastId = joining ? shown.id : `sheet-trades-${sheetId}-${now}`;
     const trades = joining ? [...fresh, ...shown.trades] : fresh;
     const at = joining ? shown.at : now;
-    const duration = Math.max(400, toastMs - (now - at));
+    const duration = Math.max(400, TOAST_MS - (now - at));
     toastRef.current = { id: toastId, trades, at };
     toast.custom(
       (id) => (
         <SheetTradeToast
           venue={venueRef.current}
           trades={trades}
-          showAddPanel={!hasPanelRef.current}
+          showAddPanel
           onClose={() => toast.dismiss(id)}
           onPause={() => {
             toast.dismiss(id);
@@ -247,7 +252,14 @@ export function useSheetTradeAlerts({
           }}
         />
       ),
-      { id: toastId, duration, onDismiss: () => (toastRef.current = null), onAutoClose: () => (toastRef.current = null) },
+      {
+        id: toastId,
+        duration,
+        // Avoid focus steal so Design mode / editor stay usable under high fill volume.
+        unstyled: true,
+        onDismiss: () => (toastRef.current = null),
+        onAutoClose: () => (toastRef.current = null),
+      },
     );
   }, [ready, rows, setPaused, sheetId, viewRef]);
 

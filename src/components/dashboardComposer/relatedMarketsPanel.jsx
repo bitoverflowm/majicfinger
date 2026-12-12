@@ -420,11 +420,12 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
   const [selectingKey, setSelectingKey] = useState("");
   const selectAbortRef = useRef(null);
 
+  const relatedBlocks = canvas?.blocks;
+  const relatedSelectedId = canvas?.selectedId;
   // Fingerprint seed identity only — ignore canvas context churn (realtime ticks, enrichment, etc.).
   const seedSetKey = useMemo(() => {
-    if (!canvas) return "";
-    return relatedSeedSetKey(listVisibleRelatedMarketSeeds(canvas));
-  }, [canvas]);
+    return relatedSeedSetKey(listVisibleRelatedMarketSeeds({ blocks: relatedBlocks, selectedId: relatedSelectedId }));
+  }, [relatedBlocks, relatedSelectedId]);
 
   const selectedVenueHint = useMemo(() => {
     const selected = (canvas?.blocks || []).find((b) => b?.id === canvas?.selectedId);
