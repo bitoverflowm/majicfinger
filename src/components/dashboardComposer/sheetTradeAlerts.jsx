@@ -11,18 +11,23 @@ import {
   collectFreshSheetTrades,
   formatSheetTradeAlertLine,
   isSheetTradeAlertSource,
+  isTradeAlertsSheet,
   seedSheetTradeAlertKeys,
   sheetTradeAlertKey,
   sheetTradeAlertVenue,
+  tradeToAlertRecord,
 } from "@/components/dashboardComposer/sheetTradeAlertsLogic";
 
-/** Visible window for NEW TRADE alerts; Pause/View/Close still dismiss immediately. */
+/** Visible window for NEW TRADE alerts when no Alerts panel is on the tab. */
 const TOAST_MS = 5000;
+/** Brief nudge once the Alerts panel is the durable stream. */
+const TOAST_MS_WITH_PANEL = 2200;
 
 export {
   SHEET_TRADE_ALERTS_PAUSE_EVENT,
   SHEET_TRADE_ALERTS_PAUSE_KEY,
   isSheetTradeAlertSource,
+  isTradeAlertsSheet,
   sheetTradeAlertKey,
   sheetTradeAlertVenue,
 };
@@ -44,7 +49,17 @@ function SheetTradeLine({ trade, venue }) {
   );
 }
 
-export function SheetTradeToast({ title, trades, venue, onPause, onView, onClose }) {
+/**
+ * Data-line toast only (no NEW TRADE header). Dismiss X; Pause; optional panel CTA.
+ */
+export function SheetTradeToast({
+  trades,
+  venue,
+  onPause,
+  onClose,
+  onAddPanel,
+  showAddPanel = true,
+}) {
   const [first, ...rest] = trades;
   const more = rest.length;
   return (
@@ -60,14 +75,7 @@ export function SheetTradeToast({ title, trades, venue, onPause, onView, onClose
           <X className="size-3.5" aria-hidden />
         </button>
       ) : null}
-      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-[#0b7fd4]">
-        <span className="relative flex size-2" aria-hidden>
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#0d99ff] opacity-75" />
-          <span className="relative inline-flex size-2 rounded-full bg-[#0d99ff]" />
-        </span>
-        <span className="truncate">{more ? `${trades.length} new trades · ${title}` : `New trade · ${title}`}</span>
-      </div>
-      <div className="mt-2">
+      <div>
         <SheetTradeLine trade={first} venue={venue} />
       </div>
       {more ? (
@@ -95,9 +103,15 @@ export function SheetTradeToast({ title, trades, venue, onPause, onView, onClose
           <Pause className="size-3.5" aria-hidden />
           Pause
         </button>
-        <button type="button" onClick={onView} className="rounded-md bg-[#2f6fed] px-3 py-1.5 text-[12px] font-medium text-white hover:bg-[#2f6fed]/90">
-          View
-        </button>
+        {showAddPanel && onAddPanel ? (
+          <button
+            type="button"
+            onClick={onAddPanel}
+            className="max-w-[58%] truncate text-right text-[12px] text-muted-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
+          >
+            add alert panel to dashboard?
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -107,6 +121,8 @@ export function SheetTradeToast({ title, trades, venue, onPause, onView, onClose
  * Holder-style alerts when a live trades sheet receives new fills.
  * Seeds on the first ready snapshot (no toast), then diffs by trade key.
  * Paused alerts skip toasts; rows still update on the sheet.
+ * When an Alerts panel exists on the tab, fresh fills append there (source of truth)
+ * and the toast is a short nudge only.
  *
  * @param {{
  *   rows: object[],
@@ -115,21 +131,36 @@ export function SheetTradeToast({ title, trades, venue, onPause, onView, onClose
  *   title: string,
  *   venue?: string,
  *   viewRef: import("react").RefObject<HTMLElement | null>,
- *   onView: () => void,
+ *   hasAlertsPanel?: boolean,
+ *   onAddAlertsPanel?: (trades: object[]) => void,
+ *   onAppendAlerts?: (trades: object[]) => void,
  * }} props
  */
-export function useSheetTradeAlerts({ rows, ready, sheetId, title, venue, viewRef, onView }) {
+export function useSheetTradeAlerts({
+  rows,
+  ready,
+  sheetId,
+  title,
+  venue,
+  viewRef,
+  hasAlertsPanel = false,
+  onAddAlertsPanel,
+  onAppendAlerts,
+}) {
   const [paused, setPausedState] = useState(false);
   const pausedRef = useRef(false);
   pausedRef.current = paused;
   const seenRef = useRef(null);
   const toastRef = useRef(null);
-  const titleRef = useRef(title);
-  titleRef.current = title;
+  void title;
   const venueRef = useRef(venue);
   venueRef.current = venue;
-  const onViewRef = useRef(onView);
-  onViewRef.current = onView;
+  const hasPanelRef = useRef(hasAlertsPanel);
+  hasPanelRef.current = hasAlertsPanel;
+  const onAddPanelRef = useRef(onAddAlertsPanel);
+  onAddPanelRef.current = onAddAlertsPanel;
+  const onAppendRef = useRef(onAppendAlerts);
+  onAppendRef.current = onAppendAlerts;
 
   useEffect(() => {
     try {
@@ -179,32 +210,40 @@ export function useSheetTradeAlerts({ rows, ready, sheetId, title, venue, viewRe
     }
     const fresh = collectFreshSheetTrades(seenRef.current, rows);
     if (!fresh.length || pausedRef.current) return;
+
+    const panelOn = !!hasPanelRef.current;
+    if (panelOn) {
+      onAppendRef.current?.(fresh);
+    }
+
     const onScreen = document.visibilityState === "visible" && viewRef.current?.offsetParent != null;
     if (!onScreen) return;
+
+    const toastMs = panelOn ? TOAST_MS_WITH_PANEL : TOAST_MS;
     const now = Date.now();
     const shown = toastRef.current;
     // Keep the original show clock when later fills join — resetting `at` (and
     // re-arming a full duration) left busy live sheets with a stuck toast.
-    const joining = shown && now - shown.at < TOAST_MS;
+    const joining = shown && now - shown.at < toastMs;
     const toastId = joining ? shown.id : `sheet-trades-${sheetId}-${now}`;
     const trades = joining ? [...fresh, ...shown.trades] : fresh;
     const at = joining ? shown.at : now;
-    const duration = Math.max(400, TOAST_MS - (now - at));
+    const duration = Math.max(400, toastMs - (now - at));
     toastRef.current = { id: toastId, trades, at };
     toast.custom(
       (id) => (
         <SheetTradeToast
-          title={titleRef.current}
           venue={venueRef.current}
           trades={trades}
+          showAddPanel={!hasPanelRef.current}
           onClose={() => toast.dismiss(id)}
           onPause={() => {
             toast.dismiss(id);
             setPaused(true);
           }}
-          onView={() => {
+          onAddPanel={() => {
             toast.dismiss(id);
-            onViewRef.current?.();
+            onAddPanelRef.current?.(trades);
           }}
         />
       ),
@@ -241,3 +280,6 @@ export function SheetTradeAlertsToggle({ paused, onChange, className }) {
     </button>
   );
 }
+
+/** @deprecated kept for callers that still map trades → panel rows */
+export { tradeToAlertRecord };

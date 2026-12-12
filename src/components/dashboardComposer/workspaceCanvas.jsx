@@ -77,6 +77,7 @@ import {
   snapMove,
   snapResizeEdges,
   subscribeLayoutGuide,
+  heightForRows,
   widthForSpan,
   spanOf,
 } from "@/components/dashboardComposer/clipLayout";
@@ -156,8 +157,17 @@ import {
 import {
   SheetTradeAlertsToggle,
   isSheetTradeAlertSource,
+  isTradeAlertsSheet,
   useSheetTradeAlerts,
 } from "@/components/dashboardComposer/sheetTradeAlerts";
+import {
+  TRADE_ALERTS_COL_SPAN,
+  TRADE_ALERTS_ROW_SPAN,
+  createTradeAlertsSheetFields,
+  findTradeAlertsSheet,
+  mergeTradeAlertRecords,
+  tradeToAlertRecord,
+} from "@/components/dashboardComposer/sheetTradeAlertsLogic";
 import { cn } from "@/lib/utils";
 
 // Charts pull in recharts, liveline and the spectrum chart engine; an empty canvas doesn't need them.
@@ -1385,6 +1395,104 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     [armFormulaIntro, ctx?.landingDemo, ctx?.landingDemoSurface, pageId],
   );
 
+  /**
+   * Append trade-alert rows into the tab's Alerts sheet (newest first).
+   * No-op when the panel is missing — callers add the panel first.
+   */
+  const appendTradeAlerts = useCallback(
+    (trades, meta = {}) => {
+      if (readOnly) return;
+      const incoming = (Array.isArray(trades) ? trades : [])
+        .map((trade) => tradeToAlertRecord(trade, meta))
+        .filter(Boolean);
+      if (!incoming.length) return;
+      setBlocksByPage((prev) => {
+        const list = prev[pageId] || [];
+        const panel = findTradeAlertsSheet(list);
+        if (!panel) return prev;
+        const merged = mergeTradeAlertRecords(panel.records, incoming, panel.alertsNewCount);
+        if (!merged.added) return prev;
+        return {
+          ...prev,
+          [pageId]: list.map((block) =>
+            block.id === panel.id
+              ? { ...block, records: merged.records, alertsNewCount: merged.alertsNewCount }
+              : block,
+          ),
+        };
+      });
+    },
+    [pageId, readOnly],
+  );
+
+  /**
+   * Ensure a narrow Alerts Glide sheet exists on the current tab, seed it from
+   * the toast trades (if any), then focus it.
+   */
+  const addTradeAlertsPanel = useCallback(
+    (seedTrades, meta = {}) => {
+      if (readOnly) return "";
+      if (ctx?.landingDemo && isLandingExploreSurface(ctx?.landingDemoSurface)) return "";
+      const list = blocksByPageRef.current[pageId] || [];
+      const existing = findTradeAlertsSheet(list);
+      if (existing) {
+        appendTradeAlerts(seedTrades, meta);
+        setSelectedId(existing.id);
+        setTool("select");
+        setSpotlightId(existing.id);
+        setRevealNonce((nonce) => nonce + 1);
+        return existing.id;
+      }
+      const fields = createTradeAlertsSheetFields();
+      const incoming = (Array.isArray(seedTrades) ? seedTrades : [])
+        .map((trade) => tradeToAlertRecord(trade, meta))
+        .filter(Boolean);
+      const merged = mergeTradeAlertRecords([], incoming, 0);
+      const id = newId();
+      const terminalTab = list.some(isTerminalBlock);
+      const bottom = list.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), 0);
+      const gap = terminalTab ? CLIP.gap * 3 : Math.max(CLIP.gap * 2, 16);
+      const block = {
+        ...fields,
+        id,
+        x: canvasGridMetrics().x0,
+        y: list.length ? bottom + gap : canvasGridMetrics().originY,
+        w: widthForSpan(TRADE_ALERTS_COL_SPAN),
+        h: heightForRows(TRADE_ALERTS_ROW_SPAN),
+        records: merged.records,
+        alertsNewCount: merged.added,
+      };
+      setBlocksByPage((prev) => {
+        const pageList = prev[pageId] || [];
+        if (findTradeAlertsSheet(pageList)) return prev;
+        return { ...prev, [pageId]: separateOverlaps([...pageList, block]) };
+      });
+      setSelectedId(id);
+      setTool("select");
+      setSpotlightId(id);
+      setRevealNonce((nonce) => nonce + 1);
+      return id;
+    },
+    [appendTradeAlerts, ctx?.landingDemo, ctx?.landingDemoSurface, pageId, readOnly],
+  );
+
+  /** Clear the Alerts sheet "N new" badge after the user focuses it. */
+  const acknowledgeTradeAlerts = useCallback(
+    (sheetId) => {
+      if (readOnly || !sheetId) return;
+      setBlocksByPage((prev) => {
+        const list = prev[pageId] || [];
+        const panel = list.find((block) => block.id === sheetId && isTradeAlertsSheet(block));
+        if (!panel || !panel.alertsNewCount) return prev;
+        return {
+          ...prev,
+          [pageId]: list.map((block) => (block.id === sheetId ? { ...block, alertsNewCount: 0 } : block)),
+        };
+      });
+    },
+    [pageId, readOnly],
+  );
+
   /** A fitted terminal panel's content changed height: resize it and move what's below with it. */
   const fitBlock = useCallback(
     (id, h) => {
@@ -2100,6 +2208,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       renameId,
       setRenameId,
       addBlock,
+      addTradeAlertsPanel,
+      appendTradeAlerts,
+      acknowledgeTradeAlerts,
       placeIntegrationSheets,
       revealRunSheets,
       registerTables,
@@ -2137,7 +2248,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, appendCalculationSheetsFromDuplicateRerun, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
@@ -2452,27 +2563,49 @@ function SheetBlockBody({ block, onChange, booting }) {
   const running = !!session?.running;
   const closed = sheetMarketClosed(block);
   const hasRealtime = !canvas?.readOnly && !closed && !!realtimeSheetForBlock(block, canvas?.blocks || []);
+  const alertsSheet = isTradeAlertsSheet(block);
+  const alertsNewCount = Math.max(0, Math.floor(Number(block.alertsNewCount) || 0));
+  const hasAlertsPanel = useMemo(
+    () => !!(canvas?.blocks || []).some((item) => isTradeAlertsSheet(item)),
+    [canvas?.blocks],
+  );
   const tradeAlertsOn = isSheetTradeAlertSource(block) && running && !canvas?.readOnly;
   const liveTradeRows = Array.isArray(session?.liveRecords) ? session.liveRecords : [];
   const tradeAlertsReady = tradeAlertsOn && Array.isArray(session?.liveRecords);
+  const tradeAlertMeta = useMemo(
+    () => ({
+      venueHint: String(block.integrationId || block.provenance?.integrationId || "").trim(),
+      sourceTitle: String(block.title || "Trades").trim() || "Trades",
+      sourceSheetId: String(block.id || ""),
+    }),
+    [block.id, block.integrationId, block.provenance?.integrationId, block.title],
+  );
   const tradeAlerts = useSheetTradeAlerts({
     rows: liveTradeRows,
     ready: tradeAlertsReady,
     sheetId: String(block.id || ""),
-    title: String(block.title || "Trades").trim() || "Trades",
-    venue: String(block.integrationId || block.provenance?.integrationId || "").trim(),
+    title: tradeAlertMeta.sourceTitle,
+    venue: tradeAlertMeta.venueHint,
     viewRef: bodyRef,
-    onView: () => {
-      canvas?.revealBlock?.(block.id);
-      canvas?.focusBlock?.(block.id);
+    hasAlertsPanel,
+    onAddAlertsPanel: (trades) => {
+      canvas?.addTradeAlertsPanel?.(trades, tradeAlertMeta);
+    },
+    onAppendAlerts: (trades) => {
+      canvas?.appendTradeAlerts?.(trades, tradeAlertMeta);
     },
   });
+  useEffect(() => {
+    if (!alertsSheet || !alertsNewCount) return;
+    if (canvas?.selectedId !== block.id) return;
+    canvas?.acknowledgeTradeAlerts?.(block.id);
+  }, [alertsNewCount, alertsSheet, block.id, canvas, canvas?.selectedId]);
   const pulled = formatPulledAt(block.pulledAt);
   const shownCount = shownRowCount(view);
   const label = useTradeSheetLabel(usesHistoricalTradeSheet(block) ? block.id : "", shownCount);
   const dataset = booting ? null : describeSheet(view);
   const marketCard = isMarketCardSheet(block) || isMarketCardSheet(view);
-  const visual = !marketCard && block.presentation === "visual" && hasVisualTable(dataset);
+  const visual = !marketCard && !alertsSheet && block.presentation === "visual" && hasVisualTable(dataset);
   if (marketCard) {
     return (
       <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
@@ -2486,10 +2619,18 @@ function SheetBlockBody({ block, onChange, booting }) {
         <Table2 className="size-3.5 text-muted-foreground" aria-hidden />
         <EditableText
           value={block.title}
-          placeholder={isCalculationSheet(block) ? "Calculation" : "Data sheet"}
+          placeholder={alertsSheet ? "Alerts" : isCalculationSheet(block) ? "Calculation" : "Data sheet"}
           onChange={(title) => onChange({ title })}
           className="w-fit max-w-[40%] shrink-0 truncate text-[13px] font-semibold text-foreground"
         />
+        {alertsSheet && alertsNewCount ? (
+          <span
+            className="shrink-0 rounded-md bg-[#0d99ff]/12 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#0b7fd4]"
+            title="New alerts since you last focused this sheet"
+          >
+            {alertsNewCount} new
+          </span>
+        ) : null}
         <SheetMarketCaption block={block} />
         <SheetFormulaIntroTip sheetId={block.id} />
         {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
@@ -2506,7 +2647,15 @@ function SheetBlockBody({ block, onChange, booting }) {
                 : "group-hover/block:pr-[3.75rem] group-focus-within/block:pr-[3.75rem]"),
           )}
         >
-          <span>{booting ? "Loading…" : label}</span>
+          <span>
+            {booting
+              ? "Loading…"
+              : alertsSheet
+                ? `${Array.isArray(block.records) ? block.records.length : 0} alert${
+                    (Array.isArray(block.records) ? block.records.length : 0) === 1 ? "" : "s"
+                  }`
+                : label}
+          </span>
           {pulled && visual ? <span className="whitespace-nowrap pl-2">Pulled {pulled}</span> : null}
           {pulled && !visual ? (
             <span
@@ -2539,7 +2688,11 @@ function SheetBlockBody({ block, onChange, booting }) {
           }}
         />
       ) : (
-        <DashboardSheetGrid block={view} onChange={onChange} readOnly={!!canvas?.readOnly} />
+        <DashboardSheetGrid
+          block={view}
+          onChange={onChange}
+          readOnly={!!canvas?.readOnly || alertsSheet}
+        />
       )}
     </div>
   );

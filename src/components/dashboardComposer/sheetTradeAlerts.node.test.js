@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import {
+  TRADE_ALERTS_ROLE,
   collectFreshSheetTrades,
+  createTradeAlertsSheetFields,
+  findTradeAlertsSheet,
   formatSheetTradeAlertLine,
   isSheetTradeAlertSource,
+  isTradeAlertsSheet,
+  mergeTradeAlertRecords,
   seedSheetTradeAlertKeys,
   sheetTradeAlertKey,
   sheetTradeAlertVenue,
+  tradeToAlertRecord,
 } from "./sheetTradeAlertsLogic.js";
 import { realtimeTargetForBlock } from "@/lib/realtime/sheetRealtime.js";
 
@@ -142,4 +148,69 @@ test("formatSheetTradeAlertLine is venue tag + BUY/SELL + YES/NO + cents + count
   );
   assert.equal(poly.venue, "polymarket");
   assert.equal(poly.line, "BUY YES 63¢ 12");
+});
+
+test("trade alerts sheet scaffold is a narrow Glide records sheet", () => {
+  const fields = createTradeAlertsSheetFields();
+  assert.equal(fields.type, "sheet");
+  assert.equal(fields.role, TRADE_ALERTS_ROLE);
+  assert.equal(isTradeAlertsSheet(fields), true);
+  assert.equal(isTradeAlertsSheet({ type: "sheet", role: "calculation" }), false);
+  assert.ok(fields.columns.some((column) => column.id === "side"));
+  assert.deepEqual(fields.records, []);
+  assert.equal(fields.alertsNewCount, 0);
+  assert.equal(
+    findTradeAlertsSheet([
+      { id: "a", type: "sheet", title: "Trades" },
+      { id: "b", ...fields },
+    ])?.id,
+    "b",
+  );
+});
+
+test("tradeToAlertRecord + mergeTradeAlertRecords prepend and bump new count", () => {
+  const trade = {
+    trade_id: "t9",
+    taker_book_side: "bid",
+    taker_outcome_side: "yes",
+    count_fp: 4,
+    yes_price_dollars: 0.5,
+    ticker: "KXTEST",
+    created_time: Date.parse("2026-12-12T10:00:00Z"),
+  };
+  const row = tradeToAlertRecord(trade, {
+    venueHint: "kalshiLive",
+    sourceTitle: "Kalshi · Trades",
+    sourceSheetId: "sheet-1",
+    at: Date.parse("2026-12-12T10:00:01Z"),
+  });
+  assert.ok(row);
+  assert.equal(row.id, "trade:t9");
+  assert.equal(row.side, "BUY");
+  assert.equal(row.outcome, "YES");
+  assert.equal(row.price, "50¢");
+  assert.equal(row.count, "4");
+  assert.equal(row.venue, "Kalshi");
+  assert.equal(row.market, "KXTEST");
+  assert.equal(row.source, "Kalshi · Trades");
+
+  const first = mergeTradeAlertRecords([], [row], 0);
+  assert.equal(first.added, 1);
+  assert.equal(first.alertsNewCount, 1);
+  assert.equal(first.records[0].id, "trade:t9");
+
+  const secondTrade = tradeToAlertRecord(
+    { ...trade, trade_id: "t10", count_fp: 2 },
+    { venueHint: "kalshiLive", sourceTitle: "Kalshi · Trades" },
+  );
+  const second = mergeTradeAlertRecords(first.records, [secondTrade], first.alertsNewCount);
+  assert.equal(second.added, 1);
+  assert.equal(second.alertsNewCount, 2);
+  assert.equal(second.records[0].id, "trade:t10");
+  assert.equal(second.records[1].id, "trade:t9");
+
+  const dup = mergeTradeAlertRecords(second.records, [row], second.alertsNewCount);
+  assert.equal(dup.added, 0);
+  assert.equal(dup.alertsNewCount, 2);
+  assert.equal(dup.records.length, 2);
 });

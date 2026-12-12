@@ -9,6 +9,29 @@ import { realtimeTargetForBlock } from "@/lib/realtime/sheetRealtime";
 export const SHEET_TRADE_ALERTS_PAUSE_KEY = "lychee:dashboard:pauseSheetTradeAlerts";
 export const SHEET_TRADE_ALERTS_PAUSE_EVENT = "lychee:sheet-trade-alerts-paused";
 
+/** Canvas sheet role for the durable Alerts panel (Glide table on the tab). */
+export const TRADE_ALERTS_ROLE = "tradeAlerts";
+
+/** Cap rows kept on the Alerts panel so saves stay bounded. */
+export const TRADE_ALERTS_MAX_RECORDS = 500;
+
+/** ~1/8 of the 24-column tab grid. */
+export const TRADE_ALERTS_COL_SPAN = 3;
+
+/** Tall enough for a skim table without dominating the tab. */
+export const TRADE_ALERTS_ROW_SPAN = 14;
+
+export const TRADE_ALERTS_COLUMNS = [
+  { id: "time", title: "Time", width: 72, type: "text" },
+  { id: "venue", title: "Venue", width: 72, type: "text" },
+  { id: "side", title: "Side", width: 52, type: "text" },
+  { id: "outcome", title: "Out", width: 44, type: "text" },
+  { id: "price", title: "Price", width: 52, type: "text" },
+  { id: "count", title: "Qty", width: 52, type: "text" },
+  { id: "market", title: "Market", width: 110, type: "text" },
+  { id: "source", title: "Sheet", width: 90, type: "text" },
+];
+
 /**
  * True when this sheet's realtime endpoint is a trade-fill feed we alert on.
  * Kalshi Live `trades` and Polymarket `last_trade_price` (getTradesByMarket).
@@ -21,6 +44,37 @@ export function isSheetTradeAlertSource(block, def = null) {
   if (!target) return false;
   const endpoint = String(target.endpoint || "").toLowerCase();
   return endpoint === "trades" || endpoint === "last_trade_price";
+}
+
+/**
+ * @param {object | null | undefined} block
+ */
+export function isTradeAlertsSheet(block) {
+  return block?.type === "sheet" && block?.role === TRADE_ALERTS_ROLE;
+}
+
+/**
+ * Fields for a new Alerts sheet block (caller sets id/x/y/w/h).
+ * @returns {object}
+ */
+export function createTradeAlertsSheetFields() {
+  return {
+    type: "sheet",
+    role: TRADE_ALERTS_ROLE,
+    title: "Alerts",
+    columns: TRADE_ALERTS_COLUMNS.map((column) => ({ ...column })),
+    records: [],
+    alertsNewCount: 0,
+  };
+}
+
+/**
+ * @param {unknown[]} blocks
+ * @returns {object | null}
+ */
+export function findTradeAlertsSheet(blocks) {
+  if (!Array.isArray(blocks)) return null;
+  return blocks.find((block) => isTradeAlertsSheet(block)) || null;
 }
 
 /**
@@ -141,6 +195,111 @@ export function formatSheetTradeAlertLine(trade, venueHint = "") {
   const line = [side, outcome, price, count].filter(Boolean).join(" ");
   const market = String(row.ticker || row.title || row.market || "").trim();
   return { venue, side, outcome, price, count, line, market };
+}
+
+/**
+ * Clock label for the Alerts sheet Time column (local, compact).
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function formatTradeAlertClock(value) {
+  if (value == null || value === "") return "";
+  let ms = NaN;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    ms = value > 1e12 ? value : value > 1e9 ? value * 1000 : value;
+  } else {
+    const asNum = Number(value);
+    if (Number.isFinite(asNum) && String(value).trim() !== "") {
+      ms = asNum > 1e12 ? asNum : asNum > 1e9 ? asNum * 1000 : asNum;
+    } else {
+      const parsed = Date.parse(String(value));
+      if (Number.isFinite(parsed)) ms = parsed;
+    }
+  }
+  if (!Number.isFinite(ms) || ms <= 0) return "";
+  try {
+    return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * One Glide row for the Alerts panel. Newest-first prepend uses `id` for flash keys.
+ *
+ * @param {Record<string, unknown> | null | undefined} trade
+ * @param {{
+ *   venueHint?: string,
+ *   sourceTitle?: string,
+ *   sourceSheetId?: string,
+ *   at?: number,
+ * }} [meta]
+ * @returns {Record<string, unknown> | null}
+ */
+export function tradeToAlertRecord(trade, meta = {}) {
+  if (!trade || typeof trade !== "object") return null;
+  const line = formatSheetTradeAlertLine(trade, meta.venueHint || "");
+  const key = sheetTradeAlertKey(trade);
+  if (!key) return null;
+  const at = Number(meta.at) || Date.now();
+  const stamp = trade.created_time ?? trade.timestamp ?? trade.time ?? trade.observed_at ?? at;
+  const clock = formatTradeAlertClock(stamp) || formatTradeAlertClock(at);
+  const venueLabel =
+    line.venue === "polymarket" ? "Polymarket" : line.venue === "kalshi" ? "Kalshi" : line.venue || "";
+  return {
+    id: key,
+    trade_id: key,
+    observed_at: at,
+    time: clock,
+    venue: venueLabel,
+    side: line.side,
+    outcome: line.outcome,
+    price: line.price,
+    count: line.count,
+    market: line.market,
+    source: String(meta.sourceTitle || "").trim(),
+    source_sheet_id: String(meta.sourceSheetId || "").trim(),
+  };
+}
+
+/**
+ * Prepend alert records, de-dupe by id, cap length, bump new-count.
+ *
+ * @param {unknown[]} existing
+ * @param {unknown[]} incoming
+ * @param {number} [priorNewCount]
+ * @returns {{ records: Record<string, unknown>[], alertsNewCount: number, added: number }}
+ */
+export function mergeTradeAlertRecords(existing, incoming, priorNewCount = 0) {
+  const prior = Array.isArray(existing) ? existing : [];
+  const nextIn = (Array.isArray(incoming) ? incoming : []).filter(
+    (row) => row && typeof row === "object" && String(row.id || row.trade_id || "").trim(),
+  );
+  if (!nextIn.length) {
+    return {
+      records: prior,
+      alertsNewCount: Math.max(0, Math.floor(Number(priorNewCount) || 0)),
+      added: 0,
+    };
+  }
+  const seen = new Set();
+  const merged = [];
+  for (const row of [...nextIn, ...prior]) {
+    const id = String(row.id || row.trade_id || "").trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    merged.push(row);
+    if (merged.length >= TRADE_ALERTS_MAX_RECORDS) break;
+  }
+  const added = nextIn.filter((row) => {
+    const id = String(row.id || row.trade_id || "").trim();
+    return id && !prior.some((old) => String(old?.id || old?.trade_id || "").trim() === id);
+  }).length;
+  return {
+    records: merged,
+    alertsNewCount: Math.max(0, Math.floor(Number(priorNewCount) || 0)) + added,
+    added,
+  };
 }
 
 /**
