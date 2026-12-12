@@ -134,14 +134,37 @@ function YesNoPrices({ market }) {
   );
 }
 
-function MarketRow({ market, onSelect, selecting }) {
+/** Human-readable type chip — skip ALLCAPS series tickers like KXNFLGAME. */
+function relatedTypeLabel(market) {
+  const scope = String(market?.competitionScope || "").trim();
+  if (scope) return scope;
+  const sports = String(market?.sportsMarketType || "").trim();
+  if (sports) {
+    const line = market?.line;
+    if (line != null && String(line).trim() !== "") return `${sports} · ${line}`;
+    return sports;
+  }
   const label = String(market?.label || "").trim();
+  if (!label) return "";
+  // "KXNFLGAME · Game" → "Game"; leave Polymarket-style labels alone.
+  const stripped = label.replace(/^[A-Z][A-Z0-9]{2,}(?:\s*·\s*)/, "").trim();
+  return stripped || label;
+}
+
+function MarketRow({ market, onSelect, selecting }) {
+  const typeLabel = relatedTypeLabel(market);
   const title = String(market?.title || market?.ticker || market?.slug || market?.id || "").trim();
   const eventTitle = String(market?.eventTitle || "").trim();
   const yesSubtitle = String(market?.yesSubtitle || market?.groupItemTitle || "").trim();
-  const infoLine = [label, yesSubtitle && yesSubtitle !== title ? yesSubtitle : "", eventTitle && eventTitle !== title ? eventTitle : ""]
-    .filter(Boolean)
-    .join(" · ");
+  const infoBits = [];
+  if (typeLabel) infoBits.push(typeLabel);
+  if (yesSubtitle && yesSubtitle !== title && yesSubtitle.toLowerCase() !== typeLabel.toLowerCase()) {
+    infoBits.push(yesSubtitle);
+  }
+  if (eventTitle && eventTitle !== title && !infoBits.includes(eventTitle)) {
+    infoBits.push(eventTitle);
+  }
+  const infoLine = infoBits.join(" · ");
   const identityHint =
     market?.venue === "kalshi"
       ? String(market?.ticker || "")

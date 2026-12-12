@@ -226,10 +226,14 @@ export function groupKalshiRelatedMarkets(markets) {
       sports && bucket.eventTicker && bucket.familyTitle
         ? `${bucket.familyTitle}`
         : bucket.familyTitle;
-    const subtitle = sports && bucket.eventTicker ? bucket.eventTicker : "";
+    // Prefer human event title over raw event_ticker noise in the chrome pane.
+    const eventTitle = String(
+      ordered.find((m) => String(m?.eventTitle || "").trim())?.eventTitle || "",
+    ).trim();
+    const subtitle = sports ? eventTitle : "";
     return {
       id: `kalshi:${bucket.familyId}:${bucket.eventTicker}`,
-      title: subtitle ? `${title}` : title,
+      title,
       subtitle: subtitle && subtitle !== title ? subtitle : "",
       count: ordered.length,
       markets: ordered,

@@ -289,8 +289,9 @@ assert.equal(isPolymarketTimeoutError(new Error("boom")), false);
   const kalshiGrouped = groupKalshiRelatedMarkets([...kalshiSpreadsA, ...kalshiSpreadsB]);
   assert.equal(kalshiGrouped.length, 2, "two event_tickers → two groups (series alone would wrongly merge)");
   assert.equal(kalshiGrouped[0].count + kalshiGrouped[1].count, 3);
-  const minne = kalshiGrouped.find((g) => g.subtitle === "KXNFLSPREAD-26DEC10MINNE" || g.id.includes("MINNE"));
+  const minne = kalshiGrouped.find((g) => g.id.includes("MINNE"));
   assert.ok(minne);
+  assert.equal(minne.subtitle, "", "sports family subtitle skips raw event_ticker when no eventTitle");
   assert.deepEqual(
     minne.markets.map((m) => m.floorStrike),
     [-3.5, -2.5],
