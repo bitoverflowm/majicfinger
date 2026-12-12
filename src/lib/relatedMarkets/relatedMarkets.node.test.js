@@ -1,0 +1,395 @@
+import assert from "node:assert/strict";
+import { dedupeEventTickers, dedupeRelatedMarkets } from "./dedupe.js";
+import { kalshiRelatedLabel, polymarketRelatedLabel } from "./labels.js";
+import {
+  collectKalshiOccurrenceEventTickers,
+  pickKalshiOccurrenceMilestone,
+  resolveKalshiBroaderSeriesTicker,
+  normalizeKalshiRelatedMarket,
+} from "./kalshiRelated.js";
+import {
+  isCredibleGammaSlug,
+  isGammaEventId,
+  isPolymarketTimeoutError,
+  mergePolymarketOccurrenceEvents,
+  normalizePolymarketRelatedMarket,
+  polymarketEventsLookSameOccurrence,
+  unwrapSkipFlatten,
+} from "./polymarketRelated.js";
+import {
+  collapseSeedsByIdentity,
+  mergeRelatedPanelRow,
+  relatedMarketSeedKey,
+  relatedSeedSetKey,
+  retainRelatedResultsForSeeds,
+} from "./seedIdentity.js";
+import {
+  groupRelatedMarkets,
+  groupKalshiRelatedMarkets,
+  groupPolymarketSportsMarkets,
+  mapPolymarketSportsFamily,
+  sortKalshiByStrike,
+  sortPolymarketByLine,
+} from "./groupRelatedMarkets.js";
+import {
+  armRelatedExploreSeed,
+  clearRelatedExploreSeed,
+  peekRelatedExploreSeed,
+  takeRelatedExploreSeed,
+} from "./pendingRelatedExploreSeed.js";
+import {
+  armRelatedConnectSeed,
+  clearRelatedConnectSeed,
+  peekRelatedConnectSeed,
+  takeRelatedConnectSeed,
+} from "./pendingRelatedConnectSeed.js";
+import { relatedMarketToConnectPick } from "./relatedMarketToConnectPick.js";
+
+assert.equal(kalshiRelatedLabel({ seriesTicker: "KXNFLGAME", competitionScope: "Game" }), "KXNFLGAME · Game");
+assert.equal(polymarketRelatedLabel({ sportsMarketType: "spreads", line: -3.5 }), "spreads · -3.5");
+assert.equal(polymarketRelatedLabel({ sportsMarketType: "moneyline" }), "moneyline");
+
+const milestone = {
+  type: "football_game",
+  primary_event_tickers: ["KXNFLGAME-26DEC10MINNE", "KXNFLSPREAD-26DEC10MINNE"],
+  related_event_tickers: ["KXNFLTOTAL-26DEC10MINNE", "KXNFLGAME-26DEC10MINNE"],
+};
+assert.equal(pickKalshiOccurrenceMilestone([milestone], "KXNFLSPREAD-26DEC10MINNE")?.type, "football_game");
+assert.deepEqual(collectKalshiOccurrenceEventTickers(milestone, "KXNFLSPREAD-26DEC10MINNE"), [
+  "KXNFLSPREAD-26DEC10MINNE",
+  "KXNFLGAME-26DEC10MINNE",
+  "KXNFLTOTAL-26DEC10MINNE",
+]);
+assert.equal(resolveKalshiBroaderSeriesTicker(milestone, "KXNFLSPREAD"), "KXNFLGAME");
+{
+  const many = {
+    type: "football_game",
+    primary_event_tickers: ["KXNFLGAME-1"],
+    related_event_tickers: Array.from({ length: 90 }, (_, i) => `KXNFLPROP-${i}`),
+  };
+  assert.equal(collectKalshiOccurrenceEventTickers(many, "KXNFLGAME-1").length, 91);
+}
+assert.deepEqual(dedupeEventTickers(["a", "A", "", "b"]), ["A", "B"]);
+
+const kalshiRow = normalizeKalshiRelatedMarket(
+  {
+    ticker: "KXNFLGAME-26DEC10MINNE-MIN",
+    yes_sub_title: "Minnesota wins",
+    status: "finalized",
+    last_price_dollars: "0.42",
+    yes_bid_dollars: "0.41",
+  },
+  {
+    event_ticker: "KXNFLGAME-26DEC10MINNE",
+    series_ticker: "KXNFLGAME",
+    product_metadata: { competition_scope: "Game" },
+  },
+);
+assert.equal(kalshiRow.label, "KXNFLGAME · Game");
+assert.equal(kalshiRow.venue, "kalshi");
+assert.equal(kalshiRow.yesSubtitle, "Minnesota wins");
+assert.equal(kalshiRow.yesPrice, 0.42);
+assert.ok(Math.abs(kalshiRow.noPrice - 0.58) < 1e-9);
+assert.ok(kalshiRow.icon);
+
+const polyRow = normalizePolymarketRelatedMarket(
+  {
+    id: "7364484",
+    slug: "nfl-min-ne-2026-12-11",
+    sportsMarketType: "moneyline",
+    question: "Vikings vs. Patriots",
+    conditionId: "0xabc",
+    clobTokenIds: '["tok-yes","tok-no"]',
+    outcomes: '["Yes","No"]',
+    outcomePrices: '["0.55","0.45"]',
+    icon: "https://example.com/vikings.png",
+  },
+  { id: "1462125", slug: "nfl-min-ne-2026-12-11", title: "Vikings vs. Patriots" },
+);
+assert.equal(polyRow.label, "moneyline");
+assert.equal(polyRow.id, "7364484");
+assert.equal(polyRow.conditionId, "0xabc");
+assert.equal(polyRow.yesPrice, 0.55);
+assert.equal(polyRow.noPrice, 0.45);
+assert.equal(polyRow.icon, "https://example.com/vikings.png");
+assert.deepEqual(polyRow.tokenIds, ["tok-yes", "tok-no"]);
+assert.deepEqual(polyRow.outcomes, ["Yes", "No"]);
+assert.equal(polyRow.eventTitle, "Vikings vs. Patriots");
+
+const deduped = dedupeRelatedMarkets(
+  [kalshiRow, { ...kalshiRow }, polyRow, { ...polyRow, title: "dup" }],
+  { excludeKalshiTicker: kalshiRow.ticker, excludePolymarketId: "" },
+);
+assert.equal(deduped.length, 1);
+assert.equal(deduped[0].venue, "polymarket");
+
+assert.equal(
+  polymarketEventsLookSameOccurrence({ gameId: 19648 }, { gameId: 19648, title: "Vikings vs. Patriots" }),
+  true,
+);
+assert.equal(
+  polymarketEventsLookSameOccurrence({ gameId: 19648 }, { gameId: 999, title: "Other" }),
+  false,
+);
+
+assert.equal(
+  relatedMarketSeedKey({ venue: "kalshi", kalshiTicker: "KXNFLGAME-26DEC10MINNE-MIN" }),
+  "kalshi:KXNFLGAME-26DEC10MINNE-MIN",
+);
+assert.equal(
+  relatedMarketSeedKey({ venue: "polymarket", slug: "heat-vs-pacers", conditionId: "0xabc" }),
+  "polymarket:0xabc",
+);
+
+assert.equal(
+  relatedSeedSetKey([
+    { venue: "kalshi", kalshiTicker: "KXNFLGAME-26DEC10MINNE-MIN" },
+    { venue: "polymarket", conditionId: "0xabc" },
+  ]),
+  "kalshi:KXNFLGAME-26DEC10MINNE-MIN|polymarket:0xabc",
+);
+
+{
+  const prior = {
+    key: "kalshi:KX",
+    seed: { venue: "kalshi", kalshiTicker: "KX" },
+    sameOccurrence: [{ id: "a", venue: "kalshi" }],
+    broader: [{ id: "b", venue: "kalshi" }],
+    meta: { venue: "kalshi" },
+    status: "ready",
+  };
+  const wiped = mergeRelatedPanelRow(prior, {
+    key: "kalshi:KX",
+    seed: prior.seed,
+    sameOccurrence: [],
+    broader: [],
+    meta: { venue: "kalshi" },
+    status: "loading",
+  });
+  assert.equal(wiped.status, "partial");
+  assert.equal(wiped.sameOccurrence.length, 1);
+  assert.equal(wiped.broader.length, 1);
+
+  const richer = mergeRelatedPanelRow(prior, {
+    key: "kalshi:KX",
+    seed: prior.seed,
+    sameOccurrence: [{ id: "a" }, { id: "c" }],
+    broader: [],
+    meta: { venue: "kalshi", sameOnly: true },
+    status: "partial",
+  });
+  assert.equal(richer.sameOccurrence.length, 2);
+  assert.equal(richer.status, "partial");
+
+  const retained = retainRelatedResultsForSeeds(
+    new Map([["kalshi:KX", prior], ["kalshi:GONE", { key: "kalshi:GONE", sameOccurrence: [{ id: "z" }] }]]),
+    [{ venue: "kalshi", kalshiTicker: "KX" }, { venue: "kalshi", kalshiTicker: "NEW" }],
+  );
+  assert.equal(retained.has("kalshi:KX"), true);
+  assert.equal(retained.get("kalshi:KX").sameOccurrence.length, 1);
+  assert.equal(retained.get("kalshi:KX").status, "partial");
+  assert.equal(retained.has("kalshi:GONE"), false);
+  assert.equal(retained.get("kalshi:NEW").status, "pending");
+}
+
+const collapsed = collapseSeedsByIdentity([
+  {
+    rank: 1,
+    seed: { venue: "kalshi", kalshiTicker: "KX-A", title: "Trades sheet", blockId: "trades" },
+  },
+  {
+    rank: 6,
+    seed: { venue: "kalshi", kalshiTicker: "KX-A", title: "Summary card", blockId: "summary" },
+  },
+  {
+    rank: 4,
+    seed: { venue: "polymarket", slug: "heat-pacers", title: "Poly card", blockId: "poly" },
+  },
+]);
+assert.equal(collapsed.length, 2);
+assert.equal(collapsed[0].title, "Summary card");
+assert.equal(collapsed[1].venue, "polymarket");
+
+assert.equal(isCredibleGammaSlug("nfl-min-ne-2026-12-11"), true);
+assert.equal(isCredibleGammaSlug("run-xvenue-summary-polymarket-heat"), false);
+assert.equal(isCredibleGammaSlug("sheet-trade-line-abc"), false);
+assert.equal(isCredibleGammaSlug(""), false);
+assert.equal(isGammaEventId("1472340"), true);
+assert.equal(isGammaEventId("run-xvenue"), false);
+
+assert.equal(unwrapSkipFlatten([{ id: "1462125", gameId: 19648, markets: [{ id: "1" }] }])?.id, "1462125");
+assert.equal(unwrapSkipFlatten({ id: "1472340", markets: [] })?.id, "1472340");
+assert.equal(unwrapSkipFlatten([]), null);
+
+{
+  const parent = { id: "1462125", gameId: 19648, markets: [{ id: "a" }] };
+  const firstTd = {
+    id: "1525947",
+    gameId: 19648,
+    title: "Vikings vs. Patriots - First Touchdown Scorer",
+    markets: [{ id: "b" }],
+  };
+  const merged = mergePolymarketOccurrenceEvents(parent, [firstTd]);
+  assert.deepEqual(
+    merged.map((e) => e.id),
+    ["1462125", "1525947"],
+  );
+  // Sibling failure path: empty siblings still keeps parent.
+  assert.equal(mergePolymarketOccurrenceEvents(parent, []).length, 1);
+  assert.equal(mergePolymarketOccurrenceEvents(parent, [])[0].id, "1462125");
+}
+
+assert.equal(isPolymarketTimeoutError(Object.assign(new Error("Aborted"), { name: "TimeoutError" })), true);
+assert.equal(isPolymarketTimeoutError(new Error("Request timed out")), true);
+assert.equal(isPolymarketTimeoutError(new Error("boom")), false);
+
+{
+  assert.deepEqual(mapPolymarketSportsFamily("first_half_spreads"), {
+    familyId: "spreads",
+    familyTitle: "Spreads",
+    periodId: "1h",
+    periodTitle: "1H",
+  });
+  assert.equal(mapPolymarketSportsFamily("q1_spreads").periodId, "q1");
+  assert.equal(mapPolymarketSportsFamily("spreads").periodId, "full");
+  assert.equal(mapPolymarketSportsFamily("moneyline").familyId, "moneylines");
+
+  // Kalshi: group by event_ticker; family via series/scope — never series alone.
+  const kalshiSpreadsA = [
+    {
+      venue: "kalshi",
+      ticker: "KXNFLSPREAD-A-1",
+      eventTicker: "KXNFLSPREAD-26DEC10MINNE",
+      seriesTicker: "KXNFLSPREAD",
+      competitionScope: "Spread",
+      floorStrike: -3.5,
+      title: "MIN -3.5",
+    },
+    {
+      venue: "kalshi",
+      ticker: "KXNFLSPREAD-A-2",
+      eventTicker: "KXNFLSPREAD-26DEC10MINNE",
+      seriesTicker: "KXNFLSPREAD",
+      competitionScope: "Spread",
+      floorStrike: -2.5,
+      title: "MIN -2.5",
+    },
+  ];
+  const kalshiSpreadsB = [
+    {
+      venue: "kalshi",
+      ticker: "KXNFLSPREAD-B-1",
+      eventTicker: "KXNFLSPREAD-26DEC10OTHER",
+      seriesTicker: "KXNFLSPREAD",
+      competitionScope: "Spread",
+      floorStrike: -7,
+      title: "OTHER -7",
+    },
+  ];
+  const kalshiGrouped = groupKalshiRelatedMarkets([...kalshiSpreadsA, ...kalshiSpreadsB]);
+  assert.equal(kalshiGrouped.length, 2, "two event_tickers → two groups (series alone would wrongly merge)");
+  assert.equal(kalshiGrouped[0].count + kalshiGrouped[1].count, 3);
+  const minne = kalshiGrouped.find((g) => g.id.includes("MINNE"));
+  assert.ok(minne);
+  assert.equal(minne.subtitle, "", "sports family subtitle skips raw event_ticker when no eventTitle");
+  assert.deepEqual(
+    minne.markets.map((m) => m.floorStrike),
+    [-3.5, -2.5],
+    "floor_strike ascending",
+  );
+  assert.deepEqual(
+    sortKalshiByStrike([{ floorStrike: 5 }, { floorStrike: 1 }, { capStrike: 2 }]).map((m) => m.floorStrike ?? m.capStrike),
+    [1, 5, 2],
+  );
+
+  // Polymarket: map spread-like types into one Spreads family with period subgroups.
+  const polySports = [
+    { venue: "polymarket", id: "1", eventId: "e1", sportsMarketType: "spreads", line: -3.5, title: "Full -3.5", groupItemThreshold: "1" },
+    { venue: "polymarket", id: "2", eventId: "e1", sportsMarketType: "spreads", line: -2.5, title: "Full -2.5", groupItemThreshold: "1" },
+    { venue: "polymarket", id: "3", eventId: "e1", sportsMarketType: "first_half_spreads", line: -3.5, title: "1H -3.5", groupItemThreshold: "1" },
+    { venue: "polymarket", id: "4", eventId: "e1", sportsMarketType: "q1_spreads", line: -1.5, title: "Q1 -1.5", groupItemThreshold: "1" },
+    { venue: "polymarket", id: "5", eventId: "e1", sportsMarketType: "moneyline", title: "ML" },
+  ];
+  const polyGrouped = groupPolymarketSportsMarkets(polySports);
+  const spreadsFamily = polyGrouped.find((g) => g.title === "Spreads");
+  assert.ok(spreadsFamily);
+  assert.equal(spreadsFamily.count, 4);
+  assert.ok(Array.isArray(spreadsFamily.subgroups));
+  assert.equal(spreadsFamily.subgroups.length, 3);
+  // Same groupItemThreshold across periods must not collapse into one ladder.
+  const full = spreadsFamily.subgroups.find((s) => s.title === "Full game");
+  assert.equal(full?.count, 2);
+  assert.deepEqual(
+    sortPolymarketByLine(full.markets).map((m) => m.line),
+    [-3.5, -2.5],
+  );
+
+  // Props without participant id stay in one type family (no invented ladders).
+  const propsNoId = groupPolymarketSportsMarkets([
+    { venue: "polymarket", id: "p1", sportsMarketType: "first_td_scorer", title: "Player A", groupItemTitle: "Player A" },
+    { venue: "polymarket", id: "p2", sportsMarketType: "first_td_scorer", title: "Player B", groupItemTitle: "Player B" },
+  ]);
+  assert.equal(propsNoId.length, 1);
+
+  const propsWithId = groupPolymarketSportsMarkets([
+    { venue: "polymarket", id: "p1", sportsMarketType: "player_points", athleteId: "a1", title: "A 20+", line: 20 },
+    { venue: "polymarket", id: "p2", sportsMarketType: "player_points", athleteId: "a1", title: "A 25+", line: 25 },
+    { venue: "polymarket", id: "p3", sportsMarketType: "player_points", athleteId: "a2", title: "B 20+", line: 20 },
+  ]);
+  assert.equal(propsWithId.length, 2, "verified participant id → separate ladders");
+
+  // Non-sports default: parent event; do not merge distinct Poly events.
+  const nonSports = groupRelatedMarkets(
+    [
+      { venue: "polymarket", id: "1", eventId: "100", eventTitle: "Election A", title: "Yes", groupItemTitle: "Yes" },
+      { venue: "polymarket", id: "2", eventId: "100", eventTitle: "Election A", title: "No", groupItemTitle: "No" },
+      { venue: "polymarket", id: "3", eventId: "200", eventTitle: "Election B", title: "Yes", groupItemTitle: "Yes" },
+    ],
+    { venue: "polymarket" },
+  );
+  assert.equal(nonSports.length, 2);
+
+  const kalshiTemp = groupRelatedMarkets(
+    [
+      { venue: "kalshi", ticker: "T1", eventTicker: "KXHIGHNY-26", floorStrike: 70, title: "70+" },
+      { venue: "kalshi", ticker: "T2", eventTicker: "KXHIGHNY-26", floorStrike: 75, title: "75+" },
+      { venue: "kalshi", ticker: "T3", eventTicker: "KXHIGHNY-27", floorStrike: 70, title: "70+" },
+    ],
+    { venue: "kalshi" },
+  );
+  assert.equal(kalshiTemp.length, 2, "temperature bins group by event_ticker");
+}
+
+{
+  clearRelatedExploreSeed();
+  armRelatedExploreSeed({ venue: "kalshi", ticker: "KXTEST" });
+  assert.equal(peekRelatedExploreSeed()?.ticker, "KXTEST");
+  assert.equal(takeRelatedExploreSeed()?.ticker, "KXTEST");
+  assert.equal(takeRelatedExploreSeed(), null);
+}
+
+{
+  clearRelatedConnectSeed();
+  armRelatedConnectSeed({
+    integrationId: "kalshiLive",
+    pick: { id: "market:KXTEST", kind: "market", ticker: "KXTEST" },
+  });
+  assert.equal(peekRelatedConnectSeed()?.integrationId, "kalshiLive");
+  assert.equal(peekRelatedConnectSeed()?.relatedFlow, true);
+  assert.equal(takeRelatedConnectSeed()?.pick?.ticker, "KXTEST");
+  assert.equal(takeRelatedConnectSeed(), null);
+}
+
+{
+  const kalshi = await relatedMarketToConnectPick({
+    venue: "kalshi",
+    ticker: "KXNFLGAME-26DEC10MINNE-MIN",
+    title: "Minnesota wins",
+  });
+  assert.equal(kalshi?.integrationId, "kalshiLive");
+  assert.equal(kalshi?.pick?.ticker, "KXNFLGAME-26DEC10MINNE-MIN");
+  assert.equal(kalshi?.pick?.id, "market:KXNFLGAME-26DEC10MINNE-MIN");
+  assert.equal(kalshi?.pick?.kind, "market");
+}
+
+console.log("relatedMarkets.node.test.js: ok");

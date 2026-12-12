@@ -53,6 +53,7 @@ import { clearGuestDemoDashboardStorage, scopedLocalOwner, workspaceProjectScope
 import { useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
 import { DashboardSheetGrid } from "@/components/dashboardComposer/dashboardSheetGrid";
 import { ActivityRichTableView } from "@/components/dashboardComposer/activityRichTableView";
+import { AlertsRichTableView } from "@/components/dashboardComposer/alertsRichTableView";
 import { CatalogRichTableView } from "@/components/dashboardComposer/catalogRichTableView";
 import { VisualTableView } from "@/components/dashboardComposer/visualTableView";
 import { CrossVenueMarketSummarySheetBody } from "@/components/dashboardComposer/crossVenueMarketSummaryCard";
@@ -77,6 +78,7 @@ import {
   snapMove,
   snapResizeEdges,
   subscribeLayoutGuide,
+  heightForRows,
   widthForSpan,
   spanOf,
 } from "@/components/dashboardComposer/clipLayout";
@@ -156,8 +158,17 @@ import {
 import {
   SheetTradeAlertsToggle,
   isSheetTradeAlertSource,
+  isTradeAlertsSheet,
   useSheetTradeAlerts,
 } from "@/components/dashboardComposer/sheetTradeAlerts";
+import {
+  TRADE_ALERTS_COL_SPAN,
+  TRADE_ALERTS_ROW_SPAN,
+  createTradeAlertsSheetFields,
+  findTradeAlertsSheet,
+  mergeTradeAlertRecords,
+  tradeToAlertRecord,
+} from "@/components/dashboardComposer/sheetTradeAlertsLogic";
 import { cn } from "@/lib/utils";
 
 // Charts pull in recharts, liveline and the spectrum chart engine; an empty canvas doesn't need them.
@@ -1385,6 +1396,133 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     [armFormulaIntro, ctx?.landingDemo, ctx?.landingDemoSurface, pageId],
   );
 
+  /** Queue + coalesce Alerts panel writes so high-volume fills do not thrash blocksByPage. */
+  const alertAppendQueueRef = useRef(/** @type {{ trade: object, meta: object }[]} */ ([]));
+  const alertAppendTimerRef = useRef(0);
+
+  const flushTradeAlertAppends = useCallback(() => {
+    alertAppendTimerRef.current = 0;
+    if (readOnly) {
+      alertAppendQueueRef.current = [];
+      return;
+    }
+    const queued = alertAppendQueueRef.current;
+    alertAppendQueueRef.current = [];
+    if (!queued.length) return;
+    const incoming = queued.map(({ trade, meta }) => tradeToAlertRecord(trade, meta)).filter(Boolean);
+    if (!incoming.length) return;
+    setBlocksByPage((prev) => {
+      const list = prev[pageId] || [];
+      const panel = findTradeAlertsSheet(list);
+      if (!panel) return prev;
+      const merged = mergeTradeAlertRecords(panel.records, incoming, panel.alertsNewCount);
+      if (!merged.added) return prev;
+      return {
+        ...prev,
+        [pageId]: list.map((block) =>
+          block.id === panel.id
+            ? { ...block, records: merged.records, alertsNewCount: merged.alertsNewCount }
+            : block,
+        ),
+      };
+    });
+  }, [pageId, readOnly]);
+
+  /**
+   * Append trade-alert rows into the tab's Alerts panel (newest first).
+   * No-op when the panel is missing — callers add the panel first.
+   * Batched (~200ms) so Design mode / autosave are not hit on every WS fill.
+   */
+  const appendTradeAlerts = useCallback(
+    (trades, meta = {}) => {
+      if (readOnly) return;
+      const list = Array.isArray(trades) ? trades : [];
+      if (!list.length) return;
+      for (const trade of list) alertAppendQueueRef.current.push({ trade, meta });
+      if (alertAppendTimerRef.current) return;
+      alertAppendTimerRef.current = window.setTimeout(flushTradeAlertAppends, 200);
+    },
+    [flushTradeAlertAppends, readOnly],
+  );
+
+  useEffect(
+    () => () => {
+      if (alertAppendTimerRef.current) {
+        window.clearTimeout(alertAppendTimerRef.current);
+        alertAppendTimerRef.current = 0;
+      }
+    },
+    [],
+  );
+
+  /**
+   * Ensure a wide Alerts rich-table panel exists on the current tab, seed it from
+   * the toast trades (if any), then focus it.
+   */
+  const addTradeAlertsPanel = useCallback(
+    (seedTrades, meta = {}) => {
+      if (readOnly) return "";
+      if (ctx?.landingDemo && isLandingExploreSurface(ctx?.landingDemoSurface)) return "";
+      const list = blocksByPageRef.current[pageId] || [];
+      const existing = findTradeAlertsSheet(list);
+      if (existing) {
+        appendTradeAlerts(seedTrades, meta);
+        setSelectedId(existing.id);
+        setTool("select");
+        setSpotlightId(existing.id);
+        setRevealNonce((nonce) => nonce + 1);
+        return existing.id;
+      }
+      const fields = createTradeAlertsSheetFields();
+      const incoming = (Array.isArray(seedTrades) ? seedTrades : [])
+        .map((trade) => tradeToAlertRecord(trade, meta))
+        .filter(Boolean);
+      const merged = mergeTradeAlertRecords([], incoming, 0);
+      const id = newId();
+      const terminalTab = list.some(isTerminalBlock);
+      const bottom = list.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), 0);
+      const gap = terminalTab ? CLIP.gap * 3 : Math.max(CLIP.gap * 2, 16);
+      const block = {
+        ...fields,
+        id,
+        x: canvasGridMetrics().x0,
+        y: list.length ? bottom + gap : canvasGridMetrics().originY,
+        w: widthForSpan(TRADE_ALERTS_COL_SPAN),
+        h: heightForRows(TRADE_ALERTS_ROW_SPAN),
+        records: merged.records,
+        alertsNewCount: merged.added,
+      };
+      setBlocksByPage((prev) => {
+        const pageList = prev[pageId] || [];
+        if (findTradeAlertsSheet(pageList)) return prev;
+        return { ...prev, [pageId]: separateOverlaps([...pageList, block]) };
+      });
+      setSelectedId(id);
+      setTool("select");
+      setSpotlightId(id);
+      setRevealNonce((nonce) => nonce + 1);
+      return id;
+    },
+    [appendTradeAlerts, ctx?.landingDemo, ctx?.landingDemoSurface, pageId, readOnly],
+  );
+
+  /** Clear the Alerts sheet "N new" badge after the user focuses it. */
+  const acknowledgeTradeAlerts = useCallback(
+    (sheetId) => {
+      if (readOnly || !sheetId) return;
+      setBlocksByPage((prev) => {
+        const list = prev[pageId] || [];
+        const panel = list.find((block) => block.id === sheetId && isTradeAlertsSheet(block));
+        if (!panel || !panel.alertsNewCount) return prev;
+        return {
+          ...prev,
+          [pageId]: list.map((block) => (block.id === sheetId ? { ...block, alertsNewCount: 0 } : block)),
+        };
+      });
+    },
+    [pageId, readOnly],
+  );
+
   /** A fitted terminal panel's content changed height: resize it and move what's below with it. */
   const fitBlock = useCallback(
     (id, h) => {
@@ -2100,6 +2238,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       renameId,
       setRenameId,
       addBlock,
+      addTradeAlertsPanel,
+      appendTradeAlerts,
+      acknowledgeTradeAlerts,
       placeIntegrationSheets,
       revealRunSheets,
       registerTables,
@@ -2137,7 +2278,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, appendCalculationSheetsFromDuplicateRerun, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
@@ -2452,26 +2593,56 @@ function SheetBlockBody({ block, onChange, booting }) {
   const running = !!session?.running;
   const closed = sheetMarketClosed(block);
   const hasRealtime = !canvas?.readOnly && !closed && !!realtimeSheetForBlock(block, canvas?.blocks || []);
+  const alertsSheet = isTradeAlertsSheet(block);
+  const alertsNewCount = Math.max(0, Math.floor(Number(block.alertsNewCount) || 0));
+  const hasAlertsPanel = useMemo(
+    () => !!(canvas?.blocks || []).some((item) => isTradeAlertsSheet(item)),
+    [canvas?.blocks],
+  );
   const tradeAlertsOn = isSheetTradeAlertSource(block) && running && !canvas?.readOnly;
   const liveTradeRows = Array.isArray(session?.liveRecords) ? session.liveRecords : [];
   const tradeAlertsReady = tradeAlertsOn && Array.isArray(session?.liveRecords);
+  const tradeAlertMeta = useMemo(
+    () => ({
+      venueHint: String(block.integrationId || block.provenance?.integrationId || "").trim(),
+      sourceTitle: String(block.title || "Trades").trim() || "Trades",
+      sourceSheetId: String(block.id || ""),
+    }),
+    [block.id, block.integrationId, block.provenance?.integrationId, block.title],
+  );
   const tradeAlerts = useSheetTradeAlerts({
     rows: liveTradeRows,
     ready: tradeAlertsReady,
     sheetId: String(block.id || ""),
-    title: String(block.title || "Trades").trim() || "Trades",
+    title: tradeAlertMeta.sourceTitle,
+    venue: tradeAlertMeta.venueHint,
     viewRef: bodyRef,
-    onView: () => {
-      canvas?.revealBlock?.(block.id);
-      canvas?.focusBlock?.(block.id);
+    hasAlertsPanel,
+    onAddAlertsPanel: (trades) => {
+      canvas?.addTradeAlertsPanel?.(trades, tradeAlertMeta);
+    },
+    onAppendAlerts: (trades) => {
+      canvas?.appendTradeAlerts?.(trades, tradeAlertMeta);
     },
   });
+  useEffect(() => {
+    if (!alertsSheet || !alertsNewCount) return;
+    if (canvas?.selectedId !== block.id) return;
+    canvas?.acknowledgeTradeAlerts?.(block.id);
+  }, [alertsNewCount, alertsSheet, block.id, canvas, canvas?.selectedId]);
+  // Widen Alerts panels created at the old ~1/8 span so rich-table columns fit.
+  useEffect(() => {
+    if (!alertsSheet || canvas?.readOnly) return;
+    const want = widthForSpan(TRADE_ALERTS_COL_SPAN);
+    if ((block.w || 0) >= want - 1) return;
+    onChange({ w: want });
+  }, [alertsSheet, block.w, canvas?.readOnly, onChange]);
   const pulled = formatPulledAt(block.pulledAt);
   const shownCount = shownRowCount(view);
   const label = useTradeSheetLabel(usesHistoricalTradeSheet(block) ? block.id : "", shownCount);
   const dataset = booting ? null : describeSheet(view);
   const marketCard = isMarketCardSheet(block) || isMarketCardSheet(view);
-  const visual = !marketCard && block.presentation === "visual" && hasVisualTable(dataset);
+  const visual = !marketCard && !alertsSheet && block.presentation === "visual" && hasVisualTable(dataset);
   if (marketCard) {
     return (
       <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
@@ -2481,14 +2652,22 @@ function SheetBlockBody({ block, onChange, booting }) {
   }
   return (
     <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
+      <div className="relative z-[2] flex items-center gap-2 border-b border-border/70 px-3 py-2">
         <Table2 className="size-3.5 text-muted-foreground" aria-hidden />
         <EditableText
           value={block.title}
-          placeholder={isCalculationSheet(block) ? "Calculation" : "Data sheet"}
+          placeholder={alertsSheet ? "Alerts" : isCalculationSheet(block) ? "Calculation" : "Data sheet"}
           onChange={(title) => onChange({ title })}
           className="w-fit max-w-[40%] shrink-0 truncate text-[13px] font-semibold text-foreground"
         />
+        {alertsSheet && alertsNewCount ? (
+          <span
+            className="shrink-0 rounded-md bg-[#0d99ff]/12 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#0b7fd4]"
+            title="New alerts since you last focused this sheet"
+          >
+            {alertsNewCount} new
+          </span>
+        ) : null}
         <SheetMarketCaption block={block} />
         <SheetFormulaIntroTip sheetId={block.id} />
         {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
@@ -2497,15 +2676,23 @@ function SheetBlockBody({ block, onChange, booting }) {
         ) : null}
         <span
           className={cn(
-            "flex shrink-0 items-center text-[12px] tabular-nums text-muted-foreground transition-[padding] duration-200 ease-out",
-            canvas?.readOnly ? "pr-1" : "pr-8",
+            "flex min-w-0 flex-1 items-center text-[12px] tabular-nums text-muted-foreground transition-[padding] duration-200 ease-out",
+            canvas?.readOnly ? "pr-1" : alertsSheet ? "pr-10" : "pr-8",
             hasRealtime &&
               (running
                 ? "pr-[3.75rem]"
                 : "group-hover/block:pr-[3.75rem] group-focus-within/block:pr-[3.75rem]"),
           )}
         >
-          <span>{booting ? "Loading…" : label}</span>
+          <span>
+            {booting
+              ? "Loading…"
+              : alertsSheet
+                ? `${Array.isArray(block.records) ? block.records.length : 0} alert${
+                    (Array.isArray(block.records) ? block.records.length : 0) === 1 ? "" : "s"
+                  }`
+                : label}
+          </span>
           {pulled && visual ? <span className="whitespace-nowrap pl-2">Pulled {pulled}</span> : null}
           {pulled && !visual ? (
             <span
@@ -2521,10 +2708,28 @@ function SheetBlockBody({ block, onChange, booting }) {
             </span>
           ) : null}
         </span>
+        {alertsSheet && !canvas?.readOnly ? (
+          <button
+            type="button"
+            data-block-close=""
+            aria-label="Close Alerts panel"
+            title="Close Alerts panel"
+            className="absolute right-2 top-1/2 z-[30] inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              canvas?.removeBlock?.(block.id);
+            }}
+          >
+            <X className="size-3.5" aria-hidden />
+          </button>
+        ) : null}
       </div>
       <MarketLifeBar sheet={block} session={session} enabled={hasRealtime} />
       {booting ? (
         <SheetSkeleton />
+      ) : alertsSheet ? (
+        <AlertsRichTableView records={block.records} />
       ) : visual ? (
         <SheetPresentation
           sheet={view}
@@ -2538,7 +2743,11 @@ function SheetBlockBody({ block, onChange, booting }) {
           }}
         />
       ) : (
-        <DashboardSheetGrid block={view} onChange={onChange} readOnly={!!canvas?.readOnly} />
+        <DashboardSheetGrid
+          block={view}
+          onChange={onChange}
+          readOnly={!!canvas?.readOnly}
+        />
       )}
     </div>
   );
@@ -3204,8 +3413,8 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
       e.target instanceof Element &&
       e.target.closest(
         hand
-          ? "[data-sheet-fullscreen],[data-resize],[data-block-menu],[data-realtime-toggle],[role='menu'],[role='menuitem']"
-          : "[data-sheet-fullscreen],[data-sheet-grid],[data-visual-table],[data-sheet-chart],[data-resize],[data-block-menu],[data-realtime-toggle],[role='menu'],[role='menuitem'],.gdg-style,.gdg-unstyle,textarea,input",
+          ? "[data-sheet-fullscreen],[data-resize],[data-block-menu],[data-block-close],[data-realtime-toggle],[role='menu'],[role='menuitem']"
+          : "[data-sheet-fullscreen],[data-sheet-grid],[data-visual-table],[data-sheet-chart],[data-resize],[data-block-menu],[data-block-close],[data-realtime-toggle],[role='menu'],[role='menuitem'],.gdg-style,.gdg-unstyle,textarea,input",
       )
     ) {
       return;
@@ -3269,7 +3478,7 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
           onMembersOnly={landingDemo ? () => setMembersFeature("Realtime") : undefined}
         />
       )}
-      {readOnly || framelessSearch ? null : (
+      {readOnly || framelessSearch || isTradeAlertsSheet(block) ? null : (
       <DropdownMenu
         open={menuOpen}
         modal={!touring}

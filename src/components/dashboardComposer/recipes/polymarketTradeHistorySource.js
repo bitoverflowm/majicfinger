@@ -244,14 +244,25 @@ export async function resolvePolymarketMarket(conditionId, signal) {
   const event = raw.events?.[0] || {};
   const title = String(raw.question || raw.groupItemTitle || raw.slug || id).trim();
   const eventTitle = String(event.title || "").trim();
+  const teams = Array.isArray(event.teams)
+    ? event.teams.filter((row) => row && typeof row === "object")
+    : Array.isArray(raw.teams)
+      ? raw.teams.filter((row) => row && typeof row === "object")
+      : [];
   return {
     conditionId: String(raw.conditionId || id),
     marketId: String(raw.id || ""),
     slug: String(raw.slug || "").trim(),
     title,
     subtitle: eventTitle && eventTitle !== title ? eventTitle : "",
+    eventId: event?.id != null ? String(event.id) : "",
     eventSlug: String(event.slug || "").trim(),
+    // Card art only — do not reuse as outcome side icons.
     icon: String(raw.icon || raw.image || event.icon || event.image || "").trim(),
+    image: String(raw.image || "").trim(),
+    eventIcon: String(event.icon || "").trim(),
+    eventImage: String(event.image || "").trim(),
+    teams,
     tokenIds,
     outcomes,
     prices: prices.map((price) => num(price)),

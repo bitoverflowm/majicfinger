@@ -6,8 +6,9 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import * as SliderPrimitive from "@radix-ui/react-slider";
 import { toast } from "sonner";
-import { ArrowLeft, BarChart3, Check, ChevronDown, ChevronRight, Database, Eye, Loader2, Play, Radio, RotateCcw, RotateCw, Save, SlidersHorizontal, Square, Table2, Type } from "lucide-react";
+import { ArrowLeft, BarChart3, Check, ChevronDown, ChevronRight, Database, Eye, GitBranch, Loader2, Play, Radio, RotateCcw, RotateCw, Save, SlidersHorizontal, Square, Table2, Type } from "lucide-react";
 import { ProvenanceMapButton } from "@/components/dashboardComposer/provenanceMap";
+import { RelatedMarketsPanel } from "@/components/dashboardComposer/relatedMarketsPanel";
 import { PROJECTS_PATH, previewUrlForProject, useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
 import { captureProjectThumbnail } from "@/lib/projectThumbnail";
 import { retryImport } from "@/lib/retryImport";
@@ -459,9 +460,11 @@ function TabPropertiesPanel() {
   );
 }
 
+/** short = always-visible chrome strip label; label = tooltip / aria (full name). */
 const SIDE_PANELS = [
-  { id: "realtime", label: "Realtime", icon: Radio },
-  { id: "tab", label: "Tab properties", icon: SlidersHorizontal },
+  { id: "realtime", short: "Realtime", label: "Realtime", icon: Radio },
+  { id: "relatedMarkets", short: "Related", label: "Related markets", icon: GitBranch },
+  { id: "tab", short: "Tab", label: "Tab properties", icon: SlidersHorizontal },
 ];
 
 function feedToneDotClass(tone) {
@@ -482,8 +485,12 @@ function RightSidePanel({ panel, onPanelChange }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="tablist" aria-label="Side panel" className="flex h-9 shrink-0 items-center gap-0.5 border-b border-black/[0.06] px-2 dark:border-white/10">
-        {SIDE_PANELS.map(({ id, label, icon: Icon }) => {
+      <div
+        role="tablist"
+        aria-label="Side panel"
+        className="grid h-9 shrink-0 grid-cols-3 gap-0.5 border-b border-black/[0.06] px-1.5 dark:border-white/10"
+      >
+        {SIDE_PANELS.map(({ id, short, label, icon: Icon }) => {
           const active = panel === id;
           return (
             <button
@@ -491,22 +498,32 @@ function RightSidePanel({ panel, onPanelChange }) {
               type="button"
               role="tab"
               aria-selected={active}
+              aria-label={label}
+              title={label}
               onClick={() => onPanelChange?.(id)}
               className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors",
+                "inline-flex h-7 min-w-0 items-center justify-center gap-1 self-center rounded-md px-1 text-[11px] font-medium transition-colors",
                 active
                   ? "bg-[#e5f4ff] text-[#0d99ff] dark:bg-[#0d99ff]/20 dark:text-[#8ecaff]"
                   : "text-neutral-600 hover:bg-black/[0.04] hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100",
               )}
             >
-              <Icon className="size-3.5" aria-hidden />
-              {label}
-              {id === "realtime" && liveCount ? <span className="tabular-nums">{liveCount}</span> : null}
+              <Icon className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{short}</span>
+              {id === "realtime" && liveCount ? (
+                <span className="shrink-0 tabular-nums">{liveCount}</span>
+              ) : null}
             </button>
           );
         })}
       </div>
-      {panel === "tab" ? <TabPropertiesPanel /> : <RealtimeSidePanel feeds={feeds} />}
+      {panel === "tab" ? (
+        <TabPropertiesPanel />
+      ) : panel === "relatedMarkets" ? (
+        <RelatedMarketsPanel embedded className="min-h-0 flex-1" />
+      ) : (
+        <RealtimeSidePanel feeds={feeds} />
+      )}
     </div>
   );
 }

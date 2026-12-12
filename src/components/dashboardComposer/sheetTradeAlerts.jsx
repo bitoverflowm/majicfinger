@@ -1,64 +1,90 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pause, Play } from "lucide-react";
+import { Pause, Play, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { VenueTag } from "@/components/warRoom/VenueTag";
 import {
   SHEET_TRADE_ALERTS_PAUSE_EVENT,
   SHEET_TRADE_ALERTS_PAUSE_KEY,
   collectFreshSheetTrades,
   formatSheetTradeAlertLine,
   isSheetTradeAlertSource,
+  isTradeAlertsSheet,
   seedSheetTradeAlertKeys,
   sheetTradeAlertKey,
+  sheetTradeAlertVenue,
+  tradeToAlertRecord,
 } from "@/components/dashboardComposer/sheetTradeAlertsLogic";
 
-/** Visible window for NEW TRADE alerts; Pause/View still dismiss immediately. */
+/** Visible window for NEW TRADE alerts when no Alerts panel is on the tab. */
 const TOAST_MS = 5000;
 
 export {
   SHEET_TRADE_ALERTS_PAUSE_EVENT,
   SHEET_TRADE_ALERTS_PAUSE_KEY,
   isSheetTradeAlertSource,
+  isTradeAlertsSheet,
   sheetTradeAlertKey,
+  sheetTradeAlertVenue,
 };
 
-function SheetTradeLine({ trade }) {
-  const line = formatSheetTradeAlertLine(trade);
+function SheetTradeLine({ trade, venue }) {
+  const line = formatSheetTradeAlertLine(trade, venue);
+  const tagVenue = line.venue || sheetTradeAlertVenue(venue);
   return (
-    <p className="text-[13.5px] font-semibold leading-snug">
-      <span className={line.verb === "Sold" ? "text-rose-500" : "text-emerald-500"}>{line.verb}</span>{" "}
-      {line.detail}
+    <p className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-semibold leading-snug">
+      {tagVenue ? <VenueTag venue={tagVenue} className="px-1.5 py-0.5 text-[10px]" /> : null}
+      <span className="min-w-0 truncate">
+        {line.side ? (
+          <span className={line.side === "SELL" ? "text-rose-500" : "text-emerald-500"}>{line.side}</span>
+        ) : null}
+        {line.side && (line.outcome || line.price || line.count) ? " " : null}
+        {[line.outcome, line.price, line.count].filter(Boolean).join(" ")}
+      </span>
     </p>
   );
 }
 
-export function SheetTradeToast({ title, trades, onPause, onView }) {
+/**
+ * Data-line toast only (no NEW TRADE header). Dismiss X; Pause; optional panel CTA.
+ */
+export function SheetTradeToast({
+  trades,
+  venue,
+  onPause,
+  onClose,
+  onAddPanel,
+  showAddPanel = true,
+}) {
   const [first, ...rest] = trades;
   const more = rest.length;
-  const market = formatSheetTradeAlertLine(first).market;
   return (
-    <div className="w-[356px] rounded-xl border border-border bg-background p-3.5 text-foreground shadow-lg">
-      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-[#0b7fd4]">
-        <span className="relative flex size-2" aria-hidden>
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#0d99ff] opacity-75" />
-          <span className="relative inline-flex size-2 rounded-full bg-[#0d99ff]" />
-        </span>
-        <span className="truncate">{more ? `${trades.length} new trades · ${title}` : `New trade · ${title}`}</span>
-      </div>
-      <div className="mt-2">
-        <SheetTradeLine trade={first} />
-        {market ? <p className="mt-1 truncate text-[12px] text-muted-foreground">{market}</p> : null}
+    <div className="relative w-[356px] rounded-xl border border-border bg-background p-3.5 pr-9 text-foreground shadow-lg">
+      {onClose ? (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Dismiss alert"
+          title="Dismiss"
+          className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-3.5" aria-hidden />
+        </button>
+      ) : null}
+      <div>
+        <SheetTradeLine trade={first} venue={venue} />
       </div>
       {more ? (
         <ul className="mt-2 space-y-0.5 text-[12px] text-muted-foreground">
           {rest.slice(0, 2).map((trade) => {
-            const line = formatSheetTradeAlertLine(trade);
+            const line = formatSheetTradeAlertLine(trade, venue);
+            const tag = line.venue || sheetTradeAlertVenue(venue);
             return (
-              <li key={sheetTradeAlertKey(trade)} className="truncate">
-                {line.verb} {line.detail}
-                {line.market ? ` · ${line.market}` : ""}
+              <li key={sheetTradeAlertKey(trade)} className="flex min-w-0 items-center gap-1.5 truncate">
+                {tag ? <VenueTag venue={tag} className="px-1 py-px text-[9px]" /> : null}
+                <span className="truncate">{line.line}</span>
               </li>
             );
           })}
@@ -75,9 +101,15 @@ export function SheetTradeToast({ title, trades, onPause, onView }) {
           <Pause className="size-3.5" aria-hidden />
           Pause
         </button>
-        <button type="button" onClick={onView} className="rounded-md bg-[#2f6fed] px-3 py-1.5 text-[12px] font-medium text-white hover:bg-[#2f6fed]/90">
-          View
-        </button>
+        {showAddPanel && onAddPanel ? (
+          <button
+            type="button"
+            onClick={onAddPanel}
+            className="max-w-[58%] truncate text-right text-[12px] text-muted-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
+          >
+            add alert panel to dashboard?
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -87,26 +119,46 @@ export function SheetTradeToast({ title, trades, onPause, onView }) {
  * Holder-style alerts when a live trades sheet receives new fills.
  * Seeds on the first ready snapshot (no toast), then diffs by trade key.
  * Paused alerts skip toasts; rows still update on the sheet.
+ * When an Alerts panel exists on the tab, fresh fills append there only —
+ * toasts are off entirely (panel is the only surface).
  *
  * @param {{
  *   rows: object[],
  *   ready: boolean,
  *   sheetId: string,
  *   title: string,
+ *   venue?: string,
  *   viewRef: import("react").RefObject<HTMLElement | null>,
- *   onView: () => void,
+ *   hasAlertsPanel?: boolean,
+ *   onAddAlertsPanel?: (trades: object[]) => void,
+ *   onAppendAlerts?: (trades: object[]) => void,
  * }} props
  */
-export function useSheetTradeAlerts({ rows, ready, sheetId, title, viewRef, onView }) {
+export function useSheetTradeAlerts({
+  rows,
+  ready,
+  sheetId,
+  title,
+  venue,
+  viewRef,
+  hasAlertsPanel = false,
+  onAddAlertsPanel,
+  onAppendAlerts,
+}) {
   const [paused, setPausedState] = useState(false);
   const pausedRef = useRef(false);
   pausedRef.current = paused;
   const seenRef = useRef(null);
   const toastRef = useRef(null);
-  const titleRef = useRef(title);
-  titleRef.current = title;
-  const onViewRef = useRef(onView);
-  onViewRef.current = onView;
+  void title;
+  const venueRef = useRef(venue);
+  venueRef.current = venue;
+  const hasPanelRef = useRef(hasAlertsPanel);
+  hasPanelRef.current = hasAlertsPanel;
+  const onAddPanelRef = useRef(onAddAlertsPanel);
+  onAddPanelRef.current = onAddAlertsPanel;
+  const onAppendRef = useRef(onAppendAlerts);
+  onAppendRef.current = onAppendAlerts;
 
   useEffect(() => {
     try {
@@ -129,6 +181,13 @@ export function useSheetTradeAlerts({ rows, ready, sheetId, title, viewRef, onVi
   useEffect(() => {
     if (paused && toastRef.current) toast.dismiss(toastRef.current.id);
   }, [paused]);
+
+  // Panel becomes the only surface — dismiss any leftover toast immediately.
+  useEffect(() => {
+    if (!hasAlertsPanel) return;
+    if (toastRef.current) toast.dismiss(toastRef.current.id);
+    toastRef.current = null;
+  }, [hasAlertsPanel]);
 
   const setPaused = useCallback((next) => {
     try {
@@ -156,8 +215,16 @@ export function useSheetTradeAlerts({ rows, ready, sheetId, title, viewRef, onVi
     }
     const fresh = collectFreshSheetTrades(seenRef.current, rows);
     if (!fresh.length || pausedRef.current) return;
+
+    const panelOn = !!hasPanelRef.current;
+    if (panelOn) {
+      onAppendRef.current?.(fresh);
+      return;
+    }
+
     const onScreen = document.visibilityState === "visible" && viewRef.current?.offsetParent != null;
     if (!onScreen) return;
+
     const now = Date.now();
     const shown = toastRef.current;
     // Keep the original show clock when later fills join — resetting `at` (and
@@ -171,19 +238,28 @@ export function useSheetTradeAlerts({ rows, ready, sheetId, title, viewRef, onVi
     toast.custom(
       (id) => (
         <SheetTradeToast
-          title={titleRef.current}
+          venue={venueRef.current}
           trades={trades}
+          showAddPanel
+          onClose={() => toast.dismiss(id)}
           onPause={() => {
             toast.dismiss(id);
             setPaused(true);
           }}
-          onView={() => {
+          onAddPanel={() => {
             toast.dismiss(id);
-            onViewRef.current?.();
+            onAddPanelRef.current?.(trades);
           }}
         />
       ),
-      { id: toastId, duration, onDismiss: () => (toastRef.current = null), onAutoClose: () => (toastRef.current = null) },
+      {
+        id: toastId,
+        duration,
+        // Avoid focus steal so Design mode / editor stay usable under high fill volume.
+        unstyled: true,
+        onDismiss: () => (toastRef.current = null),
+        onAutoClose: () => (toastRef.current = null),
+      },
     );
   }, [ready, rows, setPaused, sheetId, viewRef]);
 
@@ -216,3 +292,6 @@ export function SheetTradeAlertsToggle({ paused, onChange, className }) {
     </button>
   );
 }
+
+/** @deprecated kept for callers that still map trades → panel rows */
+export { tradeToAlertRecord };

@@ -9,6 +9,10 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  shouldIgnoreDialogEscapeDismiss,
+  shouldIgnoreDialogOutsideDismiss,
+} from "@/lib/dialogOutsideDismiss";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   KALSHI_HISTORICAL_DEEP_CAPTION,
@@ -43,6 +47,14 @@ import { cn } from "@/lib/utils";
 import {
   KalshiVsPolymarketFastTrackDialog,
 } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
+import {
+  consumeShellCuratedConnectBoot,
+  peekShellCuratedConnectBoot,
+} from "@/lib/projectsShellLaunch";
+import {
+  armRelatedConnectSeed,
+  clearRelatedConnectSeed,
+} from "@/lib/relatedMarkets/pendingRelatedConnectSeed";
 
 const loadBuildWorkspace = () => import("@/components/dashboardComposer/integrationBuildWorkspace");
 
@@ -954,7 +966,13 @@ function IntegrationConnectFlow({
   );
 }
 
-export function IntegrationConnectDialog({ open, onOpenChange, startIntegrationId = null, takeRecipeRequests = false }) {
+export function IntegrationConnectDialog({
+  open,
+  onOpenChange,
+  startIntegrationId = null,
+  takeRecipeRequests = false,
+  flowKey = "flow",
+}) {
   const [phase, setPhase] = useState("pick");
 
   useEffect(() => {
@@ -969,6 +987,43 @@ export function IntegrationConnectDialog({ open, onOpenChange, startIntegrationI
           event.preventDefault();
           event.currentTarget?.focus?.();
         }}
+        onPointerDownOutside={(event) => {
+          // Cursor/Grok Design Mode selection chrome sits outside DialogContent and must
+          // not close Related → Connect (or any Connect build) mid-select — only the backdrop may.
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onFocusOutside={(event) => {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onInteractOutside={(event) => {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onEscapeKeyDown={(event) => {
+          if (shouldIgnoreDialogEscapeDismiss()) {
+            event.preventDefault();
+          }
+        }}
         overlayClassName="z-[560] bg-black/40"
         className={cn(
           "z-[560] flex max-w-none flex-col gap-0 overflow-hidden border-border/70 p-0 shadow-xl sm:rounded-2xl",
@@ -979,6 +1034,7 @@ export function IntegrationConnectDialog({ open, onOpenChange, startIntegrationI
       >
         {open ? (
           <IntegrationConnectFlow
+            key={flowKey}
             onCancel={() => onOpenChange(false)}
             onPhaseChange={setPhase}
             startIntegrationId={startIntegrationId}
@@ -1112,13 +1168,22 @@ export function IntegrationConnectProvider({ children, inlineStart = false, inli
     const recipeId = url.searchParams.get("recipe");
     const integrationId = url.searchParams.get("integration");
     const surface = url.searchParams.get("surface");
+    const bootSurface = peekShellCuratedConnectBoot();
     const openConnect = url.searchParams.get("connect") === "1";
-    const openCurated = surface === "historical" || surface === "present";
+    // Session boot survives Strict Mode / ProjectMount remount after URL surface was stripped.
+    const openCurated =
+      surface === "historical" ||
+      surface === "present" ||
+      bootSurface === "historical" ||
+      bootSurface === "present";
     if (!recipeId && !integrationId && !openCurated && !openConnect) return;
     url.searchParams.delete("recipe");
     url.searchParams.delete("integration");
     url.searchParams.delete("connect");
-    if (openCurated) url.searchParams.delete("surface");
+    // Strip surface from the URL for cleanliness, but keep session boot until Connect closes.
+    if (surface === "historical" || surface === "present") {
+      url.searchParams.delete("surface");
+    }
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
     if (recipeId && RECIPE_VIEWS[recipeId]) {
       requestLandingDemoRecipe(recipeId);
@@ -1141,22 +1206,49 @@ export function IntegrationConnectProvider({ children, inlineStart = false, inli
 
   const onDialogOpenChange = useCallback((next) => {
     setOpen(next);
-    if (!next) setArrival(null);
+    if (!next) {
+      setArrival(null);
+      clearRelatedConnectSeed();
+      // Drop remount-safe Present/Historical boot only after the user dismisses Connect.
+      consumeShellCuratedConnectBoot();
+    }
   }, []);
+
+  const openBuildWithMarket = useCallback(
+    ({ integrationId, pick } = {}) => {
+      const id = String(integrationId || "").trim();
+      if (!id || !pick || typeof pick !== "object") return;
+      armRelatedConnectSeed({ integrationId: id, pick });
+      setCompareOpen(false);
+      // Fresh nonce remounts IntegrationConnectFlow (keeps Dialog open — no false close that
+      // would clear the armed Related pick before build can take it).
+      setArrival({ integrationId: id, flowKey: `related-${id}-${Date.now()}` });
+      if (inlineOnly) setInlineOpen(true);
+      else setOpen(true);
+    },
+    [inlineOnly],
+  );
 
   const value = useMemo(
     () => ({
-      open: () => (inlineOnly ? setInlineOpen(true) : setOpen(true)),
+      open: () => {
+        clearRelatedConnectSeed();
+        if (inlineOnly) setInlineOpen(true);
+        else setOpen(true);
+      },
       close: () => {
         setOpen(false);
         setInlineOpen(false);
         setCompareOpen(false);
         setArrival(null);
+        clearRelatedConnectSeed();
+        consumeShellCuratedConnectBoot();
       },
+      openBuildWithMarket,
       openKalshiVsPolymarketFastTrack: () => setCompareOpen(true),
       inlineOpen,
     }),
-    [inlineOnly, inlineOpen],
+    [inlineOnly, inlineOpen, openBuildWithMarket],
   );
   return (
     <IntegrationConnectContext.Provider value={value}>
@@ -1166,6 +1258,7 @@ export function IntegrationConnectProvider({ children, inlineStart = false, inli
         onOpenChange={onDialogOpenChange}
         startIntegrationId={arrival?.integrationId || null}
         takeRecipeRequests={!!arrival?.recipe}
+        flowKey={arrival?.flowKey || arrival?.integrationId || "flow"}
       />
       {!inlineOnly ? (
         <KalshiVsPolymarketFastTrackDialog open={compareOpen} onOpenChange={setCompareOpen} />

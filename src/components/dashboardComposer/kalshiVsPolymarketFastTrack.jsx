@@ -18,6 +18,7 @@ import {
 import { polymarketLiveMarketJoins } from "@/components/dashboardComposer/polymarketLiveBuild";
 import { CodeComparison } from "@/components/magicui/code-comparison";
 import { DualVenueMarketExplore } from "@/components/markets/DualVenueMarketExplore";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Dialog,
   DialogContent,
@@ -30,6 +31,15 @@ import {
   peekKalshiVsPolymarketDuplicateRerun,
 } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 import {
+  armRelatedExploreSeed,
+  clearRelatedExploreSeed,
+  takeRelatedExploreSeed,
+} from "@/lib/relatedMarkets/pendingRelatedExploreSeed";
+import {
+  shouldIgnoreDialogEscapeDismiss,
+  shouldIgnoreDialogOutsideDismiss,
+} from "@/lib/dialogOutsideDismiss";
+import {
   CrossVenueMarketSummaryCard,
   crossVenueSummaryMarketFromParts,
 } from "@/components/dashboardComposer/crossVenueMarketSummaryCard";
@@ -37,12 +47,21 @@ import {
   alignPolymarketSummaryToPrimary,
   flipSummaryMarketSides,
   isGenericYesNoLabel,
+  outcomeLabelsMatch,
   primaryOutcomeLabelForAlign,
 } from "@/components/dashboardComposer/crossVenueOutcomeAlign";
+import { resolveSummaryForVenue } from "@/components/dashboardComposer/resolveCrossVenueSummary";
 import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useMyStateV2 } from "@/context/stateContextV2";
+import { fetchKalshiLiveEventMetadata } from "@/lib/kalshiLive/fetchKalshiLiveEventMetadata";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
+import {
+  outcomeAvatarInitial,
+  resolveKalshiMarketIconUrl,
+  resolveOutcomeIconUrls,
+  resolvePolymarketMarketIconUrl,
+} from "@/lib/markets/marketOutcomeIcons";
 import { polymarketRealtimeMarketKey } from "@/lib/polymarketLive/polymarketRealtimeCompose";
 import {
   compareResolutionRulesViaApi,
@@ -58,10 +77,9 @@ const STEPS = [
   { id: "match", label: "Match" },
   { id: "rules", label: "Rules" },
   { id: "pull", label: "Pull" },
-  { id: "place", label: "Place" },
 ];
 
-const DISCLAIMER = "Our engine can make mistakes — always check resolution rules before trading.";
+const DISCLAIMER = "Jarvis can make mistakes. Always check resolution rules before trading";
 const KALSHI_GREEN = "#28CC95";
 const POLYMARKET_BLUE = "#2E5CFF";
 
@@ -209,7 +227,7 @@ function asPolyDemoMarket(market) {
   };
 }
 
-/** Subtle MagicUI-style progress bar keyed to wizard step (Explore → Place). */
+/** Subtle MagicUI-style progress bar keyed to wizard step (Explore → Pull). */
 function StepProgress({ step }) {
   const index = Math.max(0, STEPS.findIndex((row) => row.id === step));
   const progress = STEPS.length <= 1 ? 1 : (index + 1) / STEPS.length;
@@ -235,66 +253,53 @@ function StepProgress({ step }) {
   );
 }
 
-async function resolveSummaryForVenue(venue, source, signal) {
-  if (!source) return { market: null, live: false };
-  if (venue === "polymarket") {
-    const base = crossVenueSummaryMarketFromParts({ venue: "polymarket", polyPick: source });
-    const conditionId = String(source.conditionId || source.condition_id || source.venueMarketId || "").trim();
-    if (!conditionId) return { market: base, live: false };
-    try {
-      const resolved = await resolvePolymarketMarket(conditionId, signal);
-      if (signal?.aborted || !resolved) return { market: base, live: false };
-      return {
-        market: crossVenueSummaryMarketFromParts({
-          venue: "polymarket",
-          polyPick: {
-            ...source,
-            ...resolved,
-            title: resolved.title || source.title || source.question,
-            eventTitle: resolved.subtitle || source.eventTitle,
-            imageUrl: resolved.icon || source.imageUrl || source.icon,
-          },
-        }),
-        live: !resolved.closed,
-      };
-    } catch (err) {
-      if (err?.name === "AbortError") throw err;
-      return { market: base, live: false };
-    }
-  }
-
-  const ticker = String(source.ticker || source.marketTicker || source.venueMarketId || "").trim();
-  const base = crossVenueSummaryMarketFromParts({ venue: "kalshi", kalshiMeta: source });
-  if (!ticker) return { market: base, live: false };
-  try {
-    const raw = await fetchKalshiLiveMarket({ marketTicker: ticker, signal });
-    if (signal?.aborted || !raw) return { market: base, live: false };
-    return {
-      market: crossVenueSummaryMarketFromParts({
-        venue: "kalshi",
-        kalshiMeta: {
-          ...source,
-          ...raw,
-          ticker,
-          title: source.title || raw.title || raw.yes_sub_title || ticker,
-          eventTitle: source.eventTitle || raw.event_title,
-          yes_sub_title: source.yesSubtitle || source.yes_sub_title || raw.yes_sub_title,
-          no_sub_title: source.noSubtitle || source.no_sub_title || raw.no_sub_title,
-          yesSubtitle: source.yesSubtitle || source.yes_sub_title || raw.yes_sub_title,
-          noSubtitle: source.noSubtitle || source.no_sub_title || raw.no_sub_title,
-          imageUrl: source.imageUrl || source.icon || raw.image_url,
-        },
-      }),
-      live: String(raw.status || "").toLowerCase() === "active",
-    };
-  } catch (err) {
-    if (err?.name === "AbortError") throw err;
-    return { market: base, live: false };
-  }
+/**
+ * Side-by-side outcome chips with Shadcn Avatar.
+ * Icon URLs must be outcome-only (badges / verified team logos) — never market card art.
+ */
+function OutcomeSelectButtons({ outcomes, selectedKey, onSelect, outcomeIconUrls, accentClass }) {
+  const list = Array.isArray(outcomes) ? outcomes : [];
+  if (!list.length) return null;
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {list.map((row) => {
+        const key = String(row?.tokenId || row?.key || row?.outcome || "").trim();
+        const label = String(row?.outcome || row?.label || "").trim() || "Outcome";
+        const on = selectedKey != null && String(selectedKey) === key;
+        const iconUrl = String(outcomeIconUrls?.[label] || "").trim();
+        return (
+          <button
+            key={key || label}
+            type="button"
+            onClick={() => onSelect?.(row)}
+            className={cn(
+              "flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors",
+              on
+                ? accentClass || "border-[#2E5CFF]/50 bg-[#2E5CFF]/10"
+                : "border-border/70 bg-background hover:bg-muted/40",
+            )}
+          >
+            <Avatar className="size-8 shrink-0 border border-border/50">
+              {iconUrl ? <AvatarImage src={iconUrl} alt="" /> : null}
+              <AvatarFallback className="bg-muted text-[11px] font-semibold text-foreground">
+                {outcomeAvatarInitial(label)}
+              </AvatarFallback>
+            </Avatar>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-medium leading-tight text-foreground">{label}</span>
+              {row?.lastPrice != null && Number.isFinite(Number(row.lastPrice)) ? (
+                <span className="mt-0.5 block text-[11px] text-muted-foreground">{formatCents(row.lastPrice)}</span>
+              ) : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 /** Segmented Yes/No (or team) primary switch under a Poly MarketStatsCard. */
-function PolyPrimaryOutcomeSwitch({ market, selected, onSelect }) {
+function PolyPrimaryOutcomeSwitch({ market, selected, onSelect, outcomeIconUrls }) {
   const listed =
     Array.isArray(market?.outcomeOptions) && market.outcomeOptions.length >= 2
       ? market.outcomeOptions.map(String).filter(Boolean)
@@ -303,27 +308,16 @@ function PolyPrimaryOutcomeSwitch({ market, selected, onSelect }) {
         : [];
   if (listed.length < 2) return null;
   const active = String(selected || market?.firstOutcome || listed[0] || "").trim();
+  const rows = listed.slice(0, 2).map((label) => ({ key: label, outcome: label, label }));
   return (
     <div className="px-4 pb-3">
       <p className="mb-1.5 text-[11px] text-muted-foreground">Primary outcome (align with Kalshi)</p>
-      <div className="flex gap-1 rounded-lg border border-border/70 bg-muted/20 p-0.5">
-        {listed.slice(0, 2).map((label) => {
-          const on = label === active;
-          return (
-            <button
-              key={label}
-              type="button"
-              onClick={() => onSelect?.(label)}
-              className={cn(
-                "min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-[12px] font-medium transition-colors",
-                on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
+      <OutcomeSelectButtons
+        outcomes={rows}
+        selectedKey={active}
+        onSelect={(row) => onSelect?.(row.outcome || row.label)}
+        outcomeIconUrls={outcomeIconUrls}
+      />
     </div>
   );
 }
@@ -359,6 +353,12 @@ function MatchStep({
   const [partnerLive, setPartnerLive] = useState(false);
   const [polyAlignStatus, setPolyAlignStatus] = useState("skipped");
   const [manualPolyPrimary, setManualPolyPrimary] = useState(null);
+  /** Card/market art only — never reused as outcome side icons. */
+  const [marketIconUrl, setMarketIconUrl] = useState("");
+  /** Outcome side icons for the seed (and Polymarket primary switch when seed is Poly). */
+  const [outcomeIconUrls, setOutcomeIconUrls] = useState(() => ({}));
+  /** Outcome side icons for a Polymarket partner match (when seed is Kalshi). */
+  const [partnerOutcomeIconUrls, setPartnerOutcomeIconUrls] = useState(() => ({}));
 
   const alignTarget = useMemo(
     () =>
@@ -401,6 +401,12 @@ function MatchStep({
   }, [seed, selectedMatch, sourceVenue, polyOutcome?.tokenId]);
 
   useEffect(() => {
+    setOutcomeIconUrls({});
+    setPartnerOutcomeIconUrls({});
+    setMarketIconUrl("");
+  }, [seed, sourceVenue]);
+
+  useEffect(() => {
     const base = crossVenueSummaryMarketFromParts({ venue: sourceVenue, seed });
     setSummaryMarket(sourceVenue === "polymarket" ? applyPolyAlign(base) : base);
     setSummaryLive(false);
@@ -421,10 +427,97 @@ function MatchStep({
     return () => ac.abort();
   }, [applyPolyAlign, seed, sourceVenue]);
 
+  // Stamp resolved card art onto the summary without reusing it as outcome side icons.
+  useEffect(() => {
+    if (!marketIconUrl) return;
+    setSummaryMarket((prev) =>
+      prev ? { ...prev, icon: marketIconUrl, imageUrl: marketIconUrl } : prev,
+    );
+  }, [marketIconUrl]);
+
+  // Resolve marketIconUrl (card) + outcomeIconUrls (sides) separately.
+  useEffect(() => {
+    if (!seed) return undefined;
+    const ac = new AbortController();
+
+    (async () => {
+      if (sourceVenue === "polymarket") {
+        try {
+          const conditionId = String(seed.conditionId || seed.condition_id || seed.venueMarketId || "").trim();
+          let market = seed;
+          let event = { teams: Array.isArray(seed.teams) ? seed.teams : [] };
+          if (conditionId) {
+            const resolved = await resolvePolymarketMarket(conditionId, ac.signal);
+            if (ac.signal.aborted || !resolved) return;
+            market = { ...seed, ...resolved };
+            event = {
+              icon: resolved.eventIcon,
+              image: resolved.eventImage,
+              teams: Array.isArray(resolved.teams) ? resolved.teams : [],
+            };
+          }
+          if (ac.signal.aborted) return;
+          setMarketIconUrl(resolvePolymarketMarketIconUrl(market, event));
+          const labels = polyOutcomes(market).map((row) => ({
+            outcome: row.outcome,
+            label: row.outcome,
+            teamId: row.teamId,
+          }));
+          setOutcomeIconUrls(resolveOutcomeIconUrls({ outcomes: labels, teams: event.teams }));
+        } catch (err) {
+          if (err?.name === "AbortError") return;
+          setMarketIconUrl(resolvePolymarketMarketIconUrl(seed, { teams: seed.teams }));
+          setOutcomeIconUrls(
+            resolveOutcomeIconUrls({
+              outcomes: polyOutcomes(seed).map((row) => ({ outcome: row.outcome })),
+              teams: Array.isArray(seed.teams) ? seed.teams : [],
+            }),
+          );
+        }
+        return;
+      }
+
+      // Kalshi: metadata once per event — contract image_url first, then shared artwork.
+      const eventTicker = String(seed.eventTicker || seed.event_ticker || "").trim();
+      const marketTicker = String(seed.ticker || seed.marketTicker || "").trim();
+      if (!eventTicker) {
+        setMarketIconUrl(resolveKalshiMarketIconUrl(null, marketTicker));
+        // Kalshi binary outcomes are Yes/No — badges only; never invent opposing-team No logos.
+        setOutcomeIconUrls(
+          resolveOutcomeIconUrls({
+            outcomes: [{ outcome: "Yes" }, { outcome: "No" }],
+          }),
+        );
+        return;
+      }
+      try {
+        const metadata = await fetchKalshiLiveEventMetadata({ eventTicker, signal: ac.signal });
+        if (ac.signal.aborted) return;
+        setMarketIconUrl(resolveKalshiMarketIconUrl(metadata, marketTicker));
+        setOutcomeIconUrls(
+          resolveOutcomeIconUrls({
+            outcomes: [{ outcome: "Yes" }, { outcome: "No" }],
+          }),
+        );
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+        setMarketIconUrl(resolveKalshiMarketIconUrl(null, marketTicker));
+        setOutcomeIconUrls(
+          resolveOutcomeIconUrls({
+            outcomes: [{ outcome: "Yes" }, { outcome: "No" }],
+          }),
+        );
+      }
+    })();
+
+    return () => ac.abort();
+  }, [seed, sourceVenue]);
+
   useEffect(() => {
     if (!selectedMatch) {
       setPartnerMarket(null);
       setPartnerLive(false);
+      setPartnerOutcomeIconUrls({});
       return undefined;
     }
     const source = matchSourceFromSelected(selectedMatch);
@@ -444,6 +537,33 @@ function MatchStep({
           setPartnerMarket(venue === "polymarket" ? applyPolyAlign(next.market) : next.market);
         }
         setPartnerLive(next.live);
+        if (venue === "polymarket") {
+          const conditionId = String(source?.conditionId || source?.condition_id || "").trim();
+          let teams = Array.isArray(source?.teams) ? source.teams : [];
+          let labels = Array.isArray(next.market?.outcomes)
+            ? next.market.outcomes.map((label) => ({ outcome: String(label) }))
+            : [];
+          if (conditionId) {
+            try {
+              const resolved = await resolvePolymarketMarket(conditionId, ac.signal);
+              if (!ac.signal.aborted && resolved) {
+                teams = Array.isArray(resolved.teams) ? resolved.teams : teams;
+                if (Array.isArray(resolved.outcomes) && resolved.outcomes.length) {
+                  labels = resolved.outcomes.map((label) => ({ outcome: String(label) }));
+                }
+              }
+            } catch {
+              /* keep seed/partner labels */
+            }
+          }
+          if (!ac.signal.aborted) {
+            setPartnerOutcomeIconUrls(resolveOutcomeIconUrls({ outcomes: labels, teams }));
+          }
+        } else {
+          setPartnerOutcomeIconUrls(
+            resolveOutcomeIconUrls({ outcomes: [{ outcome: "Yes" }, { outcome: "No" }] }),
+          );
+        }
       } catch (err) {
         if (err?.name === "AbortError") return;
       }
@@ -454,6 +574,16 @@ function MatchStep({
   const onPolyPrimarySelect = useCallback(
     (label) => {
       setManualPolyPrimary(label);
+      // Persist the chosen Poly side into polyOutcome so Place/enrich use the same
+      // token/label (Kalshi-sourced MatchStep previously only flipped the card UI).
+      const polyMarket =
+        sourceVenue === "polymarket" ? seed : matchSourceFromSelected(selectedMatch);
+      const rows = polyOutcomes(polyMarket);
+      const hit =
+        rows.find((row) => String(row.outcome || "").trim() === String(label || "").trim()) ||
+        rows.find((row) => outcomeLabelsMatch(row.outcome, label));
+      if (hit) onPolyOutcome?.(hit);
+      else if (label) onPolyOutcome?.({ tokenId: "", outcome: String(label) });
       const flipIfNeeded = (market) => {
         if (!market || market.venue !== "polymarket") return market;
         const first = String(market.firstOutcome || market.outcomes?.[0] || "").trim();
@@ -466,7 +596,7 @@ function MatchStep({
       setPartnerMarket((prev) => (prev?.venue === "polymarket" ? flipIfNeeded(prev) : prev));
       setPolyAlignStatus("aligned");
     },
-    [],
+    [onPolyOutcome, seed, selectedMatch, sourceVenue],
   );
 
   const showPolyPrimarySwitch = useMemo(() => {
@@ -492,6 +622,10 @@ function MatchStep({
     [onSelectMatch],
   );
 
+  // Multi-outcome Polymarket: show header + outcome picker first; stats only after a pick
+  // so the price/volume grid doesn’t look like a frozen ready state.
+  const awaitPolyOutcome = needsOutcome && !polyOutcome;
+
   const seedCard = (
     <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/70">
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -501,12 +635,20 @@ function MatchStep({
         >
           {sourceVenue === "kalshi" ? "Kalshi selection" : "Polymarket selection"}
         </p>
-        {summaryMarket ? <CrossVenueMarketSummaryCard market={summaryMarket} live={summaryLive} bare /> : null}
+        {summaryMarket ? (
+          <CrossVenueMarketSummaryCard
+            market={summaryMarket}
+            live={summaryLive}
+            bare
+            headerOnly={awaitPolyOutcome}
+          />
+        ) : null}
         {pairReady && summaryMarket?.venue === "polymarket" && showPolyPrimarySwitch ? (
           <PolyPrimaryOutcomeSwitch
             market={summaryMarket}
             selected={manualPolyPrimary || summaryMarket.firstOutcome}
             onSelect={onPolyPrimarySelect}
+            outcomeIconUrls={outcomeIconUrls}
           />
         ) : null}
         {!pairReady ? (
@@ -515,34 +657,17 @@ function MatchStep({
             {needsOutcome ? (
               <div className="space-y-2">
                 <p className="text-[12px] font-semibold text-foreground">Pick a specific outcome</p>
-                <p className="text-[11px] text-muted-foreground">
-                  Maps cleaner to Kalshi’s usual single-outcome markets — avoid dual YES/NO framing.
-                </p>
-                <div className="space-y-1.5">
-                  {outcomes.map((row) => {
-                    const on = polyOutcome?.tokenId === row.tokenId;
-                    return (
-                      <button
-                        key={row.tokenId}
-                        type="button"
-                        onClick={() => onPolyOutcome(row)}
-                        className={cn(
-                          "flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors",
-                          on
-                            ? "border-[#2E5CFF]/50 bg-[#2E5CFF]/10"
-                            : "border-border/70 bg-background hover:bg-muted/40",
-                        )}
-                      >
-                        <span className="text-[13px] font-medium text-foreground">{row.outcome}</span>
-                        <span className="text-[11px] text-muted-foreground">{formatCents(row.lastPrice)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                {sourceVenue === "polymarket" && awaitPolyOutcome ? (
+                  <p className="text-[12px] text-muted-foreground">Select an outcome to load Kalshi matches.</p>
+                ) : null}
+                <OutcomeSelectButtons
+                  outcomes={outcomes}
+                  selectedKey={polyOutcome?.tokenId}
+                  onSelect={onPolyOutcome}
+                  outcomeIconUrls={outcomeIconUrls}
+                  accentClass="border-[#2E5CFF]/50 bg-[#2E5CFF]/10"
+                />
               </div>
-            ) : null}
-            {sourceVenue === "polymarket" && needsOutcome && !polyOutcome ? (
-              <p className="text-[12px] text-muted-foreground">Select an outcome to load Kalshi matches.</p>
             ) : null}
           </div>
         ) : null}
@@ -572,6 +697,9 @@ function MatchStep({
             market={partnerMarket}
             selected={manualPolyPrimary || partnerMarket.firstOutcome}
             onSelect={onPolyPrimarySelect}
+            outcomeIconUrls={
+              Object.keys(partnerOutcomeIconUrls).length ? partnerOutcomeIconUrls : outcomeIconUrls
+            }
           />
         ) : null}
         {polyAlignStatus === "ambiguous" && partnerMarket?.venue === "polymarket" ? (
@@ -839,32 +967,6 @@ function PullStep({ sourceVenue, joinIds, onToggle, onSelectAll }) {
   );
 }
 
-function PlaceStep({ pairSummary, joinCount, placing }) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-      <div className="space-y-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-          Place on dashboard
-        </p>
-        <h3 className="text-balance text-xl font-semibold tracking-tight text-foreground">
-          {pairSummary || "Kalshi vs Polymarket sheets"}
-        </h3>
-        <p className="mx-auto max-w-lg text-pretty text-[13px] leading-relaxed text-muted-foreground">
-          Places half-width Glide sheets and charts on this blank canvas for your {joinCount} selected
-          pull{joinCount === 1 ? "" : "s"} — same enrich join → place_sheets path. Polymarket
-          websocket + Kalshi poll turn on for live updates. No legacy compare board.
-        </p>
-      </div>
-      {placing ? (
-        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
-          Placing…
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 /**
  * Opinionated Kalshi vs Polymarket fast-track modal (same Dialog chrome as Integration).
  */
@@ -909,18 +1011,39 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     setPlacing(false);
   }, []);
 
+  const pickExploreMarketRef = useRef(null);
+
+  const applyRelatedExploreSeed = useCallback(() => {
+    const relatedSeed = takeRelatedExploreSeed();
+    if (!relatedSeed) return;
+    // Related panel → land on Match (skip Explore) via existing selectKalshi/selectPoly.
+    queueMicrotask(() => {
+      pickExploreMarketRef.current?.(relatedSeed);
+    });
+  }, []);
+
   useEffect(() => {
     if (open) {
       const pending = peekKalshiVsPolymarketDuplicateRerun();
       const preferred = filterPlaceTradeJoins(pending?.preferredJoinIds);
       if (preferred.length) setJoinIds(new Set(preferred));
+      applyRelatedExploreSeed();
       return undefined;
     }
     // Cancel without Place — drop armed Function-sheet handoff (Place take()s first).
     clearKalshiVsPolymarketDuplicateRerun();
+    clearRelatedExploreSeed();
     reset();
     return undefined;
-  }, [open, reset]);
+  }, [open, reset, applyRelatedExploreSeed]);
+
+  // Related click while dialog already open — re-apply without requiring remount.
+  useEffect(() => {
+    if (!open) return undefined;
+    const onSeed = () => applyRelatedExploreSeed();
+    window.addEventListener("lychee:kalshi-vs-polymarket-fast-track-seed", onSeed);
+    return () => window.removeEventListener("lychee:kalshi-vs-polymarket-fast-track-seed", onSeed);
+  }, [open, applyRelatedExploreSeed]);
 
   const runMatch = useCallback(
     async (venue, market, outcome) => {
@@ -1092,6 +1215,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     },
     [selectKalshi, selectPoly],
   );
+  pickExploreMarketRef.current = pickExploreMarket;
 
   const manualKalshiMatch = useCallback((payload) => {
     const normalized = normalizeCrossVenueMatch("kalshi", payload);
@@ -1188,23 +1312,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
           : polymarketRealtimeMarketKey(seed) || seed?.id || ""
         : "";
 
-  const pairSummary = useMemo(() => {
-    if (!seed || !selectedMatch) return "";
-    const kalshiOutcome = String(seed.yesSubtitle || seed.yes_sub_title || "").trim();
-    const left =
-      sourceVenue === "kalshi"
-        ? kalshiOutcome &&
-          !/^(yes|no)$/i.test(kalshiOutcome) &&
-          kalshiOutcome.toLowerCase() !== String(seed.title || "").toLowerCase()
-          ? `${seed.title || seed.ticker} · ${kalshiOutcome}`
-          : seed.title || seed.ticker
-        : polyOutcome?.outcome
-          ? `${seed.title} · ${polyOutcome.outcome}`
-          : seed.title;
-    const right = selectedMatch.label || selectedMatch.title || selectedMatch.ticker;
-    return `${left} vs ${right}`;
-  }, [polyOutcome, seed, selectedMatch, sourceVenue]);
-
   const canContinue = useMemo(() => {
     if (step === "explore") return Boolean(seed && sourceVenue);
     if (step === "match") {
@@ -1212,8 +1319,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
       return Boolean(selectedMatch);
     }
     if (step === "rules") return Boolean(selectedMatch) && !rulesLoading;
-    if (step === "pull") return joinIds.size > 0;
-    if (step === "place") return Boolean(selectedMatch && seed);
+    if (step === "pull") return joinIds.size > 0 && Boolean(selectedMatch && seed);
     return false;
   }, [joinIds, polyOutcome, rulesLoading, seed, selectedMatch, sourceVenue, step]);
 
@@ -1241,7 +1347,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
       if (!joins.size) return;
       setJoinIds(joins);
       setPlacing(true);
-      setStep("place");
       stayOnBlankCanvasForKalshiVsPolymarket(ctx);
       // Duplicate → Rerun: snap back onto the blank copy tab before Place starts writing.
       const pending = peekKalshiVsPolymarketDuplicateRerun();
@@ -1271,11 +1376,12 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
   );
 
   const onPrimary = () => {
-    if (step === "place") {
+    // Pull is the last step — Generate Dashboard places immediately (no confirm screen).
+    if (step === "pull") {
       placeOnDashboard();
       return;
     }
-    // Duplicate → Rerun: after rules accept, skip Pull/Place confirm — auto trades only.
+    // Duplicate → Rerun: after rules accept, skip Pull confirm — auto trades only.
     if (step === "rules" && peekKalshiVsPolymarketDuplicateRerun()) {
       const joins = new Set(["trades", "getTradesByMarket"]);
       placeOnDashboard(joins);
@@ -1314,16 +1420,40 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
         onPointerDownOutside={(event) => {
           // Realtime leave overlay (z-700) sits above this dialog. Clicks on
           // "Keep running" / "Stop pulls" must not dismiss Place / Rerun.
-          const target = event.target;
+          // Cursor/Grok Design Mode selection chrome is also outside DialogContent
+          // and must not close the modal mid-select — only the backdrop may.
           if (
-            (target instanceof Element && target.closest("[data-realtime-leave-prompt]")) ||
-            document.querySelector("[data-realtime-leave-prompt]")
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onFocusOutside={(event) => {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
           ) {
             event.preventDefault();
           }
         }}
         onInteractOutside={(event) => {
-          if (document.querySelector("[data-realtime-leave-prompt]")) {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onEscapeKeyDown={(event) => {
+          // Design Mode uses Escape to clear selection / notes before exit.
+          if (shouldIgnoreDialogEscapeDismiss()) {
             event.preventDefault();
           }
         }}
@@ -1392,9 +1522,6 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
               onSelectAll={selectAllJoins}
             />
           ) : null}
-          {step === "place" ? (
-            <PlaceStep pairSummary={pairSummary} joinCount={joinIds.size} placing={placing} />
-          ) : null}
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-border/70 px-5 py-3">
@@ -1424,14 +1551,14 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
               onClick={onPrimary}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-foreground px-3.5 text-[13px] font-semibold text-background transition-colors hover:bg-foreground/90 disabled:pointer-events-none disabled:opacity-40"
             >
-              {step === "place"
+              {step === "pull"
                 ? placing
-                  ? "Placing…"
-                  : "Place on dashboard"
+                  ? "Generating…"
+                  : "Generate Dashboard"
                 : step === "rules" && peekKalshiVsPolymarketDuplicateRerun()
                   ? "Place trades"
                   : "Continue"}
-              {step !== "place" ? <ArrowRight className="size-3.5" /> : null}
+              {step !== "pull" ? <ArrowRight className="size-3.5" /> : null}
             </button>
           </div>
         </div>
@@ -1440,9 +1567,27 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
   );
 }
 
-/** Open the Kalshi vs Polymarket fast-track from blank / dock / Projects boot. */
-export function openKalshiVsPolymarketFastTrack() {
+/**
+ * Open the Kalshi vs Polymarket fast-track from blank / dock / Projects / Related.
+ * Pass `{ market }` (explore-shaped DualVenueBrowseMarket) to skip Explore and land on Match.
+ * @param {{ market?: Record<string, unknown> } | Record<string, unknown> | null} [optsOrMarket]
+ */
+export function openKalshiVsPolymarketFastTrack(optsOrMarket) {
   if (typeof window === "undefined") return;
+  const market =
+    optsOrMarket && typeof optsOrMarket === "object" && optsOrMarket.venue
+      ? optsOrMarket
+      : optsOrMarket && typeof optsOrMarket === "object"
+        ? optsOrMarket.market
+        : null;
+  if (market && typeof market === "object") {
+    armRelatedExploreSeed(market);
+    window.dispatchEvent(new CustomEvent("lychee:kalshi-vs-polymarket-fast-track"));
+    // If the dialog is already open, open-effect will not re-run — nudge seed apply.
+    window.dispatchEvent(new CustomEvent("lychee:kalshi-vs-polymarket-fast-track-seed"));
+    return;
+  }
+  clearRelatedExploreSeed();
   window.dispatchEvent(new CustomEvent("lychee:kalshi-vs-polymarket-fast-track"));
 }
 

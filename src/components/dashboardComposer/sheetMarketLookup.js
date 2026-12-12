@@ -45,17 +45,6 @@ function titleTail(block) {
   return parts.slice(1).join("·").trim();
 }
 
-function slugFromId(id) {
-  const parts = String(id || "").split("-");
-  const tail = [];
-  for (let index = parts.length - 1; index >= 0; index -= 1) {
-    if (!/^[a-z0-9]+$/.test(parts[index])) break;
-    tail.unshift(parts[index]);
-  }
-  const slug = tail.join("-");
-  return SLUG.test(slug) ? slug : "";
-}
-
 function familyOf(block) {
   const id = String(block?.integrationId || block?.provenance?.integrationId || block?.provenance?.lake || "").toLowerCase();
   if (id.includes("polymarket")) return "polymarket";
@@ -78,7 +67,16 @@ export function sheetMarketSubject(block) {
   const seriesCell = uniformColumnValue(block, ["series_ticker"]) || String(block?.pull?.seriesTicker || "").trim();
   const eventCell = uniformColumnValue(block, ["event_ticker"]) || String(block?.pull?.eventTicker || "").trim();
   let family = familyOf(block);
-  const slug = SLUG.test(slugCell) ? slugCell : SLUG.test(tail) ? tail : SLUG.test(String(block?.pull?.ticker || "")) ? String(block.pull.ticker) : slugFromId(block?.id);
+  // Prefer saved slug / ticker / title tail. Never invent a Gamma slug from a Lychee block id.
+  const slug = SLUG.test(slugCell)
+    ? slugCell
+    : SLUG.test(tail)
+      ? tail
+      : SLUG.test(String(block?.pull?.ticker || ""))
+        ? String(block.pull.ticker)
+        : SLUG.test(String(block?.pull?.slug || ""))
+          ? String(block.pull.slug)
+          : "";
   const condition = CONDITION.test(conditionCell) ? conditionCell : CONDITION.test(String(block?.pull?.ticker || "")) ? String(block.pull.ticker) : "";
   const kalshiMarket = KALSHI_MARKET.test(tickerCell) ? tickerCell : KALSHI_MARKET.test(tail) ? tail : "";
   const seriesTicker = KALSHI_SERIES.test(seriesCell) ? seriesCell : KALSHI_SERIES.test(tail) ? tail : "";
