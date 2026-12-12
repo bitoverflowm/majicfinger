@@ -6,6 +6,7 @@ import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanv
 import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import {
@@ -239,16 +240,18 @@ function seedHeading(seed) {
   ).trim();
 }
 
+/** Same pulse bars as holder / market terminal / sheet previews — not a spinner label. */
 function SkeletonRows({ count = 3 }) {
   return (
     <ul className="grid min-w-0 gap-1" aria-hidden>
       {Array.from({ length: count }, (_, index) => (
         <li
           key={index}
-          className="min-w-0 rounded border border-border/40 bg-muted/30 px-2 py-1.5"
+          className="min-w-0 rounded border border-border/60 bg-background/80 px-2 py-1.5"
+          style={{ animationDelay: `${index * 70}ms` }}
         >
-          <div className="h-3 w-3/4 max-w-[12rem] animate-pulse rounded bg-muted-foreground/15" />
-          <div className="mt-1.5 h-2.5 w-1/2 max-w-[8rem] animate-pulse rounded bg-muted-foreground/10" />
+          <Skeleton className="h-3 w-[75%] max-w-[12rem]" style={{ animationDelay: `${index * 70}ms` }} />
+          <Skeleton className="mt-1.5 h-2.5 w-[48%] max-w-[8rem]" style={{ animationDelay: `${index * 90}ms` }} />
         </li>
       ))}
     </ul>
@@ -277,23 +280,18 @@ function SeedRelatedCard({ venue, row, onRetrySeed, onSelectMarket, selectingKey
 
   return (
     <article className="min-w-0 rounded-md border border-border/70 bg-muted/10 px-2 py-2">
-      <header className="mb-2 flex min-w-0 items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate text-[11px] font-semibold leading-tight text-foreground" title={title}>
-            {title}
-          </div>
-          {identity ? (
-            <div className={cn(MUTED, "mt-0.5 truncate font-mono")} title={identity}>
-              {identity}
-            </div>
-          ) : null}
+      <header className="mb-2 min-w-0">
+        <div className="truncate text-[11px] font-semibold leading-tight text-foreground" title={title}>
+          {title}
         </div>
-        {pending || partial ? (
-          <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+        {identity ? (
+          <div className={cn(MUTED, "mt-0.5 truncate font-mono")} title={identity}>
+            {identity}
+          </div>
         ) : null}
       </header>
       {showSkeleton ? (
-        <div className="grid min-w-0 gap-2.5">
+        <div className="grid min-w-0 gap-2.5" role="status" aria-label="Loading related markets">
           <section className="grid min-w-0 gap-1">
             <h3 className={SECTION_LABEL}>Same occurrence</h3>
             <SkeletonRows count={3} />
@@ -331,32 +329,31 @@ function SeedRelatedCard({ venue, row, onRetrySeed, onSelectMarket, selectingKey
               Could not resolve a parent Polymarket event from this market’s saved event id or Gamma slug.
             </p>
           ) : null}
-          {partial && hasMarkets && venue === "polymarket" && row.meta?.parentOnly ? (
-            <p className={cn(MUTED, "mb-2")}>Parent markets loaded — checking sibling events…</p>
-          ) : null}
-          {waitingBroader && venue === "kalshi" ? (
-            <p className={cn(MUTED, "mb-2")}>Same occurrence loaded — checking broader series…</p>
-          ) : null}
           {row.meta?.siblingsFailed ? (
             <p className={cn(MUTED, "mb-2")}>Sibling events failed; showing parent event markets.</p>
           ) : null}
           <div className="grid min-w-0 gap-2.5">
-            <RelatedList
-              title="Same occurrence"
-              markets={row.sameOccurrence}
-              totalHint={row.meta?.sameOccurrenceTotal}
-              venue={venue}
-              gameId={row.meta?.gameId}
-              onSelectMarket={onSelectMarket}
-              selectingKey={selectingKey}
-              empty={
-                venue === "kalshi"
-                  ? "No sibling Kalshi markets for this event yet."
-                  : "No sibling Polymarket markets for this event yet."
-              }
-            />
+            <div className="grid min-w-0 gap-1">
+              <RelatedList
+                title="Same occurrence"
+                markets={row.sameOccurrence}
+                totalHint={row.meta?.sameOccurrenceTotal}
+                venue={venue}
+                gameId={row.meta?.gameId}
+                onSelectMarket={onSelectMarket}
+                selectingKey={selectingKey}
+                empty={
+                  venue === "kalshi"
+                    ? "No sibling Kalshi markets for this event yet."
+                    : "No sibling Polymarket markets for this event yet."
+                }
+              />
+              {partial && venue === "polymarket" && row.meta?.parentOnly ? (
+                <SkeletonRows count={2} />
+              ) : null}
+            </div>
             {waitingBroader && !(Array.isArray(row?.broader) && row.broader.length) ? (
-              <section className="grid min-w-0 gap-1">
+              <section className="grid min-w-0 gap-1" role="status" aria-label="Loading broader markets">
                 <h3 className={SECTION_LABEL}>Broader</h3>
                 <SkeletonRows count={2} />
               </section>
@@ -505,9 +502,6 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
   const kalshiRows = orderedResults.filter((row) => row.seed?.venue === "kalshi");
   const polyRows = orderedResults.filter((row) => row.seed?.venue === "polymarket");
   const seedCount = seeds.length;
-  const readyCount = orderedResults.filter(
-    (row) => row.status === "ready" || row.status === "error" || row.status === "retry",
-  ).length;
 
   const selectRelatedMarket = async (market) => {
     if (!market || selectingKey) return;
@@ -631,9 +625,7 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
         {embedded ? (
           <p className={cn(MUTED, "min-w-0 flex-1")}>
             {seedCount
-              ? loading
-                ? `Loading ${readyCount}/${seedCount}…`
-                : `Related for ${seedCount} market${seedCount === 1 ? "" : "s"} on this tab.`
+              ? `Related for ${seedCount} market${seedCount === 1 ? "" : "s"} on this tab.`
               : "Same occurrence and broader for each market on this tab."}
           </p>
         ) : (
