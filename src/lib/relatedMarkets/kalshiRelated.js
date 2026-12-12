@@ -103,6 +103,8 @@ export function normalizeKalshiRelatedMarket(market, event) {
     String(market?.title || "").trim() ||
     String(market?.yes_sub_title || "").trim() ||
     ticker;
+  const floorStrike = market?.floor_strike ?? market?.floorStrike ?? null;
+  const capStrike = market?.cap_strike ?? market?.capStrike ?? null;
   return {
     venue: "kalshi",
     id: ticker,
@@ -110,6 +112,8 @@ export function normalizeKalshiRelatedMarket(market, event) {
     eventTicker: String(event?.event_ticker || market?.event_ticker || "").trim().toUpperCase(),
     seriesTicker,
     competitionScope,
+    floorStrike,
+    capStrike,
     label: kalshiRelatedLabel({ seriesTicker, competitionScope }),
     title,
     status: String(market?.status || "").trim(),

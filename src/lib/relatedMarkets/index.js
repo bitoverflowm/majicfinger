@@ -145,3 +145,4 @@ export {
 } from "@/lib/relatedMarkets/seedFromBlock";
 export { fetchKalshiRelatedMarkets } from "@/lib/relatedMarkets/kalshiRelated";
 export { fetchPolymarketRelatedMarkets } from "@/lib/relatedMarkets/polymarketRelated";
+export { groupRelatedMarkets } from "@/lib/relatedMarkets/groupRelatedMarkets";

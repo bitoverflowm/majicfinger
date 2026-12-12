@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { GitBranch, Loader2, RefreshCw } from "lucide-react";
+import { ChevronDown, GitBranch, Loader2, RefreshCw } from "lucide-react";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import {
   fetchRelatedMarketsForVenue,
+  groupRelatedMarkets,
   listVisibleRelatedMarketSeeds,
   relatedMarketSeedKey,
   streamRelatedMarketsFromCanvas,
@@ -46,8 +48,115 @@ function MarketRow({ market }) {
   );
 }
 
-function RelatedList({ title, markets, empty, totalHint }) {
+function MarketUl({ markets }) {
   const list = Array.isArray(markets) ? markets : [];
+  if (!list.length) return null;
+  return (
+    <ul className="grid min-w-0 gap-1">
+      {list.map((market) => (
+        <MarketRow
+          key={`${market.venue}:${market.id || market.ticker || market.slug}`}
+          market={market}
+        />
+      ))}
+    </ul>
+  );
+}
+
+function FamilySection({ family, defaultOpen }) {
+  const [open, setOpen] = useState(Boolean(defaultOpen));
+  const subgroups = Array.isArray(family?.subgroups) ? family.subgroups : [];
+  const markets = Array.isArray(family?.markets) ? family.markets : [];
+  const subtitle = String(family?.subtitle || "").trim();
+
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className="min-w-0 rounded border border-border/50 bg-background/40"
+    >
+      <CollapsibleTrigger asChild>
+        <button
+          type="button"
+          className="flex w-full min-w-0 items-center justify-between gap-2 px-2 py-1.5 text-left hover:bg-muted/40"
+        >
+          <span className="min-w-0">
+            <span className="block truncate text-[11px] font-semibold leading-tight text-foreground">
+              {family?.title || "Markets"}
+            </span>
+            {subtitle ? (
+              <span className={cn(MUTED, "mt-0.5 block truncate font-mono")} title={subtitle}>
+                {subtitle}
+              </span>
+            ) : null}
+          </span>
+          <span className="flex shrink-0 items-center gap-1">
+            <span className={MUTED}>{family?.count ?? 0}</span>
+            <ChevronDown
+              className={cn(
+                "h-3.5 w-3.5 text-muted-foreground transition-transform duration-200",
+                open ? "rotate-180" : "",
+              )}
+              aria-hidden
+            />
+          </span>
+        </button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="border-t border-border/40 px-1.5 pb-1.5 pt-1">
+        {subgroups.length ? (
+          <div className="grid min-w-0 gap-1">
+            {subgroups.map((sub) => (
+              <PeriodSubgroup key={sub.id || sub.title} subgroup={sub} />
+            ))}
+          </div>
+        ) : (
+          <MarketUl markets={markets} />
+        )}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function PeriodSubgroup({ subgroup }) {
+  const count = subgroup?.count ?? (Array.isArray(subgroup?.markets) ? subgroup.markets.length : 0);
+  const [open, setOpen] = useState(count <= 12);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="min-w-0 rounded border border-border/40">
+      <CollapsibleTrigger asChild>
+        <button
+          type="button"
+          className="flex w-full min-w-0 items-center justify-between gap-2 px-2 py-1 text-left hover:bg-muted/30"
+        >
+          <span className="truncate text-[10px] font-medium text-foreground/90">
+            {subgroup?.title || "All"}
+          </span>
+          <span className="flex shrink-0 items-center gap-1">
+            <span className={MUTED}>{count}</span>
+            <ChevronDown
+              className={cn(
+                "h-3 w-3 text-muted-foreground transition-transform duration-200",
+                open ? "rotate-180" : "",
+              )}
+              aria-hidden
+            />
+          </span>
+        </button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="px-1 pb-1 pt-0.5">
+        <MarketUl markets={subgroup?.markets} />
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function RelatedList({ title, markets, empty, totalHint, venue, gameId }) {
+  const list = Array.isArray(markets) ? markets : [];
+  const families = useMemo(
+    () => groupRelatedMarkets(markets, { venue, gameId }),
+    [markets, venue, gameId],
+  );
+  const useGroups = families.length > 0 && (families.length > 1 || (families[0]?.count ?? 0) > 1);
+
   return (
     <section className="grid min-w-0 gap-1">
       <div className="flex items-baseline justify-between gap-2">
@@ -58,14 +167,19 @@ function RelatedList({ title, markets, empty, totalHint }) {
         </span>
       </div>
       {list.length ? (
-        <ul className="grid min-w-0 gap-1">
-          {list.map((market) => (
-            <MarketRow
-              key={`${market.venue}:${market.id || market.ticker || market.slug}`}
-              market={market}
-            />
-          ))}
-        </ul>
+        useGroups ? (
+          <div className="grid min-w-0 gap-1">
+            {families.map((family, index) => (
+              <FamilySection
+                key={family.id || family.title}
+                family={family}
+                defaultOpen={index === 0 || (family.count ?? 0) <= 6}
+              />
+            ))}
+          </div>
+        ) : (
+          <MarketUl markets={list} />
+        )
       ) : (
         <p className={MUTED}>{empty}</p>
       )}
@@ -151,6 +265,8 @@ function SeedRelatedCard({ venue, row, onRetrySeed }) {
               title="Same occurrence"
               markets={row.sameOccurrence}
               totalHint={row.meta?.sameOccurrenceTotal}
+              venue={venue}
+              gameId={row.meta?.gameId}
               empty={
                 venue === "kalshi"
                   ? "No sibling Kalshi markets for this event yet."
@@ -160,6 +276,7 @@ function SeedRelatedCard({ venue, row, onRetrySeed }) {
             <RelatedList
               title="Broader"
               markets={row.broader}
+              venue={venue}
               empty={
                 venue === "kalshi"
                   ? "No other open events in this series."

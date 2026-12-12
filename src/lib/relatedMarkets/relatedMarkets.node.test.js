@@ -17,6 +17,14 @@ import {
   unwrapSkipFlatten,
 } from "./polymarketRelated.js";
 import { collapseSeedsByIdentity, relatedMarketSeedKey } from "./seedIdentity.js";
+import {
+  groupRelatedMarkets,
+  groupKalshiRelatedMarkets,
+  groupPolymarketSportsMarkets,
+  mapPolymarketSportsFamily,
+  sortKalshiByStrike,
+  sortPolymarketByLine,
+} from "./groupRelatedMarkets.js";
 
 assert.equal(kalshiRelatedLabel({ seriesTicker: "KXNFLGAME", competitionScope: "Game" }), "KXNFLGAME · Game");
 assert.equal(polymarketRelatedLabel({ sportsMarketType: "spreads", line: -3.5 }), "spreads · -3.5");
@@ -137,5 +145,121 @@ assert.equal(unwrapSkipFlatten([]), null);
 assert.equal(isPolymarketTimeoutError(Object.assign(new Error("Aborted"), { name: "TimeoutError" })), true);
 assert.equal(isPolymarketTimeoutError(new Error("Request timed out")), true);
 assert.equal(isPolymarketTimeoutError(new Error("boom")), false);
+
+{
+  assert.deepEqual(mapPolymarketSportsFamily("first_half_spreads"), {
+    familyId: "spreads",
+    familyTitle: "Spreads",
+    periodId: "1h",
+    periodTitle: "1H",
+  });
+  assert.equal(mapPolymarketSportsFamily("q1_spreads").periodId, "q1");
+  assert.equal(mapPolymarketSportsFamily("spreads").periodId, "full");
+  assert.equal(mapPolymarketSportsFamily("moneyline").familyId, "moneylines");
+
+  // Kalshi: group by event_ticker; family via series/scope — never series alone.
+  const kalshiSpreadsA = [
+    {
+      venue: "kalshi",
+      ticker: "KXNFLSPREAD-A-1",
+      eventTicker: "KXNFLSPREAD-26DEC10MINNE",
+      seriesTicker: "KXNFLSPREAD",
+      competitionScope: "Spread",
+      floorStrike: -3.5,
+      title: "MIN -3.5",
+    },
+    {
+      venue: "kalshi",
+      ticker: "KXNFLSPREAD-A-2",
+      eventTicker: "KXNFLSPREAD-26DEC10MINNE",
+      seriesTicker: "KXNFLSPREAD",
+      competitionScope: "Spread",
+      floorStrike: -2.5,
+      title: "MIN -2.5",
+    },
+  ];
+  const kalshiSpreadsB = [
+    {
+      venue: "kalshi",
+      ticker: "KXNFLSPREAD-B-1",
+      eventTicker: "KXNFLSPREAD-26DEC10OTHER",
+      seriesTicker: "KXNFLSPREAD",
+      competitionScope: "Spread",
+      floorStrike: -7,
+      title: "OTHER -7",
+    },
+  ];
+  const kalshiGrouped = groupKalshiRelatedMarkets([...kalshiSpreadsA, ...kalshiSpreadsB]);
+  assert.equal(kalshiGrouped.length, 2, "two event_tickers → two groups (series alone would wrongly merge)");
+  assert.equal(kalshiGrouped[0].count + kalshiGrouped[1].count, 3);
+  const minne = kalshiGrouped.find((g) => g.subtitle === "KXNFLSPREAD-26DEC10MINNE" || g.id.includes("MINNE"));
+  assert.ok(minne);
+  assert.deepEqual(
+    minne.markets.map((m) => m.floorStrike),
+    [-3.5, -2.5],
+    "floor_strike ascending",
+  );
+  assert.deepEqual(
+    sortKalshiByStrike([{ floorStrike: 5 }, { floorStrike: 1 }, { capStrike: 2 }]).map((m) => m.floorStrike ?? m.capStrike),
+    [1, 5, 2],
+  );
+
+  // Polymarket: map spread-like types into one Spreads family with period subgroups.
+  const polySports = [
+    { venue: "polymarket", id: "1", eventId: "e1", sportsMarketType: "spreads", line: -3.5, title: "Full -3.5", groupItemThreshold: "1" },
+    { venue: "polymarket", id: "2", eventId: "e1", sportsMarketType: "spreads", line: -2.5, title: "Full -2.5", groupItemThreshold: "1" },
+    { venue: "polymarket", id: "3", eventId: "e1", sportsMarketType: "first_half_spreads", line: -3.5, title: "1H -3.5", groupItemThreshold: "1" },
+    { venue: "polymarket", id: "4", eventId: "e1", sportsMarketType: "q1_spreads", line: -1.5, title: "Q1 -1.5", groupItemThreshold: "1" },
+    { venue: "polymarket", id: "5", eventId: "e1", sportsMarketType: "moneyline", title: "ML" },
+  ];
+  const polyGrouped = groupPolymarketSportsMarkets(polySports);
+  const spreadsFamily = polyGrouped.find((g) => g.title === "Spreads");
+  assert.ok(spreadsFamily);
+  assert.equal(spreadsFamily.count, 4);
+  assert.ok(Array.isArray(spreadsFamily.subgroups));
+  assert.equal(spreadsFamily.subgroups.length, 3);
+  // Same groupItemThreshold across periods must not collapse into one ladder.
+  const full = spreadsFamily.subgroups.find((s) => s.title === "Full game");
+  assert.equal(full?.count, 2);
+  assert.deepEqual(
+    sortPolymarketByLine(full.markets).map((m) => m.line),
+    [-3.5, -2.5],
+  );
+
+  // Props without participant id stay in one type family (no invented ladders).
+  const propsNoId = groupPolymarketSportsMarkets([
+    { venue: "polymarket", id: "p1", sportsMarketType: "first_td_scorer", title: "Player A", groupItemTitle: "Player A" },
+    { venue: "polymarket", id: "p2", sportsMarketType: "first_td_scorer", title: "Player B", groupItemTitle: "Player B" },
+  ]);
+  assert.equal(propsNoId.length, 1);
+
+  const propsWithId = groupPolymarketSportsMarkets([
+    { venue: "polymarket", id: "p1", sportsMarketType: "player_points", athleteId: "a1", title: "A 20+", line: 20 },
+    { venue: "polymarket", id: "p2", sportsMarketType: "player_points", athleteId: "a1", title: "A 25+", line: 25 },
+    { venue: "polymarket", id: "p3", sportsMarketType: "player_points", athleteId: "a2", title: "B 20+", line: 20 },
+  ]);
+  assert.equal(propsWithId.length, 2, "verified participant id → separate ladders");
+
+  // Non-sports default: parent event; do not merge distinct Poly events.
+  const nonSports = groupRelatedMarkets(
+    [
+      { venue: "polymarket", id: "1", eventId: "100", eventTitle: "Election A", title: "Yes", groupItemTitle: "Yes" },
+      { venue: "polymarket", id: "2", eventId: "100", eventTitle: "Election A", title: "No", groupItemTitle: "No" },
+      { venue: "polymarket", id: "3", eventId: "200", eventTitle: "Election B", title: "Yes", groupItemTitle: "Yes" },
+    ],
+    { venue: "polymarket" },
+  );
+  assert.equal(nonSports.length, 2);
+
+  const kalshiTemp = groupRelatedMarkets(
+    [
+      { venue: "kalshi", ticker: "T1", eventTicker: "KXHIGHNY-26", floorStrike: 70, title: "70+" },
+      { venue: "kalshi", ticker: "T2", eventTicker: "KXHIGHNY-26", floorStrike: 75, title: "75+" },
+      { venue: "kalshi", ticker: "T3", eventTicker: "KXHIGHNY-27", floorStrike: 70, title: "70+" },
+    ],
+    { venue: "kalshi" },
+  );
+  assert.equal(kalshiTemp.length, 2, "temperature bins group by event_ticker");
+}
 
 console.log("relatedMarkets.node.test.js: ok");

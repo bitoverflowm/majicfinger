@@ -309,7 +309,15 @@ export function normalizePolymarketRelatedMarket(market, event) {
   if (!id) return null;
   const sportsMarketType = String(market?.sportsMarketType || market?.sports_market_type || "").trim();
   const line = market?.line ?? market?.spread ?? null;
-  const title = String(market?.question || market?.groupItemTitle || market?.slug || id).trim();
+  // groupItemTitle is an option label only — never a group id (threshold neither).
+  const groupItemTitle = String(market?.groupItemTitle || market?.group_item_title || "").trim();
+  const title = String(market?.question || groupItemTitle || market?.slug || id).trim();
+  const gameId =
+    market?.gameId != null && String(market.gameId).trim()
+      ? String(market.gameId)
+      : event?.gameId != null && String(event.gameId).trim()
+        ? String(event.gameId)
+        : "";
   return {
     venue: "polymarket",
     id,
@@ -319,8 +327,16 @@ export function normalizePolymarketRelatedMarket(market, event) {
     eventId: String(event?.id || "").trim(),
     eventSlug: String(event?.slug || "").trim(),
     eventTitle: String(event?.title || "").trim(),
+    gameId,
     sportsMarketType,
     line,
+    groupItemTitle,
+    // Kept for diagnostics only — never used as a grouping key.
+    groupItemThreshold: market?.groupItemThreshold ?? market?.group_item_threshold ?? null,
+    athleteId: market?.athleteId ?? market?.athlete_id ?? null,
+    playerId: market?.playerId ?? market?.player_id ?? null,
+    participantId: market?.participantId ?? market?.participant_id ?? null,
+    teamId: market?.teamId ?? market?.team_id ?? null,
     label: polymarketRelatedLabel({ sportsMarketType, line }),
     title,
     closed: market?.closed === true || market?.active === false,
