@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, GitBranch, Loader2, RefreshCw } from "lucide-react";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
+import { openKalshiVsPolymarketFastTrack } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -18,55 +19,86 @@ import {
   streamRelatedMarketsFromCanvas,
 } from "@/lib/relatedMarkets";
 import { isPolymarketTimeoutError } from "@/lib/relatedMarkets/polymarketRelated";
+import { relatedMarketToExploreSeed } from "@/lib/relatedMarkets/relatedMarketToExploreSeed";
 
 const SECTION_LABEL =
   "font-mono text-[10px] font-medium uppercase tracking-wide text-muted-foreground";
 const MUTED = "text-[10px] leading-snug text-muted-foreground";
 
-function MarketRow({ market }) {
+function marketRowKey(market) {
+  return `${market?.venue || ""}:${market?.id || market?.ticker || market?.slug || ""}`;
+}
+
+function MarketRow({ market, onSelect, selecting }) {
   const label = String(market?.label || "").trim();
   const title = String(market?.title || market?.ticker || market?.slug || market?.id || "").trim();
   const sub =
     market?.venue === "kalshi"
       ? String(market?.ticker || "")
       : String(market?.slug || market?.id || "");
+  const clickable = typeof onSelect === "function";
   return (
-    <li className="min-w-0 rounded border border-border/60 bg-background/80 px-2 py-1.5">
-      <div className="truncate text-[11px] font-medium leading-tight text-foreground" title={title}>
-        {title}
-      </div>
-      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-        {label ? (
-          <span className="rounded bg-muted/70 px-1 py-px text-[9px] font-medium text-foreground/80">
-            {label}
-          </span>
-        ) : null}
-        {sub ? (
-          <span className={cn(MUTED, "min-w-0 truncate font-mono")} title={sub}>
-            {sub}
-          </span>
-        ) : null}
-      </div>
+    <li className="min-w-0">
+      <button
+        type="button"
+        disabled={!clickable || selecting}
+        onClick={() => onSelect?.(market)}
+        className={cn(
+          "w-full min-w-0 rounded border border-border/60 bg-background/80 px-2 py-1.5 text-left transition",
+          clickable && !selecting
+            ? "hover:border-border hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            : "",
+          selecting ? "opacity-70" : "",
+        )}
+      >
+        <div className="flex min-w-0 items-start justify-between gap-1.5">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[11px] font-medium leading-tight text-foreground" title={title}>
+              {title}
+            </div>
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              {label ? (
+                <span className="rounded bg-muted/70 px-1 py-px text-[9px] font-medium text-foreground/80">
+                  {label}
+                </span>
+              ) : null}
+              {sub ? (
+                <span className={cn(MUTED, "min-w-0 truncate font-mono")} title={sub}>
+                  {sub}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          {selecting ? (
+            <Loader2 className="mt-0.5 h-3 w-3 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+          ) : null}
+        </div>
+      </button>
     </li>
   );
 }
 
-function MarketUl({ markets }) {
+function MarketUl({ markets, onSelectMarket, selectingKey }) {
   const list = Array.isArray(markets) ? markets : [];
   if (!list.length) return null;
   return (
     <ul className="grid min-w-0 gap-1">
-      {list.map((market) => (
-        <MarketRow
-          key={`${market.venue}:${market.id || market.ticker || market.slug}`}
-          market={market}
-        />
-      ))}
+      {list.map((market) => {
+        const key = marketRowKey(market);
+        return (
+          <MarketRow
+            key={key}
+            market={market}
+            onSelect={onSelectMarket}
+            selecting={selectingKey === key}
+          />
+        );
+      })}
     </ul>
   );
 }
 
-function FamilySection({ family, defaultOpen }) {
+function FamilySection({ family, defaultOpen, onSelectMarket, selectingKey }) {
   const [open, setOpen] = useState(Boolean(defaultOpen));
   const subgroups = Array.isArray(family?.subgroups) ? family.subgroups : [];
   const markets = Array.isArray(family?.markets) ? family.markets : [];
@@ -109,18 +141,23 @@ function FamilySection({ family, defaultOpen }) {
         {subgroups.length ? (
           <div className="grid min-w-0 gap-1">
             {subgroups.map((sub) => (
-              <PeriodSubgroup key={sub.id || sub.title} subgroup={sub} />
+              <PeriodSubgroup
+                key={sub.id || sub.title}
+                subgroup={sub}
+                onSelectMarket={onSelectMarket}
+                selectingKey={selectingKey}
+              />
             ))}
           </div>
         ) : (
-          <MarketUl markets={markets} />
+          <MarketUl markets={markets} onSelectMarket={onSelectMarket} selectingKey={selectingKey} />
         )}
       </CollapsibleContent>
     </Collapsible>
   );
 }
 
-function PeriodSubgroup({ subgroup }) {
+function PeriodSubgroup({ subgroup, onSelectMarket, selectingKey }) {
   const count = subgroup?.count ?? (Array.isArray(subgroup?.markets) ? subgroup.markets.length : 0);
   const [open, setOpen] = useState(count <= 12);
   return (
@@ -146,13 +183,17 @@ function PeriodSubgroup({ subgroup }) {
         </button>
       </CollapsibleTrigger>
       <CollapsibleContent className="px-1 pb-1 pt-0.5">
-        <MarketUl markets={subgroup?.markets} />
+        <MarketUl
+          markets={subgroup?.markets}
+          onSelectMarket={onSelectMarket}
+          selectingKey={selectingKey}
+        />
       </CollapsibleContent>
     </Collapsible>
   );
 }
 
-function RelatedList({ title, markets, empty, totalHint, venue, gameId }) {
+function RelatedList({ title, markets, empty, totalHint, venue, gameId, onSelectMarket, selectingKey }) {
   const list = Array.isArray(markets) ? markets : [];
   const families = useMemo(
     () => groupRelatedMarkets(markets, { venue, gameId }),
@@ -177,11 +218,13 @@ function RelatedList({ title, markets, empty, totalHint, venue, gameId }) {
                 key={family.id || family.title}
                 family={family}
                 defaultOpen={index === 0 || (family.count ?? 0) <= 6}
+                onSelectMarket={onSelectMarket}
+                selectingKey={selectingKey}
               />
             ))}
           </div>
         ) : (
-          <MarketUl markets={list} />
+          <MarketUl markets={list} onSelectMarket={onSelectMarket} selectingKey={selectingKey} />
         )
       ) : (
         <p className={MUTED}>{empty}</p>
@@ -212,7 +255,7 @@ function SkeletonRows({ count = 3 }) {
   );
 }
 
-function SeedRelatedCard({ venue, row, onRetrySeed }) {
+function SeedRelatedCard({ venue, row, onRetrySeed, onSelectMarket, selectingKey }) {
   const seed = row?.seed;
   const title = seedHeading(seed);
   const identity =
@@ -304,6 +347,8 @@ function SeedRelatedCard({ venue, row, onRetrySeed }) {
               totalHint={row.meta?.sameOccurrenceTotal}
               venue={venue}
               gameId={row.meta?.gameId}
+              onSelectMarket={onSelectMarket}
+              selectingKey={selectingKey}
               empty={
                 venue === "kalshi"
                   ? "No sibling Kalshi markets for this event yet."
@@ -320,6 +365,8 @@ function SeedRelatedCard({ venue, row, onRetrySeed }) {
                 title="Broader"
                 markets={row.broader}
                 venue={venue}
+                onSelectMarket={onSelectMarket}
+                selectingKey={selectingKey}
                 empty={
                   venue === "kalshi"
                     ? "No other open events in this series."
@@ -334,7 +381,7 @@ function SeedRelatedCard({ venue, row, onRetrySeed }) {
   );
 }
 
-function VenuePane({ venue, rows, emptyMessage, onRetrySeed }) {
+function VenuePane({ venue, rows, emptyMessage, onRetrySeed, onSelectMarket, selectingKey }) {
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) {
     return <p className={cn(MUTED, "py-4")}>{emptyMessage}</p>;
@@ -347,6 +394,8 @@ function VenuePane({ venue, rows, emptyMessage, onRetrySeed }) {
           venue={venue}
           row={row}
           onRetrySeed={onRetrySeed}
+          onSelectMarket={onSelectMarket}
+          selectingKey={selectingKey}
         />
       ))}
     </div>
@@ -368,6 +417,8 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
   const [resultsByKey, setResultsByKey] = useState(() => new Map());
   const [error, setError] = useState("");
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [selectingKey, setSelectingKey] = useState("");
+  const selectAbortRef = useRef(null);
 
   // Fingerprint seed identity only — ignore canvas context churn (realtime ticks, enrichment, etc.).
   const seedSetKey = useMemo(() => {
@@ -455,6 +506,35 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
   const readyCount = orderedResults.filter(
     (row) => row.status === "ready" || row.status === "error" || row.status === "retry",
   ).length;
+
+  const selectRelatedMarket = async (market) => {
+    if (!market || selectingKey) return;
+    const key = marketRowKey(market);
+    selectAbortRef.current?.abort();
+    const abort = new AbortController();
+    selectAbortRef.current = abort;
+    setSelectingKey(key);
+    try {
+      const seed = await relatedMarketToExploreSeed(market, { signal: abort.signal });
+      if (abort.signal.aborted) return;
+      if (!seed) {
+        const { toast } = await import("sonner");
+        toast.error("Could not open that market in Kalshi vs Polymarket.");
+        return;
+      }
+      // Existing Match → Rules → Pull → Place pipeline (skip Explore).
+      openKalshiVsPolymarketFastTrack({ market: seed });
+    } catch (err) {
+      if (abort.signal.aborted || err?.name === "AbortError") return;
+      const { toast } = await import("sonner");
+      toast.error(err instanceof Error ? err.message : "Could not open that market.");
+    } finally {
+      if (selectAbortRef.current === abort) {
+        selectAbortRef.current = null;
+        setSelectingKey("");
+      }
+    }
+  };
 
   const retryPolymarketSeed = async (seed) => {
     if (!seed || seed.venue !== "polymarket") return;
@@ -588,6 +668,8 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
               venue="kalshi"
               rows={kalshiRows}
               emptyMessage="No Kalshi markets on this tab."
+              onSelectMarket={selectRelatedMarket}
+              selectingKey={selectingKey}
             />
           </TabsContent>
           <TabsContent value="polymarket" className="m-0">
@@ -596,6 +678,8 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
               rows={polyRows}
               emptyMessage="No Polymarket markets on this tab."
               onRetrySeed={retryPolymarketSeed}
+              onSelectMarket={selectRelatedMarket}
+              selectingKey={selectingKey}
             />
           </TabsContent>
         </div>

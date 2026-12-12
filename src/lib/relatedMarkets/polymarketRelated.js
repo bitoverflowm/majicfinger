@@ -1,6 +1,7 @@
 import { dedupeRelatedMarkets } from "@/lib/relatedMarkets/dedupe";
 import { polymarketRelatedLabel } from "@/lib/relatedMarkets/labels";
 import { venueFetchJson } from "@/lib/relatedMarkets/venueFetch";
+import { parseOutcomeList, parseTokenIdList } from "@/lib/polymarketLive/orderbooksCompose";
 
 export const POLY_SAME_OCCURRENCE_MARKET_CAP = 120;
 export const POLY_BROADER_MARKET_CAP = 40;
@@ -318,6 +319,10 @@ export function normalizePolymarketRelatedMarket(market, event) {
       : event?.gameId != null && String(event.gameId).trim()
         ? String(event.gameId)
         : "";
+  const tokenIds = parseTokenIdList(
+    market?.clobTokenIds || market?.clob_token_ids || market?.tokenIds,
+  );
+  const outcomes = parseOutcomeList(market?.outcomes || market?.outcome);
   return {
     venue: "polymarket",
     id,
@@ -337,6 +342,10 @@ export function normalizePolymarketRelatedMarket(market, event) {
     playerId: market?.playerId ?? market?.player_id ?? null,
     participantId: market?.participantId ?? market?.participant_id ?? null,
     teamId: market?.teamId ?? market?.team_id ?? null,
+    // Match/Place inputs when Gamma nested markets already include CLOB tokens.
+    tokenIds,
+    clobTokenIds: tokenIds,
+    outcomes,
     label: polymarketRelatedLabel({ sportsMarketType, line }),
     title,
     closed: market?.closed === true || market?.active === false,

@@ -116,6 +116,10 @@ export function normalizeKalshiRelatedMarket(market, event) {
     capStrike,
     label: kalshiRelatedLabel({ seriesTicker, competitionScope }),
     title,
+    // Keep match/Place hydrate inputs when nested event markets already carry them.
+    yesSubtitle: String(market?.yes_sub_title || market?.yesSubtitle || "").trim(),
+    noSubtitle: String(market?.no_sub_title || market?.noSubtitle || "").trim(),
+    eventTitle: String(event?.title || market?.event_title || "").trim(),
     status: String(market?.status || "").trim(),
     yesBid: market?.yes_bid_dollars ?? market?.yes_bid ?? null,
     yesAsk: market?.yes_ask_dollars ?? market?.yes_ask ?? null,

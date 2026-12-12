@@ -31,6 +31,11 @@ import {
   peekKalshiVsPolymarketDuplicateRerun,
 } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 import {
+  armRelatedExploreSeed,
+  clearRelatedExploreSeed,
+  takeRelatedExploreSeed,
+} from "@/lib/relatedMarkets/pendingRelatedExploreSeed";
+import {
   shouldIgnoreDialogEscapeDismiss,
   shouldIgnoreDialogOutsideDismiss,
 } from "@/lib/dialogOutsideDismiss";
@@ -1063,18 +1068,39 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     setPlacing(false);
   }, []);
 
+  const pickExploreMarketRef = useRef(null);
+
+  const applyRelatedExploreSeed = useCallback(() => {
+    const relatedSeed = takeRelatedExploreSeed();
+    if (!relatedSeed) return;
+    // Related panel → land on Match (skip Explore) via existing selectKalshi/selectPoly.
+    queueMicrotask(() => {
+      pickExploreMarketRef.current?.(relatedSeed);
+    });
+  }, []);
+
   useEffect(() => {
     if (open) {
       const pending = peekKalshiVsPolymarketDuplicateRerun();
       const preferred = filterPlaceTradeJoins(pending?.preferredJoinIds);
       if (preferred.length) setJoinIds(new Set(preferred));
+      applyRelatedExploreSeed();
       return undefined;
     }
     // Cancel without Place — drop armed Function-sheet handoff (Place take()s first).
     clearKalshiVsPolymarketDuplicateRerun();
+    clearRelatedExploreSeed();
     reset();
     return undefined;
-  }, [open, reset]);
+  }, [open, reset, applyRelatedExploreSeed]);
+
+  // Related click while dialog already open — re-apply without requiring remount.
+  useEffect(() => {
+    if (!open) return undefined;
+    const onSeed = () => applyRelatedExploreSeed();
+    window.addEventListener("lychee:kalshi-vs-polymarket-fast-track-seed", onSeed);
+    return () => window.removeEventListener("lychee:kalshi-vs-polymarket-fast-track-seed", onSeed);
+  }, [open, applyRelatedExploreSeed]);
 
   const runMatch = useCallback(
     async (venue, market, outcome) => {
@@ -1246,6 +1272,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     },
     [selectKalshi, selectPoly],
   );
+  pickExploreMarketRef.current = pickExploreMarket;
 
   const manualKalshiMatch = useCallback((payload) => {
     const normalized = normalizeCrossVenueMatch("kalshi", payload);
@@ -1597,9 +1624,27 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
   );
 }
 
-/** Open the Kalshi vs Polymarket fast-track from blank / dock / Projects boot. */
-export function openKalshiVsPolymarketFastTrack() {
+/**
+ * Open the Kalshi vs Polymarket fast-track from blank / dock / Projects / Related.
+ * Pass `{ market }` (explore-shaped DualVenueBrowseMarket) to skip Explore and land on Match.
+ * @param {{ market?: Record<string, unknown> } | Record<string, unknown> | null} [optsOrMarket]
+ */
+export function openKalshiVsPolymarketFastTrack(optsOrMarket) {
   if (typeof window === "undefined") return;
+  const market =
+    optsOrMarket && typeof optsOrMarket === "object" && optsOrMarket.venue
+      ? optsOrMarket
+      : optsOrMarket && typeof optsOrMarket === "object"
+        ? optsOrMarket.market
+        : null;
+  if (market && typeof market === "object") {
+    armRelatedExploreSeed(market);
+    window.dispatchEvent(new CustomEvent("lychee:kalshi-vs-polymarket-fast-track"));
+    // If the dialog is already open, open-effect will not re-run — nudge seed apply.
+    window.dispatchEvent(new CustomEvent("lychee:kalshi-vs-polymarket-fast-track-seed"));
+    return;
+  }
+  clearRelatedExploreSeed();
   window.dispatchEvent(new CustomEvent("lychee:kalshi-vs-polymarket-fast-track"));
 }
 

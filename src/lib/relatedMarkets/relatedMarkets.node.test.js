@@ -31,6 +31,12 @@ import {
   sortKalshiByStrike,
   sortPolymarketByLine,
 } from "./groupRelatedMarkets.js";
+import {
+  armRelatedExploreSeed,
+  clearRelatedExploreSeed,
+  peekRelatedExploreSeed,
+  takeRelatedExploreSeed,
+} from "./pendingRelatedExploreSeed.js";
 
 assert.equal(kalshiRelatedLabel({ seriesTicker: "KXNFLGAME", competitionScope: "Game" }), "KXNFLGAME · Game");
 assert.equal(polymarketRelatedLabel({ sportsMarketType: "spreads", line: -3.5 }), "spreads · -3.5");
@@ -68,13 +74,26 @@ const kalshiRow = normalizeKalshiRelatedMarket(
 );
 assert.equal(kalshiRow.label, "KXNFLGAME · Game");
 assert.equal(kalshiRow.venue, "kalshi");
+assert.equal(kalshiRow.yesSubtitle, "Minnesota wins");
 
 const polyRow = normalizePolymarketRelatedMarket(
-  { id: "7364484", slug: "nfl-min-ne-2026-12-11", sportsMarketType: "moneyline", question: "Vikings vs. Patriots" },
-  { id: "1462125", slug: "nfl-min-ne-2026-12-11" },
+  {
+    id: "7364484",
+    slug: "nfl-min-ne-2026-12-11",
+    sportsMarketType: "moneyline",
+    question: "Vikings vs. Patriots",
+    conditionId: "0xabc",
+    clobTokenIds: '["tok-yes","tok-no"]',
+    outcomes: '["Yes","No"]',
+  },
+  { id: "1462125", slug: "nfl-min-ne-2026-12-11", title: "Vikings vs. Patriots" },
 );
 assert.equal(polyRow.label, "moneyline");
 assert.equal(polyRow.id, "7364484");
+assert.equal(polyRow.conditionId, "0xabc");
+assert.deepEqual(polyRow.tokenIds, ["tok-yes", "tok-no"]);
+assert.deepEqual(polyRow.outcomes, ["Yes", "No"]);
+assert.equal(polyRow.eventTitle, "Vikings vs. Patriots");
 
 const deduped = dedupeRelatedMarkets(
   [kalshiRow, { ...kalshiRow }, polyRow, { ...polyRow, title: "dup" }],
@@ -317,6 +336,14 @@ assert.equal(isPolymarketTimeoutError(new Error("boom")), false);
     { venue: "kalshi" },
   );
   assert.equal(kalshiTemp.length, 2, "temperature bins group by event_ticker");
+}
+
+{
+  clearRelatedExploreSeed();
+  armRelatedExploreSeed({ venue: "kalshi", ticker: "KXTEST" });
+  assert.equal(peekRelatedExploreSeed()?.ticker, "KXTEST");
+  assert.equal(takeRelatedExploreSeed()?.ticker, "KXTEST");
+  assert.equal(takeRelatedExploreSeed(), null);
 }
 
 console.log("relatedMarkets.node.test.js: ok");
