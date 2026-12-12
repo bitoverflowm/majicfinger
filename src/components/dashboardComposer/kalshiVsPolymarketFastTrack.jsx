@@ -18,6 +18,7 @@ import {
 import { polymarketLiveMarketJoins } from "@/components/dashboardComposer/polymarketLiveBuild";
 import { CodeComparison } from "@/components/magicui/code-comparison";
 import { DualVenueMarketExplore } from "@/components/markets/DualVenueMarketExplore";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Dialog,
   DialogContent,
@@ -46,7 +47,14 @@ import {
 import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useMyStateV2 } from "@/context/stateContextV2";
+import { fetchKalshiLiveEventMetadata } from "@/lib/kalshiLive/fetchKalshiLiveEventMetadata";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
+import {
+  outcomeAvatarInitial,
+  resolveKalshiMarketIconUrl,
+  resolveOutcomeIconUrls,
+  resolvePolymarketMarketIconUrl,
+} from "@/lib/markets/marketOutcomeIcons";
 import { polymarketRealtimeMarketKey } from "@/lib/polymarketLive/polymarketRealtimeCompose";
 import {
   compareResolutionRulesViaApi,
@@ -297,8 +305,53 @@ async function resolveSummaryForVenue(venue, source, signal) {
   }
 }
 
+/**
+ * Side-by-side outcome chips with Shadcn Avatar.
+ * Icon URLs must be outcome-only (badges / verified team logos) — never market card art.
+ */
+function OutcomeSelectButtons({ outcomes, selectedKey, onSelect, outcomeIconUrls, accentClass }) {
+  const list = Array.isArray(outcomes) ? outcomes : [];
+  if (!list.length) return null;
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {list.map((row) => {
+        const key = String(row?.tokenId || row?.key || row?.outcome || "").trim();
+        const label = String(row?.outcome || row?.label || "").trim() || "Outcome";
+        const on = selectedKey != null && String(selectedKey) === key;
+        const iconUrl = String(outcomeIconUrls?.[label] || "").trim();
+        return (
+          <button
+            key={key || label}
+            type="button"
+            onClick={() => onSelect?.(row)}
+            className={cn(
+              "flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors",
+              on
+                ? accentClass || "border-[#2E5CFF]/50 bg-[#2E5CFF]/10"
+                : "border-border/70 bg-background hover:bg-muted/40",
+            )}
+          >
+            <Avatar className="size-8 shrink-0 border border-border/50">
+              {iconUrl ? <AvatarImage src={iconUrl} alt="" /> : null}
+              <AvatarFallback className="bg-muted text-[11px] font-semibold text-foreground">
+                {outcomeAvatarInitial(label)}
+              </AvatarFallback>
+            </Avatar>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-medium leading-tight text-foreground">{label}</span>
+              {row?.lastPrice != null && Number.isFinite(Number(row.lastPrice)) ? (
+                <span className="mt-0.5 block text-[11px] text-muted-foreground">{formatCents(row.lastPrice)}</span>
+              ) : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Segmented Yes/No (or team) primary switch under a Poly MarketStatsCard. */
-function PolyPrimaryOutcomeSwitch({ market, selected, onSelect }) {
+function PolyPrimaryOutcomeSwitch({ market, selected, onSelect, outcomeIconUrls }) {
   const listed =
     Array.isArray(market?.outcomeOptions) && market.outcomeOptions.length >= 2
       ? market.outcomeOptions.map(String).filter(Boolean)
@@ -307,27 +360,16 @@ function PolyPrimaryOutcomeSwitch({ market, selected, onSelect }) {
         : [];
   if (listed.length < 2) return null;
   const active = String(selected || market?.firstOutcome || listed[0] || "").trim();
+  const rows = listed.slice(0, 2).map((label) => ({ key: label, outcome: label, label }));
   return (
     <div className="px-4 pb-3">
       <p className="mb-1.5 text-[11px] text-muted-foreground">Primary outcome (align with Kalshi)</p>
-      <div className="flex gap-1 rounded-lg border border-border/70 bg-muted/20 p-0.5">
-        {listed.slice(0, 2).map((label) => {
-          const on = label === active;
-          return (
-            <button
-              key={label}
-              type="button"
-              onClick={() => onSelect?.(label)}
-              className={cn(
-                "min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-[12px] font-medium transition-colors",
-                on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
+      <OutcomeSelectButtons
+        outcomes={rows}
+        selectedKey={active}
+        onSelect={(row) => onSelect?.(row.outcome || row.label)}
+        outcomeIconUrls={outcomeIconUrls}
+      />
     </div>
   );
 }
@@ -363,6 +405,12 @@ function MatchStep({
   const [partnerLive, setPartnerLive] = useState(false);
   const [polyAlignStatus, setPolyAlignStatus] = useState("skipped");
   const [manualPolyPrimary, setManualPolyPrimary] = useState(null);
+  /** Card/market art only — never reused as outcome side icons. */
+  const [marketIconUrl, setMarketIconUrl] = useState("");
+  /** Outcome side icons for the seed (and Polymarket primary switch when seed is Poly). */
+  const [outcomeIconUrls, setOutcomeIconUrls] = useState(() => ({}));
+  /** Outcome side icons for a Polymarket partner match (when seed is Kalshi). */
+  const [partnerOutcomeIconUrls, setPartnerOutcomeIconUrls] = useState(() => ({}));
 
   const alignTarget = useMemo(
     () =>
@@ -405,6 +453,12 @@ function MatchStep({
   }, [seed, selectedMatch, sourceVenue, polyOutcome?.tokenId]);
 
   useEffect(() => {
+    setOutcomeIconUrls({});
+    setPartnerOutcomeIconUrls({});
+    setMarketIconUrl("");
+  }, [seed, sourceVenue]);
+
+  useEffect(() => {
     const base = crossVenueSummaryMarketFromParts({ venue: sourceVenue, seed });
     setSummaryMarket(sourceVenue === "polymarket" ? applyPolyAlign(base) : base);
     setSummaryLive(false);
@@ -425,10 +479,97 @@ function MatchStep({
     return () => ac.abort();
   }, [applyPolyAlign, seed, sourceVenue]);
 
+  // Stamp resolved card art onto the summary without reusing it as outcome side icons.
+  useEffect(() => {
+    if (!marketIconUrl) return;
+    setSummaryMarket((prev) =>
+      prev ? { ...prev, icon: marketIconUrl, imageUrl: marketIconUrl } : prev,
+    );
+  }, [marketIconUrl]);
+
+  // Resolve marketIconUrl (card) + outcomeIconUrls (sides) separately.
+  useEffect(() => {
+    if (!seed) return undefined;
+    const ac = new AbortController();
+
+    (async () => {
+      if (sourceVenue === "polymarket") {
+        try {
+          const conditionId = String(seed.conditionId || seed.condition_id || seed.venueMarketId || "").trim();
+          let market = seed;
+          let event = { teams: Array.isArray(seed.teams) ? seed.teams : [] };
+          if (conditionId) {
+            const resolved = await resolvePolymarketMarket(conditionId, ac.signal);
+            if (ac.signal.aborted || !resolved) return;
+            market = { ...seed, ...resolved };
+            event = {
+              icon: resolved.eventIcon,
+              image: resolved.eventImage,
+              teams: Array.isArray(resolved.teams) ? resolved.teams : [],
+            };
+          }
+          if (ac.signal.aborted) return;
+          setMarketIconUrl(resolvePolymarketMarketIconUrl(market, event));
+          const labels = polyOutcomes(market).map((row) => ({
+            outcome: row.outcome,
+            label: row.outcome,
+            teamId: row.teamId,
+          }));
+          setOutcomeIconUrls(resolveOutcomeIconUrls({ outcomes: labels, teams: event.teams }));
+        } catch (err) {
+          if (err?.name === "AbortError") return;
+          setMarketIconUrl(resolvePolymarketMarketIconUrl(seed, { teams: seed.teams }));
+          setOutcomeIconUrls(
+            resolveOutcomeIconUrls({
+              outcomes: polyOutcomes(seed).map((row) => ({ outcome: row.outcome })),
+              teams: Array.isArray(seed.teams) ? seed.teams : [],
+            }),
+          );
+        }
+        return;
+      }
+
+      // Kalshi: metadata once per event — contract image_url first, then shared artwork.
+      const eventTicker = String(seed.eventTicker || seed.event_ticker || "").trim();
+      const marketTicker = String(seed.ticker || seed.marketTicker || "").trim();
+      if (!eventTicker) {
+        setMarketIconUrl(resolveKalshiMarketIconUrl(null, marketTicker));
+        // Kalshi binary outcomes are Yes/No — badges only; never invent opposing-team No logos.
+        setOutcomeIconUrls(
+          resolveOutcomeIconUrls({
+            outcomes: [{ outcome: "Yes" }, { outcome: "No" }],
+          }),
+        );
+        return;
+      }
+      try {
+        const metadata = await fetchKalshiLiveEventMetadata({ eventTicker, signal: ac.signal });
+        if (ac.signal.aborted) return;
+        setMarketIconUrl(resolveKalshiMarketIconUrl(metadata, marketTicker));
+        setOutcomeIconUrls(
+          resolveOutcomeIconUrls({
+            outcomes: [{ outcome: "Yes" }, { outcome: "No" }],
+          }),
+        );
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+        setMarketIconUrl(resolveKalshiMarketIconUrl(null, marketTicker));
+        setOutcomeIconUrls(
+          resolveOutcomeIconUrls({
+            outcomes: [{ outcome: "Yes" }, { outcome: "No" }],
+          }),
+        );
+      }
+    })();
+
+    return () => ac.abort();
+  }, [seed, sourceVenue]);
+
   useEffect(() => {
     if (!selectedMatch) {
       setPartnerMarket(null);
       setPartnerLive(false);
+      setPartnerOutcomeIconUrls({});
       return undefined;
     }
     const source = matchSourceFromSelected(selectedMatch);
@@ -448,6 +589,33 @@ function MatchStep({
           setPartnerMarket(venue === "polymarket" ? applyPolyAlign(next.market) : next.market);
         }
         setPartnerLive(next.live);
+        if (venue === "polymarket") {
+          const conditionId = String(source?.conditionId || source?.condition_id || "").trim();
+          let teams = Array.isArray(source?.teams) ? source.teams : [];
+          let labels = Array.isArray(next.market?.outcomes)
+            ? next.market.outcomes.map((label) => ({ outcome: String(label) }))
+            : [];
+          if (conditionId) {
+            try {
+              const resolved = await resolvePolymarketMarket(conditionId, ac.signal);
+              if (!ac.signal.aborted && resolved) {
+                teams = Array.isArray(resolved.teams) ? resolved.teams : teams;
+                if (Array.isArray(resolved.outcomes) && resolved.outcomes.length) {
+                  labels = resolved.outcomes.map((label) => ({ outcome: String(label) }));
+                }
+              }
+            } catch {
+              /* keep seed/partner labels */
+            }
+          }
+          if (!ac.signal.aborted) {
+            setPartnerOutcomeIconUrls(resolveOutcomeIconUrls({ outcomes: labels, teams }));
+          }
+        } else {
+          setPartnerOutcomeIconUrls(
+            resolveOutcomeIconUrls({ outcomes: [{ outcome: "Yes" }, { outcome: "No" }] }),
+          );
+        }
       } catch (err) {
         if (err?.name === "AbortError") return;
       }
@@ -522,6 +690,7 @@ function MatchStep({
             market={summaryMarket}
             selected={manualPolyPrimary || summaryMarket.firstOutcome}
             onSelect={onPolyPrimarySelect}
+            outcomeIconUrls={outcomeIconUrls}
           />
         ) : null}
         {!pairReady ? (
@@ -533,27 +702,13 @@ function MatchStep({
                 {sourceVenue === "polymarket" && awaitPolyOutcome ? (
                   <p className="text-[12px] text-muted-foreground">Select an outcome to load Kalshi matches.</p>
                 ) : null}
-                <div className="space-y-1.5">
-                  {outcomes.map((row) => {
-                    const on = polyOutcome?.tokenId === row.tokenId;
-                    return (
-                      <button
-                        key={row.tokenId}
-                        type="button"
-                        onClick={() => onPolyOutcome(row)}
-                        className={cn(
-                          "flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors",
-                          on
-                            ? "border-[#2E5CFF]/50 bg-[#2E5CFF]/10"
-                            : "border-border/70 bg-background hover:bg-muted/40",
-                        )}
-                      >
-                        <span className="text-[13px] font-medium text-foreground">{row.outcome}</span>
-                        <span className="text-[11px] text-muted-foreground">{formatCents(row.lastPrice)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <OutcomeSelectButtons
+                  outcomes={outcomes}
+                  selectedKey={polyOutcome?.tokenId}
+                  onSelect={onPolyOutcome}
+                  outcomeIconUrls={outcomeIconUrls}
+                  accentClass="border-[#2E5CFF]/50 bg-[#2E5CFF]/10"
+                />
               </div>
             ) : null}
           </div>
@@ -584,6 +739,9 @@ function MatchStep({
             market={partnerMarket}
             selected={manualPolyPrimary || partnerMarket.firstOutcome}
             onSelect={onPolyPrimarySelect}
+            outcomeIconUrls={
+              Object.keys(partnerOutcomeIconUrls).length ? partnerOutcomeIconUrls : outcomeIconUrls
+            }
           />
         ) : null}
         {polyAlignStatus === "ambiguous" && partnerMarket?.venue === "polymarket" ? (
