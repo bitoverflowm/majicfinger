@@ -152,6 +152,8 @@ export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick,
     eventTitle: String(poly.eventTitle || poly.subtitle || "").trim(),
     subtitle: String(poly.subtitle || poly.eventTitle || "").trim(),
     icon: String(poly.icon || poly.imageUrl || poly.image || "").trim(),
+    /** Event teams — city↔nickname align for Kalshi "Miami wins" → Poly "Dolphins". */
+    teams: Array.isArray(poly.teams) ? poly.teams.filter((row) => row && typeof row === "object") : [],
     firstOutcome: first,
     secondOutcome: second,
     outcomes: listed,

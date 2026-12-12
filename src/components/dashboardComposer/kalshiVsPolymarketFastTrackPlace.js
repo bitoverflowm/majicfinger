@@ -36,6 +36,7 @@ import {
 import { crossVenueSideMappingFromSelectionOrder } from "@/components/dashboardComposer/crossVenueSideMapping";
 import {
   alignPolymarketSummaryToPrimary,
+  outcomeIndexForPrimaryLabel,
   outcomeLabelsMatch,
   pickConcreteOutcomeLabel,
 } from "@/components/dashboardComposer/crossVenueOutcomeAlign";
@@ -296,8 +297,17 @@ export async function placeKalshiVsPolymarketFastTrack({
     } catch {
       /* keep unresolved pick */
     }
-    // Lifetime completeness checks need Gamma volume (share notional) on the pick.
-    if (polyPick.conditionId && !(Number(polyPick.volume) > 0 || Number(polyPick.volumeNum) > 0)) {
+    // Gamma resolve: volume + teams (city↔nickname) + tokens/outcomes for primary align.
+    const needsGamma =
+      Boolean(polyPick.conditionId) &&
+      (!(Number(polyPick.volume) > 0 || Number(polyPick.volumeNum) > 0) ||
+        !Array.isArray(polyPick.teams) ||
+        !polyPick.teams.length ||
+        !Array.isArray(polyPick.tokenIds) ||
+        !polyPick.tokenIds.length ||
+        !Array.isArray(polyPick.outcomes) ||
+        !polyPick.outcomes.length);
+    if (needsGamma) {
       try {
         const resolved = await resolvePolymarketMarket(polyPick.conditionId);
         if (resolved?.volume != null) {
@@ -305,10 +315,16 @@ export async function placeKalshiVsPolymarketFastTrack({
         }
         if (resolved?.openMs && !polyPick.openMs) polyPick = { ...polyPick, openMs: resolved.openMs };
         if (resolved?.tokenIds?.length && !polyPick.tokenIds?.length) {
-          polyPick = { ...polyPick, tokenIds: resolved.tokenIds, outcomes: resolved.outcomes };
+          polyPick = { ...polyPick, tokenIds: resolved.tokenIds };
+        }
+        if (resolved?.outcomes?.length && !polyPick.outcomes?.length) {
+          polyPick = { ...polyPick, outcomes: resolved.outcomes };
+        }
+        if (resolved?.teams?.length && !(Array.isArray(polyPick.teams) && polyPick.teams.length)) {
+          polyPick = { ...polyPick, teams: resolved.teams };
         }
       } catch {
-        /* volume optional */
+        /* Gamma enrich optional — align may stay ambiguous without teams */
       }
     }
   }
@@ -317,28 +333,40 @@ export async function placeKalshiVsPolymarketFastTrack({
     selectedPolyOutcome,
     seed?.yesSubtitle,
     seed?.yes_sub_title,
+    // Kalshi contract titles are often "Miami wins" — never use Poly matchup titles here.
+    sourceVenue === "kalshi" ? seed?.title : "",
     kalshiMeta?.yesSubtitle,
     kalshiMeta?.yes_sub_title,
+    kalshiMeta?.title,
     match?.yesSubtitle,
     match?.yes_sub_title,
+    match?.venue === "kalshi" ? match?.title : "",
   );
 
-  // Prefer Match outcome / Kalshi YES label; else Gamma Yes; else first token.
+  // Prefer Match outcome token / Kalshi YES label (city↔nickname via teams); never
+  // silently fall back to Gamma outcomes[0] when a concrete primary label is known.
   if (polyPick) {
     const outcomes = Array.isArray(polyPick.outcomes) ? polyPick.outcomes.map(String) : [];
     const tokens = Array.isArray(polyPick.tokenIds) ? polyPick.tokenIds.map(String) : [];
+    const teams = Array.isArray(polyPick.teams) ? polyPick.teams : [];
     if (selectedPolyTokenId) {
       const byToken = tokens.findIndex((token) => token === selectedPolyTokenId);
       if (byToken >= 0 && outcomes[byToken]) selectedPolyOutcome = outcomes[byToken];
     } else {
       let idx = alignPrimaryLabel
-        ? outcomes.findIndex((label) => outcomeLabelsMatch(label, alignPrimaryLabel))
+        ? outcomeIndexForPrimaryLabel(outcomes, alignPrimaryLabel, teams)
         : -1;
+      if (idx < 0 && alignPrimaryLabel) {
+        idx = outcomes.findIndex((label) => outcomeLabelsMatch(label, alignPrimaryLabel));
+      }
       if (idx < 0) idx = outcomes.findIndex((label) => /^yes$/i.test(String(label || "").trim()));
-      if (idx < 0 && tokens.length) idx = 0;
+      // Only default to first token when we have no concrete primary to honor.
+      if (idx < 0 && tokens.length && !alignPrimaryLabel) idx = 0;
       if (idx >= 0 && tokens[idx]) {
         selectedPolyTokenId = tokens[idx];
         selectedPolyOutcome = outcomes[idx] || alignPrimaryLabel || "Yes";
+      } else if (idx >= 0 && outcomes[idx]) {
+        selectedPolyOutcome = outcomes[idx];
       }
     }
   }

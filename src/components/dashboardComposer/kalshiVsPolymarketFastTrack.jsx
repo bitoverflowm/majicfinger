@@ -42,6 +42,7 @@ import {
   alignPolymarketSummaryToPrimary,
   flipSummaryMarketSides,
   isGenericYesNoLabel,
+  outcomeLabelsMatch,
   primaryOutcomeLabelForAlign,
 } from "@/components/dashboardComposer/crossVenueOutcomeAlign";
 import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
@@ -625,6 +626,16 @@ function MatchStep({
   const onPolyPrimarySelect = useCallback(
     (label) => {
       setManualPolyPrimary(label);
+      // Persist the chosen Poly side into polyOutcome so Place/enrich use the same
+      // token/label (Kalshi-sourced MatchStep previously only flipped the card UI).
+      const polyMarket =
+        sourceVenue === "polymarket" ? seed : matchSourceFromSelected(selectedMatch);
+      const rows = polyOutcomes(polyMarket);
+      const hit =
+        rows.find((row) => String(row.outcome || "").trim() === String(label || "").trim()) ||
+        rows.find((row) => outcomeLabelsMatch(row.outcome, label));
+      if (hit) onPolyOutcome?.(hit);
+      else if (label) onPolyOutcome?.({ tokenId: "", outcome: String(label) });
       const flipIfNeeded = (market) => {
         if (!market || market.venue !== "polymarket") return market;
         const first = String(market.firstOutcome || market.outcomes?.[0] || "").trim();
@@ -637,7 +648,7 @@ function MatchStep({
       setPartnerMarket((prev) => (prev?.venue === "polymarket" ? flipIfNeeded(prev) : prev));
       setPolyAlignStatus("aligned");
     },
-    [],
+    [onPolyOutcome, seed, selectedMatch, sourceVenue],
   );
 
   const showPolyPrimarySwitch = useMemo(() => {

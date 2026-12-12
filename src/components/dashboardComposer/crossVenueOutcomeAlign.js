@@ -208,6 +208,63 @@ export function outcomeLabelsMatch(a, b) {
   return false;
 }
 
+/** Tokens from a Polymarket event team row (name / alias / abbrev / city). */
+export function teamLabelKeys(team) {
+  if (!team || typeof team !== "object") return [];
+  const keys = new Set();
+  for (const raw of [team.name, team.alias, team.abbreviation, team.shortName, team.nickname]) {
+    const key = normalizeOutcomeKey(raw);
+    if (!key) continue;
+    keys.add(key);
+    for (const part of key.split(/\s+/).filter((token) => token.length >= 3)) {
+      keys.add(part);
+    }
+  }
+  return [...keys];
+}
+
+/** Whether a Kalshi/city/"… wins" label refers to this Polymarket team row. */
+export function labelMatchesTeam(label, team) {
+  const want = normalizeOutcomeKey(label);
+  if (!want || !team) return false;
+  const keys = teamLabelKeys(team);
+  if (keys.includes(want)) return true;
+  // "Miami wins" / "Miami" ↔ name "Miami Dolphins" (city is a significant name token).
+  if (want.length >= 3 && keys.some((key) => key.includes(want) || want.includes(key))) return true;
+  return false;
+}
+
+export function findTeamForLabel(label, teams) {
+  const list = Array.isArray(teams) ? teams.filter((row) => row && typeof row === "object") : [];
+  if (!list.length) return null;
+  const hits = list.filter((team) => labelMatchesTeam(label, team));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/**
+ * Index of the Polymarket outcome that matches a selected/Kalshi primary label.
+ * Uses direct label match first, then event teams (city ↔ nickname).
+ * @returns {number} index or -1
+ */
+export function outcomeIndexForPrimaryLabel(outcomes, primaryLabel, teams) {
+  const listed = (Array.isArray(outcomes) ? outcomes : []).map(str).filter(Boolean);
+  const label = str(primaryLabel);
+  if (!listed.length || !label || isGenericYesNoLabel(label)) return -1;
+
+  const direct = listed
+    .map((outcome, index) => (outcomeLabelsMatch(outcome, label) ? index : -1))
+    .filter((index) => index >= 0);
+  if (direct.length === 1) return direct[0];
+  if (direct.length > 1) return -1;
+
+  const team = findTeamForLabel(label, teams);
+  if (!team) return -1;
+  const viaTeam = listed
+    .map((outcome, index) => (labelMatchesTeam(outcome, team) ? index : -1))
+    .filter((index) => index >= 0);
+  return viaTeam.length === 1 ? viaTeam[0] : -1;
+}
+
 function asPrice01(value) {
   // Number(null) === 0 — missing prices must stay null ("—"), not 0¢.
   if (value == null || value === "") return null;
@@ -249,6 +306,8 @@ export function flipSummaryMarketSides(market) {
 
 /**
  * Align Polymarket summary primary outcome to a Kalshi/selected label.
+ * Uses Gamma outcome strings first, then event teams so city labels
+ * ("Miami" / "Miami wins") map onto nicknames ("Dolphins").
  * @returns {{ market: object|null, status: "aligned"|"ambiguous"|"skipped" }}
  */
 export function alignPolymarketSummaryToPrimary(market, primaryLabel) {
@@ -258,9 +317,13 @@ export function alignPolymarketSummaryToPrimary(market, primaryLabel) {
 
   const first = str(market.firstOutcome || market.outcomes?.[0]);
   const second = str(market.secondOutcome || market.outcomes?.[1]);
+  const teams = Array.isArray(market.teams) ? market.teams : [];
+  const idx = outcomeIndexForPrimaryLabel([first, second].filter(Boolean), label, teams);
+  if (idx === 0) return { market, status: "aligned" };
+  if (idx === 1) return { market: flipSummaryMarketSides(market), status: "aligned" };
+
   const hitFirst = outcomeLabelsMatch(first, label);
   const hitSecond = outcomeLabelsMatch(second, label);
-
   if (hitFirst && !hitSecond) return { market, status: "aligned" };
   if (hitSecond && !hitFirst) return { market: flipSummaryMarketSides(market), status: "aligned" };
   return { market, status: "ambiguous" };
@@ -268,19 +331,22 @@ export function alignPolymarketSummaryToPrimary(market, primaryLabel) {
 
 /** Label used to align Poly primary to the Kalshi YES / selected Poly outcome. */
 export function primaryOutcomeLabelForAlign({ sourceVenue, seed, polyOutcome, selectedMatch } = {}) {
+  // Prefer an explicit Polymarket outcome pick (token chip or primary switch) on either path.
+  const fromPoly = str(polyOutcome?.outcome);
+  if (fromPoly && !isGenericYesNoLabel(fromPoly)) return fromPoly;
   if (sourceVenue === "kalshi") {
     return pickConcreteOutcomeLabel(
       seed?.yesSubtitle,
       seed?.yes_sub_title,
+      seed?.title,
       Array.isArray(seed?.outcomes) ? seed.outcomes[0] : "",
     );
   }
-  const fromPoly = str(polyOutcome?.outcome);
-  if (fromPoly && !isGenericYesNoLabel(fromPoly)) return fromPoly;
   if (selectedMatch?.venue === "kalshi") {
     return pickConcreteOutcomeLabel(
       selectedMatch.yesSubtitle,
       selectedMatch.yes_sub_title,
+      selectedMatch.title,
       Array.isArray(selectedMatch.outcomes) ? selectedMatch.outcomes[0] : "",
     );
   }
