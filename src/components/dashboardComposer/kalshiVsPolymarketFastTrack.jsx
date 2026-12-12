@@ -30,6 +30,10 @@ import {
   peekKalshiVsPolymarketDuplicateRerun,
 } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 import {
+  shouldIgnoreDialogEscapeDismiss,
+  shouldIgnoreDialogOutsideDismiss,
+} from "@/lib/dialogOutsideDismiss";
+import {
   CrossVenueMarketSummaryCard,
   crossVenueSummaryMarketFromParts,
 } from "@/components/dashboardComposer/crossVenueMarketSummaryCard";
@@ -1314,16 +1318,40 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
         onPointerDownOutside={(event) => {
           // Realtime leave overlay (z-700) sits above this dialog. Clicks on
           // "Keep running" / "Stop pulls" must not dismiss Place / Rerun.
-          const target = event.target;
+          // Cursor/Grok Design Mode selection chrome is also outside DialogContent
+          // and must not close the modal mid-select — only the backdrop may.
           if (
-            (target instanceof Element && target.closest("[data-realtime-leave-prompt]")) ||
-            document.querySelector("[data-realtime-leave-prompt]")
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onFocusOutside={(event) => {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
           ) {
             event.preventDefault();
           }
         }}
         onInteractOutside={(event) => {
-          if (document.querySelector("[data-realtime-leave-prompt]")) {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onEscapeKeyDown={(event) => {
+          // Design Mode uses Escape to clear selection / notes before exit.
+          if (shouldIgnoreDialogEscapeDismiss()) {
             event.preventDefault();
           }
         }}
