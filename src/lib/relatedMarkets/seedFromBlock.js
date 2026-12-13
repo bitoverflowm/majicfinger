@@ -85,8 +85,9 @@ export function relatedMarketSeedFromBlock(block) {
   const eventId = isGammaEventId(rawEventId) ? rawEventId : "";
   const token = String(subject.token || "").trim();
 
-  if (venue === "kalshi" && !(kalshiTicker || eventTicker || seriesTicker)) return null;
-  if (venue === "polymarket" && !(slug || conditionId || polymarketId || token || eventId)) return null;
+  // Market-level identity only — event/series parent sheets are not tab markets.
+  if (venue === "kalshi" && !kalshiTicker) return null;
+  if (venue === "polymarket" && !(slug || conditionId || polymarketId || token)) return null;
   if (!venue) return null;
 
   return {

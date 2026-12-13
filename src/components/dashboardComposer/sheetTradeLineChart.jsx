@@ -2,10 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { HubKalshiLiveDemoTradesChart } from "@/components/hubs/kalshiLiveDemo/HubKalshiLiveDemoTradesChart";
-import { normalizeTradeRowForShadcnLine } from "@/components/dashboardComposer/sheetTradeLineNormalize";
+import {
+  buildTradeLineOutcomeSeries,
+  normalizeTradeRowForShadcnLine,
+} from "@/components/dashboardComposer/sheetTradeLineNormalize";
 import { cn } from "@/lib/utils";
 
-export { normalizeTradeRowForShadcnLine };
+export { buildTradeLineOutcomeSeries, normalizeTradeRowForShadcnLine };
 
 /** Same All / Minute / Hour / Day pills as HubPolymarketLiveTradesDemo. */
 const TIMEFRAME_OPTIONS = [
@@ -54,66 +57,25 @@ function bucketTrades(trades, timeframe) {
 }
 
 /**
- * Keep only the selected Polymarket outcome on the trade-line (avoids Yes/No 0↔100¢ spikes).
- * @param {Record<string, unknown>[]} trades
- * @param {object | null | undefined} sheet
- */
-function filterToSelectedOutcome(trades, sheet) {
-  if (sheet?.integrationId !== "polymarket") return trades;
-  const tokenId = String(sheet?.pull?.tokenId || sheet?.pull?.token_id || "").trim();
-  const outcome = String(sheet?.pull?.outcome || sheet?.pull?.quoteOutcome || "").trim();
-  if (!tokenId && !outcome) return trades;
-
-  const wantOutcome = outcome.toLowerCase();
-  const matched = trades.filter((row) => {
-    if (tokenId && String(row.token_id || row.asset_id || "").trim() === tokenId) return true;
-    if (!wantOutcome) return false;
-    const rowOutcome = String(row.outcome || "").trim().toLowerCase();
-    if (!rowOutcome) return false;
-    if (rowOutcome === wantOutcome) return true;
-    if (wantOutcome === "yes" && (rowOutcome === "y" || rowOutcome.startsWith("yes"))) return true;
-    if (wantOutcome === "no" && (rowOutcome === "n" || rowOutcome.startsWith("no"))) return true;
-    return false;
-  });
-  // If the filter wiped the series (legacy rows without outcome/token), fall back.
-  return matched.length ? matched : trades;
-}
-
-/**
  * Shadcn ChartContainer live-line for a canvas trade sheet (Place path).
  * Not Spectrum MarketChart and not the npm `liveline` package.
+ * Yes and No are separate series — never one merged path.
  */
 export function SheetTradeLineChart({ sheet, live = false, rows }) {
   const [timeframe, setTimeframe] = useState("all");
 
   const trades = useMemo(() => {
     const list = Array.isArray(rows) && rows.length ? rows : rowsFromSheet(sheet);
-    const normalized = list.map(normalizeTradeRowForShadcnLine).filter(Boolean);
-    return filterToSelectedOutcome(normalized, sheet);
+    return list.map(normalizeTradeRowForShadcnLine).filter(Boolean);
   }, [rows, sheet]);
 
-  const plotted = useMemo(() => bucketTrades(trades, timeframe), [trades, timeframe]);
-
-  const label =
-    String(sheet?.title || "")
-      .replace(/\s+chart$/i, "")
-      .trim() || (sheet?.integrationId === "polymarket" ? "Polymarket" : "Kalshi");
-
-  const outcomeHint = String(sheet?.pull?.outcome || "").trim();
-  const seriesLabel = outcomeHint && sheet?.integrationId === "polymarket" ? `${label} · ${outcomeHint}` : label;
-
-  const series = useMemo(
-    () => [
-      {
-        key: sheet?.integrationId === "polymarket" ? "poly" : "kalshi",
-        label: seriesLabel,
-        // chart-3 ≈ Polymarket blue, chart-1 ≈ Kalshi green in the demo tokens.
-        colorToken: sheet?.integrationId === "polymarket" ? "chart-3" : "chart-1",
-        trades: plotted,
-      },
-    ],
-    [plotted, seriesLabel, sheet?.integrationId],
-  );
+  const series = useMemo(() => {
+    const split = buildTradeLineOutcomeSeries(trades, sheet);
+    return split.map((item) => ({
+      ...item,
+      trades: bucketTrades(item.trades, timeframe),
+    }));
+  }, [trades, sheet, timeframe]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">

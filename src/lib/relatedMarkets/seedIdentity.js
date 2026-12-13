@@ -83,6 +83,7 @@ export function isRelatedMarketOnDashboard(market, aliasSet) {
 
 /**
  * Stable identity for one visible market (summary card + trades sheet of same contract → one seed).
+ * Market-level only — never event/series-only ids (those would invent phantom tab markets).
  * @param {{
  *   venue?: string,
  *   kalshiTicker?: string,
@@ -98,18 +99,45 @@ export function isRelatedMarketOnDashboard(market, aliasSet) {
 export function relatedMarketSeedKey(seed) {
   if (!seed?.venue) return "";
   if (seed.venue === "kalshi") {
-    return `kalshi:${String(seed.kalshiTicker || seed.eventTicker || seed.seriesTicker || "").toUpperCase()}`;
+    const ticker = String(seed.kalshiTicker || "").trim().toUpperCase();
+    return ticker ? `kalshi:${ticker}` : "";
   }
   if (seed.venue === "polymarket") {
     const id =
       String(seed.conditionId || "").trim() ||
       String(seed.polymarketId || "").trim() ||
       String(seed.slug || "").trim() ||
-      String(seed.token || "").trim() ||
-      String(seed.eventId || "").trim();
+      String(seed.token || "").trim();
     return id ? `polymarket:${id}` : "";
   }
   return "";
+}
+
+/**
+ * Merge identity fields from `other` into `base` so alias sets stay complete after collapse.
+ * @param {Record<string, unknown>} base
+ * @param {Record<string, unknown>} other
+ */
+function mergeRelatedSeedFields(base, other) {
+  if (!other || typeof other !== "object") return base;
+  const next = { ...base };
+  for (const key of [
+    "kalshiTicker",
+    "eventTicker",
+    "seriesTicker",
+    "conditionId",
+    "polymarketId",
+    "slug",
+    "token",
+    "eventId",
+    "title",
+  ]) {
+    const cur = String(next[key] || "").trim();
+    const add = String(other[key] || "").trim();
+    if (!cur && add) next[key] = other[key];
+  }
+  if (!next.blockId && other.blockId) next.blockId = other.blockId;
+  return next;
 }
 
 /**
@@ -206,12 +234,22 @@ export function retainRelatedResultsForSeeds(prev, visible) {
  */
 export function findSharedRelatedGroup(seed, priorByKey) {
   const want = relatedMarketSeedKey(seed);
-  if (!want || !(priorByKey instanceof Map)) return null;
+  const wantAliases = relatedIdentityAliases(seed);
+  if ((!want && !wantAliases.size) || !(priorByKey instanceof Map)) return null;
   for (const [key, row] of priorByKey) {
-    if (!row || key === want) continue;
+    if (!row || (want && key === want)) continue;
     const lists = [...(row.sameOccurrence || []), ...(row.broader || [])];
     if (!lists.length) continue;
-    if (lists.some((market) => relatedListedMarketKey(market) === want)) return row;
+    const hit = lists.some((market) => {
+      const listed = relatedListedMarketKey(market);
+      if (want && listed === want) return true;
+      if (!wantAliases.size) return false;
+      for (const alias of relatedIdentityAliases(market)) {
+        if (wantAliases.has(alias)) return true;
+      }
+      return false;
+    });
+    if (hit) return row;
   }
   return null;
 }
@@ -230,15 +268,71 @@ export function relatedRowHasReusableMarkets(row) {
 }
 
 export function collapseSeedsByIdentity(ranked) {
-  /** @type {Map<string, { seed: object, rank: number }>} */
-  const byKey = new Map();
+  /** @type {Array<{ seed: Record<string, unknown>, rank: number, aliases: Set<string> }>} */
+  const clusters = [];
+
   for (const entry of Array.isArray(ranked) ? ranked : []) {
-    const key = relatedMarketSeedKey(entry?.seed);
-    if (!key) continue;
-    const prev = byKey.get(key);
-    if (!prev || Number(entry.rank) > Number(prev.rank)) byKey.set(key, entry);
+    const seed = entry?.seed;
+    if (!seed || typeof seed !== "object") continue;
+    // Event/series-only blocks have no market-level aliases — skip (not a tab market).
+    const aliases = relatedIdentityAliases(seed);
+    if (!aliases.size) continue;
+    if (!relatedMarketSeedKey(seed)) continue;
+
+    /** @type {number[]} */
+    const hits = [];
+    for (let i = 0; i < clusters.length; i += 1) {
+      const cluster = clusters[i];
+      if (!cluster) continue;
+      let overlap = false;
+      for (const alias of aliases) {
+        if (cluster.aliases.has(alias)) {
+          overlap = true;
+          break;
+        }
+      }
+      if (overlap) hits.push(i);
+    }
+
+    if (!hits.length) {
+      clusters.push({
+        seed: { ...seed },
+        rank: Number(entry.rank) || 0,
+        aliases: new Set(aliases),
+      });
+      continue;
+    }
+
+    // Union overlapping clusters + this seed (Poly conditionId ↔ Gamma id, dup blocks).
+    const primaryIdx = hits[0];
+    const primary = clusters[primaryIdx];
+    if (!primary) continue;
+    for (const idx of hits.slice(1)) {
+      const other = clusters[idx];
+      if (!other) continue;
+      if (Number(other.rank) > Number(primary.rank)) {
+        primary.seed = mergeRelatedSeedFields(other.seed, primary.seed);
+        primary.rank = other.rank;
+      } else {
+        primary.seed = mergeRelatedSeedFields(primary.seed, other.seed);
+      }
+      for (const alias of other.aliases) primary.aliases.add(alias);
+      clusters[idx] = null;
+    }
+
+    if (Number(entry.rank) > Number(primary.rank)) {
+      primary.seed = mergeRelatedSeedFields({ ...seed }, primary.seed);
+      primary.rank = Number(entry.rank) || 0;
+    } else {
+      primary.seed = mergeRelatedSeedFields(primary.seed, seed);
+    }
+    for (const alias of aliases) primary.aliases.add(alias);
   }
-  const seeds = [...byKey.values()].map((entry) => entry.seed);
+
+  const seeds = clusters
+    .filter(Boolean)
+    .map((cluster) => cluster.seed)
+    .filter((seed) => relatedMarketSeedKey(seed));
   seeds.sort((a, b) => {
     if (a.venue !== b.venue) return a.venue === "kalshi" ? -1 : 1;
     return String(a.title || a.kalshiTicker || a.slug || "").localeCompare(

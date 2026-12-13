@@ -265,6 +265,55 @@ assert.equal(collapsed.length, 2);
 assert.equal(collapsed[0].title, "Summary card");
 assert.equal(collapsed[1].venue, "polymarket");
 
+{
+  // Poly conditionId vs Gamma id for the same contract → one seed (not 2).
+  const aliasCollapsed = collapseSeedsByIdentity([
+    {
+      rank: 2,
+      seed: {
+        venue: "polymarket",
+        conditionId: "0xabc",
+        title: "Trades",
+        blockId: "trades",
+      },
+    },
+    {
+      rank: 6,
+      seed: {
+        venue: "polymarket",
+        conditionId: "0xabc",
+        polymarketId: "555",
+        slug: "heat-pacers",
+        title: "Summary",
+        blockId: "summary",
+      },
+    },
+    {
+      rank: 3,
+      seed: { venue: "polymarket", polymarketId: "555", title: "Tape", blockId: "tape" },
+    },
+    {
+      rank: 1,
+      seed: { venue: "kalshi", kalshiTicker: "KX-A", title: "Kalshi A", blockId: "ka" },
+    },
+    {
+      rank: 1,
+      seed: { venue: "kalshi", kalshiTicker: "KX-B", title: "Kalshi B", blockId: "kb" },
+    },
+    // Event-only / series-only must not count as tab markets.
+    { rank: 9, seed: { venue: "polymarket", eventId: "1472340", title: "Event only" } },
+    { rank: 9, seed: { venue: "kalshi", eventTicker: "KXEVENT", title: "Event only" } },
+    { rank: 9, seed: { venue: "kalshi", seriesTicker: "KXNFLGAME", title: "Series only" } },
+  ]);
+  assert.equal(aliasCollapsed.length, 3, "2 Kalshi + 1 Poly after alias collapse");
+  const poly = aliasCollapsed.find((s) => s.venue === "polymarket");
+  assert.equal(poly?.polymarketId, "555");
+  assert.equal(poly?.conditionId, "0xabc");
+  assert.equal(poly?.title, "Summary");
+  assert.equal(relatedMarketSeedKey({ venue: "polymarket", eventId: "1472340" }), "");
+  assert.equal(relatedMarketSeedKey({ venue: "kalshi", eventTicker: "KXEVENT" }), "");
+}
+
 assert.equal(isCredibleGammaSlug("nfl-min-ne-2026-12-11"), true);
 assert.equal(isCredibleGammaSlug("run-xvenue-summary-polymarket-heat"), false);
 assert.equal(isCredibleGammaSlug("sheet-trade-line-abc"), false);
