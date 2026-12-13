@@ -6,7 +6,8 @@
 const PRESETS = {
   candles: { view: "candles", curve: "ohlc", label: "Candlesticks" },
   "candles:event": { view: "event-lines", curve: "linear", label: "Event prices", limit: 5 },
-  "trades:one": { view: "trade-price", curve: "linear", label: "Last traded price" },
+  // Same shadcn ChartContainer line as Kalshi↔Polymarket / Related Place (not Spectrum MarketChart).
+  "trades:one": { view: "trade-line", curve: "linear", label: "Trade line" },
   "trades:many": { view: "trade-volume", curve: "linear", label: "Trade volume" },
   price_history: { view: "price", curve: "linear", units: "probability", label: "Price" },
   "price_history:token": { view: "price", curve: "linear", units: "probability", label: "Outcome price" },
@@ -40,6 +41,7 @@ const FIELD_NEEDS = {
   candles: ["time", "close"],
   "event-lines": ["market", "time", "close"],
   "trade-price": ["price"],
+  "trade-line": ["price"],
   "trade-volume": ["size"],
   price: ["price"],
   "order-book": ["price", "size", "side"],
@@ -93,6 +95,7 @@ function fallbackFor(view, dataset, columnIds) {
   const chain = {
     candles: ["price", "table"],
     "event-lines": ["bars", "table"],
+    "trade-line": ["trade-price", "trade-volume", "metric", "table"],
     "trade-price": ["trade-volume", "metric", "table"],
     "trade-volume": ["table"],
     price: ["metric", "table"],
@@ -145,7 +148,15 @@ export function resolveVisualization(dataset, options = {}) {
   }
 
   const observations = options.observations;
-  if (Number.isFinite(observations) && observations < 2 && (chosen.view === "price" || chosen.view === "trade-price" || chosen.view === "candles" || chosen.view === "event-lines")) {
+  if (
+    Number.isFinite(observations) &&
+    observations < 2 &&
+    (chosen.view === "price" ||
+      chosen.view === "trade-price" ||
+      chosen.view === "trade-line" ||
+      chosen.view === "candles" ||
+      chosen.view === "event-lines")
+  ) {
     if (observations === 0) return { view: "table", source: "fallback", label: chosen.label, reason: "empty" };
     if (viewValid("metric", dataset, columnIds) || chosen.view === "price") {
       return { view: "metric", source: "fallback", label: chosen.label, reason: "single" };

@@ -8278,7 +8278,12 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
               rowCount: fullRows.length,
               span: pulled.length > 1 ? "half" : "full",
               table: tableId,
-              pull: { ticker: item.market.ticker, table: tableId, ...lifePull(item.market) },
+              pull: {
+                ticker: item.market.ticker,
+                table: tableId,
+                ...lifePull(item.market),
+                ...(tableId === "trades" ? { chartView: "trade-line" } : {}),
+              },
               summary: `Kalshi Live · ${label} · ${item.market.ticker}`,
               sourceRows: fullRows,
             };
@@ -9043,6 +9048,10 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             if (rows.length > PREVIEW_ROW_CAP) {
               rememberTradeSheet(id, item.market.ticker, item.columns, displayMatrix(item.columns, rows), sheetCap, accountId);
             }
+            const tradeLineChart =
+              item.target.id === "trades" || item.target.id === "getTradesByMarket"
+                ? { chartView: "trade-line" }
+                : {};
             await stageSheet({
               id,
               title: `${item.target.title} · ${item.market.label || item.market.ticker}`,
@@ -9052,7 +9061,13 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
               span: "half",
               table: item.target.id,
               ...(result.query ? { query: result.query } : {}),
-              pull: { ticker: item.market.ticker, table: item.target.id, tokens: item.market.pick?.tokenIds || [], ...lifePull(item.market.pick || item.market) },
+              pull: {
+                ticker: item.market.ticker,
+                table: item.target.id,
+                tokens: item.market.pick?.tokenIds || [],
+                ...lifePull(item.market.pick || item.market),
+                ...tradeLineChart,
+              },
               summary: `${polymarketJoinActive ? "Polymarket Live" : "Kalshi Live"} · ${item.target.title} · ${item.market.label || item.market.ticker}`,
             });
           }
@@ -9915,7 +9930,14 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
           if (!shaped.columns.length) return;
           const id = `run-trades-${String(item.ticker).replace(/[^A-Za-z0-9]+/g, "-")}`;
           const fullRows = shaped.rows || [];
-          const pull = { lake: lakeId, table: "trades", ticker: item.ticker, tokens: item.tokens, limit: sheetCap };
+          const pull = {
+            lake: lakeId,
+            table: "trades",
+            ticker: item.ticker,
+            tokens: item.tokens,
+            limit: sheetCap,
+            chartView: "trade-line",
+          };
           if (fullRows.length > 50) {
             rememberTradeSheet(id, item.ticker, shaped.columns, displayMatrix(shaped.columns, fullRows), sheetCap, accountId);
           }

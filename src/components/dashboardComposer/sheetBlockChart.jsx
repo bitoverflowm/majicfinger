@@ -481,7 +481,19 @@ export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, vie
   const storedSheet = useReadyTradeSheet(sheet?.id);
   const fullSheet = usesHistoricalTradeSheet(sheet) ? storedSheet : null;
   const liveline = view === "liveline" || (!view && isPriceStreamSheet(sheet));
-  const tradeLine = view === "trade-line";
+  const dataset = describeSheet(sheet);
+  const columnIds = (sheet?.columns || []).map((column) => columnKey(column)).filter(Boolean);
+  const resolved = dataset
+    ? resolveVisualization(dataset, {
+        userView: view,
+        custom: Boolean(view) && !(usesStatCards(dataset) && !vizCustom),
+        columnIds,
+        // The view only asks whether there are none, one, or several.
+        observations: countObservations(sheet, dataset, 2),
+      })
+    : null;
+  // Explicit chartView or the default trades:one preset → shadcn SheetTradeLineChart.
+  const tradeLine = view === "trade-line" || (!view && resolved?.view === "trade-line");
   const priceHistory = !liveline && !tradeLine && isPriceHistorySheet(sheet);
   const orderBook = !priceHistory && !tradeLine && (isOrderBookSheet(sheet) || snapshot?.kind === "order-book");
   const candle = !priceHistory && !tradeLine && !orderBook && (isCandleSheet(sheet) || snapshot?.mode === "ohlc");
@@ -526,17 +538,6 @@ export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, vie
     const rows = (live || sheet?.filling) && liveObjects.length ? liveObjects : storedObjects.length ? storedObjects : liveObjects;
     return <SheetTradeLineChart sheet={sheet} live={live && liveObjects.length > 0} rows={rows} />;
   }
-  const dataset = describeSheet(sheet);
-  const columnIds = (sheet?.columns || []).map((column) => columnKey(column)).filter(Boolean);
-  const resolved = dataset
-    ? resolveVisualization(dataset, {
-        userView: view,
-        custom: Boolean(view) && !(usesStatCards(dataset) && !vizCustom),
-        columnIds,
-        // The view only asks whether there are none, one, or several.
-        observations: countObservations(sheet, dataset, 2),
-      })
-    : null;
   if (resolved?.view === "stat-cards") {
     return <MarketPriceStatCards sheet={sheet} dataset={dataset} onFitHeight={onFitHeight} />;
   }
