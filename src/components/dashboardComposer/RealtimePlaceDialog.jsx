@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
+import { VIEWPORT_OVERLAY_Z_CLASS } from "@/components/dashboardComposer/viewportOverlayLayers";
 import { cn } from "@/lib/utils";
 
 /**
@@ -44,7 +45,15 @@ export function RealtimePlaceDialog({ open, onOpenChange, feeds = [], onApply })
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md gap-0 overflow-hidden p-0 sm:rounded-2xl">
+      <DialogContent
+        // Above IntegrationConnectDialog (z-[560]) / FeatureTip (z-[580]) so Place
+        // can still show this after connect.close() races or residual overlays.
+        overlayClassName={cn(VIEWPORT_OVERLAY_Z_CLASS, "bg-black/40")}
+        className={cn(
+          VIEWPORT_OVERLAY_Z_CLASS,
+          "max-w-md gap-0 overflow-hidden p-0 sm:rounded-2xl",
+        )}
+      >
         <DialogHeader className="space-y-1 border-b border-border/70 px-5 py-4 pr-12 text-left">
           <DialogTitle className="text-[15px] font-semibold tracking-tight">{title}</DialogTitle>
           <DialogDescription className="text-[12px] leading-snug text-muted-foreground">

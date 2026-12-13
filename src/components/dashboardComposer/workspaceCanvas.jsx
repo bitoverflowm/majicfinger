@@ -1885,6 +1885,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
 
   /**
    * After Place: if any sheets support live pulls, ask Realtime vs Static per feed.
+   * Defaults arm live immediately (same spirit as Kalshi↔Poly Place) so trades are
+   * not stuck static if the dialog is dismissed; Apply still starts/stops per toggle.
    * @param {{ pageId?: string, sheets?: object[] }} [opts]
    */
   const promptRealtimePlace = useCallback((opts = {}) => {
@@ -1893,7 +1895,21 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     const feeds = buildRealtimePlaceFeeds(opts.sheets);
     if (!feeds.length) return;
     setRealtimePlacePrompt({ pageId: page, feeds });
-  }, [readOnly]);
+    const liveIds = feeds.filter((feed) => feed.wantLive !== false).map((feed) => feed.id);
+    if (!liveIds.length) return;
+    const arm = () => {
+      setRealtimeModeByPage((prev) => (prev[page] ? prev : { ...prev, [page]: true }));
+      for (const id of liveIds) startSheetRealtime(id, page);
+    };
+    // revealRunSheets may still be flushing setBlocksByPage — arm after paint.
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(arm);
+      });
+    } else {
+      arm();
+    }
+  }, [readOnly, startSheetRealtime]);
 
   const applyRealtimePlace = useCallback(
     (choices) => {

@@ -10056,11 +10056,22 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       rewriteId: claimRunSheetId,
     });
     // Related / markets-pull Place: ask Realtime vs Static for feeds that support live pulls.
+    // Defer one frame so connect.close() + revealRunSheets finish before the dialog arms.
     if (relatedMarketFlow && typeof canvas?.promptRealtimePlace === "function") {
-      canvas.promptRealtimePlace({
-        pageId: placement.pageId || undefined,
-        sheets: placedSheets,
-      });
+      const pageId = placement.pageId || undefined;
+      const sheetsForPrompt = placedSheets;
+      const prompt = () =>
+        canvas.promptRealtimePlace({
+          pageId,
+          sheets: sheetsForPrompt,
+        });
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(prompt);
+        });
+      } else {
+        prompt();
+      }
     }
     const joinRecord = joinCommitted
       ? {
