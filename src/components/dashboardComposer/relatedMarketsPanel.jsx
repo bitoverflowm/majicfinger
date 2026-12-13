@@ -11,10 +11,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import {
-  LYCHEE_DEFAULT_KALSHI_ICON,
-  LYCHEE_DEFAULT_POLYMARKET_ICON,
-} from "@/lib/markets/marketOutcomeIcons";
-import {
   buildOnDashboardAliasSet,
   dedupeRelatedMarkets,
   fetchRelatedMarketsForVenue,
@@ -59,65 +55,6 @@ function relatedYesNo(market) {
     asPrice01(Array.isArray(market?.prices) ? market.prices[1] : null) ??
     (yes != null ? Math.max(0, Math.min(1, 1 - yes)) : null);
   return { yes, no };
-}
-
-function RelatedMarketIcon({ market }) {
-  const [broken, setBroken] = useState(false);
-  const venue = String(market?.venue || "").toLowerCase();
-  const kalshi = venue === "kalshi";
-  const src = String(market?.icon || market?.imageUrl || "").trim();
-  const fallback = kalshi ? LYCHEE_DEFAULT_KALSHI_ICON : LYCHEE_DEFAULT_POLYMARKET_ICON;
-  const letter = String(market?.title || market?.ticker || market?.slug || "?").trim().charAt(0).toUpperCase();
-  const show = !broken && (src || fallback);
-  const wordmark = /\/kalshi\.png$|\/landing\/logos\/kalshi|\/polymarket\.png$/i.test(src || fallback);
-
-  if (!show) {
-    return (
-      <span
-        className={cn(
-          "flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md text-[12px] font-semibold",
-          kalshi ? "bg-[#28CC95] text-slate-950" : "bg-[#2E5CFF]/15 text-[#2E5CFF]",
-        )}
-        aria-hidden
-      >
-        {letter}
-      </span>
-    );
-  }
-
-  if (wordmark || (!src && fallback)) {
-    return (
-      <span
-        className={cn(
-          "flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md p-1.5",
-          kalshi ? "bg-[#28CC95]" : "bg-[#2E5CFF]",
-        )}
-        aria-hidden
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={src || fallback}
-          alt=""
-          loading="lazy"
-          onError={() => setBroken(true)}
-          className="size-full object-contain"
-        />
-      </span>
-    );
-  }
-
-  return (
-    <span className="relative size-8 shrink-0 overflow-hidden rounded-md bg-muted" aria-hidden>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src}
-        alt=""
-        loading="lazy"
-        onError={() => setBroken(true)}
-        className="absolute inset-0 size-full object-cover"
-      />
-    </span>
-  );
 }
 
 function YesNoPrices({ market }) {
@@ -196,7 +133,6 @@ function MarketRow({ market, onSelect, selecting, onDashboard }) {
         )}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <RelatedMarketIcon market={market} />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-start gap-1.5">
               <div className="line-clamp-2 min-w-0 flex-1 text-[12px] font-semibold leading-snug text-foreground">
