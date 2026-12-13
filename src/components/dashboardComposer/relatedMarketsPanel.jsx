@@ -15,6 +15,7 @@ import {
   LYCHEE_DEFAULT_POLYMARKET_ICON,
 } from "@/lib/markets/marketOutcomeIcons";
 import {
+  dedupeRelatedMarkets,
   fetchRelatedMarketsForVenue,
   groupRelatedMarkets,
   listVisibleRelatedMarketSeeds,
@@ -209,7 +210,7 @@ function MarketRow({ market, onSelect, selecting }) {
 }
 
 function MarketUl({ markets, onSelectMarket, selectingKey }) {
-  const list = Array.isArray(markets) ? markets : [];
+  const list = dedupeRelatedMarkets(Array.isArray(markets) ? markets : []);
   if (!list.length) return null;
   return (
     <ul className="grid min-w-0 gap-1">
@@ -324,10 +325,10 @@ function PeriodSubgroup({ subgroup, onSelectMarket, selectingKey }) {
 }
 
 function RelatedList({ title, markets, empty, totalHint, venue, gameId, onSelectMarket, selectingKey }) {
-  const list = Array.isArray(markets) ? markets : [];
+  const list = useMemo(() => dedupeRelatedMarkets(Array.isArray(markets) ? markets : []), [markets]);
   const families = useMemo(
-    () => groupRelatedMarkets(markets, { venue, gameId }),
-    [markets, venue, gameId],
+    () => groupRelatedMarkets(list, { venue, gameId }),
+    [list, venue, gameId],
   );
   const useGroups = families.length > 0 && (families.length > 1 || (families[0]?.count ?? 0) > 1);
 
@@ -548,6 +549,8 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
   const [loading, setLoading] = useState(false);
   const [seeds, setSeeds] = useState([]);
   const [resultsByKey, setResultsByKey] = useState(() => new Map());
+  const resultsByKeyRef = useRef(resultsByKey);
+  resultsByKeyRef.current = resultsByKey;
   const [error, setError] = useState("");
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectingKey, setSelectingKey] = useState("");
@@ -586,13 +589,16 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
     const visible = listVisibleRelatedMarketSeeds(canvasNow);
     setSeeds(visible);
     // Keep already-shown rows for seeds that still exist; only new keys start pending.
-    setResultsByKey((prev) => retainRelatedResultsForSeeds(prev, visible));
+    const retained = retainRelatedResultsForSeeds(resultsByKeyRef.current, visible);
+    setResultsByKey(retained);
     setError("");
     setLoading(true);
 
     const abort = new AbortController();
     streamRelatedMarketsFromCanvas(canvasNow, {
       signal: abort.signal,
+      // Reuse similar sets for seeds already covered (click/place of a listed sibling).
+      priorByKey: retained,
       onSeeds: (nextSeeds) => {
         if (abort.signal.aborted) return;
         setSeeds(nextSeeds);

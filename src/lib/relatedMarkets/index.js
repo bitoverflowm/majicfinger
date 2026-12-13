@@ -1,10 +1,15 @@
+import { dedupeRelatedMarkets } from "@/lib/relatedMarkets/dedupe";
 import { fetchKalshiRelatedMarkets } from "@/lib/relatedMarkets/kalshiRelated";
 import { mapPool } from "@/lib/relatedMarkets/mapPool";
 import {
   fetchPolymarketRelatedMarkets,
   isPolymarketTimeoutError,
 } from "@/lib/relatedMarkets/polymarketRelated";
-import { relatedMarketSeedKey } from "@/lib/relatedMarkets/seedIdentity";
+import {
+  findSharedRelatedGroup,
+  relatedMarketSeedKey,
+  relatedRowHasReusableMarkets,
+} from "@/lib/relatedMarkets/seedIdentity";
 import { listVisibleRelatedMarketSeeds } from "@/lib/relatedMarkets/seedFromBlock";
 
 /** Keep fan-out gentle so Kalshi/Polymarket rate limits stay happy. */
@@ -53,6 +58,7 @@ function emptyResult(seed, extra = {}) {
  * @param {{ selectedId?: string | null, blocks?: object[] | null }} canvas
  * @param {{
  *   signal?: AbortSignal,
+ *   priorByKey?: Map<string, object>,
  *   onSeeds?: (seeds: object[]) => void,
  *   onResult?: (row: object) => void,
  * }} [opts]
@@ -61,17 +67,49 @@ export async function streamRelatedMarketsFromCanvas(canvas, opts = {}) {
   const signal = opts.signal;
   const seeds = listVisibleRelatedMarketSeeds(canvas);
   opts.onSeeds?.(seeds);
+  const priorByKey = opts.priorByKey instanceof Map ? opts.priorByKey : new Map();
 
   const results = await mapPool(seeds, RELATED_FETCH_CONCURRENCY, async (seed) => {
     const key = relatedMarketSeedKey(seed);
+
+    // Keep an already-loaded similar set for this seed (new sheet on tab shouldn't refetch).
+    const prior = priorByKey.get(key);
+    if (relatedRowHasReusableMarkets(prior)) {
+      const row = {
+        ...prior,
+        key,
+        seed,
+        sameOccurrence: dedupeRelatedMarkets(prior.sameOccurrence || []),
+        broader: dedupeRelatedMarkets(prior.broader || []),
+        status: "ready",
+      };
+      opts.onResult?.(row);
+      return row;
+    }
+
+    // Clicked/placed market was already in another seed's similar list — reuse that group.
+    const shared = findSharedRelatedGroup(seed, priorByKey);
+    if (shared && relatedRowHasReusableMarkets(shared)) {
+      const row = {
+        key,
+        seed,
+        sameOccurrence: dedupeRelatedMarkets(shared.sameOccurrence || []),
+        broader: dedupeRelatedMarkets(shared.broader || []),
+        meta: { ...(shared.meta || {}), venue: seed.venue, reusedFrom: shared.key },
+        status: "ready",
+      };
+      opts.onResult?.(row);
+      return row;
+    }
+
     opts.onResult?.(emptyResult(seed, { status: "loading", key }));
 
     const emitPartial = (partial, venue) => {
       opts.onResult?.({
         key,
         seed,
-        sameOccurrence: partial.sameOccurrence || [],
-        broader: partial.broader || [],
+        sameOccurrence: dedupeRelatedMarkets(partial.sameOccurrence || []),
+        broader: dedupeRelatedMarkets(partial.broader || []),
         meta: partial.meta || { venue },
         status: "partial",
       });
@@ -87,8 +125,8 @@ export async function streamRelatedMarketsFromCanvas(canvas, opts = {}) {
         const row = {
           key,
           seed,
-          sameOccurrence: fetched.sameOccurrence || [],
-          broader: fetched.broader || [],
+          sameOccurrence: dedupeRelatedMarkets(fetched.sameOccurrence || []),
+          broader: dedupeRelatedMarkets(fetched.broader || []),
           meta: fetched.meta || { venue: seed.venue },
           status: "ready",
         };
@@ -104,8 +142,8 @@ export async function streamRelatedMarketsFromCanvas(canvas, opts = {}) {
       const row = {
         key,
         seed,
-        sameOccurrence: fetched.sameOccurrence || [],
-        broader: fetched.broader || [],
+        sameOccurrence: dedupeRelatedMarkets(fetched.sameOccurrence || []),
+        broader: dedupeRelatedMarkets(fetched.broader || []),
         meta: fetched.meta || { venue: seed.venue },
         status: "ready",
       };
@@ -145,10 +183,14 @@ export async function fetchRelatedMarketsFromCanvas(canvas, opts = {}) {
 
 export {
   relatedMarketSeedKey,
+  relatedListedMarketKey,
   relatedSeedSetKey,
   mergeRelatedPanelRow,
   retainRelatedResultsForSeeds,
+  findSharedRelatedGroup,
+  relatedRowHasReusableMarkets,
 } from "@/lib/relatedMarkets/seedIdentity";
+export { dedupeRelatedMarkets } from "@/lib/relatedMarkets/dedupe";
 export {
   relatedMarketSeedFromBlock,
   listVisibleRelatedMarketSeeds,

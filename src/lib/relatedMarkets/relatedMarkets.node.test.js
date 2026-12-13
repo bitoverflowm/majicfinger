@@ -22,6 +22,9 @@ import {
   relatedMarketSeedKey,
   relatedSeedSetKey,
   retainRelatedResultsForSeeds,
+  findSharedRelatedGroup,
+  relatedListedMarketKey,
+  relatedRowHasReusableMarkets,
 } from "./seedIdentity.js";
 import {
   groupRelatedMarkets,
@@ -190,6 +193,25 @@ assert.equal(
   assert.equal(retained.get("kalshi:KX").status, "partial");
   assert.equal(retained.has("kalshi:GONE"), false);
   assert.equal(retained.get("kalshi:NEW").status, "pending");
+
+  // Clicking a similar-list sibling reuses that group's set (no second search).
+  const groupRow = {
+    key: "kalshi:GAME",
+    seed: { venue: "kalshi", kalshiTicker: "GAME" },
+    sameOccurrence: [
+      { venue: "kalshi", ticker: "GAME", id: "GAME" },
+      { venue: "kalshi", ticker: "SPREAD", id: "SPREAD" },
+      { venue: "kalshi", ticker: "SPREAD", id: "SPREAD" }, // dup
+    ],
+    broader: [{ venue: "kalshi", ticker: "OTHER", id: "OTHER" }],
+    meta: { venue: "kalshi" },
+    status: "ready",
+  };
+  assert.equal(relatedListedMarketKey({ venue: "kalshi", ticker: "SPREAD" }), "kalshi:SPREAD");
+  assert.equal(relatedRowHasReusableMarkets(groupRow), true);
+  const shared = findSharedRelatedGroup({ venue: "kalshi", kalshiTicker: "SPREAD" }, new Map([["kalshi:GAME", groupRow]]));
+  assert.equal(shared?.key, "kalshi:GAME");
+  assert.equal(dedupeRelatedMarkets(groupRow.sameOccurrence).length, 2);
 }
 
 const collapsed = collapseSeedsByIdentity([

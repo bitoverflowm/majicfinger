@@ -1,4 +1,26 @@
 /**
+ * Stable identity for a related-list market row (Kalshi ticker or Poly id/slug).
+ * @param {Record<string, unknown> | null | undefined} market
+ */
+export function relatedListedMarketKey(market) {
+  if (!market || typeof market !== "object") return "";
+  const venue = String(market.venue || "").toLowerCase();
+  if (venue === "kalshi") {
+    const ticker = String(market.ticker || market.id || "").trim().toUpperCase();
+    return ticker ? `kalshi:${ticker}` : "";
+  }
+  if (venue === "polymarket") {
+    const id =
+      String(market.id || market.marketId || "").trim() ||
+      String(market.conditionId || "").trim() ||
+      String(market.slug || "").trim();
+    return id ? `polymarket:${id}` : "";
+  }
+  const fallback = String(market.id || market.ticker || market.slug || "").trim();
+  return fallback;
+}
+
+/**
  * Stable identity for one visible market (summary card + trades sheet of same contract → one seed).
  * @param {{
  *   venue?: string,
@@ -115,6 +137,37 @@ export function retainRelatedResultsForSeeds(prev, visible) {
  * Dedupe seeds by market identity, keeping the highest-ranked entry.
  * @param {Array<{ seed: object, rank: number }>} ranked
  */
+/**
+ * If this seed already appears in another seed's sameOccurrence/broader list,
+ * return that row so we can reuse the similar set instead of re-fetching.
+ * @param {object | null | undefined} seed
+ * @param {Map<string, object> | null | undefined} priorByKey
+ */
+export function findSharedRelatedGroup(seed, priorByKey) {
+  const want = relatedMarketSeedKey(seed);
+  if (!want || !(priorByKey instanceof Map)) return null;
+  for (const [key, row] of priorByKey) {
+    if (!row || key === want) continue;
+    const lists = [...(row.sameOccurrence || []), ...(row.broader || [])];
+    if (!lists.length) continue;
+    if (lists.some((market) => relatedListedMarketKey(market) === want)) return row;
+  }
+  return null;
+}
+
+/**
+ * Whether a prior panel row already has markets we can keep without refetching.
+ * @param {object | null | undefined} row
+ */
+export function relatedRowHasReusableMarkets(row) {
+  const status = String(row?.status || "");
+  if (status !== "ready" && status !== "partial") return false;
+  return (
+    (Array.isArray(row?.sameOccurrence) && row.sameOccurrence.length > 0) ||
+    (Array.isArray(row?.broader) && row.broader.length > 0)
+  );
+}
+
 export function collapseSeedsByIdentity(ranked) {
   /** @type {Map<string, { seed: object, rank: number }>} */
   const byKey = new Map();
