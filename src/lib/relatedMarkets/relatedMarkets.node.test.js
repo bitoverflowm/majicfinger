@@ -22,8 +22,11 @@ import {
   unwrapSkipFlatten,
 } from "./polymarketRelated.js";
 import {
+  buildOnDashboardAliasSet,
   collapseSeedsByIdentity,
+  isRelatedMarketOnDashboard,
   mergeRelatedPanelRow,
+  relatedIdentityAliases,
   relatedMarketSeedKey,
   relatedSeedSetKey,
   retainRelatedResultsForSeeds,
@@ -217,6 +220,31 @@ assert.equal(
   const shared = findSharedRelatedGroup({ venue: "kalshi", kalshiTicker: "SPREAD" }, new Map([["kalshi:GAME", groupRow]]));
   assert.equal(shared?.key, "kalshi:GAME");
   assert.equal(dedupeRelatedMarkets(groupRow.sameOccurrence).length, 2);
+
+  // Already-on-dashboard: Kalshi ticker + Polymarket conditionId↔Gamma id alias match.
+  const onTab = buildOnDashboardAliasSet([
+    { venue: "kalshi", kalshiTicker: "GAME" },
+    { venue: "polymarket", conditionId: "0xabc", polymarketId: "555" },
+  ]);
+  assert.equal(isRelatedMarketOnDashboard({ venue: "kalshi", ticker: "GAME", id: "GAME" }, onTab), true);
+  assert.equal(isRelatedMarketOnDashboard({ venue: "kalshi", ticker: "SPREAD", id: "SPREAD" }, onTab), false);
+  assert.equal(
+    isRelatedMarketOnDashboard({ venue: "polymarket", id: "555", conditionId: "0xabc", slug: "heat" }, onTab),
+    true,
+  );
+  assert.equal(
+    isRelatedMarketOnDashboard({ venue: "polymarket", id: "999", conditionId: "0xzzz", slug: "other" }, onTab),
+    false,
+  );
+  // Seed keyed only on conditionId still matches a listed Gamma-id row that carries the same condition.
+  const conditionOnly = buildOnDashboardAliasSet([{ venue: "polymarket", conditionId: "0xabc" }]);
+  assert.equal(
+    isRelatedMarketOnDashboard({ venue: "polymarket", id: "555", conditionId: "0xabc" }, conditionOnly),
+    true,
+  );
+  // Event-only ids must not flag every sibling market on the occurrence.
+  assert.equal(relatedIdentityAliases({ venue: "polymarket", eventId: "evt-1" }).size, 0);
+  assert.equal(relatedIdentityAliases({ venue: "kalshi", eventTicker: "KXEVENT" }).size, 0);
 }
 
 const collapsed = collapseSeedsByIdentity([

@@ -20,6 +20,67 @@ export function relatedListedMarketKey(market) {
   return fallback;
 }
 
+function pushRelatedAlias(out, venue, value) {
+  const raw = String(value || "").trim();
+  if (!raw) return;
+  const normalized = venue === "kalshi" ? raw.toUpperCase() : raw;
+  out.add(`${venue}:${normalized}`);
+}
+
+/**
+ * All market-level identity aliases for a seed or listed related row.
+ * Polymarket seeds often key on conditionId while listed rows key on Gamma id —
+ * collect every stable market id so "already on this tab" can match either.
+ * Never includes event/series-only ids (those would flag every sibling).
+ * @param {Record<string, unknown> | null | undefined} entry
+ * @returns {Set<string>}
+ */
+export function relatedIdentityAliases(entry) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  if (!entry || typeof entry !== "object") return out;
+  const venue = String(entry.venue || "").toLowerCase();
+  if (venue === "kalshi") {
+    pushRelatedAlias(out, "kalshi", entry.ticker || entry.kalshiTicker || entry.id);
+    return out;
+  }
+  if (venue === "polymarket") {
+    pushRelatedAlias(out, "polymarket", entry.id || entry.marketId || entry.polymarketId);
+    pushRelatedAlias(out, "polymarket", entry.conditionId);
+    pushRelatedAlias(out, "polymarket", entry.slug);
+    pushRelatedAlias(out, "polymarket", entry.token);
+    return out;
+  }
+  return out;
+}
+
+/**
+ * Alias set for every distinct market currently visible on the dashboard tab.
+ * @param {Array<Record<string, unknown> | null | undefined> | null | undefined} seeds
+ * @returns {Set<string>}
+ */
+export function buildOnDashboardAliasSet(seeds) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  for (const seed of Array.isArray(seeds) ? seeds : []) {
+    for (const alias of relatedIdentityAliases(seed)) out.add(alias);
+  }
+  return out;
+}
+
+/**
+ * Whether a Similar/Related list row is already present on the current tab.
+ * @param {Record<string, unknown> | null | undefined} market
+ * @param {Set<string> | null | undefined} aliasSet
+ */
+export function isRelatedMarketOnDashboard(market, aliasSet) {
+  if (!(aliasSet instanceof Set) || !aliasSet.size) return false;
+  for (const alias of relatedIdentityAliases(market)) {
+    if (aliasSet.has(alias)) return true;
+  }
+  return false;
+}
+
 /**
  * Stable identity for one visible market (summary card + trades sheet of same contract → one seed).
  * @param {{

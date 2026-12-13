@@ -15,9 +15,11 @@ import {
   LYCHEE_DEFAULT_POLYMARKET_ICON,
 } from "@/lib/markets/marketOutcomeIcons";
 import {
+  buildOnDashboardAliasSet,
   dedupeRelatedMarkets,
   fetchRelatedMarketsForVenue,
   groupRelatedMarkets,
+  isRelatedMarketOnDashboard,
   listVisibleRelatedMarketSeeds,
   mergeRelatedPanelRow,
   relatedMarketSeedKey,
@@ -152,7 +154,7 @@ function relatedTypeLabel(market) {
   return stripped || label;
 }
 
-function MarketRow({ market, onSelect, selecting }) {
+function MarketRow({ market, onSelect, selecting, onDashboard }) {
   const typeLabel = relatedTypeLabel(market);
   const title = String(market?.title || market?.ticker || market?.slug || market?.id || "").trim();
   const eventTitle = String(market?.eventTitle || "").trim();
@@ -171,15 +173,22 @@ function MarketRow({ market, onSelect, selecting }) {
       ? String(market?.ticker || "")
       : String(market?.slug || market?.id || "");
   const clickable = typeof onSelect === "function";
+  const tipParts = [title];
+  if (identityHint) tipParts.push(identityHint);
+  if (onDashboard) tipParts.push("Already on this tab");
   return (
     <li className="min-w-0">
       <button
         type="button"
         disabled={!clickable || selecting}
         onClick={() => onSelect?.(market)}
-        title={identityHint ? `${title}\n${identityHint}` : title}
+        title={tipParts.join("\n")}
+        aria-label={onDashboard ? `${title} (already on this tab)` : undefined}
         className={cn(
-          "w-full min-w-0 rounded-md border border-border/50 bg-background/90 px-2 py-1.5 text-left transition",
+          "w-full min-w-0 rounded-md border px-2 py-1.5 text-left transition",
+          onDashboard
+            ? "border-border/40 bg-muted/25"
+            : "border-border/50 bg-background/90",
           clickable && !selecting
             ? "hover:border-border hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             : "",
@@ -189,8 +198,18 @@ function MarketRow({ market, onSelect, selecting }) {
         <div className="flex min-w-0 items-center gap-2">
           <RelatedMarketIcon market={market} />
           <div className="min-w-0 flex-1">
-            <div className="line-clamp-2 text-[12px] font-semibold leading-snug text-foreground">
-              {title}
+            <div className="flex min-w-0 items-start gap-1.5">
+              <div className="line-clamp-2 min-w-0 flex-1 text-[12px] font-semibold leading-snug text-foreground">
+                {title}
+              </div>
+              {onDashboard ? (
+                <span
+                  className="mt-0.5 shrink-0 text-[9px] font-medium uppercase tracking-wide text-muted-foreground"
+                  aria-hidden
+                >
+                  On tab
+                </span>
+              ) : null}
             </div>
             {infoLine ? (
               <div className={cn(MUTED, "mt-0.5 truncate")} title={infoLine}>
@@ -209,7 +228,7 @@ function MarketRow({ market, onSelect, selecting }) {
   );
 }
 
-function MarketUl({ markets, onSelectMarket, selectingKey }) {
+function MarketUl({ markets, onSelectMarket, selectingKey, onDashboardAliases }) {
   const list = dedupeRelatedMarkets(Array.isArray(markets) ? markets : []);
   if (!list.length) return null;
   return (
@@ -222,6 +241,7 @@ function MarketUl({ markets, onSelectMarket, selectingKey }) {
             market={market}
             onSelect={onSelectMarket}
             selecting={selectingKey === key}
+            onDashboard={isRelatedMarketOnDashboard(market, onDashboardAliases)}
           />
         );
       })}
@@ -229,7 +249,7 @@ function MarketUl({ markets, onSelectMarket, selectingKey }) {
   );
 }
 
-function FamilySection({ family, defaultOpen, onSelectMarket, selectingKey }) {
+function FamilySection({ family, defaultOpen, onSelectMarket, selectingKey, onDashboardAliases }) {
   const [open, setOpen] = useState(Boolean(defaultOpen));
   const subgroups = Array.isArray(family?.subgroups) ? family.subgroups : [];
   const markets = Array.isArray(family?.markets) ? family.markets : [];
@@ -277,18 +297,24 @@ function FamilySection({ family, defaultOpen, onSelectMarket, selectingKey }) {
                 subgroup={sub}
                 onSelectMarket={onSelectMarket}
                 selectingKey={selectingKey}
+                onDashboardAliases={onDashboardAliases}
               />
             ))}
           </div>
         ) : (
-          <MarketUl markets={markets} onSelectMarket={onSelectMarket} selectingKey={selectingKey} />
+          <MarketUl
+            markets={markets}
+            onSelectMarket={onSelectMarket}
+            selectingKey={selectingKey}
+            onDashboardAliases={onDashboardAliases}
+          />
         )}
       </CollapsibleContent>
     </Collapsible>
   );
 }
 
-function PeriodSubgroup({ subgroup, onSelectMarket, selectingKey }) {
+function PeriodSubgroup({ subgroup, onSelectMarket, selectingKey, onDashboardAliases }) {
   const count = subgroup?.count ?? (Array.isArray(subgroup?.markets) ? subgroup.markets.length : 0);
   const [open, setOpen] = useState(count <= 12);
   return (
@@ -318,13 +344,24 @@ function PeriodSubgroup({ subgroup, onSelectMarket, selectingKey }) {
           markets={subgroup?.markets}
           onSelectMarket={onSelectMarket}
           selectingKey={selectingKey}
+          onDashboardAliases={onDashboardAliases}
         />
       </CollapsibleContent>
     </Collapsible>
   );
 }
 
-function RelatedList({ title, markets, empty, totalHint, venue, gameId, onSelectMarket, selectingKey }) {
+function RelatedList({
+  title,
+  markets,
+  empty,
+  totalHint,
+  venue,
+  gameId,
+  onSelectMarket,
+  selectingKey,
+  onDashboardAliases,
+}) {
   const list = useMemo(() => dedupeRelatedMarkets(Array.isArray(markets) ? markets : []), [markets]);
   const families = useMemo(
     () => groupRelatedMarkets(list, { venue, gameId }),
@@ -351,11 +388,17 @@ function RelatedList({ title, markets, empty, totalHint, venue, gameId, onSelect
                 defaultOpen={index === 0 || (family.count ?? 0) <= 6}
                 onSelectMarket={onSelectMarket}
                 selectingKey={selectingKey}
+                onDashboardAliases={onDashboardAliases}
               />
             ))}
           </div>
         ) : (
-          <MarketUl markets={list} onSelectMarket={onSelectMarket} selectingKey={selectingKey} />
+          <MarketUl
+            markets={list}
+            onSelectMarket={onSelectMarket}
+            selectingKey={selectingKey}
+            onDashboardAliases={onDashboardAliases}
+          />
         )
       ) : (
         <p className={MUTED}>{empty}</p>
@@ -395,7 +438,7 @@ function SkeletonRows({ count = 3 }) {
   );
 }
 
-function SeedRelatedCard({ venue, row, onRetrySeed, onSelectMarket, selectingKey }) {
+function SeedRelatedCard({ venue, row, onRetrySeed, onSelectMarket, selectingKey, onDashboardAliases }) {
   const seed = row?.seed;
   const title = seedHeading(seed);
   const eventHint = String(seed?.eventTitle || seed?.seriesTicker || seed?.sportsMarketType || "").trim();
@@ -478,6 +521,7 @@ function SeedRelatedCard({ venue, row, onRetrySeed, onSelectMarket, selectingKey
                 gameId={row.meta?.gameId}
                 onSelectMarket={onSelectMarket}
                 selectingKey={selectingKey}
+                onDashboardAliases={onDashboardAliases}
                 empty={
                   venue === "kalshi"
                     ? "No sibling Kalshi markets for this event yet."
@@ -501,6 +545,7 @@ function SeedRelatedCard({ venue, row, onRetrySeed, onSelectMarket, selectingKey
                 venue={venue}
                 onSelectMarket={onSelectMarket}
                 selectingKey={selectingKey}
+                onDashboardAliases={onDashboardAliases}
                 empty={
                   venue === "kalshi"
                     ? "No other open events in this series."
@@ -515,7 +560,15 @@ function SeedRelatedCard({ venue, row, onRetrySeed, onSelectMarket, selectingKey
   );
 }
 
-function VenuePane({ venue, rows, emptyMessage, onRetrySeed, onSelectMarket, selectingKey }) {
+function VenuePane({
+  venue,
+  rows,
+  emptyMessage,
+  onRetrySeed,
+  onSelectMarket,
+  selectingKey,
+  onDashboardAliases,
+}) {
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) {
     return <p className={cn(MUTED, "py-4")}>{emptyMessage}</p>;
@@ -530,6 +583,7 @@ function VenuePane({ venue, rows, emptyMessage, onRetrySeed, onSelectMarket, sel
           onRetrySeed={onRetrySeed}
           onSelectMarket={onSelectMarket}
           selectingKey={selectingKey}
+          onDashboardAliases={onDashboardAliases}
         />
       ))}
     </div>
@@ -644,6 +698,7 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
   const kalshiRows = orderedResults.filter((row) => row.seed?.venue === "kalshi");
   const polyRows = orderedResults.filter((row) => row.seed?.venue === "polymarket");
   const seedCount = seeds.length;
+  const onDashboardAliases = useMemo(() => buildOnDashboardAliasSet(seeds), [seeds]);
 
   const selectRelatedMarket = async (market) => {
     if (!market || selectingKey) return;
@@ -811,6 +866,7 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
               emptyMessage="No Kalshi markets on this tab."
               onSelectMarket={selectRelatedMarket}
               selectingKey={selectingKey}
+              onDashboardAliases={onDashboardAliases}
             />
           </TabsContent>
           <TabsContent value="polymarket" className="m-0">
@@ -821,6 +877,7 @@ export function RelatedMarketsPanel({ className, embedded = false }) {
               onRetrySeed={retryPolymarketSeed}
               onSelectMarket={selectRelatedMarket}
               selectingKey={selectingKey}
+              onDashboardAliases={onDashboardAliases}
             />
           </TabsContent>
         </div>

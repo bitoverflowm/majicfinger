@@ -184,6 +184,9 @@ export async function fetchRelatedMarketsFromCanvas(canvas, opts = {}) {
 export {
   relatedMarketSeedKey,
   relatedListedMarketKey,
+  relatedIdentityAliases,
+  buildOnDashboardAliasSet,
+  isRelatedMarketOnDashboard,
   relatedSeedSetKey,
   mergeRelatedPanelRow,
   retainRelatedResultsForSeeds,
