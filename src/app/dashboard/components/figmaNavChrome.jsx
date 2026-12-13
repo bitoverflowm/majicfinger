@@ -1,31 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import * as SliderPrimitive from "@radix-ui/react-slider";
-import { toast } from "sonner";
-import { ArrowLeft, BarChart3, Check, ChevronDown, ChevronRight, Database, Eye, GitBranch, Loader2, Play, Radio, RotateCcw, RotateCw, Save, SlidersHorizontal, Square, Table2, Type } from "lucide-react";
+import { ArrowLeft, BarChart3, Check, ChevronDown, ChevronRight, Database, GitBranch, Loader2, Play, Radio, RotateCcw, RotateCw, Save, SlidersHorizontal, Square, Table2, Type } from "lucide-react";
 import { ProvenanceMapButton } from "@/components/dashboardComposer/provenanceMap";
 import { RelatedMarketsPanel } from "@/components/dashboardComposer/relatedMarketsPanel";
-import { PROJECTS_PATH, previewUrlForProject, useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
+import { PROJECTS_PATH, useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
 import { captureProjectThumbnail } from "@/lib/projectThumbnail";
-import { retryImport } from "@/lib/retryImport";
-
-const DashboardShareDialog = dynamic(() =>
-  retryImport(() => import("@/components/dashboardComposer/DashboardShareDialog")).then((m) => m.DashboardShareDialog),
-);
-
-function ShareFailed() {
-  useEffect(() => {
-    toast.error("Sharing couldn't open. Reload the page and try again.");
-  }, []);
-  return null;
-}
 
 import { Button } from "@/components/ui/button";
-import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
@@ -668,41 +653,6 @@ function SaveDashboardButton({ onLocked }) {
   );
 }
 
-function PreviewDashboardButton({ onLocked }) {
-  const canvas = useWorkspaceCanvas();
-  const project = useWorkspaceProject();
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-
-  const onClick = async () => {
-    if (onLocked) return onLocked();
-    if (busy) return;
-    setBusy(true);
-    try {
-      await canvas?.saveNow?.();
-      router.push(previewUrlForProject(project?.id));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <ChromeTip label="Preview this dashboard">
-    <button
-      type="button"
-      aria-label="Preview dashboard"
-      disabled={busy}
-      onClick={() => {
-        void onClick();
-      }}
-      className="inline-flex size-7 items-center justify-center rounded-md text-neutral-700 hover:bg-black/[0.05] disabled:opacity-60 dark:text-neutral-200 dark:hover:bg-white/10"
-    >
-      <Eye className="size-4" aria-hidden />
-    </button>
-    </ChromeTip>
-  );
-}
-
 const CHROME_ICON =
   "inline-flex size-7 items-center justify-center rounded-md text-neutral-700 hover:bg-black/[0.05] disabled:opacity-60 dark:text-neutral-200 dark:hover:bg-white/10";
 
@@ -844,16 +794,8 @@ function RightChromeControls({ onLogout, expanded, onOpenRealtimeFeeds }) {
   const user = useUser();
   const router = useRouter();
   const landingDemo = !!useMyStateV2()?.landingDemo;
-  const [shareOpen, setShareOpen] = useState(false);
-  const [shareMounted, setShareMounted] = useState(false);
-  const [shareTries, setShareTries] = useState(0);
   const [membersOnly, setMembersOnly] = useState("");
   const [saveTipForced, setSaveTipForced] = useState(false);
-  const openShare = () => {
-    setShareMounted(true);
-    setShareTries((count) => count + 1);
-    setShareOpen(true);
-  };
   const lockedAs = (feature) => (landingDemo ? () => setMembersOnly(feature) : undefined);
 
   return (
@@ -902,22 +844,6 @@ function RightChromeControls({ onLogout, expanded, onOpenRealtimeFeeds }) {
         <AnimatedThemeToggler className="inline-flex size-7 items-center justify-center rounded-md text-neutral-700 hover:bg-black/[0.05] dark:text-neutral-200 dark:hover:bg-white/10 [&_svg]:size-4" />
       </ChromeTip>
       <LiveTransportControls />
-      <PreviewDashboardButton onLocked={lockedAs("Dashboard preview")} />
-      <ChromeTip label="Share this dashboard">
-      <button
-        type="button"
-        aria-label="Share this dashboard"
-        onClick={() => (landingDemo ? setMembersOnly("Sharing dashboards") : openShare())}
-        className="ml-1 inline-flex h-7 items-center rounded-md bg-[#0d99ff] px-3 text-[13px] font-medium text-white hover:bg-[#0b87e0]"
-      >
-        Share
-      </button>
-      </ChromeTip>
-      {shareMounted && (
-        <ErrorBoundary name="DashboardShareDialog" resetKey={shareTries} fallback={ShareFailed}>
-          <DashboardShareDialog open={shareOpen} onOpenChange={setShareOpen} />
-        </ErrorBoundary>
-      )}
       <LandingDemoMembersOnlyPortal open={!!membersOnly} feature={membersOnly} onClose={() => setMembersOnly("")} />
     </div>
     </TooltipProvider>

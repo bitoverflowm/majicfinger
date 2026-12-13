@@ -1,12 +1,14 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Globe, Share2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Eye, Globe, Share2 } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
-import { useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
+import { previewUrlForProject, useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
 import { PublishPanel } from "@/components/publish/PublishPanel";
 import { SharePanel } from "@/components/share/SharePanel";
 import { buildShareLibrary } from "@/components/share/shareLibrary";
@@ -35,7 +37,43 @@ function panelFallback(what) {
   };
 }
 
-export function DashboardShareDialog({ open, onOpenChange }) {
+function DashboardPreviewButton({ onPreviewLocked }) {
+  const canvas = useWorkspaceCanvas();
+  const project = useWorkspaceProject();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+
+  const onClick = async () => {
+    if (onPreviewLocked) return onPreviewLocked();
+    if (busy) return;
+    setBusy(true);
+    try {
+      await canvas?.saveNow?.();
+      router.push(previewUrlForProject(project?.id));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="h-8 gap-1.5 text-[13px]"
+      aria-label="Preview dashboard"
+      disabled={busy}
+      onClick={() => {
+        void onClick();
+      }}
+    >
+      <Eye className="size-3.5" aria-hidden />
+      Preview
+    </Button>
+  );
+}
+
+export function DashboardShareDialog({ open, onOpenChange, onPreviewLocked }) {
   const canvas = useWorkspaceCanvas();
   const ctx = useMyStateV2();
   const project = useWorkspaceProject();
@@ -104,6 +142,9 @@ export function DashboardShareDialog({ open, onOpenChange }) {
                 Live at lycheedata.com{publication.path}
               </a>
             ) : null}
+            <div className="ml-auto">
+              <DashboardPreviewButton onPreviewLocked={onPreviewLocked} />
+            </div>
           </div>
           <DialogDescription className="text-[12.5px]">{TABS.find((item) => item.id === tab)?.blurb}</DialogDescription>
         </DialogHeader>
