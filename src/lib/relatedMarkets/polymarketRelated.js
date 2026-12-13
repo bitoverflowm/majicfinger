@@ -32,9 +32,24 @@ function parsePolymarketPrices(market) {
   return [];
 }
 
-export const POLY_SAME_OCCURRENCE_MARKET_CAP = 120;
+/** Soft totals kept for meta; display caps apply per group after grouping. */
+export const POLY_SAME_OCCURRENCE_MARKET_CAP = 400;
+export const POLY_SAME_OCCURRENCE_PER_GROUP_CAP = 80;
 export const POLY_BROADER_MARKET_CAP = 40;
-export const POLY_BROADER_PER_EVENT = 2;
+export const POLY_BROADER_PER_GROUP_CAP = 6;
+
+/** Generic Gamma tags — never use for Broader topic expansion. */
+const GENERIC_POLYMARKET_TAG_SLUGS = new Set([
+  "sports",
+  "politics",
+  "crypto",
+  "pop-culture",
+  "pop culture",
+  "business",
+  "science",
+  "culture",
+  "all",
+]);
 
 /** Gamma market/event slugs are lowercase kebab; never invent from Lychee block ids. */
 const GAMMA_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)+$/;
@@ -46,11 +61,19 @@ function sportsTypeRank(type) {
   if (t === "moneyline" || t === "ml") return 0;
   if (t.includes("spread")) return 1;
   if (t.includes("total")) return 2;
+  if (/td|touchdown|scorer|prop|yards|points|reception|passing|rushing/i.test(t)) return 3;
   return 5;
 }
 
 function preferMainMarkets(markets) {
-  return [...markets].sort((a, b) => sportsTypeRank(a?.sportsMarketType) - sportsTypeRank(b?.sportsMarketType));
+  return [...markets].sort((a, b) => {
+    const rank = sportsTypeRank(a?.sportsMarketType) - sportsTypeRank(b?.sportsMarketType);
+    if (rank !== 0) return rank;
+    const al = a?.line != null && a.line !== "" ? Number(a.line) : NaN;
+    const bl = b?.line != null && b.line !== "" ? Number(b.line) : NaN;
+    if (Number.isFinite(al) && Number.isFinite(bl) && al !== bl) return al - bl;
+    return String(a?.title || a?.id || "").localeCompare(String(b?.title || b?.id || ""));
+  });
 }
 
 /**
@@ -119,6 +142,11 @@ function eventsFromKeyset(payload) {
   return [];
 }
 
+function keysetNextCursor(payload) {
+  if (!payload || typeof payload !== "object") return "";
+  return String(payload.next_cursor || payload.nextCursor || payload.cursor || "").trim();
+}
+
 function isNotFoundError(err) {
   const status = Number(err?.status);
   if (status === 404) return true;
@@ -164,6 +192,69 @@ async function polymarketGet(query, params = {}, { signal } = {}) {
     );
     throw err;
   }
+}
+
+/**
+ * Prefer the event tied to the selected listing; never guess among multiples.
+ * @param {Record<string, unknown> | null} market
+ * @param {string} [seedEventId]
+ */
+export function pickParentEventFromMarket(market, seedEventId) {
+  const events = asArray(market?.events)
+    .map(asObject)
+    .filter((row) => row?.id != null);
+  if (!events.length) return null;
+  const want = isGammaEventId(seedEventId) ? String(seedEventId).trim() : "";
+  if (want) {
+    const match = events.find((row) => String(row.id) === want);
+    if (match) return match;
+  }
+  if (events.length === 1) return events[0];
+  return null;
+}
+
+/**
+ * Skip generic topic tags (sports, politics, …). Prefer specific tags like nfl.
+ * @param {unknown} tag
+ */
+export function isSpecificPolymarketTag(tag) {
+  const row = asObject(tag);
+  if (!row || row.id == null) return false;
+  const slug = String(row.slug || row.label || "")
+    .trim()
+    .toLowerCase()
+    .replace(/_/g, "-");
+  if (!slug) return false;
+  if (GENERIC_POLYMARKET_TAG_SLUGS.has(slug)) return false;
+  if (slug === "all" || slug.length < 2) return false;
+  return true;
+}
+
+/**
+ * Collect explicit parent/child event ids from a Gamma event payload.
+ * @param {Record<string, unknown>} event
+ */
+export function collectLinkedPolymarketEventIds(event) {
+  const ids = new Set();
+  const push = (raw) => {
+    if (raw == null) return;
+    if (typeof raw === "string" || typeof raw === "number") {
+      if (isGammaEventId(raw)) ids.add(String(raw).trim());
+      return;
+    }
+    const row = asObject(raw);
+    if (row?.id != null && isGammaEventId(row.id)) ids.add(String(row.id).trim());
+  };
+  push(event?.parentEvent);
+  push(event?.parent_event);
+  push(event?.parentEventId);
+  push(event?.parent_event_id);
+  for (const item of [...asArray(event?.subEvents), ...asArray(event?.sub_events), ...asArray(event?.childEvents)]) {
+    push(item);
+  }
+  const selfId = event?.id != null ? String(event.id).trim() : "";
+  if (selfId) ids.delete(selfId);
+  return [...ids];
 }
 
 /**
@@ -262,7 +353,7 @@ export async function resolvePolymarketParentEvent(seed) {
     return { event: null, marketId: "", slug, unresolved: true };
   }
 
-  const parent = asArray(market.events).map(asObject).find(Boolean);
+  const parent = pickParentEventFromMarket(market, seed?.eventId);
   const parentId = parent?.id != null ? String(parent.id) : "";
   if (!isGammaEventId(parentId)) {
     return {
@@ -270,6 +361,7 @@ export async function resolvePolymarketParentEvent(seed) {
       marketId: String(market.id || "").trim(),
       slug: String(market.slug || slug).trim(),
       unresolved: true,
+      ambiguousParent: asArray(market.events).length > 1,
     };
   }
 
@@ -296,6 +388,7 @@ export async function resolvePolymarketParentEvent(seed) {
 
 /**
  * Light check that a game_id sibling still looks like the same occurrence.
+ * Matching gameId is authoritative; otherwise require sport/teams/kickoff overlap.
  * @param {Record<string, unknown>} seedEvent
  * @param {Record<string, unknown>} candidate
  */
@@ -305,6 +398,14 @@ export function polymarketEventsLookSameOccurrence(seedEvent, candidate) {
   const candGame = candidate.gameId != null ? String(candidate.gameId) : "";
   if (seedGame && candGame && seedGame === candGame) return true;
   if (seedGame || candGame) return false;
+
+  const seedSport = String(seedEvent.sport || seedEvent.category || "")
+    .trim()
+    .toLowerCase();
+  const candSport = String(candidate.sport || candidate.category || "")
+    .trim()
+    .toLowerCase();
+  if (seedSport && candSport && seedSport !== candSport) return false;
 
   const seedTeams = new Set(
     [...asArray(seedEvent.teams), ...asArray(seedEvent.teamNames)]
@@ -391,10 +492,12 @@ export function normalizePolymarketRelatedMarket(market, event) {
   };
 }
 
-function flattenEventMarkets(events, seedEvent) {
+function flattenEventMarkets(events, seedEvent, { verifySameOccurrence = true } = {}) {
   const out = [];
   for (const event of events) {
-    if (seedEvent && !polymarketEventsLookSameOccurrence(seedEvent, event)) continue;
+    if (verifySameOccurrence && seedEvent && !polymarketEventsLookSameOccurrence(seedEvent, event)) {
+      continue;
+    }
     for (const market of asArray(event?.markets)) {
       const row = normalizePolymarketRelatedMarket(market, event);
       if (row) out.push(row);
@@ -421,12 +524,119 @@ export function mergePolymarketOccurrenceEvents(parent, siblings) {
   return [...byId.values()];
 }
 
+/**
+ * Group key for display caps — sports by sportsMarketType; else by event.id.
+ * groupItemTitle is never a group key (option label only).
+ * @param {Record<string, unknown>} market
+ * @param {{ sports?: boolean }} [opts]
+ */
+export function polymarketDisplayGroupKey(market, opts = {}) {
+  const sports =
+    opts.sports != null
+      ? Boolean(opts.sports)
+      : Boolean(String(market?.sportsMarketType || "").trim() || market?.gameId);
+  if (sports) {
+    const raw = String(market?.sportsMarketType || "other").trim().toLowerCase() || "other";
+    return `type:${raw}`;
+  }
+  return `event:${String(market?.eventId || "unknown").trim()}`;
+}
+
+/**
+ * Cap after grouping so Moneyline / Totals / Spreads / First TD all survive.
+ * @param {Array<Record<string, unknown>>} markets
+ * @param {{
+ *   perGroupCap?: number,
+ *   totalCap?: number,
+ *   sports?: boolean,
+ *   excludePolymarketId?: string,
+ * }} [opts]
+ */
+export function capPolymarketRelatedAfterGrouping(markets, opts = {}) {
+  const perGroupCap = Math.max(1, Number(opts.perGroupCap) || POLY_SAME_OCCURRENCE_PER_GROUP_CAP);
+  const totalCap = Math.max(1, Number(opts.totalCap) || POLY_SAME_OCCURRENCE_MARKET_CAP);
+  const deduped = preferMainMarkets(
+    dedupeRelatedMarkets(markets, { excludePolymarketId: opts.excludePolymarketId || "" }),
+  );
+  const total = deduped.length;
+  /** @type {Map<string, typeof deduped>} */
+  const buckets = new Map();
+  for (const market of deduped) {
+    const key = polymarketDisplayGroupKey(market, { sports: opts.sports });
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(market);
+  }
+  const capped = [];
+  for (const rows of buckets.values()) {
+    capped.push(...rows.slice(0, perGroupCap));
+  }
+  const ordered = preferMainMarkets(capped).slice(0, totalCap);
+  return {
+    markets: ordered,
+    total,
+    truncated: total > ordered.length,
+    groupCount: buckets.size,
+  };
+}
+
 function sameOccurrenceFromEvents(events, seedEvent, excludeId) {
-  return preferMainMarkets(
-    dedupeRelatedMarkets(flattenEventMarkets(events, seedEvent), {
-      excludePolymarketId: excludeId,
-    }),
-  ).slice(0, POLY_SAME_OCCURRENCE_MARKET_CAP);
+  const sports = Boolean(
+    (seedEvent?.gameId != null && String(seedEvent.gameId).trim()) ||
+      events.some((event) =>
+        asArray(event?.markets).some((market) => String(market?.sportsMarketType || "").trim()),
+      ),
+  );
+  return capPolymarketRelatedAfterGrouping(flattenEventMarkets(events, seedEvent), {
+    perGroupCap: POLY_SAME_OCCURRENCE_PER_GROUP_CAP,
+    totalCap: POLY_SAME_OCCURRENCE_MARKET_CAP,
+    sports,
+    excludePolymarketId: excludeId,
+  });
+}
+
+function broaderFromEvents(events, excludeId, sameEventIds) {
+  const rows = [];
+  for (const event of events) {
+    const eventId = event?.id != null ? String(event.id).trim() : "";
+    if (eventId && sameEventIds.has(eventId)) continue;
+    for (const market of asArray(event?.markets)) {
+      const row = normalizePolymarketRelatedMarket(market, event);
+      if (row) rows.push(row);
+    }
+  }
+  // Broader is event-scoped (series/tag siblings), never same-occurrence sports families.
+  return capPolymarketRelatedAfterGrouping(rows, {
+    perGroupCap: POLY_BROADER_PER_GROUP_CAP,
+    totalCap: POLY_BROADER_MARKET_CAP,
+    sports: false,
+    excludePolymarketId: excludeId,
+  });
+}
+
+async function loadEventById(eventId, { signal } = {}) {
+  if (!isGammaEventId(eventId)) return null;
+  try {
+    return unwrapSkipFlatten(await polymarketGet("getEvent", { id: String(eventId) }, { signal }));
+  } catch (err) {
+    if (isNotFoundError(err)) return null;
+    throw err;
+  }
+}
+
+async function listEventsKeysetPages(params, { signal, maxPages = 2 } = {}) {
+  const events = [];
+  let afterCursor = "";
+  for (let page = 0; page < maxPages; page += 1) {
+    const query = { ...params };
+    if (afterCursor) query.after_cursor = afterCursor;
+    const keyset = await polymarketGet("listEventsKeyset", query, { signal });
+    const batch = eventsFromKeyset(keyset);
+    events.push(...batch);
+    const next = keysetNextCursor(keyset);
+    if (!next || !batch.length || next === afterCursor) break;
+    afterCursor = next;
+  }
+  return events;
 }
 
 /**
@@ -472,6 +682,7 @@ export async function fetchPolymarketRelatedMarkets(seed) {
         venue: "polymarket",
         marketId: resolved.marketId || (isGammaMarketId(seed?.polymarketId) ? String(seed.polymarketId) : ""),
         unresolvedParent: true,
+        ambiguousParent: Boolean(resolved.ambiguousParent),
       },
     };
   }
@@ -479,12 +690,15 @@ export async function fetchPolymarketRelatedMarkets(seed) {
   const event = resolved.event;
   const eventId = String(event.id);
   const gameId = event.gameId != null && String(event.gameId).trim() ? String(event.gameId) : "";
-  const excludeId = String(resolved.marketId || (isGammaMarketId(seed?.polymarketId) ? seed.polymarketId : "") || "").trim();
+  const excludeId = String(
+    resolved.marketId || (isGammaMarketId(seed?.polymarketId) ? seed.polymarketId : "") || "",
+  ).trim();
 
-  // Parent markets first — render immediately even if siblings fail later.
+  // Parent markets first — every markets[] row, group-then-cap (no first-120 before grouping).
   let sameEvents = [event];
-  let sameOccurrence = sameOccurrenceFromEvents(sameEvents, event, excludeId);
-  const parentMarketCount = sameOccurrence.length;
+  let samePack = sameOccurrenceFromEvents(sameEvents, event, excludeId);
+  let sameOccurrence = samePack.markets;
+  const parentMarketCount = samePack.total;
 
   onPartial?.({
     sameOccurrence,
@@ -498,30 +712,61 @@ export async function fetchPolymarketRelatedMarkets(seed) {
       unresolvedParent: false,
       parentOnly: true,
       parentMarketCount,
+      sameOccurrenceTotal: samePack.total,
+      sameOccurrenceTruncated: samePack.truncated,
       siblingsFailed: false,
     },
   });
 
   let siblingsFailed = false;
-  if (gameId) {
+
+  // Explicit linked parent/child events → same occurrence only when they describe it.
+  const linkedIds = collectLinkedPolymarketEventIds(event);
+  if (linkedIds.length) {
     try {
-      const keyset = await polymarketGet(
-        "listEventsKeyset",
-        { game_id: gameId, limit: "20" },
-        { signal },
-      );
-      const siblings = eventsFromKeyset(keyset);
-      sameEvents = mergePolymarketOccurrenceEvents(event, siblings);
-      sameOccurrence = sameOccurrenceFromEvents(sameEvents, event, excludeId);
+      const linkedEvents = [];
+      for (const linkedId of linkedIds) {
+        const linked = await loadEventById(linkedId, { signal });
+        if (linked?.id) linkedEvents.push(linked);
+      }
+      sameEvents = mergePolymarketOccurrenceEvents(event, linkedEvents);
+      samePack = sameOccurrenceFromEvents(sameEvents, event, excludeId);
+      sameOccurrence = samePack.markets;
     } catch (err) {
       siblingsFailed = true;
-      console.info(
-        "[related-markets:polymarket] siblings failed; keeping parent",
-        { eventId, gameId, error: String(err?.message || err) },
-      );
-      // Keep parent sameOccurrence — do not clear.
+      console.info("[related-markets:polymarket] linked events failed; keeping parent", {
+        eventId,
+        error: String(err?.message || err),
+      });
       sameEvents = [event];
-      sameOccurrence = sameOccurrenceFromEvents(sameEvents, event, excludeId);
+      samePack = sameOccurrenceFromEvents(sameEvents, event, excludeId);
+      sameOccurrence = samePack.markets;
+    }
+  }
+
+  // Sports: also expand via events/keyset?game_id (not /markets?game_id).
+  if (gameId) {
+    try {
+      const siblings = await listEventsKeysetPages(
+        { game_id: gameId, limit: "50" },
+        { signal, maxPages: 1 },
+      );
+      sameEvents = mergePolymarketOccurrenceEvents(event, [
+        ...sameEvents.filter((row) => String(row?.id) !== eventId),
+        ...siblings,
+      ]);
+      samePack = sameOccurrenceFromEvents(sameEvents, event, excludeId);
+      sameOccurrence = samePack.markets;
+    } catch (err) {
+      siblingsFailed = true;
+      console.info("[related-markets:polymarket] siblings failed; keeping parent", {
+        eventId,
+        gameId,
+        error: String(err?.message || err),
+      });
+      // Keep whatever we already have (parent ± links).
+      samePack = sameOccurrenceFromEvents(sameEvents, event, excludeId);
+      sameOccurrence = samePack.markets;
     }
   }
 
@@ -529,57 +774,70 @@ export async function fetchPolymarketRelatedMarkets(seed) {
     sameEvents.map((row) => String(row?.id || "").trim()).filter(Boolean),
   );
 
-  const seriesList = asArray(event.series).map(asObject).filter(Boolean);
-  const seriesId = seriesList[0]?.id != null ? String(seriesList[0].id) : "";
-  let broader = [];
+  const seriesList = asArray(event.series)
+    .map(asObject)
+    .filter((row) => row?.id != null && /^\d+$/.test(String(row.id).trim()));
+  const seriesIds = [...new Set(seriesList.map((row) => String(row.id).trim()))];
+  const seriesId = seriesIds[0] || "";
 
-  function broaderFromEvents(events) {
-    const broaderRaw = [];
-    for (const row of events) {
-      const markets = preferMainMarkets(
-        asArray(row?.markets)
-          .map((market) => normalizePolymarketRelatedMarket(market, row))
-          .filter(Boolean),
-      ).slice(0, POLY_BROADER_PER_EVENT);
-      broaderRaw.push(...markets);
+  const specificTags = asArray(event.tags).map(asObject).filter(isSpecificPolymarketTag);
+  const tagIds = [
+    ...new Set(
+      specificTags
+        .map((tag) => (tag?.id != null ? String(tag.id).trim() : ""))
+        .filter(Boolean),
+    ),
+  ].slice(0, 2);
+
+  /** @type {Record<string, unknown>[]} */
+  const broaderEvents = [];
+  const seenBroaderEvent = new Set();
+
+  function pushBroaderEvents(batch) {
+    for (const row of batch) {
+      const id = row?.id != null ? String(row.id).trim() : "";
+      if (!id || sameEventIds.has(id) || seenBroaderEvent.has(id)) continue;
+      seenBroaderEvent.add(id);
+      broaderEvents.push(row);
     }
-    return dedupeRelatedMarkets(broaderRaw, {
-      excludePolymarketId: excludeId,
-    }).slice(0, POLY_BROADER_MARKET_CAP);
   }
 
-  if (seriesId) {
+  // Series: recurring events; exclude Same Occurrence; keep event+markets together.
+  for (const sid of seriesIds) {
     try {
-      const keyset = await polymarketGet(
-        "listEventsKeyset",
-        { series_id: seriesId, closed: "false", limit: "20" },
-        { signal },
+      const batch = await listEventsKeysetPages(
+        { series_id: sid, closed: "false", limit: "20" },
+        { signal, maxPages: 2 },
       );
-      const events = eventsFromKeyset(keyset).filter((row) => !sameEventIds.has(String(row?.id || "")));
-      broader = broaderFromEvents(events);
-    } catch {
-      broader = [];
-    }
-  } else {
-    const tagId =
-      asArray(event.tags)
-        .map(asObject)
-        .map((tag) => (tag?.id != null ? String(tag.id) : ""))
-        .find(Boolean) || "";
-    if (tagId) {
-      try {
-        const keyset = await polymarketGet(
-          "listEventsKeyset",
-          { tag_id: tagId, closed: "false", limit: "20" },
-          { signal },
-        );
-        const events = eventsFromKeyset(keyset).filter((row) => !sameEventIds.has(String(row?.id || "")));
-        broader = broaderFromEvents(events);
-      } catch {
-        broader = [];
-      }
+      pushBroaderEvents(batch);
+    } catch (err) {
+      console.info("[related-markets:polymarket] series failed; keeping parent", {
+        eventId,
+        seriesId: sid,
+        error: String(err?.message || err),
+      });
     }
   }
+
+  // Broader tags even when series exists — never merge tag results into Same Occurrence.
+  for (const tid of tagIds) {
+    try {
+      const batch = await listEventsKeysetPages(
+        { tag_id: tid, closed: "false", limit: "20" },
+        { signal, maxPages: 1 },
+      );
+      pushBroaderEvents(batch);
+    } catch (err) {
+      console.info("[related-markets:polymarket] tag failed; keeping parent", {
+        eventId,
+        tagId: tid,
+        error: String(err?.message || err),
+      });
+    }
+  }
+
+  const broaderPack = broaderFromEvents(broaderEvents, excludeId, sameEventIds);
+  const broader = broaderPack.markets;
 
   return {
     sameOccurrence,
@@ -589,12 +847,18 @@ export async function fetchPolymarketRelatedMarkets(seed) {
       eventId,
       gameId,
       seriesId,
+      seriesIds,
+      tagIds,
       marketId: excludeId,
       unresolvedParent: false,
       parentOnly: false,
       parentMarketCount,
       siblingsFailed,
       occurrenceEventIds: [...sameEventIds],
+      sameOccurrenceTotal: samePack.total,
+      sameOccurrenceTruncated: samePack.truncated,
+      broaderTotal: broaderPack.total,
+      broaderTruncated: broaderPack.truncated,
     },
   };
 }

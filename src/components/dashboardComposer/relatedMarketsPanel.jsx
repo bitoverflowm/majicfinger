@@ -497,6 +497,7 @@ function SeedRelatedCard({ venue, row, onRetrySeed, onSelectMarket, selectingKey
               <RelatedList
                 title="Broader"
                 markets={row.broader}
+                totalHint={row.meta?.broaderTotal}
                 venue={venue}
                 onSelectMarket={onSelectMarket}
                 selectingKey={selectingKey}

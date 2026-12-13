@@ -407,13 +407,20 @@ export function groupRelatedMarkets(markets, opts = {}) {
   }
 
   if (venue === "polymarket") {
-    // Sports grouping only within a verified fixture (gameId) or when types are present
-    // on sameOccurrence-style lists. Broader non-fixture lists stay event-scoped.
+    // Sports grouping only within one verified fixture. Broader series/tag lists
+    // (many gameIds / eventIds) stay event-scoped so games never mix.
     const sports = polymarketLooksSports(list);
-    const hasGameId = Boolean(String(opts.gameId || "").trim()) || list.some((m) => m?.gameId);
-    const singleEvent = new Set(list.map((m) => String(m?.eventId || "").trim()).filter(Boolean)).size <= 1;
+    const singleEvent =
+      new Set(list.map((m) => String(m?.eventId || "").trim()).filter(Boolean)).size <= 1;
+    const distinctGameIds = new Set(
+      list.map((m) => String(m?.gameId || "").trim()).filter(Boolean),
+    );
+    const fixtureOk =
+      Boolean(String(opts.gameId || "").trim()) ||
+      distinctGameIds.size === 1 ||
+      (distinctGameIds.size === 0 && singleEvent);
 
-    if (sports && (hasGameId || singleEvent)) {
+    if (sports && fixtureOk) {
       return groupPolymarketSportsMarkets(list);
     }
     return groupByParentEvent(list, "polymarket");

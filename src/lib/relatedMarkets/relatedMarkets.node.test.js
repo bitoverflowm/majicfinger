@@ -8,11 +8,16 @@ import {
   normalizeKalshiRelatedMarket,
 } from "./kalshiRelated.js";
 import {
+  capPolymarketRelatedAfterGrouping,
+  collectLinkedPolymarketEventIds,
   isCredibleGammaSlug,
   isGammaEventId,
   isPolymarketTimeoutError,
+  isSpecificPolymarketTag,
   mergePolymarketOccurrenceEvents,
   normalizePolymarketRelatedMarket,
+  pickParentEventFromMarket,
+  polymarketDisplayGroupKey,
   polymarketEventsLookSameOccurrence,
   unwrapSkipFlatten,
 } from "./polymarketRelated.js";
@@ -243,6 +248,127 @@ assert.equal(unwrapSkipFlatten([{ id: "1462125", gameId: 19648, markets: [{ id: 
 assert.equal(unwrapSkipFlatten({ id: "1472340", markets: [] })?.id, "1472340");
 assert.equal(unwrapSkipFlatten([]), null);
 
+assert.equal(isSpecificPolymarketTag({ id: "1", slug: "sports" }), false);
+assert.equal(isSpecificPolymarketTag({ id: "2", slug: "politics" }), false);
+assert.equal(isSpecificPolymarketTag({ id: "450", slug: "nfl" }), true);
+
+assert.equal(
+  pickParentEventFromMarket({ events: [{ id: "1477109" }, { id: "1536423" }] }, "1536423")?.id,
+  "1536423",
+);
+assert.equal(
+  pickParentEventFromMarket({ events: [{ id: "1477109" }, { id: "1536423" }] }, ""),
+  null,
+  "do not guess among multiple Gamma events",
+);
+assert.equal(pickParentEventFromMarket({ events: [{ id: "1477109" }] }, "")?.id, "1477109");
+
+assert.deepEqual(
+  collectLinkedPolymarketEventIds({
+    id: "1477109",
+    parentEvent: { id: "1477000" },
+    subEvents: [{ id: "1536423" }, { id: "1477109" }],
+  }),
+  ["1477000", "1536423"],
+);
+
+{
+  // Group-then-cap: many spreads must not starve moneyline / totals / first TD.
+  const giantMarkets = [];
+  for (let i = 0; i < 150; i += 1) {
+    giantMarkets.push({
+      venue: "polymarket",
+      id: `spread-${i}`,
+      eventId: "1477109",
+      sportsMarketType: "spreads",
+      line: -3.5 + i * 0.5,
+      title: `Spread ${i}`,
+    });
+  }
+  giantMarkets.push(
+    {
+      venue: "polymarket",
+      id: "ml-1",
+      eventId: "1477109",
+      sportsMarketType: "moneyline",
+      title: "Moneyline",
+    },
+    {
+      venue: "polymarket",
+      id: "tot-1",
+      eventId: "1477109",
+      sportsMarketType: "totals",
+      line: 44.5,
+      title: "Total",
+    },
+    {
+      venue: "polymarket",
+      id: "td-1",
+      eventId: "1536423",
+      sportsMarketType: "first_td_scorer",
+      groupItemTitle: "Player A",
+      title: "First TD A",
+    },
+  );
+  const capped = capPolymarketRelatedAfterGrouping(giantMarkets, {
+    perGroupCap: 40,
+    totalCap: 120,
+    sports: true,
+  });
+  assert.equal(capped.total, 153);
+  assert.equal(capped.truncated, true);
+  const types = new Set(capped.markets.map((m) => m.sportsMarketType));
+  assert.ok(types.has("moneyline"), "moneyline survives after group-then-cap");
+  assert.ok(types.has("totals"), "totals survives after group-then-cap");
+  assert.ok(types.has("spreads"), "spreads present");
+  assert.ok(types.has("first_td_scorer"), "first TD survives after group-then-cap");
+  assert.ok(capped.markets.filter((m) => m.sportsMarketType === "spreads").length <= 40);
+  assert.equal(polymarketDisplayGroupKey(giantMarkets[0], { sports: true }), "type:spreads");
+  assert.equal(
+    polymarketDisplayGroupKey(
+      { eventId: "200", groupItemTitle: "Candidate A", title: "Candidate A" },
+      { sports: false },
+    ),
+    "event:200",
+  );
+
+  // Non-sports: candidates under parent event; another race stays a separate broader group.
+  const election = capPolymarketRelatedAfterGrouping(
+    [
+      {
+        venue: "polymarket",
+        id: "c1",
+        eventId: "500",
+        eventTitle: "Dem nominee",
+        groupItemTitle: "A",
+        title: "A",
+      },
+      {
+        venue: "polymarket",
+        id: "c2",
+        eventId: "500",
+        eventTitle: "Dem nominee",
+        groupItemTitle: "B",
+        title: "B",
+      },
+      {
+        venue: "polymarket",
+        id: "c3",
+        eventId: "600",
+        eventTitle: "Other race",
+        groupItemTitle: "X",
+        title: "X",
+      },
+    ],
+    { sports: false, perGroupCap: 10, totalCap: 40 },
+  );
+  assert.equal(election.groupCount, 2);
+  const byEvent = groupRelatedMarkets(election.markets, { venue: "polymarket" });
+  assert.equal(byEvent.length, 2);
+  assert.ok(byEvent.some((g) => g.title === "Dem nominee" && g.count === 2));
+  assert.ok(byEvent.some((g) => g.title === "Other race" && g.count === 1));
+}
+
 {
   const parent = { id: "1462125", gameId: 19648, markets: [{ id: "a" }] };
   const firstTd = {
@@ -370,6 +496,35 @@ assert.equal(isPolymarketTimeoutError(new Error("boom")), false);
     { venue: "polymarket" },
   );
   assert.equal(nonSports.length, 2);
+
+  // Broader sports series: many gameIds → stay event-scoped (do not mix fixtures).
+  const broaderSports = groupRelatedMarkets(
+    [
+      {
+        venue: "polymarket",
+        id: "b1",
+        eventId: "e1",
+        eventTitle: "Game A",
+        gameId: "1",
+        sportsMarketType: "spreads",
+        line: -3,
+        title: "A -3",
+      },
+      {
+        venue: "polymarket",
+        id: "b2",
+        eventId: "e2",
+        eventTitle: "Game B",
+        gameId: "2",
+        sportsMarketType: "spreads",
+        line: -7,
+        title: "B -7",
+      },
+    ],
+    { venue: "polymarket" },
+  );
+  assert.equal(broaderSports.length, 2, "broader series stays one group per event");
+  assert.ok(broaderSports.every((g) => g.id.includes(":event:")));
 
   const kalshiTemp = groupRelatedMarkets(
     [
