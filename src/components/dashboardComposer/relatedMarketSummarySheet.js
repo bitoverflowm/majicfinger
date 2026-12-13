@@ -70,6 +70,11 @@ export async function buildRelatedMarketSummarySheet({ venue, pick, id, integrat
       venue === "kalshi" ? market.ticker || market.question : market.conditionId || market.slug || market.question,
     )}`;
 
+  const primarySide =
+    venue === "polymarket"
+      ? String(market.firstOutcome || market.outcomes?.[0] || "").trim()
+      : "";
+
   return {
     id: sheetId,
     title:
@@ -84,6 +89,19 @@ export async function buildRelatedMarketSummarySheet({ venue, pick, id, integrat
     presentation: "market-card",
     table: "market-summary",
     ...(integrationId ? { integrationId } : {}),
+    ...(venue === "polymarket" && primarySide
+      ? {
+          enrichment: {
+            operation: "relatedMarketSummary",
+            detail: {
+              summaryVenue: "polymarket",
+              phase: "summary",
+              polyOutcome: primarySide,
+              ...(market.conditionId ? { conditionId: market.conditionId } : {}),
+            },
+          },
+        }
+      : {}),
     pull: {
       chartView: "market-summary",
       venue,
@@ -103,6 +121,8 @@ export async function buildRelatedMarketSummarySheet({ venue, pick, id, integrat
             ...(String(market.eventId || seed.eventId || "").trim()
               ? { eventId: String(market.eventId || seed.eventId).trim() }
               : {}),
+            // Persist primary side on pull so sanitize keeps it even if enrichment is trimmed.
+            ...(primarySide ? { outcome: primarySide, quoteOutcome: primarySide } : {}),
           }),
     },
     summary: `${venue === "kalshi" ? "Kalshi" : "Polymarket"} · market summary · related`,

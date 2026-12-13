@@ -1,4 +1,7 @@
-import { kalshiOutcomePair } from "@/components/dashboardComposer/crossVenueOutcomeAlign";
+import {
+  applyPersistedPolymarketPrimary,
+  kalshiOutcomePair,
+} from "@/components/dashboardComposer/crossVenueOutcomeAlign";
 
 function asNum(value) {
   // Number(null) === 0 — treat missing as null so MarketStatsCard shows "—" not "0¢".
@@ -142,7 +145,7 @@ export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick,
   const first = outcomes[0] || "Yes";
   const second = outcomes[1] || "No";
   const listed = outcomes.length ? outcomes : ["Yes", "No"];
-  return {
+  const built = {
     venue: "polymarket",
     question: String(poly.title || poly.question || poly.label || poly.slug || "").trim(),
     title: String(poly.title || poly.question || poly.label || poly.slug || "").trim(),
@@ -177,6 +180,8 @@ export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick,
     winner: String(poly.winner || "").trim(),
     lastTradeSec: asNum(poly.lastTradeSec) ?? asNum(poly.last_trade_sec),
   };
+  // Prefer persisted/chosen primary over Gamma outcomes[0] (Furia vs Natus reorder).
+  return applyPersistedPolymarketPrimary(built, poly) || built;
 }
 
 /**
@@ -290,7 +295,12 @@ export function marketFromSummarySheet(sheet) {
     (Array.isArray(sheet?.records) && sheet.records[0]) ||
     (Array.isArray(sheet?.rows) && sheet.rows[0]) ||
     {};
-  const venue = String(row.venue || sheet?.pull?.venue || "").trim() === "kalshi" ? "kalshi" : "polymarket";
+  const pull = sheet?.pull && typeof sheet.pull === "object" ? sheet.pull : {};
+  const detail =
+    sheet?.enrichment?.detail && typeof sheet.enrichment.detail === "object"
+      ? sheet.enrichment.detail
+      : {};
+  const venue = String(row.venue || pull.venue || "").trim() === "kalshi" ? "kalshi" : "polymarket";
   const closeMs = asNum(row.close_ms ?? row.close_at ?? row.closeAt);
   const openMs = asNum(row.open_ms ?? row.openMs);
   const closed = row.closed === true || row.closed === "true" || String(row.status || "").toLowerCase() === "closed";
@@ -313,7 +323,7 @@ export function marketFromSummarySheet(sheet) {
       question,
     });
   }
-  return {
+  const market = {
     venue,
     question,
     title: question,
@@ -344,4 +354,16 @@ export function marketFromSummarySheet(sheet) {
     winner: String(row.winner || "").trim(),
     lastTradeSec: asNum(row.last_trade_sec ?? row.lastTradeSec),
   };
+  if (venue !== "polymarket") return market;
+  // Reload: honor stamped first_outcome / pull.outcome / enrichment.polyOutcome over any drift.
+  return (
+    applyPersistedPolymarketPrimary(market, {
+      firstOutcome: row.first_outcome,
+      first_outcome: row.first_outcome,
+      polyOutcome: detail.polyOutcome,
+      outcome: pull.outcome,
+      quoteOutcome: pull.quoteOutcome,
+      outcomes: [row.first_outcome, row.second_outcome].filter(Boolean),
+    }) || market
+  );
 }

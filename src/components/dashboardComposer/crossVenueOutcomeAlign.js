@@ -352,3 +352,38 @@ export function primaryOutcomeLabelForAlign({ sourceVenue, seed, polyOutcome, se
   }
   return "";
 }
+
+/**
+ * Persisted Polymarket primary side for reload / Gamma re-hydrate.
+ * Prefer chosen outcome / stamped firstOutcome over API list order (outcomes[0]).
+ */
+export function persistedPolymarketPrimaryLabel(source = {}) {
+  const polyOutcome =
+    source?.polyOutcome && typeof source.polyOutcome === "object"
+      ? source.polyOutcome.outcome
+      : source?.polyOutcome;
+  return pickConcreteOutcomeLabel(
+    polyOutcome,
+    source?.primaryOutcome,
+    source?.firstOutcome,
+    source?.first_outcome,
+    source?.yesSubtitle,
+    source?.yes_sub_title,
+    source?.outcome,
+    source?.quoteOutcome,
+    // Last resort: the outcome order the caller already had (Related row / prior stamp),
+    // not a fresh Gamma list that may have reordered.
+    Array.isArray(source?.outcomes) ? source.outcomes[0] : "",
+  );
+}
+
+/**
+ * Keep Polymarket MarketStatsCard primary stable across Gamma outcome reorder.
+ * @returns {object | null | undefined}
+ */
+export function applyPersistedPolymarketPrimary(market, source) {
+  if (!market || market.venue !== "polymarket") return market;
+  const label = persistedPolymarketPrimaryLabel(source || market);
+  if (!label || isGenericYesNoLabel(label)) return market;
+  return alignPolymarketSummaryToPrimary(market, label).market;
+}

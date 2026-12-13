@@ -570,7 +570,14 @@ export async function placeKalshiVsPolymarketFastTrack({
       integrationId: venue === "kalshi" ? "kalshiLive" : "polymarket",
       enrichment: {
         operation: "kalshiVsPolymarket",
-        detail: { ...enrichDetail, summaryVenue: venue, phase: "summary" },
+        detail: {
+          ...enrichDetail,
+          summaryVenue: venue,
+          phase: "summary",
+          ...(venue === "polymarket" && market.firstOutcome
+            ? { polyOutcome: String(market.firstOutcome).trim() }
+            : {}),
+        },
       },
       pull: {
         chartView: "market-summary",
@@ -591,6 +598,13 @@ export async function placeKalshiVsPolymarketFastTrack({
               // Saved Gamma parent event id — Related markets prefers this over slug lookup.
               ...(String(market.eventId || polyPick?.eventId || "").trim()
                 ? { eventId: String(market.eventId || polyPick?.eventId).trim() }
+                : {}),
+              // Persist aligned primary so reload does not fall back to Gamma outcomes[0].
+              ...(String(market.firstOutcome || selectedPolyOutcome || "").trim()
+                ? {
+                    outcome: String(market.firstOutcome || selectedPolyOutcome).trim(),
+                    quoteOutcome: String(market.firstOutcome || selectedPolyOutcome).trim(),
+                  }
                 : {}),
             }),
       },

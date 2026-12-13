@@ -89,6 +89,28 @@ await test("polymarket related place builds market-card summary sheet", async ()
   assert.match(sheet.title, /^Polymarket ·/);
 });
 
+await test("polymarket related place stamps FURIA primary for reload", async () => {
+  const sheet = await buildRelatedMarketSummarySheet({
+    venue: "polymarket",
+    integrationId: "polymarket",
+    pick: {
+      id: "0xfuria",
+      kind: "market",
+      conditionId: "0xfuria-natus",
+      slug: "furia-vs-natus",
+      title: "Counter-Strike: FURIA vs Natus Vincere (BO3)",
+      outcomes: ["FURIA", "Natus Vincere"],
+      tokenIds: ["tok-furia", "tok-natus"],
+      prices: [0.58, 0.42],
+    },
+  });
+  assert.ok(sheet);
+  assert.equal(sheet.rows[0].first_outcome, "FURIA");
+  assert.equal(sheet.pull.outcome, "FURIA");
+  assert.equal(sheet.pull.quoteOutcome, "FURIA");
+  assert.equal(sheet.enrichment?.detail?.polyOutcome, "FURIA");
+});
+
 await test("empty pick yields null", async () => {
   assert.equal(await buildRelatedMarketSummarySheet({ venue: "kalshi", pick: null }), null);
 });

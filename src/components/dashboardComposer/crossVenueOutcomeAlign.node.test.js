@@ -1,15 +1,21 @@
 import assert from "node:assert/strict";
 import {
   alignPolymarketSummaryToPrimary,
+  applyPersistedPolymarketPrimary,
   complementSideFromMatchup,
   flipSummaryMarketSides,
   kalshiOutcomePair,
   outcomeIndexForPrimaryLabel,
   outcomeLabelsMatch,
+  persistedPolymarketPrimaryLabel,
   pickConcreteOutcomeLabel,
   primaryOutcomeLabelForAlign,
 } from "./crossVenueOutcomeAlign.js";
-import { crossVenueSummaryMarketFromParts } from "./crossVenueMarketSummaryData.js";
+import {
+  crossVenueSummaryMarketFromParts,
+  marketFromSummarySheet,
+  summaryRowFromMarket,
+} from "./crossVenueMarketSummaryData.js";
 
 assert.equal(pickConcreteOutcomeLabel("Yes", "MOUZ"), "MOUZ");
 assert.equal(pickConcreteOutcomeLabel("Yes", "No"), "Yes");
@@ -209,5 +215,94 @@ assert.equal(
   }),
   "Dolphins",
 );
+
+// Furia vs Natus: Gamma may reorder outcomes on reload — prefer persisted primary.
+{
+  assert.equal(
+    persistedPolymarketPrimaryLabel({
+      firstOutcome: "FURIA",
+      outcomes: ["Natus Vincere", "FURIA"],
+    }),
+    "FURIA",
+  );
+  assert.equal(
+    persistedPolymarketPrimaryLabel({
+      polyOutcome: "FURIA",
+      outcomes: ["Natus Vincere", "FURIA"],
+    }),
+    "FURIA",
+  );
+  assert.equal(
+    persistedPolymarketPrimaryLabel({
+      outcomes: ["FURIA", "Natus Vincere"],
+    }),
+    "FURIA",
+  );
+
+  // Hydrate as if Gamma returned Natus first after the user had FURIA primary.
+  const fromGamma = crossVenueSummaryMarketFromParts({
+    venue: "polymarket",
+    polyPick: {
+      title: "Counter-Strike: FURIA vs Natus Vincere (BO3)",
+      conditionId: "0xfuria-natus",
+      outcomes: ["Natus Vincere", "FURIA"],
+      prices: [0.42, 0.58],
+      bestBid: 0.41,
+      bestAsk: 0.43,
+      firstOutcome: "FURIA",
+      status: "open",
+    },
+  });
+  assert.equal(fromGamma.firstOutcome, "FURIA");
+  assert.equal(fromGamma.secondOutcome, "Natus Vincere");
+  assert.equal(fromGamma.prices[0], 0.58);
+  assert.equal(fromGamma.prices[1], 0.42);
+
+  const aligned = applyPersistedPolymarketPrimary(
+    crossVenueSummaryMarketFromParts({
+      venue: "polymarket",
+      polyPick: {
+        title: "Counter-Strike: FURIA vs Natus Vincere (BO3)",
+        conditionId: "0xfuria-natus",
+        outcomes: ["Natus Vincere", "FURIA"],
+        prices: [0.42, 0.58],
+        status: "open",
+      },
+    }),
+    { polyOutcome: "FURIA", outcomes: ["FURIA", "Natus Vincere"] },
+  );
+  assert.equal(aligned.firstOutcome, "FURIA");
+  assert.equal(aligned.secondOutcome, "Natus Vincere");
+
+  // Canvas reload: stamped first_outcome + pull.outcome must win over a flipped row.
+  const stamped = summaryRowFromMarket(fromGamma);
+  assert.equal(stamped.first_outcome, "FURIA");
+  const reloaded = marketFromSummarySheet({
+    title: "Polymarket · FURIA vs Natus",
+    records: [
+      {
+        ...stamped,
+        // Simulate a bad rewrite that put Natus first in the row labels.
+        first_outcome: "Natus Vincere",
+        second_outcome: "FURIA",
+        price: 0.42,
+        last_price: 0.42,
+      },
+    ],
+    pull: {
+      venue: "polymarket",
+      chartView: "market-summary",
+      conditionId: "0xfuria-natus",
+      outcome: "FURIA",
+      quoteOutcome: "FURIA",
+    },
+    enrichment: {
+      operation: "relatedMarketSummary",
+      detail: { polyOutcome: "FURIA" },
+    },
+  });
+  assert.equal(reloaded.firstOutcome, "FURIA");
+  assert.equal(reloaded.secondOutcome, "Natus Vincere");
+}
 
 console.log("crossVenueOutcomeAlign.node.test.js: ok");

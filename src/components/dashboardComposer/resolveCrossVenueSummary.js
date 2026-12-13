@@ -4,6 +4,10 @@
  */
 
 import { crossVenueSummaryMarketFromParts } from "@/components/dashboardComposer/crossVenueMarketSummaryData";
+import {
+  applyPersistedPolymarketPrimary,
+  persistedPolymarketPrimaryLabel,
+} from "@/components/dashboardComposer/crossVenueOutcomeAlign";
 import { resolvePolymarketMarket } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
 import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 
@@ -16,22 +20,34 @@ import { fetchKalshiLiveMarket } from "@/lib/kalshiLive/fetchKalshiLiveMarket";
 export async function resolveSummaryForVenue(venue, source, signal) {
   if (!source) return { market: null, live: false };
   if (venue === "polymarket") {
-    const base = crossVenueSummaryMarketFromParts({ venue: "polymarket", polyPick: source });
+    // Capture primary before Gamma hydrate — resolved.outcomes list order is not stable.
+    const preferredPrimary = persistedPolymarketPrimaryLabel(source);
+    const base = applyPersistedPolymarketPrimary(
+      crossVenueSummaryMarketFromParts({ venue: "polymarket", polyPick: source }),
+      { ...source, firstOutcome: preferredPrimary || source.firstOutcome },
+    );
     const conditionId = String(source.conditionId || source.condition_id || source.venueMarketId || "").trim();
     if (!conditionId) return { market: base, live: false };
     try {
       const resolved = await resolvePolymarketMarket(conditionId, signal);
       if (signal?.aborted || !resolved) return { market: base, live: false };
+      const hydrated = crossVenueSummaryMarketFromParts({
+        venue: "polymarket",
+        polyPick: {
+          ...source,
+          ...resolved,
+          title: resolved.title || source.title || source.question,
+          eventTitle: resolved.subtitle || source.eventTitle,
+          imageUrl: resolved.icon || source.imageUrl || source.icon,
+          // Hint for applyPersistedPolymarketPrimary — do not trust Gamma outcomes[0].
+          ...(preferredPrimary ? { firstOutcome: preferredPrimary } : {}),
+        },
+      });
       return {
-        market: crossVenueSummaryMarketFromParts({
-          venue: "polymarket",
-          polyPick: {
-            ...source,
-            ...resolved,
-            title: resolved.title || source.title || source.question,
-            eventTitle: resolved.subtitle || source.eventTitle,
-            imageUrl: resolved.icon || source.imageUrl || source.icon,
-          },
+        market: applyPersistedPolymarketPrimary(hydrated, {
+          ...source,
+          firstOutcome: preferredPrimary || source.firstOutcome,
+          polyOutcome: preferredPrimary || source.polyOutcome,
         }),
         live: !resolved.closed,
       };
