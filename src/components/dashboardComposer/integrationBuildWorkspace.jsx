@@ -10055,6 +10055,13 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       append: placement.append !== false,
       rewriteId: claimRunSheetId,
     });
+    // Related / markets-pull Place: ask Realtime vs Static for feeds that support live pulls.
+    if (relatedMarketFlow && typeof canvas?.promptRealtimePlace === "function") {
+      canvas.promptRealtimePlace({
+        pageId: placement.pageId || undefined,
+        sheets: placedSheets,
+      });
+    }
     const joinRecord = joinCommitted
       ? {
           target: joinTradesTarget,

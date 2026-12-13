@@ -58,6 +58,8 @@ import { CatalogRichTableView } from "@/components/dashboardComposer/catalogRich
 import { VisualTableView } from "@/components/dashboardComposer/visualTableView";
 import { CrossVenueMarketSummarySheetBody } from "@/components/dashboardComposer/crossVenueMarketSummaryCard";
 import { Switch } from "@/components/ui/switch";
+import { RealtimePlaceDialog } from "@/components/dashboardComposer/RealtimePlaceDialog";
+import { buildRealtimePlaceFeeds } from "@/components/dashboardComposer/realtimePlaceFeeds";
 import { defaultOrderBookCharts, isOrderBookSheet } from "@/components/dashboardComposer/orderBookLadder";
 import { columnKey, describeSheet } from "@/lib/visualizations/datasetDescriptor";
 import { chartSpecsForSheet, isMarketCardSheet, presentationForRunSheet } from "@/lib/visualizations/sheetCharts";
@@ -554,6 +556,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const [realtimeModeByPage, setRealtimeModeByPage] = useState({});
   const realtimeModeRef = useRef(realtimeModeByPage);
   realtimeModeRef.current = realtimeModeByPage;
+  /** Post-Place dialog: which newly placed feeds should go live vs stay static. */
+  const [realtimePlacePrompt, setRealtimePlacePrompt] = useState(null);
   const [leavePrompt, setLeavePrompt] = useState(null);
   const leavePromptRef = useRef(null);
   leavePromptRef.current = leavePrompt;
@@ -1879,6 +1883,50 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     });
   }, [startSheetRealtime]);
 
+  /**
+   * After Place: if any sheets support live pulls, ask Realtime vs Static per feed.
+   * @param {{ pageId?: string, sheets?: object[] }} [opts]
+   */
+  const promptRealtimePlace = useCallback((opts = {}) => {
+    if (readOnly) return;
+    const page = opts.pageId || pageIdRef.current;
+    const feeds = buildRealtimePlaceFeeds(opts.sheets);
+    if (!feeds.length) return;
+    setRealtimePlacePrompt({ pageId: page, feeds });
+  }, [readOnly]);
+
+  const applyRealtimePlace = useCallback(
+    (choices) => {
+      const prompt = realtimePlacePrompt;
+      setRealtimePlacePrompt(null);
+      if (!prompt?.pageId || !choices || typeof choices !== "object") return;
+      const page = prompt.pageId;
+      const liveIds = Object.entries(choices)
+        .filter(([, live]) => live)
+        .map(([id]) => id);
+      const arm = () => {
+        if (liveIds.length) {
+          setRealtimeModeByPage((prev) => (prev[page] ? prev : { ...prev, [page]: true }));
+        }
+        for (const feed of prompt.feeds || []) {
+          const id = feed?.id;
+          if (!id) continue;
+          if (choices[id]) startSheetRealtime(id, page);
+          else stopSheetRealtime(id, page);
+        }
+      };
+      // revealRunSheets may still be flushing setBlocksByPage — arm after paint.
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(arm);
+        });
+      } else {
+        arm();
+      }
+    },
+    [realtimePlacePrompt, startSheetRealtime, stopSheetRealtime],
+  );
+
   const stopRealtimeMode = useCallback((targetPageId) => {
     const page = targetPageId || pageIdRef.current;
     setRealtimeModeByPage((prev) => {
@@ -2229,6 +2277,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       realtimeModeByPage,
       startRealtimeMode,
       stopRealtimeMode,
+      promptRealtimePlace,
       requestTab,
       resolveLeave,
       leavePrompt,
@@ -2278,13 +2327,21 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
     <WorkspaceCanvasContext.Provider value={value}>
       <style>{SHEET_ARRIVE_CSS}</style>
       {children}
+      <RealtimePlaceDialog
+        open={Boolean(realtimePlacePrompt?.feeds?.length)}
+        feeds={realtimePlacePrompt?.feeds || []}
+        onOpenChange={(next) => {
+          if (!next) setRealtimePlacePrompt(null);
+        }}
+        onApply={applyRealtimePlace}
+      />
       {leavePrompt ? (
         <div
           data-realtime-leave-prompt=""
