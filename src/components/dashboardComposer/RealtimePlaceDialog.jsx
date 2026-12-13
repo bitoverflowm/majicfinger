@@ -39,9 +39,20 @@ export function RealtimePlaceDialog({ open, onOpenChange, feeds = [], onApply })
   const title =
     count === 1 ? "This 1 data source has real time feeds" : `These ${count} data sources have real time feeds`;
 
+  const allLive = count > 0 && list.every((f) => liveById[f.id] !== false);
+  const allStatic = count > 0 && list.every((f) => liveById[f.id] === false);
+
   const setAll = (wantLive) => {
     setLiveById(Object.fromEntries(list.map((f) => [f.id, wantLive])));
   };
+
+  const bulkButtonClass = (pressed) =>
+    cn(
+      "inline-flex h-8 items-center rounded-md border px-2.5 text-[12px] font-medium transition-colors",
+      pressed
+        ? "border-[#0d99ff]/40 bg-[#0d99ff]/10 text-[#0d99ff]"
+        : "border-border/70 bg-background text-foreground hover:bg-muted/50",
+    );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -107,15 +118,17 @@ export function RealtimePlaceDialog({ open, onOpenChange, feeds = [], onApply })
         <div className="flex flex-wrap items-center gap-2 border-t border-border/50 px-5 py-2.5">
           <button
             type="button"
+            aria-pressed={allLive}
             onClick={() => setAll(true)}
-            className="inline-flex h-8 items-center rounded-md border border-border/70 px-2.5 text-[12px] font-medium text-foreground hover:bg-muted/50"
+            className={bulkButtonClass(allLive)}
           >
             Turn on real time for all
           </button>
           <button
             type="button"
+            aria-pressed={allStatic}
             onClick={() => setAll(false)}
-            className="inline-flex h-8 items-center rounded-md border border-border/70 px-2.5 text-[12px] font-medium text-foreground hover:bg-muted/50"
+            className={bulkButtonClass(allStatic)}
           >
             Snapshot for all
           </button>
