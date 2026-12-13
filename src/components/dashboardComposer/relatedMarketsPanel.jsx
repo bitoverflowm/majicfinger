@@ -57,29 +57,6 @@ function relatedYesNo(market) {
   return { yes, no };
 }
 
-function isVenueFallbackIcon(src) {
-  return /\/kalshi\.png$|\/landing\/logos\/kalshi|\/polymarket\.png$/i.test(String(src || ""));
-}
-
-/** Real market art only — skip repeated Kalshi/Poly wordmark fallbacks. */
-function RelatedMarketIcon({ market }) {
-  const [broken, setBroken] = useState(false);
-  const src = String(market?.icon || market?.imageUrl || "").trim();
-  if (!src || broken || isVenueFallbackIcon(src)) return null;
-  return (
-    <span className="relative size-8 shrink-0 overflow-hidden rounded-md bg-muted" aria-hidden>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src}
-        alt=""
-        loading="lazy"
-        onError={() => setBroken(true)}
-        className="absolute inset-0 size-full object-cover"
-      />
-    </span>
-  );
-}
-
 function YesNoPrices({ market }) {
   const { yes, no } = relatedYesNo(market);
   if (yes == null && no == null) return null;
@@ -156,7 +133,6 @@ function MarketRow({ market, onSelect, selecting, onDashboard }) {
         )}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <RelatedMarketIcon market={market} />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-start gap-1.5">
               <div className="line-clamp-2 min-w-0 flex-1 text-[12px] font-semibold leading-snug text-foreground">
