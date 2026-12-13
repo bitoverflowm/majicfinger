@@ -111,6 +111,7 @@ import {
 } from "@/components/dashboardComposer/polymarketLiveBuild";
 import { PolymarketLiveBuildSearch } from "@/components/dashboardComposer/polymarketLiveBuildSearch";
 import { RelatedMarketStatsPane } from "@/components/dashboardComposer/relatedMarketStatsPane";
+import { buildRelatedMarketSummarySheet } from "@/components/dashboardComposer/relatedMarketSummarySheet";
 import {
   peekRelatedConnectSeed,
   takeRelatedConnectSeed,
@@ -8721,55 +8722,83 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
           summary: `${streamProvider} · ${streamFeed?.label || tableId} · ${streamPairTitle(symbol)}`,
         });
       }
-    } else if (runMarkets.columns.length && keepParentDataset) {
-      const marketsVenue = liveMarketSearch ? "kalshi" : polymarketLive && (tableId === "getMarkets" || tableId === "getSamplingMarkets") ? "polymarket" : "";
-      const namedMarket =
-        marketsVenue && isGenericMarketsSheetTitle(sheetTitle)
-          ? liveMarketsTitleFromRows(marketsVenue, runMarkets.rows, livePicks[0] || null)
-          : null;
-      const usefulMarketsTitle = namedMarket
-        ? liveMarketsSheetTitle({
-            integrationName: venueLabel,
-            marketTitle: namedMarket.marketTitle,
-            outcome: namedMarket.outcome,
-          })
-        : "";
-      const activityTitle = activitySheetTitle(livePicks[0], runMarkets.rows);
-      const marketsSheetTitle = activityTitle || usefulMarketsTitle || sheetTitle;
-      const singlePickPull =
-        livePicks.length === 1
-          ? {
-              table: tableId || "markets",
-              ticker: livePicks[0].ticker || livePicks[0].slug || "",
-              tokens: livePicks[0].tokenIds || [],
-              ...lifePull(livePicks[0]),
-              ...(namedMarket?.marketTitle ? { marketTitle: namedMarket.marketTitle } : {}),
-              ...(namedMarket?.outcome ? { side: namedMarket.outcome } : {}),
-            }
-          : namedMarket?.marketTitle
+    } else if (
+      keepParentDataset &&
+      (runMarkets.columns.length ||
+        (relatedMarketFlow &&
+          relatedStatsPick &&
+          (liveMarketSearch ||
+            (polymarketLive && (tableId === "getMarkets" || tableId === "getSamplingMarkets")))))
+    ) {
+      // Related / similar-markets: place Markets Terminal stats card, not a Glide markets sheet.
+      let placedRelatedSummary = false;
+      if (
+        relatedMarketFlow &&
+        relatedStatsPick &&
+        (liveMarketSearch ||
+          (polymarketLive && (tableId === "getMarkets" || tableId === "getSamplingMarkets")))
+      ) {
+        const relatedVenue = liveMarketSearch ? "kalshi" : "polymarket";
+        const summarySheet = await buildRelatedMarketSummarySheet({
+          venue: relatedVenue,
+          pick: relatedStatsPick,
+          integrationId,
+        });
+        if (summarySheet) {
+          await stageSheet(summarySheet);
+          placedRelatedSummary = true;
+        }
+      }
+      if (!placedRelatedSummary && runMarkets.columns.length) {
+        const marketsVenue = liveMarketSearch ? "kalshi" : polymarketLive && (tableId === "getMarkets" || tableId === "getSamplingMarkets") ? "polymarket" : "";
+        const namedMarket =
+          marketsVenue && isGenericMarketsSheetTitle(sheetTitle)
+            ? liveMarketsTitleFromRows(marketsVenue, runMarkets.rows, livePicks[0] || null)
+            : null;
+        const usefulMarketsTitle = namedMarket
+          ? liveMarketsSheetTitle({
+              integrationName: venueLabel,
+              marketTitle: namedMarket.marketTitle,
+              outcome: namedMarket.outcome,
+            })
+          : "";
+        const activityTitle = activitySheetTitle(livePicks[0], runMarkets.rows);
+        const marketsSheetTitle = activityTitle || usefulMarketsTitle || sheetTitle;
+        const singlePickPull =
+          livePicks.length === 1
             ? {
                 table: tableId || "markets",
-                marketTitle: namedMarket.marketTitle,
-                ...(namedMarket.outcome ? { side: namedMarket.outcome } : {}),
+                ticker: livePicks[0].ticker || livePicks[0].slug || "",
+                tokens: livePicks[0].tokenIds || [],
+                ...lifePull(livePicks[0]),
+                ...(namedMarket?.marketTitle ? { marketTitle: namedMarket.marketTitle } : {}),
+                ...(namedMarket?.outcome ? { side: namedMarket.outcome } : {}),
               }
-            : undefined;
-      await stageSheet({
-        id: tableId === "trades" ? "run-trades" : tableId && tableId !== "markets" ? `run-${tableId}` : "run-markets",
-        title: marketsSheetTitle,
-        columns: runMarkets.columns,
-        rows: runMarkets.rows,
-        span: "full",
-        table: tableId || "markets",
-        pull: singlePickPull,
-        summary: lockedQuery?.label || describeSearch(),
-        composeRequest: marketsRequest,
-        keepAllRows: true,
-        attributeLines: (liveMarketSearch ? liveAttributeColumns : pull?.columns || []).flatMap((column) => {
-          const summary = attributeSummary(column, attributeFilters);
-          return summary ? [`${column.title} ${summary}`] : [];
-        }),
-        sortLine: sortSummary(liveMarketSearch ? liveAttributeColumns : pull?.columns || [], sortKeys),
-      });
+            : namedMarket?.marketTitle
+              ? {
+                  table: tableId || "markets",
+                  marketTitle: namedMarket.marketTitle,
+                  ...(namedMarket.outcome ? { side: namedMarket.outcome } : {}),
+                }
+              : undefined;
+        await stageSheet({
+          id: tableId === "trades" ? "run-trades" : tableId && tableId !== "markets" ? `run-${tableId}` : "run-markets",
+          title: marketsSheetTitle,
+          columns: runMarkets.columns,
+          rows: runMarkets.rows,
+          span: "full",
+          table: tableId || "markets",
+          pull: singlePickPull,
+          summary: lockedQuery?.label || describeSearch(),
+          composeRequest: marketsRequest,
+          keepAllRows: true,
+          attributeLines: (liveMarketSearch ? liveAttributeColumns : pull?.columns || []).flatMap((column) => {
+            const summary = attributeSummary(column, attributeFilters);
+            return summary ? [`${column.title} ${summary}`] : [];
+          }),
+          sortLine: sortSummary(liveMarketSearch ? liveAttributeColumns : pull?.columns || [], sortKeys),
+        });
+      }
     }
     if (!liveDirect && sampling) {
       const sampledGrid = applyFunctionColumns(
