@@ -537,6 +537,7 @@ function cleanBlock(block) {
     ...(type === "terminal" && block.panel ? { panel: cleanText(block.panel, 60) } : {}),
     ...(type === "terminal" && block.fit ? { fit: true } : {}),
     ...(block.sourceSheetId ? { sourceSheetId: cleanText(block.sourceSheetId, MAX_BLOCK_ID) } : {}),
+    ...(cleanText(block.datasetId, 240) ? { datasetId: cleanText(block.datasetId, 240) } : {}),
     ...(isSavedChartView(block.chartView) ? { chartView: block.chartView } : {}),
     ...(block.vizCustom ? { vizCustom: true } : {}),
     x: num(block.x),

@@ -34,6 +34,7 @@ yarn-error.log*
 
 # legacy Becker upload script output (no longer in repo)
 .tmp-becker-manifest/
+.tmp-pr1a-chart-mount/
 
 # vercel
 .vercel

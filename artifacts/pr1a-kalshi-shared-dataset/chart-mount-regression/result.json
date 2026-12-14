@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "allOk": true,
+  "minuteOk": true,
+  "result": {
+    "all": {
+      "seedFullReads": 1,
+      "churnFullReadsDelta": 0,
+      "appendFullReads": 0,
+      "hubText": "plotted=1672"
+    },
+    "minute": {
+      "bindFullReads": 1,
+      "churnFullReadsDelta": 0,
+      "appendFullReads": 0,
+      "hubText": "plotted=1672"
+    }
+  },
+  "at": "2026-12-14T09:34:04.180Z"
+}
