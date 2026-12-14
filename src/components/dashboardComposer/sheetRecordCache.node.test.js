@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { SAVED_SHEET_ROWS, savedBlocksByPage, savedTables } from "./sheetRecordCache.js";
+import { SAVED_SHEET_ROWS, commitSheetRecords, savedBlocksByPage, savedTables } from "./sheetRecordCache.js";
 
 const trade = (index) => ({
   title: "Will Luiz Inácio Lula da Silva win the 2026 Brazilian presidential election?",
@@ -81,5 +81,34 @@ const sheet = (id, count) => ({
   assert.equal(other.rows.length, 50);
   assert.equal(empty, tables[2]);
 }
+
+await (async () => {
+  // commitSheetRecords must reject (not resolve) when IDB is forced to fail —
+  // Save must not report full success.
+  globalThis.__pr1aForceIdbFail = true;
+  let rejected = null;
+  try {
+    await commitSheetRecords("owner-x", [
+      {
+        pageId: "welcome:tab-a",
+        block: {
+          id: "chart-fail",
+          type: "chart",
+          records: Array.from({ length: 12 }, (_, index) => trade(index)),
+          rowCount: 12,
+          pulledAt: 1,
+          columns: [{ id: "title" }],
+        },
+      },
+    ]);
+  } catch (err) {
+    rejected = err;
+  } finally {
+    globalThis.__pr1aForceIdbFail = false;
+  }
+  assert.ok(rejected, "commitSheetRecords should reject on forced IDB failure");
+  assert.equal(rejected.cacheOk, false);
+  assert.match(String(rejected.message || ""), /IndexedDB|forced/i);
+})();
 
 console.log("sheetRecordCache tests passed");

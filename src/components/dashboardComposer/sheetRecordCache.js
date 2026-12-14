@@ -119,7 +119,7 @@ function openDb() {
   return dbPromise;
 }
 
-async function put(key, value) {
+async function put(key, value, { throwOnError = false } = {}) {
   try {
     const db = await openDb();
     await new Promise((resolve, reject) => {
@@ -128,8 +128,9 @@ async function put(key, value) {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-  } catch {
-    // The saved dashboard still has the leading rows.
+  } catch (err) {
+    // Idle remember path: the saved dashboard still has the leading rows.
+    if (throwOnError) throw err;
   }
 }
 
@@ -156,24 +157,43 @@ const pause = () => new Promise((resolve) => window.setTimeout(resolve, 0));
 
 const chunkKey = (key, index) => `${key}#${index}`;
 
-async function writeRecords(key, block) {
+function idbForceFailRequested() {
+  if (typeof globalThis === "undefined") return false;
+  const flag = globalThis.__pr1aForceIdbFail;
+  if (typeof flag === "function") return Boolean(flag());
+  return Boolean(flag);
+}
+
+async function writeRecords(key, block, { throwOnError = false } = {}) {
+  if (idbForceFailRequested()) {
+    if (throwOnError) {
+      const err = new Error("IndexedDB write forced failure");
+      err.code = "IDB_FORCE_FAIL";
+      throw err;
+    }
+    return;
+  }
   const records = block.records;
   const chunks = Math.ceil(records.length / CHUNK_ROWS);
   // No entry while chunks are mid-write, so a reload never reads half old, half new rows.
-  await put(key, null);
+  await put(key, null, { throwOnError });
   for (let index = 0; index < chunks; index += 1) {
     if (written.get(key) !== records) return;
-    await put(chunkKey(key, index), records.slice(index * CHUNK_ROWS, (index + 1) * CHUNK_ROWS));
+    await put(chunkKey(key, index), records.slice(index * CHUNK_ROWS, (index + 1) * CHUNK_ROWS), { throwOnError });
     await pause();
   }
   if (written.get(key) !== records) return;
-  await put(key, {
-    pulledAt: Number(block.pulledAt) || 0,
-    columns: columnsKey(block.columns),
-    rows: records.length,
-    bytes: records.length * bytesPerRow(records),
-    chunks,
-  });
+  await put(
+    key,
+    {
+      pulledAt: Number(block.pulledAt) || 0,
+      columns: columnsKey(block.columns),
+      rows: records.length,
+      bytes: records.length * bytesPerRow(records),
+      chunks,
+    },
+    { throwOnError },
+  );
 }
 
 async function readRecords(entry, key) {
@@ -221,7 +241,8 @@ export function rememberSheetRecords(owner, trimmed) {
 /**
  * Cancel pending debounced writes and commit full records to IndexedDB now.
  * Resolves when every write for `trimmed` has finished (or been superseded).
- * Save must await this before reporting success.
+ * Rejects when any write fails — Save must not report full success then.
+ * Partial failures reject with `{ partial: true, failed, committed }`.
  *
  * @param {string} owner
  * @param {{ pageId: string, block: object }[]} trimmed
@@ -234,16 +255,29 @@ export function commitSheetRecords(owner, trimmed) {
   for (const { pageId, block } of trimmed) {
     if (!block?.id || !Array.isArray(block.records)) continue;
     const key = cacheKey(owner, pageId, block.id);
-    window.clearTimeout(timers.get(key));
+    if (typeof window !== "undefined") window.clearTimeout(timers.get(key));
     timers.delete(key);
     written.set(key, block.records);
-    const write = writeRecords(key, block).finally(() => {
+    const write = writeRecords(key, block, { throwOnError: true }).finally(() => {
       if (inflight.get(key) === write) inflight.delete(key);
     });
     inflight.set(key, write);
     writes.push(write);
   }
-  return Promise.all(writes).then(() => undefined);
+  if (!writes.length) return Promise.resolve();
+  return Promise.allSettled(writes).then((results) => {
+    const failed = results.filter((r) => r.status === "rejected");
+    const committed = results.length - failed.length;
+    if (!failed.length) return undefined;
+    const err = new Error(
+      failed.length === results.length ? "IndexedDB cache commit failed" : "IndexedDB cache commit partial",
+    );
+    err.partial = failed.length < results.length;
+    err.failed = failed.length;
+    err.committed = committed;
+    err.cacheOk = false;
+    throw err;
+  });
 }
 
 /** Full rows for a sheet/chart the dashboard saved short, when this browser kept them from the same pull. */
