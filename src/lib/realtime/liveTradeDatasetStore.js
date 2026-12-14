@@ -214,9 +214,27 @@ export function savedTradeRowsFromBlock(block) {
 }
 
 /**
- * Register (or re-seed an empty) dataset from saved block state into the
- * **existing** singleton store. Used on reload before chart subscribe.
- * Does not create a second store.
+ * Fold a larger cached history into the **same** dataset by trade_id.
+ * Existing (live) rows always win — cache never overwrites them.
+ * Only missing trade_ids are inserted.
+ *
+ * @param {ReturnType<typeof createLiveTradeDatasetStore>} store
+ * @param {string} datasetId
+ * @param {object[]} cachedRows
+ * @returns {{ added: number, skippedExisting: number, changed: boolean } | null}
+ */
+export function reconcileCachedHistoryIntoDataset(store, datasetId, cachedRows) {
+  const id = String(datasetId || "").trim();
+  if (!id || !store?.getDataset?.(id) || typeof store.reconcileMissingByTradeId !== "function") {
+    return null;
+  }
+  return store.reconcileMissingByTradeId(id, cachedRows);
+}
+
+/**
+ * Register (or reconcile larger cached history into) a dataset from saved block
+ * state into the **existing** singleton store. Used on reload before chart
+ * subscribe / after IndexedDB restore. Does not create a second store.
  *
  * @param {ReturnType<typeof createLiveTradeDatasetStore>} store
  * @param {string} datasetId
@@ -236,8 +254,8 @@ export function hydrateLiveTradeDatasetFromSaved(store, datasetId, block) {
     };
   const existing = store.getDataset?.(id);
   if (existing) {
-    if ((store.selectCount?.(id) || 0) === 0 && rows.length) {
-      store.ensureDataset(id, source, rows);
+    if (rows.length) {
+      reconcileCachedHistoryIntoDataset(store, id, rows);
     }
     return store.getDataset(id);
   }
@@ -430,6 +448,38 @@ export function createLiveTradeDatasetStore() {
       applyBatch(id, seedRows, { seed: true });
     }
     return entry;
+  }
+
+  /**
+   * Insert cached rows whose trade_id is not already present.
+   * Never overwrites an existing (live) row for the same id.
+   * @param {string} datasetId
+   * @param {object[]} cachedRows
+   * @returns {{ added: number, skippedExisting: number, changed: boolean }}
+   */
+  function reconcileMissingByTradeId(datasetId, cachedRows) {
+    const entry = getOrThrow(datasetId);
+    /** @type {object[]} */
+    const missing = [];
+    let skippedExisting = 0;
+    for (const row of Array.isArray(cachedRows) ? cachedRows : []) {
+      const tid = String(row?.trade_id || "").trim();
+      if (!tid) continue;
+      if (entry.byId.has(tid)) {
+        skippedExisting += 1;
+        continue;
+      }
+      missing.push({ ...row, trade_id: tid });
+    }
+    if (!missing.length) {
+      return { added: 0, skippedExisting, changed: false };
+    }
+    const applied = applyBatch(datasetId, missing);
+    return {
+      added: applied.added || missing.length,
+      skippedExisting,
+      changed: Boolean(applied.changed),
+    };
   }
 
   /**
@@ -709,6 +759,7 @@ export function createLiveTradeDatasetStore() {
   return {
     ensureDataset,
     applyBatch,
+    reconcileMissingByTradeId,
     setStatus,
     getDataset,
     getRevision,
@@ -726,6 +777,11 @@ export function createLiveTradeDatasetStore() {
     selectCount: (datasetId) => getDataset(datasetId)?.byId.size ?? 0,
     selectQuantityTotal,
     selectTradeIds,
+    hasTradeId: (datasetId, tradeId) => {
+      const entry = getDataset(datasetId);
+      const tid = String(tradeId || "").trim();
+      return Boolean(entry && tid && entry.byId.has(tid));
+    },
   };
 }
 

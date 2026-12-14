@@ -26,13 +26,20 @@ function leadingRows(records, rows) {
   return slice;
 }
 
+/**
+ * Blocks whose `records` ride the save payload + browser cache path.
+ * Chart-only dashboards (sheet removed) keep trade history on the chart —
+ * they must use the same cap as sheets.
+ */
 function sheetRecords(block) {
-  return block?.type === "sheet" && Array.isArray(block.records) && block.records.length ? block.records : null;
+  if (!Array.isArray(block?.records) || !block.records.length) return null;
+  if (block.type === "sheet" || block.type === "chart") return block.records;
+  return null;
 }
 
 /**
- * Small sheets save whole first. Big ones keep as many leading rows as the budget allows,
- * and `trimmed` lists them so the full rows can stay in this browser.
+ * Small sheets/charts save whole first. Big ones keep as many leading rows as the
+ * budget allows, and `trimmed` lists them so the full rows can stay in this browser.
  */
 export function savedBlocksByPage(blocksByPage) {
   const sized = [];
@@ -183,8 +190,13 @@ async function readRecords(entry, key) {
 
 const written = new Map();
 const timers = new Map();
+/** @type {Map<string, Promise<void>>} */
+const inflight = new Map();
 
-/** Realtime can replace records every tick, so writes wait for the sheet to settle. */
+/**
+ * Realtime can replace records every tick, so idle writes wait for the sheet to settle.
+ * Save path must use `commitSheetRecords` so IndexedDB finishes before success is reported.
+ */
 export function rememberSheetRecords(owner, trimmed) {
   if (!owner) return;
   for (const { pageId, block } of trimmed || []) {
@@ -196,15 +208,48 @@ export function rememberSheetRecords(owner, trimmed) {
       key,
       window.setTimeout(() => {
         timers.delete(key);
-        void writeRecords(key, block);
+        const write = writeRecords(key, block).finally(() => {
+          if (inflight.get(key) === write) inflight.delete(key);
+        });
+        inflight.set(key, write);
+        void write;
       }, 1500),
     );
   }
 }
 
-/** Full rows for a sheet the dashboard saved short, when this browser kept them from the same pull. */
+/**
+ * Cancel pending debounced writes and commit full records to IndexedDB now.
+ * Resolves when every write for `trimmed` has finished (or been superseded).
+ * Save must await this before reporting success.
+ *
+ * @param {string} owner
+ * @param {{ pageId: string, block: object }[]} trimmed
+ * @returns {Promise<void>}
+ */
+export function commitSheetRecords(owner, trimmed) {
+  if (!owner || !trimmed?.length) return Promise.resolve();
+  /** @type {Promise<void>[]} */
+  const writes = [];
+  for (const { pageId, block } of trimmed) {
+    if (!block?.id || !Array.isArray(block.records)) continue;
+    const key = cacheKey(owner, pageId, block.id);
+    window.clearTimeout(timers.get(key));
+    timers.delete(key);
+    written.set(key, block.records);
+    const write = writeRecords(key, block).finally(() => {
+      if (inflight.get(key) === write) inflight.delete(key);
+    });
+    inflight.set(key, write);
+    writes.push(write);
+  }
+  return Promise.all(writes).then(() => undefined);
+}
+
+/** Full rows for a sheet/chart the dashboard saved short, when this browser kept them from the same pull. */
 export async function restoreSheetRecords(owner, pageId, block) {
   if (!owner || !Array.isArray(block?.records)) return null;
+  if (block.type !== "sheet" && block.type !== "chart") return null;
   const key = cacheKey(owner, pageId, block.id);
   const entry = await get(key);
   if (!entry) return null;

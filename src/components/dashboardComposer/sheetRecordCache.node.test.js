@@ -39,6 +39,27 @@ const sheet = (id, count) => ({
 }
 
 {
+  // Chart-only (>10k): same payload cap + browser-cache trim as sheets.
+  const chartOnly = {
+    id: "chart-trades",
+    type: "chart",
+    datasetId: "ds:chart-only",
+    columns: [{ id: "trade_id" }, { id: "yes_price_dollars" }],
+    rowCount: 12050,
+    pulledAt: 42,
+    records: Array.from({ length: 12050 }, (_, index) => trade(index)),
+  };
+  const saved = savedBlocksByPage({ "welcome:tab-a": [chartOnly] });
+  const [savedChart] = saved.blocksByPage["welcome:tab-a"];
+  assert.equal(savedChart.records.length, SAVED_SHEET_ROWS);
+  assert.equal(savedChart.rowCount, 12050);
+  assert.equal(savedChart.type, "chart");
+  assert.deepEqual(saved.trimmed.map((item) => item.block.id), ["chart-trades"]);
+  assert.ok(JSON.stringify(saved.blocksByPage).length < 6 * 1024 * 1024);
+  assert.equal(chartOnly.records.length, 12050);
+}
+
+{
   const pages = { "welcome:tab-a": Array.from({ length: 12 }, (_, index) => sheet(`trades-${index}`, 30000)) };
   const saved = savedBlocksByPage(pages);
   const bytes = JSON.stringify(saved.blocksByPage).length;

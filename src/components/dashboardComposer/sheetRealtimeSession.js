@@ -17,6 +17,26 @@ const LIVE_COMMIT_MS = 1500;
 const LIVE_UI_MS = 250;
 
 /**
+ * Session keys are `${pageId}:${blockId}` and pageId itself may contain colons
+ * (`welcome:welcome`). Never split on the first `:`.
+ */
+function blockIdFromSessionKey(key, pageId) {
+  const k = String(key || "");
+  const page = String(pageId || "");
+  if (page && k.startsWith(`${page}:`)) return k.slice(page.length + 1);
+  const i = k.lastIndexOf(":");
+  return i >= 0 ? k.slice(i + 1) : k;
+}
+
+function pageIdFromSessionKey(key, fallbackPageId) {
+  const k = String(key || "");
+  const page = String(fallbackPageId || "");
+  if (page && k.startsWith(`${page}:`)) return page;
+  const i = k.lastIndexOf(":");
+  return i >= 0 ? k.slice(0, i) : page;
+}
+
+/**
  * Live ticks update this session and are written onto the sheet, so stopping
  * the pull keeps the rows that arrived. Charts read the same cells / dataset.
  *
@@ -210,7 +230,7 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells, options = {}
         const history = liveTradeDatasetStore.getRows(id) || [];
         const revision = liveTradeDatasetStore.getRevision(id) || 0;
         const sheetKeys = consumers.filter((key) => {
-          const blockId = String(key).includes(":") ? String(key).slice(String(key).indexOf(":") + 1) : String(key);
+          const blockId = blockIdFromSessionKey(key, pageRef.current);
           const block = findBlock(blockId);
           return block?.type === "sheet";
         });
@@ -219,13 +239,13 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells, options = {}
           sheetKeys.length > 0
             ? sheetKeys
             : consumers.filter((key) => {
-                const blockId = String(key).includes(":") ? String(key).slice(String(key).indexOf(":") + 1) : String(key);
+                const blockId = blockIdFromSessionKey(key, pageRef.current);
                 const block = findBlock(blockId);
                 return block?.type === "chart";
               });
         for (const key of persistKeys) {
-          const page = String(key).includes(":") ? String(key).slice(0, String(key).indexOf(":")) : pageRef.current;
-          const sheetId = String(key).includes(":") ? String(key).slice(String(key).indexOf(":") + 1) : key;
+          const page = pageIdFromSessionKey(key, pageRef.current);
+          const sheetId = blockIdFromSessionKey(key, page);
           onLiveCellsRef.current?.(page, sheetId, null, history, {
             datasetId: id,
             revision,
@@ -257,9 +277,9 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells, options = {}
   const stopSheetRealtime = useCallback(
     (id) => {
       const raw = String(id || "");
-      const key = raw.includes(":") ? raw : realtimeSessionKey(pageRef.current, id);
+      const key = raw.includes(":") && raw.startsWith(`${pageRef.current}:`) ? raw : realtimeSessionKey(pageRef.current, id);
       // Explicit Live stop on a dataset-backed block stops the dataset poller.
-      const blockId = key.includes(":") ? key.slice(key.indexOf(":") + 1) : key;
+      const blockId = blockIdFromSessionKey(key, pageRef.current);
       const block = findBlock(blockId) || findBlock(id);
       const datasetId =
         String(block?.datasetId || "").trim() ||
@@ -359,7 +379,7 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells, options = {}
             ? transportBlock
             : [...consumers]
                 .map((key) => {
-                  const blockId = key.includes(":") ? key.slice(key.indexOf(":") + 1) : key;
+                  const blockId = blockIdFromSessionKey(key, page);
                   return findBlock(blockId);
                 })
                 .find((block) => block?.type === "sheet") || transportBlock;

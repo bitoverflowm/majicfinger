@@ -90,7 +90,47 @@ test("hydrateLiveTradeDatasetFromSaved uses singleton store only", () => {
   assert.ok(a);
   assert.equal(a, store.getDataset(datasetId));
   assert.equal(b, store.getDataset(datasetId));
-  assert.equal(store.selectCount(datasetId), 5);
+  // Larger cache reconciles missing ids into the same dataset.
+  assert.equal(store.selectCount(datasetId), SAVED.length);
+});
+
+test("reconcile larger cache does not overwrite newer live rows", () => {
+  const store = createLiveTradeDatasetStore();
+  const datasetId = "ds:reload:reconcile";
+  const live = {
+    trade_id: "shared-1",
+    created_time: 1_700_000_099_000,
+    count_fp: 9,
+    yes_price_dollars: 0.62,
+    ticker: "KXRELOAD",
+  };
+  const staleCache = {
+    trade_id: "shared-1",
+    created_time: 1_700_000_001_000,
+    count_fp: 1,
+    yes_price_dollars: 0.4,
+    ticker: "KXRELOAD",
+  };
+  const olderOnly = {
+    trade_id: "old-only",
+    created_time: 1_700_000_000_500,
+    count_fp: 2,
+    yes_price_dollars: 0.41,
+    ticker: "KXRELOAD",
+  };
+  store.ensureDataset(
+    datasetId,
+    { venue: "kalshi", ticker: "KXRELOAD", feedKind: "trades" },
+    [live],
+  );
+  const result = store.reconcileMissingByTradeId(datasetId, [staleCache, olderOnly, live]);
+  assert.equal(result.added, 1);
+  assert.equal(result.skippedExisting, 2);
+  assert.equal(store.selectCount(datasetId), 2);
+  const kept = store.getRows(datasetId).find((r) => r.trade_id === "shared-1");
+  assert.equal(Number(kept.count_fp), 9);
+  assert.equal(Number(kept.yes_price_dollars), 0.62);
+  assert.ok(store.hasTradeId(datasetId, "old-only"));
 });
 
 test("fresh runtime: subscribe without hydrate would throw; bind path does not", () => {

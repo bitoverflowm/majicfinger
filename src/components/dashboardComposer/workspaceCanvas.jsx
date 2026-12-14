@@ -125,6 +125,7 @@ import {
   tuckCalculationSheetsBelow,
 } from "@/lib/workspaceTabDuplicate";
 import {
+  commitSheetRecords,
   estimateBlocksBytes,
   forgetOwnerSheetRecords,
   forgetSheetRecords,
@@ -139,6 +140,7 @@ import {
   hydrateLiveTradeDatasetFromSaved,
   liveTradeDatasetStore,
 } from "@/lib/realtime/liveTradeDatasetStore";
+import { liveTradeDatasetPollers } from "@/lib/realtime/liveTradeDatasetPoller";
 import { resolveLiveSheetRecords } from "@/lib/realtime/liveSheetPersist";
 import { peekKalshiVsPolymarketDuplicateRerun } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 import { isPriceStreamSheet } from "@/lib/priceStreams";
@@ -881,7 +883,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       return result;
     };
     if (!docIdRef.current) {
-      const run = createWorkspaceDashboard(draftFromLive(live), { project: projectIdRef.current })
+      const seeded = settledBlocksByPage(live.blocksByPage);
+      const seededSaved = savedBlocksByPage(seeded);
+      const run = commitSheetRecords(live.owner, seededSaved.trimmed)
+        .then(() => createWorkspaceDashboard(draftFromLive(live), { project: projectIdRef.current }))
         .then((created) => {
           if (!created.ok || !created.data?._id) return { ok: false };
           docIdRef.current = String(created.data._id);
@@ -898,7 +903,6 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     }
     const settled = settledBlocksByPage(live.blocksByPage);
     const saved = savedBlocksByPage(settled);
-    rememberSheetRecords(live.owner, saved.trimmed);
     const base = saveBaseRef.current;
     const result = buildSavePatch(base, {
       meta: metaFromLive(live),
@@ -910,29 +914,32 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       pendingTabs: live.pendingTabs,
       removedTabs: removedTabsRef.current,
     });
-    if (!result.patch) {
-      for (const id of result.removedTabs) removedTabsRef.current.delete(id);
-      return Promise.resolve({ ok: true });
-    }
-    const small = keepalive && JSON.stringify(result.patch).length < 60000;
-    const run = patchWorkspaceDashboard(docIdRef.current, result.patch, { keepalive: small })
-      .then((response) => {
-        if (!response.ok) return { ok: false };
-        if (saveBaseRef.current === base) result.commit();
-        for (const id of result.removedTabs) removedTabsRef.current.delete(id);
-        const dropped = new Set(response.data?.removed_tables || []);
-        if (dropped.size) {
-          for (const id of dropped) {
-            base.tables.delete(id);
-            base.tableSigs.delete(id);
+    // Browser cache must finish before Save reports success (chart-only + sheet).
+    const run = commitSheetRecords(live.owner, saved.trimmed)
+      .then(() => {
+        if (!result.patch) {
+          for (const id of result.removedTabs) removedTabsRef.current.delete(id);
+          return { ok: true };
+        }
+        const small = keepalive && JSON.stringify(result.patch).length < 60000;
+        return patchWorkspaceDashboard(docIdRef.current, result.patch, { keepalive: small }).then((response) => {
+          if (!response.ok) return { ok: false };
+          if (saveBaseRef.current === base) result.commit();
+          for (const id of result.removedTabs) removedTabsRef.current.delete(id);
+          const dropped = new Set(response.data?.removed_tables || []);
+          if (dropped.size) {
+            for (const id of dropped) {
+              base.tables.delete(id);
+              base.tableSigs.delete(id);
+            }
+            setTables((prev) => prev.filter((table) => !dropped.has(table.id)));
           }
-          setTables((prev) => prev.filter((table) => !dropped.has(table.id)));
-        }
-        if (Date.now() - backupAtRef.current > 30000) {
-          backupAtRef.current = Date.now();
-          whenIdle(() => writeLocalDashboard(live.store, draftFromLive(liveRef.current)), 5000);
-        }
-        return { ok: true };
+          if (Date.now() - backupAtRef.current > 30000) {
+            backupAtRef.current = Date.now();
+            whenIdle(() => writeLocalDashboard(live.store, draftFromLive(liveRef.current)), 5000);
+          }
+          return { ok: true };
+        });
       })
       .catch(() => ({ ok: false }))
       .then(finish);
@@ -1007,7 +1014,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           hydrateLiveTradeDatasetFromSaved(liveTradeDatasetStore, datasetId, block);
         }
       }
-      if (block?.type !== "sheet" || !Array.isArray(block.records)) continue;
+      // Sheets and chart-only history blocks restore from IndexedDB when save was capped.
+      if ((block?.type !== "sheet" && block?.type !== "chart") || !Array.isArray(block.records)) continue;
       if (!(Number(block.rowCount) > block.records.length)) continue;
       const mark = `${page}:${block.id}:${block.pulledAt || 0}`;
       if (restoredRef.current.has(mark)) continue;
@@ -1031,6 +1039,210 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       });
     }
   }, [blocksByPage, owner, pageId, ready]);
+
+  // Gated harness for PR1A /dashboard reload e2e (?pr1aReloadTest=1). Not used in production UI.
+  useEffect(() => {
+    if (typeof window === "undefined" || readOnly || !ready) return undefined;
+    let enabled = false;
+    try {
+      enabled = new URLSearchParams(window.location.search).get("pr1aReloadTest") === "1";
+    } catch {
+      enabled = false;
+    }
+    if (!enabled) return undefined;
+    window.__pr1aDashboardTest = {
+      pageId,
+      owner,
+      getBlocks: () => blocksByPageRef.current?.[pageId] || [],
+      getStoreCount: (datasetId) => liveTradeDatasetStore.selectCount(datasetId),
+      getStoreIds: (datasetId) => liveTradeDatasetStore.selectTradeIds(datasetId),
+      hasTradeId: (datasetId, tradeId) => liveTradeDatasetStore.hasTradeId(datasetId, tradeId),
+      getPollerStartCount: (datasetId) => liveTradeDatasetPollers.startCount(datasetId),
+      isPollerRunning: (datasetId) => liveTradeDatasetPollers.isRunning(datasetId),
+      placeKalshiSheetChart(datasetId, records) {
+        const id = String(datasetId || "").trim();
+        const rows = Array.isArray(records) ? records : [];
+        liveTradeDatasetStore.ensureDataset(
+          id,
+          { venue: "kalshi", ticker: "KXDASH10K", feedKind: "trades" },
+          rows,
+        );
+        const sheetId = "pr1a-sheet-10k";
+        const chartId = "pr1a-chart-10k";
+        const pulledAt = Date.now();
+        const columns = [
+          { id: "trade_id" },
+          { id: "created_time" },
+          { id: "count_fp" },
+          { id: "yes_price_dollars" },
+          { id: "ticker" },
+        ];
+        // Full tape on the block so Stop/Save → savedBlocksByPage caps at 10k while IDB keeps all.
+        const sheet = {
+          id: sheetId,
+          type: "sheet",
+          x: 28,
+          y: 120,
+          w: 540,
+          h: 360,
+          title: "Trades · KXDASH10K",
+          integrationId: "kalshiLive",
+          table: "trades",
+          datasetId: id,
+          records: rows,
+          rowCount: rows.length,
+          pulledAt,
+          columns,
+        };
+        const chart = {
+          id: chartId,
+          type: "chart",
+          source: "sheet-chart",
+          sourceSheetId: sheetId,
+          x: 584,
+          y: 120,
+          w: 540,
+          h: 360,
+          title: "Trades · KXDASH10K",
+          integrationId: "kalshiLive",
+          table: "trades",
+          datasetId: id,
+          chartView: "line",
+          records: rows,
+          rowCount: rows.length,
+          pulledAt,
+          columns,
+        };
+        rememberSheetRecords(owner, [{ pageId, block: { ...sheet, records: rows } }]);
+        setBlocksByPage((prev) => ({
+          ...prev,
+          [pageId]: [...(prev[pageId] || []).filter((b) => b.id !== sheetId && b.id !== chartId), sheet, chart],
+        }));
+        return { sheetId, chartId, count: liveTradeDatasetStore.selectCount(id), pulledAt };
+      },
+      startLive(sheetId) {
+        startSheetRealtime(sheetId, pageId);
+      },
+      stopLive(sheetId) {
+        stopSheetRealtime(sheetId);
+      },
+      applyLiveTrade(datasetId, row) {
+        return liveTradeDatasetStore.applyBatch(datasetId, [row]);
+      },
+      /** Chart-only: drop sheet, keep chart with full store snapshot for reload. */
+      removeSheetKeepChart(sheetId, chartId) {
+        const list = blocksByPageRef.current?.[pageId] || [];
+        const chart = list.find((b) => b.id === chartId);
+        const datasetId = String(chart?.datasetId || "").trim();
+        const history = datasetId ? liveTradeDatasetStore.getRows(datasetId) || [] : [];
+        setBlocksByPage((prev) => ({
+          ...prev,
+          [pageId]: (prev[pageId] || [])
+            .filter((b) => b.id !== sheetId)
+            .map((b) =>
+              b.id === chartId
+                ? {
+                    ...b,
+                    records: history,
+                    rowCount: history.length,
+                    pulledAt: Number(b.pulledAt) || Date.now(),
+                    columns: b.columns || [
+                      { id: "trade_id" },
+                      { id: "created_time" },
+                      { id: "count_fp" },
+                      { id: "yes_price_dollars" },
+                      { id: "ticker" },
+                    ],
+                  }
+                : b,
+            ),
+        }));
+        return { count: history.length, datasetId };
+      },
+      /**
+       * Cap payload + commit IndexedDB, then write localStorage.
+       * Resolves only after browser cache commit finishes (no sleep).
+       * Verifies each trimmed block can restore more rows than the capped save.
+       */
+      async flushLocalSave() {
+        const list = blocksByPageRef.current?.[pageId] || [];
+        const saved = savedBlocksByPage({ [pageId]: list });
+        const capped = saved.blocksByPage[pageId] || [];
+        const maxRecords = Math.max(0, ...capped.map((b) => (Array.isArray(b?.records) ? b.records.length : 0)));
+        await commitSheetRecords(owner, saved.trimmed);
+        /** @type {{ id: string, type: string, restored: number, capped: number, rowCount: number }[]} */
+        const cacheVerify = [];
+        for (const { block } of saved.trimmed) {
+          const cappedBlock = capped.find((b) => b.id === block.id) || {
+            ...block,
+            records: Array.isArray(block.records) ? block.records.slice(0, 10000) : [],
+          };
+          const restored = await restoreSheetRecords(owner, pageId, cappedBlock);
+          cacheVerify.push({
+            id: block.id,
+            type: block.type,
+            restored: restored?.length || 0,
+            capped: Array.isArray(cappedBlock.records) ? cappedBlock.records.length : 0,
+            rowCount: Number(cappedBlock.rowCount) || 0,
+          });
+        }
+        if (storageKey) {
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(capped));
+          } catch {
+            /* quota */
+          }
+        }
+        // Keep the local dashboard doc in sync (reload prefers it over per-tab keys).
+        if (store) {
+          try {
+            const previous = readLocalDashboard(store) || {};
+            const tabId = tabIdFromPage(pageId);
+            const nextBlocks = { ...(previous.blocks || {}) };
+            nextBlocks[tabId] = capped;
+            writeLocalDashboard(store, {
+              ...previous,
+              name: previous.name || dashboardName || "Untitled",
+              active_tab_id: previous.active_tab_id || tabId,
+              welcome_removed: previous.welcome_removed,
+              tabs: previous.tabs,
+              blocks: nextBlocks,
+              tables: previous.tables || [],
+              charts: [],
+            });
+          } catch {
+            /* ignore */
+          }
+        }
+        try {
+          window.dispatchEvent(new Event("pagehide"));
+        } catch {
+          /* ignore */
+        }
+        setSaveNonce((n) => n + 1);
+        const cacheOk = cacheVerify.every((v) => v.restored > v.capped && v.restored === v.rowCount);
+        return {
+          ok: true,
+          cacheOk,
+          cacheVerify,
+          trimmedCount: saved.trimmed.length,
+          maxSavedRecords: maxRecords,
+          bounded: maxRecords <= 10000,
+          blockTypes: capped.map((b) => b.type),
+        };
+      },
+      forceSave() {
+        setSaveNonce((n) => n + 1);
+      },
+    };
+    return () => {
+      try {
+        delete window.__pr1aDashboardTest;
+      } catch {
+        /* ignore */
+      }
+    };
+  }, [dashboardName, owner, pageId, readOnly, ready, startSheetRealtime, stopSheetRealtime, storageKey, store]);
 
   useEffect(() => {
     if (!ready) return;
