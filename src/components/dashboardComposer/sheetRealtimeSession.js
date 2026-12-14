@@ -195,10 +195,34 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells, options = {}
       const dsKey = liveTradeDatasetPollers.sessionKey(id);
       for (const key of [...consumers, dsKey]) {
         flushSessionUi(key);
-        if (persist) flushCommit(key);
+        // Drop pending live preview commits — do not flush a 50-row tick onto the block.
+        const pending = pendingCommitRef.current.get(key);
+        if (pending) {
+          window.clearTimeout(pending.timer);
+          pendingCommitRef.current.delete(key);
+        }
       }
       liveTradeDatasetPollers.stopDataset(id);
       liveTradeDatasetStore.setStatus(id, { connection: "stopped", freshness: "held" });
+      if (persist) {
+        // Fresh history snapshot from the store (not the last live preview commit).
+        const history = (liveTradeDatasetStore.getRows(id) || []).slice(0, 10_000);
+        const revision = liveTradeDatasetStore.getRevision(id) || 0;
+        const sheetKeys = consumers.filter((key) => {
+          const blockId = String(key).includes(":") ? String(key).slice(String(key).indexOf(":") + 1) : String(key);
+          const block = findBlock(blockId);
+          return block?.type === "sheet";
+        });
+        for (const key of sheetKeys) {
+          const page = String(key).includes(":") ? String(key).slice(0, String(key).indexOf(":")) : pageRef.current;
+          const sheetId = String(key).includes(":") ? String(key).slice(String(key).indexOf(":") + 1) : key;
+          onLiveCellsRef.current?.(page, sheetId, null, history, {
+            datasetId: id,
+            revision,
+            persistHistory: true,
+          });
+        }
+      }
       datasetConsumersRef.current.delete(id);
       setRealtimeById((current) => {
         const next = { ...current };
@@ -217,7 +241,7 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells, options = {}
         return changed ? next : current;
       });
     },
-    [flushCommit, flushSessionUi],
+    [findBlock, flushSessionUi],
   );
 
   const stopSheetRealtime = useCallback(

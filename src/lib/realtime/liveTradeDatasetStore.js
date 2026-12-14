@@ -93,6 +93,40 @@ function emptyMetrics() {
 }
 
 /**
+ * Conflict rule for duplicate trade_id within one batch:
+ * **last occurrence wins** — later fields override earlier ones for the same id.
+ * (Poll windows often repeat an id; applying both inflated count/qty while the chart
+ * skipped the second via byId.)
+ *
+ * @param {object[]} incoming
+ * @returns {{ batch: object[], collapsed: number }}
+ */
+export function dedupeBatchByTradeId(incoming) {
+  /** @type {Map<string, object>} */
+  const lastById = new Map();
+  let seen = 0;
+  for (const row of Array.isArray(incoming) ? incoming : []) {
+    if (!row || typeof row !== "object") continue;
+    const id = tradeIdOf(row);
+    if (!id) continue;
+    seen += 1;
+    lastById.set(id, { ...row, trade_id: id });
+  }
+  const batch = [...lastById.values()];
+  return { batch, collapsed: Math.max(0, seen - batch.length) };
+}
+
+/** @param {{ segments?: object[][], revision?: number, flatCache?: object[] | null, flatRevision?: number }} entry */
+function flattenSegments(entry) {
+  if (entry.flatRevision === entry.revision && Array.isArray(entry.flatCache)) return entry.flatCache;
+  const segments = Array.isArray(entry.segments) ? entry.segments : [];
+  const flat = segments.length === 0 ? [] : segments.length === 1 ? segments[0] : segments.flat();
+  entry.flatCache = flat;
+  entry.flatRevision = entry.revision;
+  return flat;
+}
+
+/**
  * Stable identity for one Kalshi live trades tape.
  * Scoped by owner/workspace; independent of sheet/chart/tab/block ids.
  *
@@ -280,7 +314,10 @@ export function createLiveTradeDatasetStore() {
    *   id: string,
    *   source: LiveTradeDatasetSource,
    *   revision: number,
-   *   rows: object[],
+   *   segments: object[][],
+   *   flatCache: object[] | null,
+   *   flatRevision: number,
+   *   lastDelta: object | null,
    *   byId: Map<string, object>,
    *   status: { connection: string, freshness: string },
    *   metrics: LiveTradeDatasetMetrics,
@@ -306,6 +343,12 @@ export function createLiveTradeDatasetStore() {
     }
   }
 
+  function headTimeOf(entry) {
+    const seg = entry.segments[0];
+    if (!seg?.length) return -Infinity;
+    return tradeTimeMs(seg[0]);
+  }
+
   /**
    * Seed once from Place / hydrate. Identical re-seeds do not bump revision.
    * @param {string} datasetId
@@ -326,7 +369,10 @@ export function createLiveTradeDatasetStore() {
           query: normalizeQuery(source?.query),
         },
         revision: 0,
-        rows: [],
+        segments: [],
+        flatCache: null,
+        flatRevision: -1,
+        lastDelta: null,
         byId: new Map(),
         status: { connection: "idle", freshness: "unknown" },
         metrics: emptyMetrics(),
@@ -338,7 +384,7 @@ export function createLiveTradeDatasetStore() {
       }
       return entry;
     }
-    if (Array.isArray(seedRows) && seedRows.length && entry.rows.length === 0) {
+    if (Array.isArray(seedRows) && seedRows.length && entry.byId.size === 0) {
       applyBatch(id, seedRows, { seed: true });
     }
     return entry;
@@ -346,7 +392,8 @@ export function createLiveTradeDatasetStore() {
 
   /**
    * Upsert by venue trade_id. Identical batches do not change revision or notify row subscribers.
-   * Prefer O(batch) prepend when every new trade is newer than the current head.
+   * Prefer O(batch) segment prepend when every new trade is newer than the current head
+   * (no copy of the historical tape).
    *
    * @param {string} datasetId
    * @param {object[]} incoming
@@ -371,13 +418,8 @@ export function createLiveTradeDatasetStore() {
       visibleInvalidateTo: -1,
     };
 
-    const batch = [];
-    for (const row of Array.isArray(incoming) ? incoming : []) {
-      if (!row || typeof row !== "object") continue;
-      const id = tradeIdOf(row);
-      if (!id) continue;
-      batch.push({ ...row, trade_id: id });
-    }
+    // Collapse same-id rows inside the batch before any apply work (last wins).
+    const { batch } = dedupeBatchByTradeId(incoming);
     if (!batch.length) {
       entry.metrics.lastApplyMs = Date.now() - started;
       return result;
@@ -399,7 +441,7 @@ export function createLiveTradeDatasetStore() {
       return result;
     }
 
-    const headTime = entry.rows.length ? tradeTimeMs(entry.rows[0]) : -Infinity;
+    const headTime = headTimeOf(entry);
     /** @type {object[]} */
     const brandNew = [];
     /** @type {object[]} */
@@ -425,15 +467,23 @@ export function createLiveTradeDatasetStore() {
       return result;
     }
 
-    // Fast path: only brand-new trades, all newer/equal head → prepend, no history copy/sort.
+    // Fast path: only brand-new trades, all newer/equal head → segment prepend (no history copy).
     if (!updates.length && !needsFullReorder && brandNew.length) {
       brandNew.sort(compareNewestFirst);
       for (const row of brandNew) {
         entry.byId.set(row.trade_id, row);
         entry.metrics.rowsCopied += 1;
       }
-      entry.rows = brandNew.concat(entry.rows);
-      entry.revision += 1;
+      entry.segments.unshift(brandNew);
+      // Keep flatten O(batch) on the prepend path — do not force a full tape rebuild.
+      if (Array.isArray(entry.flatCache) && entry.flatRevision === entry.revision) {
+        entry.flatCache = brandNew.concat(entry.flatCache);
+        entry.revision += 1;
+        entry.flatRevision = entry.revision;
+      } else {
+        entry.flatCache = null;
+        entry.revision += 1;
+      }
       result.changed = true;
       result.revision = entry.revision;
       result.added = brandNew.length;
@@ -441,10 +491,17 @@ export function createLiveTradeDatasetStore() {
       result.deltaRows = brandNew;
       result.reordered = false;
       result.visibleInvalidateFrom = 0;
-      result.visibleInvalidateTo = Math.max(0, brandNew.length); // callers expand to viewport
+      result.visibleInvalidateTo = Math.max(0, brandNew.length);
+      entry.lastDelta = {
+        revision: result.revision,
+        added: result.added,
+        updated: result.updated,
+        reordered: false,
+        addedIds: result.addedIds,
+        deltaRows: result.deltaRows,
+      };
       if (!options.seed) notify(entry, { type: "rows", datasetId: entry.id, ...result });
       entry.metrics.lastApplyMs = Date.now() - started;
-      // No Worker clone on this path.
       entry.metrics.workerPayloadBytes = 0;
       return result;
     }
@@ -466,11 +523,12 @@ export function createLiveTradeDatasetStore() {
       result.addedIds.push(row.trade_id);
       deltaRows.push(row);
     }
-    // Scan existing ids only to assemble the next ordered array (required for late reorder).
     const next = [...entry.byId.values()];
     entry.metrics.rowsScanned += next.length;
     next.sort(compareNewestFirst);
-    entry.rows = next;
+    entry.segments = [next];
+    entry.flatCache = next;
+    entry.flatRevision = entry.revision + 1;
     entry.revision += 1;
     result.changed = true;
     result.revision = entry.revision;
@@ -478,6 +536,14 @@ export function createLiveTradeDatasetStore() {
     result.deltaRows = deltaRows;
     result.visibleInvalidateFrom = 0;
     result.visibleInvalidateTo = Math.max(0, next.length - 1);
+    entry.lastDelta = {
+      revision: result.revision,
+      added: result.added,
+      updated: result.updated,
+      reordered: result.reordered,
+      addedIds: result.addedIds,
+      deltaRows: result.deltaRows,
+    };
     if (!options.seed) notify(entry, { type: "rows", datasetId: entry.id, ...result });
     entry.metrics.lastApplyMs = Date.now() - started;
     entry.metrics.workerPayloadBytes = 0;
@@ -509,9 +575,11 @@ export function createLiveTradeDatasetStore() {
     return getDataset(datasetId)?.revision ?? 0;
   }
 
-  /** Same array reference held by the store — do not clone for React context. */
+  /** Flattened newest-first tape (cached per revision). Segment prepend avoids copying history. */
   function getRows(datasetId) {
-    return getDataset(datasetId)?.rows || null;
+    const entry = getDataset(datasetId);
+    if (!entry) return null;
+    return flattenSegments(entry);
   }
 
   function getStatus(datasetId) {
@@ -524,6 +592,11 @@ export function createLiveTradeDatasetStore() {
 
   function getSource(datasetId) {
     return getDataset(datasetId)?.source || null;
+  }
+
+  /** Last successful apply delta (for grid/chart hot paths). */
+  function getLastDelta(datasetId) {
+    return getDataset(datasetId)?.lastDelta || null;
   }
 
   /**
@@ -558,11 +631,12 @@ export function createLiveTradeDatasetStore() {
     getStatus,
     getMetrics,
     getSource,
+    getLastDelta,
     subscribe,
     clearDataset,
     clearAll,
     listDatasetIds,
-    selectCount: (datasetId) => selectTradeCount(getRows(datasetId) || []),
+    selectCount: (datasetId) => getDataset(datasetId)?.byId.size ?? 0,
     selectQuantityTotal: (datasetId) => selectTradeQuantityTotal(getRows(datasetId) || []),
     selectTradeIds: (datasetId) => selectTradeIds(getRows(datasetId) || []),
   };

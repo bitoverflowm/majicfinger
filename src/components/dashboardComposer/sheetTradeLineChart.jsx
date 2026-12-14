@@ -125,8 +125,9 @@ export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = nul
   const series = useMemo(() => {
     if (datasetId && incrementalRef.current) {
       void incrementalTick;
-      const snap = incrementalRef.current.snapshot();
-      return snap.series.map((item) => ({
+      // Cached plotted series — no O(N) rebuild on prepend ticks.
+      const plotted = incrementalRef.current.getSeries?.() || incrementalRef.current.snapshot().series;
+      return plotted.map((item) => ({
         ...item,
         trades: bucketTrades(item.trades, timeframe),
       }));

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   buildLiveTradeDatasetId,
   createLiveTradeDatasetStore,
+  dedupeBatchByTradeId,
   formatVisibleBand,
   liveTradeDatasetSourceForBlock,
   liveTradeDatasetStore,
@@ -12,6 +13,7 @@ import {
   usesSharedLiveTradeDataset,
   visibleBandDamage,
 } from "@/lib/realtime/liveTradeDatasetStore.js";
+import { createIncrementalTradeLineSeries } from "@/lib/realtime/incrementalTradeLineSeries.js";
 import { layoutRunSheets } from "@/components/dashboardComposer/integrationRunSheets.js";
 import { cellsFromRecords } from "@/lib/realtime/sheetRealtime.js";
 
@@ -381,12 +383,142 @@ test("interaction replay: scroll + select during batches keeps trade selection",
   });
 });
 
+test("in-batch duplicate trade_id: last occurrence wins; sheet+chart counts/qty match", () => {
+  const store = createLiveTradeDatasetStore();
+  const datasetId = "ds:dedupe-batch";
+  store.ensureDataset(datasetId, { venue: "kalshi", ticker: "KX", feedKind: "trades" }, [
+    trade("a", 1_700_000_000_200, 2),
+    trade("b", 1_700_000_000_100, 2),
+  ]);
+  // Same new id twice in one batch with disagreeing qty — last wins (qty 4, not 2+4).
+  const batch = [
+    trade("dup", 1_700_000_000_300, 2, 0.4),
+    trade("dup", 1_700_000_000_300, 4, 0.55),
+  ];
+  const { collapsed } = dedupeBatchByTradeId(batch);
+  assert.equal(collapsed, 1);
+  const result = store.applyBatch(datasetId, batch);
+  assert.equal(result.added, 1);
+  assert.equal(store.selectCount(datasetId), 3);
+  assert.equal(store.selectQuantityTotal(datasetId), 2 + 2 + 4);
+  const ids = store.selectTradeIds(datasetId);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.includes("dup"));
+  const winner = store.getRows(datasetId).find((row) => row.trade_id === "dup");
+  assert.equal(Number(winner.count_fp), 4);
+  assert.equal(Number(winner.yes_price_dollars), 0.55);
+
+  const chart = createIncrementalTradeLineSeries({ title: "Trades", integrationId: "kalshiLive" });
+  chart.rebuildFromRows(store.getRows(datasetId));
+  assert.equal(chart.getTrades().length, store.selectCount(datasetId));
+  assert.equal(selectTradeQuantityTotal(chart.getTrades()), store.selectQuantityTotal(datasetId));
+  assert.equal(new Set(chart.getTrades().map((row) => row.trade_id)).size, 3);
+});
+
+test("hot-path timings: 10 inserts + chart snapshot + grid viewport @ 1k/10k/50k", () => {
+  const columns = [
+    { id: "trade_id", title: "Trade id" },
+    { id: "created_time", title: "Created", type: "number" },
+    { id: "count_fp", title: "Count", type: "number" },
+    { id: "yes_price_dollars", title: "Yes", type: "number" },
+    { id: "no_price_dollars", title: "No", type: "number" },
+    { id: "ticker", title: "Ticker" },
+  ];
+  /** @type {Record<string, object>} */
+  const timings = {};
+  for (const size of [1000, 10_000, 50_000]) {
+    const store = createLiveTradeDatasetStore();
+    const datasetId = `ds:hot:${size}`;
+    store.ensureDataset(datasetId, { venue: "kalshi", ticker: "KX", feedKind: "trades" }, seedRows(size));
+    const chart = createIncrementalTradeLineSeries({ title: "Trades · KX", integrationId: "kalshiLive" });
+    chart.rebuildFromRows(store.getRows(datasetId));
+    const seedSnapRebuilds = chart.getMetrics().snapshotRebuilds;
+
+    const head = store.getRows(datasetId)[0].created_time + 200_000;
+    const ten = Array.from({ length: 10 }, (_, i) => trade(`hot-${size}-${i}`, head + i, 3, 0.52));
+
+    const t0 = performance.now();
+    const applied = store.applyBatch(datasetId, ten);
+    const t1 = performance.now();
+    const rows = store.getRows(datasetId);
+    const t2 = performance.now();
+    chart.applyDelta({
+      revision: applied.revision,
+      changed: applied.changed,
+      reordered: applied.reordered,
+      addedIds: applied.addedIds,
+      deltaRows: applied.deltaRows,
+    });
+    const snap = chart.snapshot();
+    const t3 = performance.now();
+    const band = formatVisibleBand(rows, columns, 0, 23, (value) => (value == null ? "" : String(value)));
+    const damage = visibleBandDamage(columns.length, 0, 23, { prepended: applied.added });
+    const t4 = performance.now();
+    // Simulate scroll+click: format another viewport + selection id lookup via lastDelta.
+    const band2 = formatVisibleBand(rows, columns, 40, 63, (value) => (value == null ? "" : String(value)));
+    const delta = store.getLastDelta(datasetId);
+    const selectedShift = Number(delta?.added) || 0;
+    const t5 = performance.now();
+    const afterTenMetrics = chart.getMetrics();
+    const snapshotRebuildsOnTen = afterTenMetrics.snapshotRebuilds - seedSnapRebuilds;
+
+    // Late trade while "scrolled" (reorder path — full rebuild expected)
+    const late = trade(`late-hot-${size}`, rows.at(-1).created_time + 7, 9, 0.41);
+    const t6 = performance.now();
+    const lateApplied = store.applyBatch(datasetId, [late]);
+    chart.applyDelta({
+      revision: lateApplied.revision,
+      changed: lateApplied.changed,
+      reordered: lateApplied.reordered,
+      addedIds: lateApplied.addedIds,
+      deltaRows: lateApplied.deltaRows,
+      rows: store.getRows(datasetId),
+    });
+    const t7 = performance.now();
+
+    timings[size] = {
+      applyBatchMs: +(t1 - t0).toFixed(3),
+      getRowsMs: +(t2 - t1).toFixed(3),
+      chartDeltaSnapshotMs: +(t3 - t2).toFixed(3),
+      gridViewportMs: +(t4 - t3).toFixed(3),
+      scrollClickMs: +(t5 - t4).toFixed(3),
+      tenInsertsTotalMs: +(t5 - t0).toFixed(3),
+      lateTradeMs: +(t7 - t6).toFixed(3),
+      chart: {
+        fullRebuilds: afterTenMetrics.fullRebuilds,
+        deltaApplies: afterTenMetrics.deltaApplies,
+        snapshotRebuildsOnTen,
+        pointsTouchedOnTen: 10,
+        plottedLength: snap.metrics.plottedLength,
+        seriesLength: snap.metrics.seriesLength,
+        lateFullRebuilds: chart.getMetrics().fullRebuilds - afterTenMetrics.fullRebuilds,
+      },
+      grid: {
+        visibleCells: band.cellsFormatted,
+        damageCells: damage.length,
+        scrollCells: band2.cellsFormatted,
+        selectedShift,
+      },
+      storeCount: store.selectCount(datasetId),
+    };
+    assert.equal(applied.added, 10);
+    assert.equal(applied.reordered, false);
+    assert.equal(snapshotRebuildsOnTen, 0);
+    assert.ok(afterTenMetrics.deltaApplies >= 1);
+    assert.equal(band.cellsFormatted, 144);
+    assert.equal(store.selectCount(datasetId), size + 11);
+  }
+  TRACES.push({ label: "hot-path-timings", timings });
+  console.log(JSON.stringify({ hotPathTimings: timings }, null, 2));
+});
+
 // Emit one before/after summary line for the evidence doc.
 console.log(
   JSON.stringify(
     {
       beforeAfterTraces: TRACES,
-      note: "Chart trade-line still maps full history for series build (scales with N); grid paint is visible-band only. Interaction frames simulate scroll+click during replay (no Worker payload).",
+      conflictWinRule: "last occurrence wins within a batch (dedupeBatchByTradeId)",
+      note: "Chart maintains a bounded plotted series (PLOTTED_TRADE_CAP) without truncating source trades; grid uses lastDelta.addedIds + viewport damage.",
     },
     null,
     2,

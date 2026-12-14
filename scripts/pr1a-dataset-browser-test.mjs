@@ -76,9 +76,10 @@ const INDEX = `<!doctype html>
 <pre id="out">loading…</pre>
 <script type="module">
 import { createLiveTradeDatasetPollerRegistry } from "/src/lib/realtime/liveTradeDatasetPoller.js";
-import { createLiveTradeDatasetStore } from "/src/lib/realtime/liveTradeDatasetStore.js";
+import { createLiveTradeDatasetStore, selectTradeIds, selectTradeQuantityTotal } from "/src/lib/realtime/liveTradeDatasetStore.js";
 import { createIncrementalTradeLineSeries } from "/src/lib/realtime/incrementalTradeLineSeries.js";
 import { formatVisibleBand, visibleBandDamage } from "/src/lib/realtime/liveTradeDatasetStore.js";
+import { resolveLiveSheetRecords } from "/src/lib/realtime/liveSheetPersist.js";
 
 const out = document.getElementById("out");
 const say = (m) => { out.textContent += "\\n" + m; };
@@ -88,7 +89,7 @@ window.runPr1aBrowserTest = async () => {
   const store = createLiveTradeDatasetStore();
   const datasetId = "ds:browser:user:kalshi:trades:KXTEST: -";
   const seed = [];
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 150; i++) {
     seed.push({
       trade_id: "saved-" + i,
       created_time: 1700000000000 + i * 1000,
@@ -187,13 +188,55 @@ window.runPr1aBrowserTest = async () => {
   const band = formatVisibleBand(store.getRows(datasetId), columns, 0, 23, (v) => v == null ? "" : String(v));
   const damage = visibleBandDamage(columns.length, 0, 23, { prepended: 1 });
 
+  // --- Save/reload proof (workspace rules) while still live ---
+  // Seeded history (>120) is what an ordinary save should keep; live ticks must not replace it with 50.
+  let blockRecords = seed.map((row) => ({ ...row }));
+  const liveWhileSave = resolveLiveSheetRecords({
+    existingRecords: blockRecords,
+    incomingRecords: store.getRows(datasetId),
+    datasetId,
+    persistHistory: false,
+  });
+  const recordsAfterLiveSave = liveWhileSave.records === undefined ? blockRecords : liveWhileSave.records;
+  const liveSaveKeptHistory = recordsAfterLiveSave.length === seed.length && recordsAfterLiveSave.length > 120;
+
+  // In-batch duplicate id (last wins) while live.
+  const dupBatch = [
+    { trade_id: "dup-1", created_time: 1700000200000, count_fp: 2, yes_price_dollars: 0.4, ticker: "KXTEST" },
+    { trade_id: "dup-1", created_time: 1700000200000, count_fp: 4, yes_price_dollars: 0.55, ticker: "KXTEST" },
+  ];
+  const beforeDupCount = store.selectCount(datasetId);
+  const beforeDupQty = store.selectQuantityTotal(datasetId);
+  store.applyBatch(datasetId, dupBatch);
+  const afterDupCount = store.selectCount(datasetId);
+  const afterDupQty = store.selectQuantityTotal(datasetId);
+  const dupOk = afterDupCount === beforeDupCount + 1 && afterDupQty === beforeDupQty + 4;
+  const chartAfterDup = chart.getTrades();
+  const sheetChartMatch =
+    chartAfterDup.length === afterDupCount &&
+    selectTradeQuantityTotal(chartAfterDup) === afterDupQty &&
+    new Set(selectTradeIds(store.getRows(datasetId))).size === afterDupCount;
+
+  // Stop → fresh history snapshot → save → reload (new store, no backfill).
   const savedAtStop = store.getRows(datasetId).map((row) => ({ ...row }));
   registry.stopDataset(datasetId);
   store.setStatus(datasetId, { connection: "stopped", freshness: "held" });
+  const stopPersist = resolveLiveSheetRecords({
+    existingRecords: recordsAfterLiveSave,
+    incomingRecords: savedAtStop,
+    datasetId,
+    persistHistory: true,
+  });
+  const persisted = stopPersist.records || [];
+  const stopSaveOk = persisted.length === savedAtStop.length && persisted.length > 120;
 
   // Reload: new store from saved history (no second poller).
   const reloaded = createLiveTradeDatasetStore();
-  reloaded.ensureDataset(datasetId, { venue: "kalshi", ticker: "KXTEST", feedKind: "trades" }, savedAtStop);
+  reloaded.ensureDataset(datasetId, { venue: "kalshi", ticker: "KXTEST", feedKind: "trades" }, persisted);
+  const reloadIdsMatch =
+    selectTradeIds(reloaded.getRows(datasetId)).slice(0, 40).join("|") ===
+    selectTradeIds(persisted).slice(0, 40).join("|");
+  const reloadQtyMatch = reloaded.selectQuantityTotal(datasetId) === selectTradeQuantityTotal(persisted);
 
   const result = {
     placed,
@@ -211,6 +254,16 @@ window.runPr1aBrowserTest = async () => {
     reloadedCount: reloaded.selectCount(datasetId),
     chartMetrics: chart.getMetrics(),
     statusAfterStop: store.getStatus(datasetId),
+    liveSaveKeptHistory,
+    recordsAfterLiveSaveCount: recordsAfterLiveSave.length,
+    dupOk,
+    sheetChartMatch,
+    afterDupCount,
+    afterDupQty,
+    stopSaveOk,
+    persistedCount: persisted.length,
+    reloadIdsMatch,
+    reloadQtyMatch,
   };
   say(JSON.stringify(result, null, 2));
   return result;
@@ -279,6 +332,9 @@ try {
   record("remount does not start second poller", outcome.remount?.reused === true && outcome.remount?.startCount === 1, JSON.stringify(outcome.remount));
   record("stop+reload preserves saved rows", outcome.reloadedCount === outcome.savedAtStopCount && outcome.reloadedCount > 120, `rows=${outcome.reloadedCount}`);
   record("grid visible band bounded", outcome.bandCells === 144 && outcome.damageCells === 144, `band=${outcome.bandCells}`);
+  record("ordinary save while live keeps >120 history", outcome.liveSaveKeptHistory === true && outcome.recordsAfterLiveSaveCount > 120, `records=${outcome.recordsAfterLiveSaveCount}`);
+  record("in-batch dup last-wins + sheet/chart match", outcome.dupOk === true && outcome.sheetChartMatch === true, `count=${outcome.afterDupCount} qty=${outcome.afterDupQty}`);
+  record("Stop→save→reload IDs+qty", outcome.stopSaveOk === true && outcome.reloadIdsMatch === true && outcome.reloadQtyMatch === true && outcome.persistedCount > 120, `persisted=${outcome.persistedCount}`);
 
   fs.mkdirSync(path.join(STORE, "media"), { recursive: true });
   const shot = path.join(STORE, "media", "pr1a-dataset-browser-test.png");

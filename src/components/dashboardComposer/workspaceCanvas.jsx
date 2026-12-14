@@ -132,10 +132,12 @@ import {
   restoreSheetRecords,
   savedBlocksByPage,
   savedTables,
+  SAVED_SHEET_ROWS,
 } from "@/components/dashboardComposer/sheetRecordCache";
 import { useSheetRealtime } from "@/components/dashboardComposer/sheetRealtimeSession";
 import { realtimeSessionKey, realtimeSheetForBlock, realtimeTargetForBlock, sheetAssetIds } from "@/lib/realtime/sheetRealtime";
 import { liveTradeDatasetStore } from "@/lib/realtime/liveTradeDatasetStore";
+import { resolveLiveSheetRecords } from "@/lib/realtime/liveSheetPersist";
 import { peekKalshiVsPolymarketDuplicateRerun } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 import { isPriceStreamSheet } from "@/lib/priceStreams";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -550,15 +552,26 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       : datasetId
         ? Math.max(Number(liveTradeDatasetStore.selectCount(datasetId) || 0), cells ? filledRowCount(cells) : 0)
         : filledRowCount(cells || {});
-    // Live ticks keep a short React preview; stop/hydrate persist leading history for reload
-    // (sheetRecordCache / savedBlocksByPage still apply their own caps).
+    // Live ticks must not clobber saved history with a 50-row preview. Stop/hydrate
+    // pass persistHistory and write a fresh store snapshot (capped by SAVED_SHEET_ROWS).
     const persistHistory = Boolean(meta?.persistHistory);
-    const preview =
-      datasetId && kept ? kept.slice(0, persistHistory ? 10_000 : 50) : kept;
     setBlocksByPage((prev) => {
       const list = prev[targetPageId] || [];
       const current = list.find((block) => block.id === sheetId);
       if (!current || current.type !== "sheet") return prev;
+      const resolved = resolveLiveSheetRecords({
+        existingRecords: current.records,
+        incomingRecords: kept,
+        datasetId,
+        persistHistory,
+        maxHistory: SAVED_SHEET_ROWS,
+      });
+      const nextRecords =
+        resolved.records !== undefined
+          ? resolved.records
+          : !datasetId && kept
+            ? kept
+            : undefined;
       return {
         ...prev,
         [targetPageId]: list.map((block) =>
@@ -567,7 +580,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
                 ...block,
                 ...(cells ? { cells } : datasetId ? { cells: {} } : {}),
                 rowCount,
-                ...(preview ? { records: preview } : {}),
+                ...(nextRecords !== undefined ? { records: nextRecords } : {}),
                 ...(datasetId ? { datasetId } : {}),
               }
             : block,
