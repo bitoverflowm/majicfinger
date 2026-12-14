@@ -2,12 +2,18 @@
  * Chart engine binding keyed by datasetId + timeframe only.
  * Sheet object identity / live revision props must not reseed.
  * Each store revision is applied at most once.
+ *
+ * Bucketed views use one winner rule everywhere: latest by original
+ * timestamp (+ stable trade_id tie-break). See tradeBucketWinner.js.
  */
 
 import {
   createIncrementalTradeLineSeries,
 } from "@/lib/realtime/incrementalTradeLineSeries";
 import { liveTradeDatasetStore } from "@/lib/realtime/liveTradeDatasetStore";
+import {
+  bucketTradesLatestOriginal,
+} from "@/lib/realtime/tradeBucketWinner";
 
 export const TIMEFRAME_BUCKET_MS = {
   all: null,
@@ -16,26 +22,11 @@ export const TIMEFRAME_BUCKET_MS = {
   day: 24 * 60 * 60 * 1000,
 };
 
-function tradeTimeMs(row) {
-  const raw = row?.created_time ?? row?.created_ts ?? row?.ts ?? row?.timestamp ?? row?.observed_at;
-  if (raw == null || raw === "") return null;
-  if (typeof raw === "number" && Number.isFinite(raw)) return raw < 1e12 ? raw * 1000 : raw;
-  const ms = Date.parse(String(raw));
-  return Number.isFinite(ms) ? ms : null;
-}
-
-/** Newest-first bucket list (one point per bucket). */
+/** @deprecated use bucketTradesLatestOriginal — kept name for call sites */
 export function bucketTradesNewestFirst(trades, timeframe) {
   const bucketMs = TIMEFRAME_BUCKET_MS[timeframe];
   if (bucketMs == null) return trades;
-  const buckets = new Map();
-  for (const row of trades) {
-    const t = tradeTimeMs(row);
-    if (t == null) continue;
-    const key = Math.floor(t / bucketMs) * bucketMs;
-    buckets.set(key, { ...row, created_time: key });
-  }
-  return [...buckets.values()].sort((a, b) => (tradeTimeMs(b) || 0) - (tradeTimeMs(a) || 0));
+  return bucketTradesLatestOriginal(trades, bucketMs);
 }
 
 /**
@@ -74,7 +65,7 @@ export function bindLiveTradeChartEngine({
   if (tf === "all" || bucketMs == null) {
     engine.rebuildFromRows(seed, seedRev);
   } else {
-    engine.rebuildBucketed(seed, (side) => bucketTradesNewestFirst(side, tf), seedRev);
+    engine.rebuildBucketed(seed, (side) => bucketTradesLatestOriginal(side, bucketMs), seedRev);
   }
   onUpdate?.();
 

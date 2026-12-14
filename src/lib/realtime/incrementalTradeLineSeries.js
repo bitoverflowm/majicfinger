@@ -10,6 +10,10 @@ import {
   normalizeTradeRowForShadcnLine,
 } from "@/components/dashboardComposer/sheetTradeLineNormalize";
 import { downsampleTimeline } from "@/lib/realtime/downsampleTimeline";
+import {
+  bucketTradesLatestOriginal,
+  mergeBucketLatestOriginal,
+} from "@/lib/realtime/tradeBucketWinner";
 
 /** Max points rendered per outcome side (source tape is not truncated). */
 export const PLOTTED_TRADE_CAP = 2500;
@@ -396,33 +400,13 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
     return snapshot();
   }
 
+  /** Same winner rule as initial load / correction rebuilds. */
   function bucketSideNewestFirst(side, bucketMs) {
-    const buckets = new Map();
-    for (const row of Array.isArray(side) ? side : []) {
-      const t = Number(row?.created_time);
-      if (!Number.isFinite(t)) continue;
-      const key = Math.floor(t / bucketMs) * bucketMs;
-      buckets.set(key, { ...row, created_time: key });
-    }
-    return [...buckets.values()].sort((a, b) => Number(b.created_time) - Number(a.created_time));
+    return bucketTradesLatestOriginal(side, bucketMs);
   }
 
   function mergeBucketNewestFirst(existing, deltaRows, bucketMs) {
-    const buckets = new Map();
-    for (const row of Array.isArray(existing) ? existing : []) {
-      const t = Number(row?.created_time);
-      if (!Number.isFinite(t)) continue;
-      const key = Math.floor(t / bucketMs) * bucketMs;
-      buckets.set(key, { ...row, created_time: key });
-    }
-    for (const row of Array.isArray(deltaRows) ? deltaRows : []) {
-      const t = Number(row?.created_time);
-      if (!Number.isFinite(t)) continue;
-      const key = Math.floor(t / bucketMs) * bucketMs;
-      // Newer trade in the same bucket wins (poll window).
-      buckets.set(key, { ...row, created_time: key });
-    }
-    return [...buckets.values()].sort((a, b) => Number(b.created_time) - Number(a.created_time));
+    return mergeBucketLatestOriginal(existing, deltaRows, bucketMs);
   }
 
   function snapshot() {
