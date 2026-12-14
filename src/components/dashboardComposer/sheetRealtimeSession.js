@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { startSheetRealtimeTransport } from "@/components/dashboardComposer/sheetRealtimeTransport";
 import { realtimeSessionKey, realtimeTargetForBlock } from "@/lib/realtime/sheetRealtime";
 import { closedLifeMessage, sheetLife } from "@/lib/markets/marketLife";
+import { liveTradeDatasetStore, resolveLiveTradeDatasetId } from "@/lib/realtime/liveTradeDatasetStore";
 
 /** Persist live tape onto canvas blocks at most this often (UI reads session.liveRecords). */
 const LIVE_COMMIT_MS = 1500;
@@ -12,13 +13,21 @@ const LIVE_UI_MS = 250;
 
 /**
  * Live ticks update this session and are written onto the sheet, so stopping
- * the pull keeps the rows that arrived. Charts read the same cells.
+ * the pull keeps the rows that arrived. Charts read the same cells / dataset.
  *
  * High-frequency trade WS ticks coalesce `realtimeById` updates (~250ms) and
  * debounce writing full history into `blocksByPage` (~1.5s) — otherwise every
  * fill rewrites the canvas context, triggers autosave, and makes Design mode unusable.
+ *
+ * Kalshi shared-dataset path: session carries datasetId + revision only; sheet/chart
+ * read rows from liveTradeDatasetStore instead of cloning the tape into React context.
+ *
+ * @param {Record<string, object[]>} blocksByPage
+ * @param {string} pageId
+ * @param {(page: string, sheetId: string, cells: object | null, records: object[] | null, meta?: object) => void} onLiveCells
+ * @param {{ ownerScope?: string }} [options]
  */
-export function useSheetRealtime(blocksByPage, pageId, onLiveCells) {
+export function useSheetRealtime(blocksByPage, pageId, onLiveCells, options = {}) {
   const [realtimeById, setRealtimeById] = useState({});
   const stopsRef = useRef(new Map());
   const pagesRef = useRef(blocksByPage);
@@ -27,17 +36,22 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells) {
   pageRef.current = pageId;
   const onLiveCellsRef = useRef(onLiveCells);
   onLiveCellsRef.current = onLiveCells;
-  /** @type {React.MutableRefObject<Map<string, { timer: number, page: string, sheetId: string, cells: object, records: object[] | null }>>} */
+  /** @type {React.MutableRefObject<Map<string, { timer: number, page: string, sheetId: string, cells: object | null, records: object[] | null, datasetId?: string, revision?: number }>>} */
   const pendingCommitRef = useRef(new Map());
   /** @type {React.MutableRefObject<Map<string, { timer: number, patch: Record<string, unknown> }>>} */
   const pendingUiRef = useRef(new Map());
+  const ownerScopeRef = useRef(String(options.ownerScope || "local"));
+  ownerScopeRef.current = String(options.ownerScope || "local");
 
   const flushCommit = useCallback((key) => {
     const pending = pendingCommitRef.current.get(key);
     if (!pending) return;
     window.clearTimeout(pending.timer);
     pendingCommitRef.current.delete(key);
-    onLiveCellsRef.current?.(pending.page, pending.sheetId, pending.cells, pending.records);
+    onLiveCellsRef.current?.(pending.page, pending.sheetId, pending.cells, pending.records, {
+      datasetId: pending.datasetId,
+      revision: pending.revision,
+    });
   }, []);
 
   const flushSessionUi = useCallback((key) => {
@@ -54,12 +68,14 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells) {
   }, []);
 
   const scheduleCommit = useCallback(
-    (page, sheetId, cells, records) => {
+    (page, sheetId, cells, records, meta = {}) => {
       const key = realtimeSessionKey(page, sheetId);
       const existing = pendingCommitRef.current.get(key);
       if (existing) {
         existing.cells = cells;
         existing.records = records;
+        if (meta.datasetId) existing.datasetId = meta.datasetId;
+        if (meta.revision != null) existing.revision = meta.revision;
         return;
       }
       const entry = {
@@ -67,6 +83,8 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells) {
         sheetId,
         cells,
         records: records ?? null,
+        datasetId: meta.datasetId,
+        revision: meta.revision,
         timer: 0,
       };
       entry.timer = window.setTimeout(() => flushCommit(key), LIVE_COMMIT_MS);
@@ -156,13 +174,29 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells) {
         }));
         return;
       }
+      const datasetId = resolveLiveTradeDatasetId(sheet, ownerScopeRef.current);
       setRealtimeById((current) => ({
         ...current,
-        [key]: { running: true, status: "Starting", liveCells: null, closesAt: life?.closeMs || null, closed: false, notice: "" },
+        [key]: {
+          running: true,
+          status: "Starting",
+          liveCells: null,
+          closesAt: life?.closeMs || null,
+          closed: false,
+          notice: "",
+          ...(datasetId
+            ? {
+                datasetId,
+                datasetRevision: liveTradeDatasetStore.getRevision(datasetId) || 0,
+              }
+            : {}),
+        },
       }));
       let watch = 0;
       let committedRecords = null;
+      let boundDatasetId = datasetId;
       const handle = startSheetRealtimeTransport(sheet, def, {
+        ownerScope: ownerScopeRef.current,
         onStatus(status) {
           setRealtimeById((current) => {
             const session = current[key];
@@ -171,14 +205,38 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells) {
           });
         },
         onCells(liveCells) {
-          // Session UI coalesced; block persistence debounced (see scheduleCommit).
+          // Legacy path: Session UI coalesced; block persistence debounced.
           scheduleCommit(page, sheet.id, liveCells, committedRecords);
           scheduleSessionUi(key, { liveCells });
         },
         onRecords(liveRecords, options) {
           // Feeds that collect rows write them onto the sheet, so stopping keeps every row.
           if (options?.commit) committedRecords = liveRecords;
+          if (options?.datasetId) {
+            // Shared dataset path: do not clone the full tape into React context.
+            boundDatasetId = options.datasetId;
+            scheduleCommit(page, sheet.id, null, liveRecords, {
+              datasetId: options.datasetId,
+              revision: options.revision,
+            });
+            scheduleSessionUi(key, {
+              datasetId: options.datasetId,
+              datasetRevision: options.revision,
+              // Keep a null liveRecords so consumers know to read the store.
+              liveRecords: null,
+            });
+            return;
+          }
           scheduleSessionUi(key, { liveRecords });
+        },
+        onDataset(event) {
+          if (!event?.datasetId) return;
+          boundDatasetId = event.datasetId;
+          // Always publish revision so sheet + chart report the same number; skip row work when unchanged.
+          scheduleSessionUi(key, {
+            datasetId: event.datasetId,
+            datasetRevision: event.revision,
+          });
         },
         onFatal(status) {
           flushSessionUi(key);
@@ -187,7 +245,17 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells) {
           stopsRef.current.delete(key);
           setRealtimeById((current) => ({
             ...current,
-            [key]: { running: false, status, liveCells: current[key]?.liveCells || null },
+            [key]: {
+              running: false,
+              status,
+              liveCells: current[key]?.liveCells || null,
+              ...(boundDatasetId
+                ? {
+                    datasetId: boundDatasetId,
+                    datasetRevision: liveTradeDatasetStore.getRevision(boundDatasetId) || current[key]?.datasetRevision || 0,
+                  }
+                : {}),
+            },
           }));
         },
       });
@@ -211,6 +279,12 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells) {
               status: "Market closed",
               liveCells: current[key]?.liveCells || null,
               closesAt: life.closeMs,
+              ...(boundDatasetId
+                ? {
+                    datasetId: boundDatasetId,
+                    datasetRevision: liveTradeDatasetStore.getRevision(boundDatasetId) || current[key]?.datasetRevision || 0,
+                  }
+                : {}),
             },
           }));
         }, 15000);

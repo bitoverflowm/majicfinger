@@ -43,6 +43,7 @@ import {
   shouldUseSheetFormulaDisplay,
 } from "@/lib/sheetFormulaRuntime/client";
 import { realtimeTargetForBlock } from "@/lib/realtime/sheetRealtime";
+import { liveTradeDatasetStore, visibleBandDamage } from "@/lib/realtime/liveTradeDatasetStore";
 import { cn } from "@/lib/utils";
 
 const ROW_COUNT = 24;
@@ -170,11 +171,26 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const cells = block?.cells;
   // Type-to-edit + `=` are shared Glide sheet primitives — not Calculation-role-only.
   const formulasEnabled = !readOnly;
+  const datasetId = String(block?.datasetId || "").trim();
+  const datasetRevision =
+    Number(block?.datasetRevision) ||
+    (datasetId ? liveTradeDatasetStore.getRevision(datasetId) : 0) ||
+    0;
+  /** @type {import("react").MutableRefObject<{ x: number, y: number, width: number, height: number }>} */
+  const visibleRegionRef = useRef({ x: 0, y: 0, width: 12, height: 24 });
+  /** Selected trade stays pinned by id across newest-first prepends. */
+  const selectedTradeIdRef = useRef("");
 
   useEffect(() => {
     setFormulaBarOpen(isCalculationSheet(block));
   }, [block?.id, block?.role]);
-  const records = !Array.isArray(block?.records) || !block.records.length ? null : block.records;
+  const storeRows = datasetId ? liveTradeDatasetStore.getRows(datasetId) : null;
+  const records =
+    Array.isArray(storeRows) && storeRows.length
+      ? storeRows
+      : !Array.isArray(block?.records) || !block.records.length
+        ? null
+        : block.records;
   const storedSheet = useReadyTradeSheet(block?.id);
   const fullSheet = usesHistoricalTradeSheet(block) ? storedSheet : null;
   const rows = fullSheet
@@ -651,8 +667,8 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const lengthRef = useRef(0);
   const [freshKeys, setFreshKeys] = useState(() => new Set());
   const [freshLevel, setFreshLevel] = useState(0);
-  /** Prepend shifts every row index — Glide caches by position, so damage a head window. */
-  const [damageHead, setDamageHead] = useState(0);
+  /** Prepend shifts visible coordinates — invalidate the visible band, not a fixed 10-cell patch. */
+  const [damageBand, setDamageBand] = useState(0);
 
   useEffect(() => {
     if (!records?.length) {
@@ -677,10 +693,10 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       if (!prior.has(key)) arrived.push(key);
     }
     seenKeysRef.current = nextKeys;
-    if (headChanged || grew) setDamageHead((n) => n + 1);
+    if (headChanged || grew) setDamageBand((n) => n + 1);
     if (!arrived.length) return;
     setFreshKeys(new Set(arrived));
-  }, [records]);
+  }, [records, datasetRevision]);
 
   useEffect(() => {
     if (!freshKeys.size) {
@@ -706,15 +722,21 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     const editor = editorRef.current;
     if (!editor || typeof editor.updateCells !== "function") return;
     if (!records?.length) return;
-    if (!freshKeys.size && freshLevel === 0 && !damageHead) return;
+    if (!freshKeys.size && freshLevel === 0 && !damageBand) return;
     /** @type {Array<[number, number]>} */
-    const damageCells = [];
+    let damageCells = [];
     const damageRows = new Set();
-    // Live prepend (Poly WS / Kalshi newest-first) shifts indices — refresh the visible head.
-    if (damageHead) {
-      for (let row = 0; row < Math.min(records.length, 120); row += 1) damageRows.add(row);
+    const region = visibleRegionRef.current;
+    const rowStart = Math.max(0, region.y || 0);
+    const rowEnd = Math.max(rowStart, rowStart + Math.max(1, region.height || 24) - 1);
+    // Newest-first prepend changes which trades occupy every visible row.
+    if (damageBand) {
+      damageCells = visibleBandDamage(columns.length, rowStart, Math.min(rowEnd, records.length - 1), {
+        prepended: 1,
+      });
     }
     records.forEach((record, row) => {
+      if (row < rowStart || row > rowEnd) return;
       if (freshKeys.has(recordRowKey(record, row))) damageRows.add(row);
     });
     for (const row of damageRows) {
@@ -726,7 +748,29 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     } catch {
       /* Grid tore down mid-flash; ignore. */
     }
-  }, [columns.length, damageHead, freshKeys, freshLevel, records]);
+  }, [columns.length, damageBand, freshKeys, freshLevel, records, datasetRevision]);
+
+  // Keep the selected trade anchored by trade_id when the tape prepends.
+  useEffect(() => {
+    const tradeId = String(selectedTradeIdRef.current || "").trim();
+    if (!tradeId || !records?.length) return;
+    const index = records.findIndex((row) => String(row?.trade_id || "").trim() === tradeId);
+    if (index < 0) return;
+    setGridSelection((prev) => {
+      const currentRow = prev?.current?.cell?.[1];
+      if (currentRow === index) return prev;
+      const width = Math.max(1, columns.length);
+      return {
+        current: {
+          cell: [prev?.current?.cell?.[0] ?? 0, index],
+          range: { x: 0, y: index, width, height: 1 },
+          rangeStack: [],
+        },
+        columns: CompactSelection.empty(),
+        rows: CompactSelection.fromSingleSelection(index),
+      };
+    });
+  }, [columns.length, datasetRevision, records]);
 
   useEffect(() => {
     const el = frameRef.current;
@@ -1224,6 +1268,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       cells,
       columns,
       dark,
+      datasetRevision,
       formulaDisplayCutover,
       formulaDisplayTick,
       freshKeys,
@@ -1398,6 +1443,10 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const onGridSelectionChange = useCallback(
     (selection) => {
       setGridSelection(selection);
+      const row = selection?.current?.cell?.[1];
+      if (Number.isInteger(row) && records?.[row]) {
+        selectedTradeIdRef.current = String(records[row].trade_id || "").trim();
+      }
       if (pickActive || foreignPick) {
         const selectedCols = selection?.columns;
         if (selectedCols && typeof selectedCols.length === "number" && selectedCols.length > 0) {
@@ -1408,8 +1457,8 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
             }
           }
         } else if (selection?.current?.cell) {
-          const [col, row] = selection.current.cell;
-          if (Number.isInteger(col) && Number.isInteger(row)) applyEquationPick(col, row);
+          const [col, pickedRow] = selection.current.cell;
+          if (Number.isInteger(col) && Number.isInteger(pickedRow)) applyEquationPick(col, pickedRow);
         }
       }
       // Selecting a cell must not leave keystrokes on the formula bar.
@@ -1417,8 +1466,18 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         focusGrid();
       }
     },
-    [applyEquationPick, columns.length, focusGrid, foreignPick, formulaBarFocused, pickActive],
+    [applyEquationPick, columns.length, focusGrid, foreignPick, formulaBarFocused, pickActive, records],
   );
+
+  const onVisibleRegionChanged = useCallback((range) => {
+    if (!range) return;
+    visibleRegionRef.current = {
+      x: Number(range.x) || 0,
+      y: Number(range.y) || 0,
+      width: Math.max(1, Number(range.width) || 1),
+      height: Math.max(1, Number(range.height) || 1),
+    };
+  }, []);
 
   const onGridKeyDown = useCallback(
     (event) => {
@@ -1757,6 +1816,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
             minColumnWidth={64}
             maxColumnWidth={1600}
             onColumnResize={onColumnResize}
+            onVisibleRegionChanged={onVisibleRegionChanged}
             rowMarkers="number"
             headerHeight={32}
             rowHeight={28}

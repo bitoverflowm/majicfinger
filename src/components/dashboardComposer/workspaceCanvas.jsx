@@ -135,6 +135,7 @@ import {
 } from "@/components/dashboardComposer/sheetRecordCache";
 import { useSheetRealtime } from "@/components/dashboardComposer/sheetRealtimeSession";
 import { realtimeSessionKey, realtimeSheetForBlock, realtimeTargetForBlock, sheetAssetIds } from "@/lib/realtime/sheetRealtime";
+import { liveTradeDatasetStore } from "@/lib/realtime/liveTradeDatasetStore";
 import { peekKalshiVsPolymarketDuplicateRerun } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 import { isPriceStreamSheet } from "@/lib/priceStreams";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -538,21 +539,43 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   ctxRef.current = ctx;
   const blocksByPageRef = useRef(blocksByPage);
   blocksByPageRef.current = blocksByPage;
-  const commitLiveCells = useCallback((targetPageId, sheetId, cells, records) => {
-    if (!targetPageId || !sheetId || !cells) return;
+  const commitLiveCells = useCallback((targetPageId, sheetId, cells, records, meta = {}) => {
+    if (!targetPageId || !sheetId) return;
     const kept = Array.isArray(records) ? records : null;
-    const rowCount = kept ? Math.max(kept.length, filledRowCount(cells)) : filledRowCount(cells);
+    const datasetId = String(meta?.datasetId || "").trim();
+    // Shared dataset path may commit without a full cells map — store owns the live tape.
+    if (!cells && !kept && !datasetId) return;
+    const rowCount = kept
+      ? Math.max(kept.length, cells ? filledRowCount(cells) : 0)
+      : datasetId
+        ? Math.max(Number(liveTradeDatasetStore.selectCount(datasetId) || 0), cells ? filledRowCount(cells) : 0)
+        : filledRowCount(cells || {});
+    // Compatibility preview only — do not clone the full shared tape into React context.
+    const preview = datasetId && kept ? kept.slice(0, 50) : kept;
     setBlocksByPage((prev) => {
       const list = prev[targetPageId] || [];
       const current = list.find((block) => block.id === sheetId);
       if (!current || current.type !== "sheet") return prev;
       return {
         ...prev,
-        [targetPageId]: list.map((block) => (block.id === sheetId ? { ...block, cells, rowCount, ...(kept ? { records: kept } : {}) } : block)),
+        [targetPageId]: list.map((block) =>
+          block.id === sheetId
+            ? {
+                ...block,
+                ...(cells ? { cells } : datasetId ? { cells: {} } : {}),
+                rowCount,
+                ...(preview ? { records: preview } : {}),
+                ...(datasetId ? { datasetId } : {}),
+              }
+            : block,
+        ),
       };
     });
   }, []);
-  const { realtimeById, startSheetRealtime, stopSheetRealtime, stopPageRealtime } = useSheetRealtime(blocksByPage, pageId, commitLiveCells);
+  const ownerScope = user?.userId || signedInRef.current || "local";
+  const { realtimeById, startSheetRealtime, stopSheetRealtime, stopPageRealtime } = useSheetRealtime(blocksByPage, pageId, commitLiveCells, {
+    ownerScope,
+  });
   const [realtimeModeByPage, setRealtimeModeByPage] = useState({});
   const realtimeModeRef = useRef(realtimeModeByPage);
   realtimeModeRef.current = realtimeModeByPage;
@@ -1090,7 +1113,13 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         const existing = prev[targetId] || [];
         const layoutKept = existing.filter((block) => !sheetLooksLikeFunctionOrCalculation(block));
         const originY = layoutKept.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), 88);
-        const placed = assignUniqueIds(layoutRunSheets(incoming, { originY: layoutKept.length ? originY : 88 }), layoutKept);
+        const placed = assignUniqueIds(
+          layoutRunSheets(incoming, {
+            originY: layoutKept.length ? originY : 88,
+            ownerScope: user?.userId || signedInRef.current || "local",
+          }),
+          layoutKept,
+        );
         placedSheetIdRef.current = placed[0]?.id || "";
         return { ...prev, [targetId]: tuckCalculationSheetsBelow([...layoutKept, ...placed]) };
       });
@@ -1151,6 +1180,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       const layout = options.layout && typeof options.layout === "object" ? options.layout : {};
       const placed = layoutRunSheets(incoming, {
         originY: layoutKept.length ? originY : 88,
+        ownerScope: user?.userId || signedInRef.current || "local",
         ...(Number.isFinite(layout.halfW) ? { halfW: layout.halfW } : {}),
         ...(Number.isFinite(layout.halfH) ? { halfH: layout.halfH } : {}),
         ...(Number.isFinite(layout.fullH) ? { fullH: layout.fullH } : {}),
@@ -1172,6 +1202,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
               type: "chart",
               source: "sheet-chart",
               sourceSheetId: block.id,
+              ...(block.datasetId ? { datasetId: block.datasetId } : {}),
               ...(spec.chartView ? { chartView: spec.chartView } : {}),
               title: spec.title,
               w: spec.w || 540,
@@ -1725,6 +1756,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           type: "chart",
           source: "sheet-chart",
           sourceSheetId: current.id,
+          ...(current.datasetId ? { datasetId: current.datasetId } : {}),
           ...(spec.chartView ? { chartView: spec.chartView } : {}),
           x: current.x,
           y: (current.y || 0) + index,
@@ -1782,6 +1814,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           type: "chart",
           source: "sheet-chart",
           sourceSheetId: sheet.id,
+          ...(sheet.datasetId ? { datasetId: sheet.datasetId } : {}),
           ...(spec.chartView ? { chartView: spec.chartView } : {}),
           w: spec.w || 540,
           h: spec.h || 360,
@@ -2137,7 +2170,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
                 keepAllRows: true,
                 span: "half",
               }],
-              { originY },
+              { originY, ownerScope: user?.userId || signedInRef.current || "local" },
             );
             return { ...prev, [page]: [...list, ...placed] };
           }
@@ -2501,7 +2534,14 @@ function liveSession(canvas, blockId) {
  * signature prop, memo skips and trade-line charts freeze even as alerts fire.
  */
 function liveFeedSignature(session) {
-  if (!session?.running) return "";
+  if (!session) return "";
+  if (session.datasetId) {
+    const revision = Number(session.datasetRevision) || liveTradeDatasetStore.getRevision(session.datasetId) || 0;
+    // Prefer dataset revision so sheet + chart stay aligned without cloning the tape into context.
+    if (!session.running && !revision) return "";
+    return `d:${session.datasetId}:${revision}:${session.status || ""}`;
+  }
+  if (!session.running) return "";
   const records = session.liveRecords;
   if (Array.isArray(records) && records.length) {
     const head = records[0] || {};
@@ -2545,6 +2585,19 @@ function MarketLifeBar({ sheet, session, enabled }) {
 }
 
 function liveBlock(block, canvas) {
+  const datasetId = String(block?.datasetId || "").trim();
+  if (datasetId) {
+    const rows = liveTradeDatasetStore.getRows(datasetId);
+    if (Array.isArray(rows) && rows.length) {
+      return {
+        ...block,
+        datasetId,
+        datasetRevision: liveTradeDatasetStore.getRevision(datasetId),
+        records: rows,
+        cells: null,
+      };
+    }
+  }
   const session = liveSession(canvas, block?.id);
   if (Array.isArray(session?.liveRecords) && session.liveRecords.length) {
     return { ...block, records: session.liveRecords };
@@ -2902,10 +2955,36 @@ const BlockContent = memo(BlockBody);
 const PanelContent = memo(TerminalPanelBody);
 
 function chartViewForBlock(block, canvas) {
+  const datasetId = String(block.datasetId || "").trim();
   const source = block.sourceSheetId ? (canvas?.blocks || []).find((item) => item.id === block.sourceSheetId) : null;
-  const sourceSession = source ? liveSession(canvas, source.id) : null;
-  // Keep the full live sheet on the chart. Truncating to the latest 80 rows on play
-  // rebucketed trades into a different geometry even when the poll later merges history.
+  const sourceSession = source
+    ? liveSession(canvas, source.id)
+    : datasetId
+      ? Object.values(canvas?.realtimeById || {}).find((session) => session?.datasetId === datasetId) || null
+      : null;
+  // New path: chart binds the shared dataset directly — works even if the source sheet UI is gone.
+  if (datasetId) {
+    const rows = liveTradeDatasetStore.getRows(datasetId);
+    if (Array.isArray(rows) && rows.length) {
+      const meta = source?.type === "sheet" ? source : block;
+      return {
+        source,
+        sourceSession,
+        chartSheet: {
+          ...meta,
+          type: "sheet",
+          datasetId,
+          datasetRevision: liveTradeDatasetStore.getRevision(datasetId),
+          columns: Array.isArray(source?.columns) ? source.columns : Array.isArray(block.columns) ? block.columns : meta.columns,
+          records: rows,
+          cells: null,
+          table: source?.table || meta.table || "trades",
+          title: source?.title || block.title || meta.title,
+        },
+      };
+    }
+  }
+  // Legacy fallback: sourceSheetId → liveBlock(source).
   const sourceView = source?.type === "sheet" ? liveBlock(source, canvas) : null;
   return { source, sourceSession, chartSheet: sourceView };
 }
@@ -2924,7 +3003,9 @@ function ChartCanvas({ block, onChange, booting, chartSheet, sourceSession }) {
     [block.h, onChange],
   );
   if (booting) return <ChartSkeleton />;
-  if (!block.sourceSheetId) return <div className="min-h-16 flex-1 rounded-lg bg-muted/40" />;
+  // datasetId alone is enough on the shared-store path; sourceSheetId remains the nav/legacy link.
+  if (!block.sourceSheetId && !block.datasetId) return <div className="min-h-16 flex-1 rounded-lg bg-muted/40" />;
+  if (!chartSheet) return <div className="min-h-16 flex-1 rounded-lg bg-muted/40" />;
   return (
     <SheetBlockChart
       sheet={chartSheet}
@@ -3210,7 +3291,18 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
   const changeContent = useCallback((patch) => onChangeRef.current(patch), []);
   const fitContent = useCallback((h) => canvasRef.current?.fitBlock?.(blockRef.current.id, h), []);
   const liveSourceId = block.type === "chart" ? block.sourceSheetId : block.id;
-  const liveSig = liveFeedSignature(liveSession(canvas, liveSourceId));
+  const liveSig = (() => {
+    const bySource = liveSession(canvas, liveSourceId);
+    if (bySource) return liveFeedSignature(bySource);
+    const datasetId = String(block.datasetId || "").trim();
+    if (!datasetId) return "";
+    const byDataset =
+      Object.values(canvas?.realtimeById || {}).find((session) => session?.datasetId === datasetId) || null;
+    if (byDataset) return liveFeedSignature(byDataset);
+    // Chart-alone: still bust memo when the shared store revision advances.
+    const revision = liveTradeDatasetStore.getRevision(datasetId) || 0;
+    return revision ? `d:${datasetId}:${revision}` : "";
+  })();
   const [menuOpen, setMenuOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [resizing, setResizing] = useState(false);

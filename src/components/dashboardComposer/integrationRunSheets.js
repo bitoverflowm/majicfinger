@@ -1,5 +1,10 @@
 import { stampDataset } from "@/lib/visualizations/datasetDescriptor";
 import { presentationForRunSheet } from "@/lib/visualizations/sheetCharts";
+import {
+  buildLiveTradeDatasetId,
+  liveTradeDatasetSourceForBlock,
+  liveTradeDatasetStore,
+} from "@/lib/realtime/liveTradeDatasetStore";
 
 export function asDate(value) {
   if (value == null || value === "") return null;
@@ -176,6 +181,25 @@ export function layoutRunSheets(sheets, options = {}) {
     const inset = nest * depth;
     const childW = Math.max(280, Math.floor((fullW - inset - gap) / 2));
     const presentation = presentationForRunSheet(sheet);
+    const ownerScope = String(options.ownerScope || sheet.ownerScope || "local");
+    const draftForBind = {
+      type: "sheet",
+      integrationId: sheet.integrationId,
+      table: sheet.table,
+      pull: sheet.pull,
+      provenance: sheet.provenance,
+    };
+    const bindSource = liveTradeDatasetSourceForBlock(draftForBind, ownerScope);
+    const datasetId = bindSource
+      ? String(sheet.datasetId || "").trim() ||
+        buildLiveTradeDatasetId({
+          ownerScope,
+          venue: bindSource.venue,
+          ticker: bindSource.ticker,
+          feedKind: bindSource.feedKind,
+          query: bindSource.query,
+        })
+      : String(sheet.datasetId || "").trim();
     const block = {
       id: sheet.id || newId("run"),
       type: "sheet",
@@ -193,6 +217,7 @@ export function layoutRunSheets(sheets, options = {}) {
       ...(sheet.integrationId ? { integrationId: sheet.integrationId } : {}),
       ...(sheet.table ? { table: sheet.table } : {}),
       ...(described.dataset ? { dataset: described.dataset } : {}),
+      ...(datasetId ? { datasetId } : {}),
       ...(sheet.pull ? { pull: sheet.pull } : {}),
       ...(sheet.query ? { query: sheet.query } : {}),
       ...(sheet.provenance ? { provenance: sheet.provenance } : {}),
@@ -201,6 +226,10 @@ export function layoutRunSheets(sheets, options = {}) {
       ...(sheet.enrichment ? { enrichment: sheet.enrichment } : {}),
       pulledAt: Number(sheet.pulledAt) || Date.now(),
     };
+    if (datasetId && bindSource) {
+      // Seed the shared store once from Place so sheet + chart bind the same tape.
+      liveTradeDatasetStore.ensureDataset(datasetId, bindSource, records);
+    }
     blocks.push(block);
     if (branch === 1 || full) y += fullH + gap;
     else {
