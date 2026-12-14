@@ -214,7 +214,16 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells, options = {}
           const block = findBlock(blockId);
           return block?.type === "sheet";
         });
-        for (const key of sheetKeys) {
+        // Chart-only dashboards: persist held history onto the chart block when no sheet remains.
+        const persistKeys =
+          sheetKeys.length > 0
+            ? sheetKeys
+            : consumers.filter((key) => {
+                const blockId = String(key).includes(":") ? String(key).slice(String(key).indexOf(":") + 1) : String(key);
+                const block = findBlock(blockId);
+                return block?.type === "chart";
+              });
+        for (const key of persistKeys) {
           const page = String(key).includes(":") ? String(key).slice(0, String(key).indexOf(":")) : pageRef.current;
           const sheetId = String(key).includes(":") ? String(key).slice(String(key).indexOf(":") + 1) : key;
           onLiveCellsRef.current?.(page, sheetId, null, history, {

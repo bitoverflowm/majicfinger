@@ -135,7 +135,10 @@ import {
 } from "@/components/dashboardComposer/sheetRecordCache";
 import { useSheetRealtime } from "@/components/dashboardComposer/sheetRealtimeSession";
 import { realtimeSessionKey, realtimeSheetForBlock, realtimeTargetForBlock, sheetAssetIds } from "@/lib/realtime/sheetRealtime";
-import { liveTradeDatasetStore } from "@/lib/realtime/liveTradeDatasetStore";
+import {
+  hydrateLiveTradeDatasetFromSaved,
+  liveTradeDatasetStore,
+} from "@/lib/realtime/liveTradeDatasetStore";
 import { resolveLiveSheetRecords } from "@/lib/realtime/liveSheetPersist";
 import { peekKalshiVsPolymarketDuplicateRerun } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 import { isPriceStreamSheet } from "@/lib/priceStreams";
@@ -558,7 +561,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     setBlocksByPage((prev) => {
       const list = prev[targetPageId] || [];
       const current = list.find((block) => block.id === sheetId);
-      if (!current || current.type !== "sheet") return prev;
+      // Chart-only dashboards may receive Stop history onto the chart block.
+      if (!current || (current.type !== "sheet" && !(current.type === "chart" && persistHistory))) return prev;
       const resolved = resolveLiveSheetRecords({
         existingRecords: current.records,
         incomingRecords: kept,
@@ -577,8 +581,16 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           block.id === sheetId
             ? {
                 ...block,
-                ...(cells ? { cells } : datasetId ? { cells: {} } : {}),
-                rowCount,
+                ...(current.type === "sheet"
+                  ? {
+                      ...(cells ? { cells } : datasetId ? { cells: {} } : {}),
+                      rowCount,
+                    }
+                  : {
+                      rowCount,
+                      table: block.table || "trades",
+                      integrationId: block.integrationId || "kalshiLive",
+                    }),
                 ...(nextRecords !== undefined ? { records: nextRecords } : {}),
                 ...(datasetId ? { datasetId } : {}),
               }
@@ -979,11 +991,22 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
 
   // Full rows come back only for the tab on screen; a tab loaded in the background keeps its saved rows until opened.
   const restoredRef = useRef(new Set());
+  const hydratedDatasetRef = useRef(new Set());
   useEffect(() => {
     if (!ready || !owner) return;
     const page = pageId;
     const list = blocksByPage[page];
     for (const block of Array.isArray(list) ? list : []) {
+      // Reload: register saved datasetId into the fresh in-memory store before chart bind.
+      const datasetId = String(block?.datasetId || "").trim();
+      if (datasetId && (block?.type === "sheet" || block?.type === "chart")) {
+        const rowN = Array.isArray(block.records) ? block.records.length : 0;
+        const mark = `${datasetId}:${rowN}`;
+        if (!hydratedDatasetRef.current.has(mark)) {
+          hydratedDatasetRef.current.add(mark);
+          hydrateLiveTradeDatasetFromSaved(liveTradeDatasetStore, datasetId, block);
+        }
+      }
       if (block?.type !== "sheet" || !Array.isArray(block.records)) continue;
       if (!(Number(block.rowCount) > block.records.length)) continue;
       const mark = `${page}:${block.id}:${block.pulledAt || 0}`;
@@ -991,6 +1014,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       restoredRef.current.add(mark);
       void restoreSheetRecords(owner, page, block).then((records) => {
         if (!records) return;
+        const ds = String(block.datasetId || "").trim();
+        if (ds) hydrateLiveTradeDatasetFromSaved(liveTradeDatasetStore, ds, { ...block, records });
         startTransition(() => setBlocksByPage((prev) => {
           const current = prev[page];
           if (!Array.isArray(current)) return prev;
@@ -2981,22 +3006,29 @@ function chartViewForBlock(block, canvas) {
       : null;
   // New path: chart binds the shared dataset directly — works even if the source sheet UI is gone.
   // Do not flatten the live tape into chart props on every tick.
-  if (datasetId && liveTradeDatasetStore.selectCount(datasetId) > 0) {
+  // Also pass meta when count is 0 so reload can hydrate/register before bind (incl. chart-only).
+  if (datasetId) {
     const meta = source?.type === "sheet" ? source : block;
-    return {
-      source,
-      sourceSession,
-      chartSheet: {
-        ...meta,
-        type: "sheet",
-        datasetId,
-        datasetRevision: liveTradeDatasetStore.getRevision(datasetId),
-        columns: Array.isArray(source?.columns) ? source.columns : Array.isArray(block.columns) ? block.columns : meta.columns,
-        cells: null,
-        table: source?.table || meta.table || "trades",
-        title: source?.title || block.title || meta.title,
-      },
-    };
+    const count = liveTradeDatasetStore.selectCount(datasetId);
+    if (count > 0 || meta) {
+      return {
+        source,
+        sourceSession,
+        chartSheet: {
+          ...meta,
+          type: "sheet",
+          datasetId,
+          datasetRevision: liveTradeDatasetStore.getRevision(datasetId),
+          columns: Array.isArray(source?.columns) ? source.columns : Array.isArray(block.columns) ? block.columns : meta.columns,
+          cells: count > 0 ? null : meta.cells,
+          records: count > 0 ? meta.records : meta.records,
+          table: source?.table || meta.table || "trades",
+          title: source?.title || block.title || meta.title,
+          integrationId: source?.integrationId || meta.integrationId || block.integrationId,
+          pull: source?.pull || meta.pull || block.pull,
+        },
+      };
+    }
   }
   // Legacy fallback: sourceSheetId → liveBlock(source).
   const sourceView = source?.type === "sheet" ? liveBlock(source, canvas) : null;

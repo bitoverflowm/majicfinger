@@ -174,17 +174,19 @@ export function normalizeQuery(query) {
  * @returns {LiveTradeDatasetSource | null}
  */
 export function liveTradeDatasetSourceForBlock(block, ownerScope = "local") {
-  if (!block || block.type === "chart") return null;
-  const integration = String(block.integrationId || block.provenance?.integrationId || block.provenance?.lake || "")
+  if (!block) return null;
+  // Chart-only dashboards carry the same Kalshi trades meta; probe as a sheet.
+  const probe = block.type === "chart" ? { ...block, type: "sheet" } : block;
+  const integration = String(probe.integrationId || probe.provenance?.integrationId || probe.provenance?.lake || "")
     .trim()
     .toLowerCase()
     .replace(/[_-]/g, "");
-  const table = String(block.table || block.provenance?.table || block.pull?.table || "").trim();
+  const table = String(probe.table || probe.provenance?.table || probe.pull?.table || "").trim();
   const kalshi = integration === "kalshilive" || integration === "kalshi";
   if (!kalshi || table !== "trades") return null;
-  let ticker = String(block.pull?.ticker || "").trim().toUpperCase();
+  let ticker = String(probe.pull?.ticker || "").trim().toUpperCase();
   if (!ticker) {
-    const tail = String(block.title || "")
+    const tail = String(probe.title || "")
       .split("·")
       .pop()
       ?.trim();
@@ -197,11 +199,49 @@ export function liveTradeDatasetSourceForBlock(block, ownerScope = "local") {
     ticker,
     feedKind: "trades",
     query: normalizeQuery({
-      limit: block.pull?.limit,
-      min_ts: block.pull?.min_ts,
-      max_ts: block.pull?.max_ts,
+      limit: probe.pull?.limit,
+      min_ts: probe.pull?.min_ts,
+      max_ts: probe.pull?.max_ts,
     }),
   };
+}
+
+/** Rows saved on a sheet/chart block (reload hydrate). */
+export function savedTradeRowsFromBlock(block) {
+  if (Array.isArray(block?.records) && block.records.length) return block.records;
+  if (Array.isArray(block?.rows) && block.rows.length) return block.rows;
+  return [];
+}
+
+/**
+ * Register (or re-seed an empty) dataset from saved block state into the
+ * **existing** singleton store. Used on reload before chart subscribe.
+ * Does not create a second store.
+ *
+ * @param {ReturnType<typeof createLiveTradeDatasetStore>} store
+ * @param {string} datasetId
+ * @param {object | null | undefined} block
+ * @returns {object | null} dataset entry
+ */
+export function hydrateLiveTradeDatasetFromSaved(store, datasetId, block) {
+  const id = String(datasetId || "").trim();
+  if (!id || !store?.ensureDataset) return null;
+  const rows = savedTradeRowsFromBlock(block);
+  const source =
+    store.getSource?.(id) ||
+    liveTradeDatasetSourceForBlock(block) || {
+      venue: "kalshi",
+      ticker: String(block?.pull?.ticker || block?.ticker || "UNKNOWN").trim().toUpperCase() || "UNKNOWN",
+      feedKind: "trades",
+    };
+  const existing = store.getDataset?.(id);
+  if (existing) {
+    if ((store.selectCount?.(id) || 0) === 0 && rows.length) {
+      store.ensureDataset(id, source, rows);
+    }
+    return store.getDataset(id);
+  }
+  return store.ensureDataset(id, source, rows);
 }
 
 /**
