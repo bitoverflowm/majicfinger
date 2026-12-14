@@ -73,7 +73,7 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
    * Full rebuild from a row list (seed / reorder / timeframe exceptional path).
    * @param {object[]} rows
    */
-  function rebuildFromRows(rows) {
+  function rebuildFromRows(rows, nextRevision = revision) {
     metrics.fullRebuilds += 1;
     const list = Array.isArray(rows) ? rows : [];
     /** @type {object[]} */
@@ -92,6 +92,7 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
     }
     const built = buildTradeLineOutcomeSeries(normalized, sheet);
     setSeriesFromBuilt(built, normalized.length);
+    revision = Number(nextRevision) || revision;
     return snapshot();
   }
 
@@ -205,19 +206,20 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
     if (!event || event.changed === false) {
       return snapshot();
     }
-    const nextRevision = Number(event.revision) || revision;
+    const nextRevision = Number(event.revision) || 0;
+    // Apply each store revision at most once (subscribe + lastDelta must not double-work).
+    if (nextRevision > 0 && nextRevision <= revision) {
+      return snapshot();
+    }
     if (event.reordered || (!series.length && Array.isArray(event.rows) && event.rows.length)) {
       const rows = event.rows || event.deltaRows || [];
-      revision = nextRevision;
-      return rebuildFromRows(rows);
+      return rebuildFromRows(rows, nextRevision || revision + 1);
     }
 
-    const delta = Array.isArray(event.deltaRows)
-      ? event.deltaRows
-      : [];
+    const delta = Array.isArray(event.deltaRows) ? event.deltaRows : [];
 
     if (!delta.length) {
-      revision = nextRevision;
+      if (nextRevision > revision) revision = nextRevision;
       return snapshot();
     }
 
@@ -238,7 +240,7 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
       metrics.seriesLength = seriesLength;
       prependIntoSeries(prepend);
     }
-    revision = nextRevision;
+    revision = nextRevision > 0 ? nextRevision : revision + 1;
     return snapshot();
   }
 
@@ -247,8 +249,9 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
    * (exceptional getRows). Does not retain that tape.
    * @param {object[]} fullRows
    * @param {(rows: object[]) => object[]} bucketFn
+   * @param {number} [nextRevision]
    */
-  function rebuildBucketed(fullRows, bucketFn) {
+  function rebuildBucketed(fullRows, bucketFn, nextRevision = revision) {
     const list = Array.isArray(fullRows) ? fullRows : [];
     metrics.fullRebuilds += 1;
     const normalized = [];
@@ -267,7 +270,159 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
       trades: typeof bucketFn === "function" ? bucketFn(item.trades) : item.trades,
     }));
     setSeriesFromBuilt(built, normalized.length);
+    revision = Number(nextRevision) || revision;
     return snapshot();
+  }
+
+  /**
+   * Ordinary poll for a bucketed timeframe: fold only the changed trades into
+   * existing buckets — no full tape reseed.
+   * @param {object} event
+   * @param {number} bucketMs
+   */
+  function applyBucketDelta(event, bucketMs) {
+    if (!event || event.changed === false) return snapshot();
+    const nextRevision = Number(event.revision) || 0;
+    if (nextRevision > 0 && nextRevision <= revision) return snapshot();
+    const ms = Math.max(1, Math.floor(Number(bucketMs) || 0));
+    if (!ms) return snapshot();
+
+    if (event.reordered || !series.length) {
+      // Exceptional: caller should pass rows and use rebuildBucketed.
+      if (Array.isArray(event.rows) && event.rows.length) {
+        return rebuildBucketed(
+          event.rows,
+          (side) => bucketSideNewestFirst(side, ms),
+          nextRevision || revision + 1,
+        );
+      }
+      return snapshot();
+    }
+
+    const delta = Array.isArray(event.deltaRows) ? event.deltaRows : [];
+    if (!delta.length) {
+      if (nextRevision > revision) revision = nextRevision;
+      return snapshot();
+    }
+
+    metrics.deltaApplies += 1;
+    /** @type {object[]} */
+    const normalized = [];
+    for (const row of delta) {
+      metrics.rowsScanned += 1;
+      const next = normalizeTradeRowForShadcnLine(row);
+      if (!next) continue;
+      const id = tradeId(next);
+      if (!id) continue;
+      normalized.push(next);
+      metrics.pointsTouched += 1;
+    }
+    if (!normalized.length) {
+      if (nextRevision > revision) revision = nextRevision;
+      return snapshot();
+    }
+
+    seriesLength += normalized.length;
+    metrics.seriesLength = seriesLength;
+
+    const paired =
+      series.length === 2 && series[0]?.key === "yes" && series[1]?.key === "no";
+
+    if (paired) {
+      const yesDelta = [];
+      const noDelta = [];
+      for (const row of normalized) {
+        const yes = { ...row, outcome: "Yes" };
+        const no = { ...row, outcome: "No" };
+        const noPrice = row.no_price_dollars ?? row.no_price;
+        if (noPrice != null) {
+          if (Number(noPrice) <= 1) {
+            no.yes_price_dollars = Number(noPrice);
+            delete no.yes_price;
+          } else {
+            no.yes_price = Number(noPrice);
+            delete no.yes_price_dollars;
+          }
+        }
+        yesDelta.push(yes);
+        noDelta.push(no);
+      }
+      series = [
+        {
+          ...series[0],
+          trades: downsampleTimeline(
+            mergeBucketNewestFirst(series[0].trades || [], yesDelta, ms),
+            plottedCap,
+          ),
+        },
+        {
+          ...series[1],
+          trades: downsampleTimeline(
+            mergeBucketNewestFirst(series[1].trades || [], noDelta, ms),
+            plottedCap,
+          ),
+        },
+      ];
+    } else if (series.length === 1) {
+      series = [
+        {
+          ...series[0],
+          trades: downsampleTimeline(
+            mergeBucketNewestFirst(series[0].trades || [], normalized, ms),
+            plottedCap,
+          ),
+        },
+      ];
+    } else {
+      // Fallback: rebuild from delta + plotted (still not full tape).
+      const built = buildTradeLineOutcomeSeries(
+        normalized.concat(series.flatMap((s) => s.trades || [])),
+        sheet,
+      ).map((item) => ({
+        ...item,
+        trades: bucketSideNewestFirst(item.trades, ms),
+      }));
+      setSeriesFromBuilt(built, seriesLength);
+      revision = nextRevision > 0 ? nextRevision : revision + 1;
+      return snapshot();
+    }
+
+    for (const row of series.flatMap((s) => s.trades || [])) {
+      const id = tradeId(row);
+      if (id) plottedIds.set(id, true);
+    }
+    metrics.plottedLength = series.reduce((n, item) => n + (item.trades?.length || 0), 0);
+    revision = nextRevision > 0 ? nextRevision : revision + 1;
+    return snapshot();
+  }
+
+  function bucketSideNewestFirst(side, bucketMs) {
+    const buckets = new Map();
+    for (const row of Array.isArray(side) ? side : []) {
+      const t = Number(row?.created_time);
+      if (!Number.isFinite(t)) continue;
+      const key = Math.floor(t / bucketMs) * bucketMs;
+      buckets.set(key, { ...row, created_time: key });
+    }
+    return [...buckets.values()].sort((a, b) => Number(b.created_time) - Number(a.created_time));
+  }
+
+  function mergeBucketNewestFirst(existing, deltaRows, bucketMs) {
+    const buckets = new Map();
+    for (const row of Array.isArray(existing) ? existing : []) {
+      const t = Number(row?.created_time);
+      if (!Number.isFinite(t)) continue;
+      const key = Math.floor(t / bucketMs) * bucketMs;
+      buckets.set(key, { ...row, created_time: key });
+    }
+    for (const row of Array.isArray(deltaRows) ? deltaRows : []) {
+      const t = Number(row?.created_time);
+      if (!Number.isFinite(t)) continue;
+      const key = Math.floor(t / bucketMs) * bucketMs;
+      // Newer trade in the same bucket wins (poll window).
+      buckets.set(key, { ...row, created_time: key });
+    }
+    return [...buckets.values()].sort((a, b) => Number(b.created_time) - Number(a.created_time));
   }
 
   function snapshot() {
@@ -305,6 +460,7 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
     rebuildFromRows,
     rebuildBucketed,
     applyDelta,
+    applyBucketDelta,
     snapshot,
     getMetrics,
     getTrades,

@@ -56,6 +56,7 @@ import "@/lib/realtime/liveTradeDatasetStore.node.test.js";
 import "@/lib/realtime/liveTradeDatasetPoller.node.test.js";
 import "@/lib/realtime/liveSheetPersist.node.test.js";
 import "@/lib/realtime/downsampleTimeline.node.test.js";
+import "@/components/dashboardComposer/sheetTradeLineChart.revision.node.test.js";
 import "@/lib/polymarketLive/polymarketSocketHub.node.test.js";
 import "@/lib/sheetOperations/aggregateBucketRows.test.js";
 import "@/lib/sheetOperations/compileBandsConfigToCompose.test.js";

@@ -89,6 +89,8 @@ function emptyMetrics() {
     applyCalls: 0,
     duplicateBatches: 0,
     lastApplyMs: 0,
+    /** Full-tape flatten reads (getRows) — exceptional path counter. */
+    fullReads: 0,
   };
 }
 
@@ -578,6 +580,7 @@ export function createLiveTradeDatasetStore() {
   function getRows(datasetId) {
     const entry = getDataset(datasetId);
     if (!entry) return null;
+    entry.metrics.fullReads += 1;
     return flattenSegments(entry);
   }
 

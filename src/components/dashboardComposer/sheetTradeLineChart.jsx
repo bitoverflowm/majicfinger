@@ -7,14 +7,19 @@ import {
   normalizeTradeRowForShadcnLine,
 } from "@/components/dashboardComposer/sheetTradeLineNormalize";
 import {
-  createIncrementalTradeLineSeries,
   PLOTTED_TRADE_CAP,
   downsampleTimeline,
 } from "@/lib/realtime/incrementalTradeLineSeries";
+import {
+  TIMEFRAME_BUCKET_MS,
+  bindLiveTradeChartEngine,
+  bucketTradesNewestFirst,
+} from "@/lib/realtime/liveTradeChartBinding";
 import { liveTradeDatasetStore } from "@/lib/realtime/liveTradeDatasetStore";
 import { cn } from "@/lib/utils";
 
 export { buildTradeLineOutcomeSeries, normalizeTradeRowForShadcnLine };
+export { TIMEFRAME_BUCKET_MS, bindLiveTradeChartEngine, bucketTradesNewestFirst };
 
 /** Same All / Minute / Hour / Day pills as HubPolymarketLiveTradesDemo. */
 const TIMEFRAME_OPTIONS = [
@@ -23,13 +28,6 @@ const TIMEFRAME_OPTIONS = [
   { id: "hour", label: "Hour" },
   { id: "day", label: "Day" },
 ];
-
-const TIMEFRAME_BUCKET_MS = {
-  all: null,
-  minute: 60 * 1000,
-  hour: 60 * 60 * 1000,
-  day: 24 * 60 * 60 * 1000,
-};
 
 function rowsFromSheet(sheet) {
   if (Array.isArray(sheet?.records) && sheet.records.length) {
@@ -41,103 +39,69 @@ function rowsFromSheet(sheet) {
   return [];
 }
 
-function tradeTimeMs(row) {
-  const raw = row?.created_time ?? row?.created_ts ?? row?.ts ?? row?.timestamp ?? row?.observed_at;
-  if (raw == null || raw === "") return null;
-  if (typeof raw === "number" && Number.isFinite(raw)) return raw < 1e12 ? raw * 1000 : raw;
-  const ms = Date.parse(String(raw));
-  return Number.isFinite(ms) ? ms : null;
-}
-
-function bucketTrades(trades, timeframe) {
-  const bucketMs = TIMEFRAME_BUCKET_MS[timeframe];
-  if (bucketMs == null) return trades;
-  const buckets = new Map();
-  for (const row of trades) {
-    const t = tradeTimeMs(row);
-    if (t == null) continue;
-    const key = Math.floor(t / bucketMs) * bucketMs;
-    buckets.set(key, { ...row, created_time: key });
-  }
-  return [...buckets.values()].sort((a, b) => (tradeTimeMs(a) || 0) - (tradeTimeMs(b) || 0));
-}
-
 /**
  * Shadcn ChartContainer live-line for a canvas trade sheet (Place path).
- * Shared-dataset path applies batch deltas incrementally instead of remapping history.
- * Render cap is a full-timeline downsample (not newest-only).
+ * Init is keyed by datasetId + timeframe only — WorkspaceCanvas sheet prop churn
+ * must not reseed. Store revisions apply once via the dataset subscription.
  */
 export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = null }) {
   const [timeframe, setTimeframe] = useState("all");
   const datasetId = String(sheet?.datasetId || "").trim();
-  const datasetRevision = Number(sheet?.datasetRevision) || (datasetId ? liveTradeDatasetStore.getRevision(datasetId) : 0) || 0;
-  const incrementalRef = useRef(null);
+  const sheetMetaRef = useRef(sheet);
+  sheetMetaRef.current = sheet;
+  const bindingRef = useRef(null);
   const [incrementalTick, setIncrementalTick] = useState(0);
 
+  // Keyed ONLY on datasetId + timeframe — not sheet object / datasetRevision.
   useEffect(() => {
     if (!datasetId) {
-      incrementalRef.current = null;
+      bindingRef.current?.unbind?.();
+      bindingRef.current = null;
       return undefined;
     }
-    if (!incrementalRef.current) {
-      incrementalRef.current = createIncrementalTradeLineSeries(sheet);
-    }
-    const engine = incrementalRef.current;
-    // Seed / timeframe change: exceptional full read (bucket before render cap).
-    const seed = liveTradeDatasetStore.getRows(datasetId) || rowsFromSheet(sheet);
-    if (timeframe === "all") engine.rebuildFromRows(seed);
-    else engine.rebuildBucketed(seed, (sideTrades) => bucketTrades(sideTrades, timeframe));
-    setIncrementalTick((n) => n + 1);
-
-    const unsub = liveTradeDatasetStore.subscribe(datasetId, (event) => {
-      if (event?.type !== "rows") return;
-      if (timeframe !== "all") {
-        // Minute/Hour/Day: bucket from the full tape, then apply the render cap.
-        const full = liveTradeDatasetStore.getRows(datasetId) || [];
-        engine.rebuildBucketed(full, (sideTrades) => bucketTrades(sideTrades, timeframe));
-      } else {
-        engine.applyDelta({
-          revision: event.revision,
-          changed: event.changed,
-          reordered: event.reordered,
-          addedIds: event.addedIds,
-          deltaRows: event.deltaRows,
-          rows: event.reordered ? liveTradeDatasetStore.getRows(datasetId) : event.deltaRows,
-        });
-      }
-      setIncrementalTick((n) => n + 1);
+    bindingRef.current?.unbind?.();
+    bindingRef.current = bindLiveTradeChartEngine({
+      datasetId,
+      timeframe,
+      sheetMeta: sheetMetaRef.current,
+      store: liveTradeDatasetStore,
+      onUpdate: () => setIncrementalTick((n) => n + 1),
     });
+    setIncrementalTick((n) => n + 1);
     return () => {
-      unsub?.();
+      bindingRef.current?.unbind?.();
+      bindingRef.current = null;
     };
-  }, [datasetId, sheet, timeframe]);
+  }, [datasetId, timeframe]);
 
-  // Session lastDelta (when subscribe is cold) — still incremental on "all".
+  // Cold lastDelta only when the subscription has not already applied this revision.
   useEffect(() => {
-    if (!datasetId || !lastDelta || !incrementalRef.current) return;
-    if (timeframe !== "all") return;
-    incrementalRef.current.applyDelta({
-      revision: datasetRevision,
+    if (!datasetId || !lastDelta || !bindingRef.current) return;
+    const engine = bindingRef.current.getEngine?.();
+    if (!engine) return;
+    const rev = Number(sheet?.datasetRevision) || liveTradeDatasetStore.getRevision(datasetId) || 0;
+    if (rev && rev <= engine.getRevision()) return;
+    bindingRef.current.applyEvent({
+      revision: rev,
       changed: true,
       reordered: Boolean(lastDelta.reordered),
       addedIds: lastDelta.addedIds,
       deltaRows: lastDelta.deltaRows,
       rows: lastDelta.reordered ? liveTradeDatasetStore.getRows(datasetId) : lastDelta.deltaRows,
     });
-    setIncrementalTick((n) => n + 1);
-  }, [datasetId, datasetRevision, lastDelta, timeframe]);
+  }, [datasetId, lastDelta, sheet?.datasetRevision, timeframe]);
 
   const series = useMemo(() => {
-    if (datasetId && incrementalRef.current) {
+    if (datasetId && bindingRef.current?.getEngine?.()) {
       void incrementalTick;
-      return incrementalRef.current.getSeries?.() || incrementalRef.current.snapshot().series || [];
+      return bindingRef.current.getEngine().getSeries?.() || [];
     }
     const list = Array.isArray(rows) && rows.length ? rows : rowsFromSheet(sheet);
     const trades = list.map(normalizeTradeRowForShadcnLine).filter(Boolean);
     const split = buildTradeLineOutcomeSeries(trades, sheet);
     return split.map((item) => ({
       ...item,
-      trades: downsampleTimeline(bucketTrades(item.trades, timeframe), PLOTTED_TRADE_CAP),
+      trades: downsampleTimeline(bucketTradesNewestFirst(item.trades, timeframe), PLOTTED_TRADE_CAP),
     }));
   }, [datasetId, incrementalTick, rows, sheet, timeframe]);
 
@@ -170,7 +134,6 @@ export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = nul
       <HubKalshiLiveDemoTradesChart
         series={series}
         livePulse={Boolean(live)}
-        // Smooth line by default — no per-trade point markers (All / Minute / Hour / Day still apply).
         showDots={false}
         emphasizeLiveDots={false}
         animate={false}
