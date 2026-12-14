@@ -475,15 +475,10 @@ export function createLiveTradeDatasetStore() {
         entry.metrics.rowsCopied += 1;
       }
       entry.segments.unshift(brandNew);
-      // Keep flatten O(batch) on the prepend path — do not force a full tape rebuild.
-      if (Array.isArray(entry.flatCache) && entry.flatRevision === entry.revision) {
-        entry.flatCache = brandNew.concat(entry.flatCache);
-        entry.revision += 1;
-        entry.flatRevision = entry.revision;
-      } else {
-        entry.flatCache = null;
-        entry.revision += 1;
-      }
+      // Ordinary polls must not copy the historical tape (no flatCache.concat).
+      entry.flatCache = null;
+      entry.flatRevision = -1;
+      entry.revision += 1;
       result.changed = true;
       result.revision = entry.revision;
       result.added = brandNew.length;
@@ -575,11 +570,44 @@ export function createLiveTradeDatasetStore() {
     return getDataset(datasetId)?.revision ?? 0;
   }
 
-  /** Flattened newest-first tape (cached per revision). Segment prepend avoids copying history. */
+  /**
+   * Flattened newest-first tape (lazy, cached per revision).
+   * Prefer getRowAt / getVisibleSlice on the live poll path — full reads are for
+   * save / export / exceptional rebuilds.
+   */
   function getRows(datasetId) {
     const entry = getDataset(datasetId);
     if (!entry) return null;
     return flattenSegments(entry);
+  }
+
+  /** Indexed read without flattening the whole tape. */
+  function getRowAt(datasetId, index) {
+    const entry = getDataset(datasetId);
+    if (!entry) return null;
+    let i = Math.floor(Number(index));
+    if (!Number.isFinite(i) || i < 0) return null;
+    const segments = Array.isArray(entry.segments) ? entry.segments : [];
+    for (const seg of segments) {
+      if (!seg?.length) continue;
+      if (i < seg.length) return seg[i];
+      i -= seg.length;
+    }
+    return null;
+  }
+
+  /** Visible band without building a full flat array. */
+  function getVisibleSlice(datasetId, start, endExclusive) {
+    const from = Math.max(0, Math.floor(Number(start) || 0));
+    const to = Math.max(from, Math.floor(Number(endExclusive) || 0));
+    /** @type {object[]} */
+    const out = [];
+    for (let i = from; i < to; i += 1) {
+      const row = getRowAt(datasetId, i);
+      if (!row) break;
+      out.push(row);
+    }
+    return out;
   }
 
   function getStatus(datasetId) {
@@ -597,6 +625,20 @@ export function createLiveTradeDatasetStore() {
   /** Last successful apply delta (for grid/chart hot paths). */
   function getLastDelta(datasetId) {
     return getDataset(datasetId)?.lastDelta || null;
+  }
+
+  function selectQuantityTotal(datasetId) {
+    const entry = getDataset(datasetId);
+    if (!entry) return 0;
+    let total = 0;
+    for (const row of entry.byId.values()) total += quantityOf(row);
+    return total;
+  }
+
+  function selectTradeIds(datasetId) {
+    const entry = getDataset(datasetId);
+    if (!entry) return [];
+    return [...entry.byId.keys()];
   }
 
   /**
@@ -628,6 +670,8 @@ export function createLiveTradeDatasetStore() {
     getDataset,
     getRevision,
     getRows,
+    getRowAt,
+    getVisibleSlice,
     getStatus,
     getMetrics,
     getSource,
@@ -637,8 +681,8 @@ export function createLiveTradeDatasetStore() {
     clearAll,
     listDatasetIds,
     selectCount: (datasetId) => getDataset(datasetId)?.byId.size ?? 0,
-    selectQuantityTotal: (datasetId) => selectTradeQuantityTotal(getRows(datasetId) || []),
-    selectTradeIds: (datasetId) => selectTradeIds(getRows(datasetId) || []),
+    selectQuantityTotal,
+    selectTradeIds,
   };
 }
 

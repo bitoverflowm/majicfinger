@@ -112,7 +112,8 @@ test("incremental chart series applies batch deltas without full remap", () => {
   series.rebuildFromRows(base);
   const afterSeed = series.getMetrics();
   assert.equal(afterSeed.fullRebuilds, 1);
-  assert.equal(series.getTrades().length, 1000);
+  assert.equal(series.getSeriesLength(), 1000);
+  assert.ok(series.getSeries().length >= 1);
 
   const head = base[0].created_time + 50_000;
   const deltaRows = Array.from({ length: 10 }, (_, i) => trade(`n${i}`, head + i, 2, 0.55));
@@ -127,7 +128,7 @@ test("incremental chart series applies batch deltas without full remap", () => {
   assert.equal(afterDelta.deltaApplies, 1);
   assert.equal(afterDelta.fullRebuilds, 1);
   assert.ok(afterDelta.rowsScanned - afterSeed.rowsScanned < 50);
-  assert.equal(series.getTrades().length, 1010);
+  assert.equal(series.getSeriesLength(), 1010);
   assert.equal(series.snapshot().series.length >= 1, true);
 });
 

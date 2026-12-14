@@ -2,11 +2,11 @@
  * Decide which records land on a sheet block during live commits vs stop/hydrate.
  *
  * Live preview must not replace persisted history. Ordinary ticks only update
- * metadata (rowCount / datasetId); Stop / hydrate write a fresh store snapshot
- * capped by SAVED_SHEET_ROWS.
+ * metadata (rowCount / datasetId). Stop / hydrate write a fresh store snapshot
+ * onto the block so IndexedDB (`rememberSheetRecords`) can retain the full
+ * history the browser previously kept; server save caps stay in
+ * `savedBlocksByPage` / `SAVED_SHEET_ROWS` unchanged.
  */
-
-import { SAVED_SHEET_ROWS } from "@/components/dashboardComposer/sheetRecordCache";
 
 /**
  * @param {{
@@ -14,7 +14,6 @@ import { SAVED_SHEET_ROWS } from "@/components/dashboardComposer/sheetRecordCach
  *   incomingRecords?: object[] | null,
  *   datasetId?: string,
  *   persistHistory?: boolean,
- *   maxHistory?: number,
  * }} args
  * @returns {{ records: object[] | undefined, wroteHistory: boolean, keptExisting: boolean }}
  */
@@ -23,7 +22,6 @@ export function resolveLiveSheetRecords({
   incomingRecords = null,
   datasetId = "",
   persistHistory = false,
-  maxHistory = SAVED_SHEET_ROWS,
 } = {}) {
   const id = String(datasetId || "").trim();
   if (!id) {
@@ -41,14 +39,14 @@ export function resolveLiveSheetRecords({
       keptExisting: true,
     };
   }
+  // Do not slice here — browser cache retains what the block holds; server limits apply later.
   const src = Array.isArray(incomingRecords)
     ? incomingRecords
     : Array.isArray(existingRecords)
       ? existingRecords
       : [];
-  const cap = Math.max(1, Math.floor(Number(maxHistory) || SAVED_SHEET_ROWS));
   return {
-    records: src.slice(0, cap),
+    records: src,
     wroteHistory: true,
     keptExisting: false,
   };

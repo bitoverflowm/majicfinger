@@ -184,10 +184,11 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   useEffect(() => {
     setFormulaBarOpen(isCalculationSheet(block));
   }, [block?.id, block?.role]);
-  const storeRows = datasetId ? liveTradeDatasetStore.getRows(datasetId) : null;
+  const storeCount = datasetId ? liveTradeDatasetStore.selectCount(datasetId) : 0;
+  // Dataset path: indexed store reads — never flatten the full tape for Glide props.
   const records =
-    Array.isArray(storeRows) && storeRows.length
-      ? storeRows
+    datasetId && storeCount > 0
+      ? null
       : !Array.isArray(block?.records) || !block.records.length
         ? null
         : block.records;
@@ -195,9 +196,18 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const fullSheet = usesHistoricalTradeSheet(block) ? storedSheet : null;
   const rows = fullSheet
     ? fullSheet.rows.length
-    : records?.length
-      ? Math.max(ROW_COUNT, records.length + 8)
-      : rowCountOf(cells);
+    : datasetId && storeCount > 0
+      ? Math.max(ROW_COUNT, storeCount + 8)
+      : records?.length
+        ? Math.max(ROW_COUNT, records.length + 8)
+        : rowCountOf(cells);
+
+  const recordAt = (row) => {
+    if (datasetId && storeCount > 0) return liveTradeDatasetStore.getRowAt(datasetId, row);
+    return records?.[row] || null;
+  };
+  const tapeLength = datasetId && storeCount > 0 ? storeCount : records?.length || 0;
+  const hasTape = tapeLength > 0;
 
   // Current-tab sheets for legacy columnFormula paint / suggestions.
   const tabSheets = useMemo(() => formulaSheetsFromBlocks(canvas?.blocks || []), [canvas?.blocks]);
@@ -494,8 +504,8 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const selectedStored = hasSelectedCell
     ? fullSheet
       ? String(fullSheet.rows[selectedRow]?.[selectedCol] ?? "")
-      : records
-        ? String(records[selectedRow]?.[selectedColumn?.id] ?? "")
+      : hasTape
+        ? String(recordAt(selectedRow)?.[selectedColumn?.id] ?? "")
         : String(cells?.[selectedKey] ?? "")
     : "";
   const anchor = formulaAnchorRef.current;
@@ -575,8 +585,13 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
 
   const formulaContext = useCallback(
     (draftText, draftKey) => {
-      if (records) {
-        const nextRows = records.map((record) => ({ ...(record || {}) }));
+      if (hasTape) {
+        // Exceptional full read for formula draft — not the live paint path.
+        const base =
+          datasetId && storeCount > 0
+            ? liveTradeDatasetStore.getRows(datasetId) || []
+            : records || [];
+        const nextRows = base.map((record) => ({ ...(record || {}) }));
         if (draftKey && draftText != null) {
           const [col, row] = String(draftKey).split(",").map(Number);
           const column = columns[col];
@@ -595,7 +610,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         },
       };
     },
-    [cells, columns, records],
+    [cells, columns, datasetId, datasetRevision, hasTape, records, storeCount],
   );
 
   const formulaEval = useMemo(() => {
@@ -671,14 +686,14 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
 
   // Dataset hot path: use lastDelta.addedIds (O(batch)) — never scan the full tape for fresh keys.
   useEffect(() => {
-    if (!records?.length) {
+    if (!hasTape) {
       lengthRef.current = 0;
       lastSeenRevisionRef.current = 0;
       return;
     }
-    const grew = records.length > lengthRef.current;
+    const grew = tapeLength > lengthRef.current;
     const priorLen = lengthRef.current;
-    lengthRef.current = records.length;
+    lengthRef.current = tapeLength;
 
     if (datasetId) {
       const delta = liveTradeDatasetStore.getLastDelta(datasetId);
@@ -705,9 +720,9 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     // Legacy (non-dataset): compare head only — still avoid full Set rebuilds when possible.
     if (grew && priorLen > 0) {
       const arrived = [];
-      const added = Math.min(records.length - priorLen, 64);
+      const added = Math.min(tapeLength - priorLen, 64);
       for (let i = 0; i < added; i += 1) {
-        const id = String(records[i]?.trade_id || "").trim();
+        const id = String(recordAt(i)?.trade_id || "").trim();
         if (id) arrived.push(id);
       }
       setDamageBand((n) => n + 1);
@@ -738,14 +753,14 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     // before its imperative handle is ready (editorRef.current becomes null).
     const editor = editorRef.current;
     if (!editor || typeof editor.updateCells !== "function") return;
-    if (!records?.length) return;
+    if (!hasTape) return;
     if (!freshTradeIds.size && freshLevel === 0 && !damageBand) return;
     /** @type {Array<[number, number]>} */
     let damageCells = [];
     const region = visibleRegionRef.current;
     const rowStart = Math.max(0, region.y || 0);
     const rowEnd = Math.max(rowStart, rowStart + Math.max(1, region.height || 24) - 1);
-    const end = Math.min(rowEnd, records.length - 1);
+    const end = Math.min(rowEnd, tapeLength - 1);
     // Newest-first prepend changes which trades occupy every visible row — paint the viewport only.
     if (damageBand) {
       damageCells = visibleBandDamage(columns.length, rowStart, end, {
@@ -753,7 +768,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       });
     } else if (freshTradeIds.size) {
       for (let row = rowStart; row <= end; row += 1) {
-        const id = String(records[row]?.trade_id || "").trim();
+        const id = String(recordAt(row)?.trade_id || "").trim();
         if (!id || !freshTradeIds.has(id)) continue;
         for (let col = 0; col < columns.length; col += 1) damageCells.push([col, row]);
       }
@@ -769,7 +784,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   // Keep the selected trade anchored by trade_id when the tape prepends (O(1) shift on fast path).
   useEffect(() => {
     const tradeId = String(selectedTradeIdRef.current || "").trim();
-    if (!tradeId || !records?.length) return;
+    if (!tradeId || !hasTape) return;
     const delta = datasetId ? liveTradeDatasetStore.getLastDelta(datasetId) : null;
     const prepended =
       delta && !delta.reordered && Number(delta.revision) === Number(datasetRevision)
@@ -785,18 +800,18 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         // Reorder / unknown delta: locate within the visible band first, then a short head scan.
         const region = visibleRegionRef.current;
         const rowStart = Math.max(0, region.y || 0);
-        const rowEnd = Math.min(records.length - 1, rowStart + Math.max(1, region.height || 24) + 32);
+        const rowEnd = Math.min(tapeLength - 1, rowStart + Math.max(1, region.height || 24) + 32);
         index = -1;
         for (let i = rowStart; i <= rowEnd; i += 1) {
-          if (String(records[i]?.trade_id || "").trim() === tradeId) {
+          if (String(recordAt(i)?.trade_id || "").trim() === tradeId) {
             index = i;
             break;
           }
         }
         if (index < 0) {
-          const head = Math.min(records.length, 256);
+          const head = Math.min(tapeLength, 256);
           for (let i = 0; i < head; i += 1) {
-            if (String(records[i]?.trade_id || "").trim() === tradeId) {
+            if (String(recordAt(i)?.trade_id || "").trim() === tradeId) {
               index = i;
               break;
             }
@@ -845,13 +860,13 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     (col, row) => {
       if (!Number.isInteger(col) || !Number.isInteger(row)) return "";
       if (fullSheet) return String(fullSheet.rows[row]?.[col] ?? "");
-      if (records) {
+      if (hasTape) {
         const id = String(columns[col]?.id || "").trim();
-        return id ? String(records[row]?.[id] ?? "") : "";
+        return id ? String(recordAt(row)?.[id] ?? "") : "";
       }
       return String(cells?.[`${col},${row}`] ?? "");
     },
-    [cells, columns, fullSheet, records],
+    [cells, columns, datasetId, datasetRevision, fullSheet, hasTape, storeCount],
   );
 
   const resolveFormulaModesPatch = useCallback(
@@ -1238,10 +1253,11 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
   const getCellContent = useCallback(
     ([col, row]) => {
       const column = columns[col];
+      const rowRecord = hasTape ? recordAt(row) : null;
       const rawValue = fullSheet
         ? fullSheet.rows[row]?.[col]
-        : records
-          ? records[row]?.[column?.id]
+        : hasTape
+          ? rowRecord?.[column?.id]
           : cells?.[`${col},${row}`];
       const rawStored = String(rawValue ?? "");
       const isFormula = rawStored.trim().startsWith("=");
@@ -1249,7 +1265,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       // so Formualizer / writeback never round via strings like 381.21K.
       let data = rawStored;
       let displayData = rawStored;
-      if (!isFormula && records) {
+      if (!isFormula && hasTape) {
         data =
           rawValue == null || rawValue === ""
             ? ""
@@ -1272,7 +1288,14 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
             sheetId: block.id,
             columns,
             sheets: tabSheets,
-            ...(records ? { rows: records } : { cells }),
+            ...(hasTape
+              ? {
+                  rows:
+                    datasetId && storeCount > 0
+                      ? liveTradeDatasetStore.getVisibleSlice(datasetId, Math.max(0, row - 32), row + 33)
+                      : records,
+                }
+              : { cells }),
           });
           displayData = evaluated.error ? rawStored : evaluated.display;
           if (evaluated.error) themeOverride = { bgCell: dark ? "#3f1d1d" : "#fee2e2" };
@@ -1285,9 +1308,8 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       }
       const fresh =
         freshLevel > 0 &&
-        records &&
-        records[row] &&
-        freshTradeIds.has(String(records[row]?.trade_id || "").trim());
+        rowRecord &&
+        freshTradeIds.has(String(rowRecord?.trade_id || "").trim());
       if (!themeOverride && fresh) {
         themeOverride = freshRowTheme(freshLevel, dark);
       }
@@ -1320,10 +1342,11 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       freshTradeIds,
       freshLevel,
       fullSheet,
+      hasTape,
       readOnly,
-      records,
       referenced.cells,
       referenced.columnIds,
+      storeCount,
       tabSheets,
       valueFlashLevels,
     ],
@@ -1490,8 +1513,8 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
     (selection) => {
       setGridSelection(selection);
       const row = selection?.current?.cell?.[1];
-      if (Number.isInteger(row) && records?.[row]) {
-        selectedTradeIdRef.current = String(records[row].trade_id || "").trim();
+      if (Number.isInteger(row) && hasTape) {
+        selectedTradeIdRef.current = String(recordAt(row)?.trade_id || "").trim();
       }
       if (pickActive || foreignPick) {
         const selectedCols = selection?.columns;

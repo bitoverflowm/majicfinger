@@ -1,15 +1,17 @@
 /**
  * Incremental trade-line series for a shared live dataset.
- * Applies batch deltas to a bounded plotted window without remapping the full tape
- * on every tick. Source trades stay complete; only the plotted series is capped.
+ * Does not keep a second full tape — only a downsampled plotted window
+ * (≤ PLOTTED_TRADE_CAP per outcome side) spanning the full timeline.
+ * Source of truth for IDs / count / qty remains the live trade store.
  */
 
 import {
   buildTradeLineOutcomeSeries,
   normalizeTradeRowForShadcnLine,
 } from "@/components/dashboardComposer/sheetTradeLineNormalize";
+import { downsampleTimeline } from "@/lib/realtime/downsampleTimeline";
 
-/** Newest points kept for chart paint (source tape is not truncated). */
+/** Max points rendered per outcome side (source tape is not truncated). */
 export const PLOTTED_TRADE_CAP = 2500;
 
 /**
@@ -29,12 +31,12 @@ export const PLOTTED_TRADE_CAP = 2500;
  */
 export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
   const plottedCap = Math.max(64, Math.floor(Number(options.plottedCap) || PLOTTED_TRADE_CAP));
-  /** @type {Map<string, object>} */
-  const byId = new Map();
-  /** @type {object[]} newest-first normalized trades (full source) */
-  let trades = [];
+  /** @type {Map<string, true>} ids already folded into the plotted window (dedupe only) */
+  const plottedIds = new Map();
   /** @type {{ key: string, label: string, colorToken: string, trades: object[] }[]} */
   let series = [];
+  /** Approximate source length (from last rebuild / delta adds) — not a second tape. */
+  let seriesLength = 0;
   let revision = 0;
   /** @type {IncrementalSeriesMetrics} */
   const metrics = {
@@ -51,57 +53,66 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
     return String(row?.trade_id || "").trim();
   }
 
-  function trimPlotted(list) {
-    if (!Array.isArray(list) || list.length <= plottedCap) return list;
-    return list.slice(0, plottedCap);
-  }
-
-  function rebuildSeriesFromTrades() {
+  function setSeriesFromBuilt(built, sourceLen) {
     metrics.snapshotRebuilds += 1;
-    const built = buildTradeLineOutcomeSeries(trades, sheet);
-    series = built.map((item) => ({
-      ...item,
-      trades: trimPlotted(item.trades),
-    }));
+    plottedIds.clear();
+    series = (Array.isArray(built) ? built : []).map((item) => {
+      const sampled = downsampleTimeline(item.trades, plottedCap);
+      for (const row of sampled) {
+        const id = tradeId(row);
+        if (id) plottedIds.set(id, true);
+      }
+      return { ...item, trades: sampled };
+    });
+    seriesLength = Math.max(0, Math.floor(Number(sourceLen) || 0));
+    metrics.seriesLength = seriesLength;
     metrics.plottedLength = series.reduce((n, item) => n + (item.trades?.length || 0), 0);
-    metrics.seriesLength = trades.length;
   }
 
+  /**
+   * Full rebuild from a row list (seed / reorder / timeframe exceptional path).
+   * @param {object[]} rows
+   */
   function rebuildFromRows(rows) {
-    byId.clear();
-    trades = [];
     metrics.fullRebuilds += 1;
     const list = Array.isArray(rows) ? rows : [];
+    /** @type {object[]} */
+    const normalized = [];
+    /** @type {Map<string, object>} */
+    const seen = new Map();
     for (const row of list) {
       metrics.rowsScanned += 1;
-      const normalized = normalizeTradeRowForShadcnLine(row);
-      if (!normalized) continue;
-      const id = tradeId(normalized);
-      if (!id || byId.has(id)) continue;
-      byId.set(id, normalized);
-      trades.push(normalized);
+      const next = normalizeTradeRowForShadcnLine(row);
+      if (!next) continue;
+      const id = tradeId(next);
+      if (!id || seen.has(id)) continue;
+      seen.set(id, next);
+      normalized.push(next);
       metrics.pointsTouched += 1;
     }
-    metrics.seriesLength = trades.length;
-    rebuildSeriesFromTrades();
+    const built = buildTradeLineOutcomeSeries(normalized, sheet);
+    setSeriesFromBuilt(built, normalized.length);
     return snapshot();
   }
 
   /**
-   * Prepend normalized rows into existing outcome series when shape matches.
-   * Falls back to full rebuild when series layout is unknown / mismatched.
+   * Fold newest delta rows into the plotted window without retaining a full tape.
+   * Newest + oldest plotted points are preserved via downsampleTimeline.
    * @param {object[]} prependNewestFirst
    */
   function prependIntoSeries(prependNewestFirst) {
-    if (!series.length || !prependNewestFirst.length) {
-      rebuildSeriesFromTrades();
+    if (!prependNewestFirst.length) return;
+    if (!series.length) {
+      const built = buildTradeLineOutcomeSeries(prependNewestFirst, sheet);
+      setSeriesFromBuilt(built, prependNewestFirst.length);
       return;
     }
-    // Detect paired Yes/No layout (Kalshi).
+
     const paired =
       series.length === 2 &&
       series[0]?.key === "yes" &&
       series[1]?.key === "no";
+
     if (paired) {
       const yesPrepend = [];
       const noPrepend = [];
@@ -122,9 +133,19 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
         noPrepend.push(no);
       }
       series = [
-        { ...series[0], trades: trimPlotted(yesPrepend.concat(series[0].trades || [])) },
-        { ...series[1], trades: trimPlotted(noPrepend.concat(series[1].trades || [])) },
+        {
+          ...series[0],
+          trades: downsampleTimeline(yesPrepend.concat(series[0].trades || []), plottedCap),
+        },
+        {
+          ...series[1],
+          trades: downsampleTimeline(noPrepend.concat(series[1].trades || []), plottedCap),
+        },
       ];
+      for (const row of prependNewestFirst) {
+        const id = tradeId(row);
+        if (id) plottedIds.set(id, true);
+      }
       metrics.plottedLength = series[0].trades.length + series[1].trades.length;
       return;
     }
@@ -133,38 +154,40 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
       series = [
         {
           ...series[0],
-          trades: trimPlotted(prependNewestFirst.concat(series[0].trades || [])),
+          trades: downsampleTimeline(prependNewestFirst.concat(series[0].trades || []), plottedCap),
         },
       ];
+      for (const row of prependNewestFirst) {
+        const id = tradeId(row);
+        if (id) plottedIds.set(id, true);
+      }
       metrics.plottedLength = series[0].trades.length;
       return;
     }
 
-    // Multi-outcome: prepend into matching buckets by outcome label.
     /** @type {Map<string, object[]>} */
     const byKey = new Map(series.map((item) => [item.key, [...(item.trades || [])]]));
-    let matched = 0;
     for (const row of prependNewestFirst) {
       const label = String(row.outcome || row.taker_outcome_side || "")
         .trim()
         .toLowerCase();
       const key = label.replace(/\s+/g, "-");
-      if (!byKey.has(key) && !byKey.has(label)) {
-        rebuildSeriesFromTrades();
+      const bucket = byKey.get(key) || byKey.get(label);
+      if (!bucket) {
+        const built = buildTradeLineOutcomeSeries(prependNewestFirst.concat(series.flatMap((s) => s.trades || [])), sheet);
+        setSeriesFromBuilt(built, seriesLength + prependNewestFirst.length);
         return;
       }
-      const bucket = byKey.get(key) || byKey.get(label);
       bucket.unshift(row);
-      matched += 1;
-    }
-    if (!matched) {
-      rebuildSeriesFromTrades();
-      return;
     }
     series = series.map((item) => ({
       ...item,
-      trades: trimPlotted(byKey.get(item.key) || item.trades || []),
+      trades: downsampleTimeline(byKey.get(item.key) || item.trades || [], plottedCap),
     }));
+    for (const row of prependNewestFirst) {
+      const id = tradeId(row);
+      if (id) plottedIds.set(id, true);
+    }
     metrics.plottedLength = series.reduce((n, item) => n + (item.trades?.length || 0), 0);
   }
 
@@ -183,7 +206,7 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
       return snapshot();
     }
     const nextRevision = Number(event.revision) || revision;
-    if (event.reordered || !trades.length) {
+    if (event.reordered || (!series.length && Array.isArray(event.rows) && event.rows.length)) {
       const rows = event.rows || event.deltaRows || [];
       revision = nextRevision;
       return rebuildFromRows(rows);
@@ -191,9 +214,7 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
 
     const delta = Array.isArray(event.deltaRows)
       ? event.deltaRows
-      : Array.isArray(event.addedIds) && Array.isArray(event.rows)
-        ? event.addedIds.map((id) => event.rows.find((row) => tradeId(row) === id)).filter(Boolean)
-        : [];
+      : [];
 
     if (!delta.length) {
       revision = nextRevision;
@@ -208,25 +229,51 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
       const normalized = normalizeTradeRowForShadcnLine(row);
       if (!normalized) continue;
       const id = tradeId(normalized);
-      if (!id || byId.has(id)) continue;
-      byId.set(id, normalized);
+      if (!id || plottedIds.has(id)) continue;
       prepend.push(normalized);
       metrics.pointsTouched += 1;
     }
     if (prepend.length) {
-      trades = prepend.concat(trades);
-      metrics.seriesLength = trades.length;
+      seriesLength += prepend.length;
+      metrics.seriesLength = seriesLength;
       prependIntoSeries(prepend);
     }
     revision = nextRevision;
     return snapshot();
   }
 
+  /**
+   * Bucket then downsample for Minute / Hour / Day — caller supplies full tape
+   * (exceptional getRows). Does not retain that tape.
+   * @param {object[]} fullRows
+   * @param {(rows: object[]) => object[]} bucketFn
+   */
+  function rebuildBucketed(fullRows, bucketFn) {
+    const list = Array.isArray(fullRows) ? fullRows : [];
+    metrics.fullRebuilds += 1;
+    const normalized = [];
+    const seen = new Map();
+    for (const row of list) {
+      metrics.rowsScanned += 1;
+      const next = normalizeTradeRowForShadcnLine(row);
+      if (!next) continue;
+      const id = tradeId(next);
+      if (!id || seen.has(id)) continue;
+      seen.set(id, next);
+      normalized.push(next);
+    }
+    const built = buildTradeLineOutcomeSeries(normalized, sheet).map((item) => ({
+      ...item,
+      trades: typeof bucketFn === "function" ? bucketFn(item.trades) : item.trades,
+    }));
+    setSeriesFromBuilt(built, normalized.length);
+    return snapshot();
+  }
+
   function snapshot() {
-    // Cached series — no full rebuild on the common prepend path.
     return {
       revision,
-      trades,
+      trades: null,
       series,
       metrics: { ...metrics },
     };
@@ -236,8 +283,10 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
     return { ...metrics };
   }
 
+  /** Plotted trades only — not a source-of-truth tape. */
   function getTrades() {
-    return trades;
+    if (series.length === 1) return series[0].trades || [];
+    return series.flatMap((item) => item.trades || []);
   }
 
   function getSeries() {
@@ -248,13 +297,21 @@ export function createIncrementalTradeLineSeries(sheet = null, options = {}) {
     return revision;
   }
 
+  function getSeriesLength() {
+    return seriesLength;
+  }
+
   return {
     rebuildFromRows,
+    rebuildBucketed,
     applyDelta,
     snapshot,
     getMetrics,
     getTrades,
     getSeries,
     getRevision,
+    getSeriesLength,
   };
 }
+
+export { downsampleTimeline };

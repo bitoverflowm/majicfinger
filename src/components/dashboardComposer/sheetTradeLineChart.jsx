@@ -6,7 +6,11 @@ import {
   buildTradeLineOutcomeSeries,
   normalizeTradeRowForShadcnLine,
 } from "@/components/dashboardComposer/sheetTradeLineNormalize";
-import { createIncrementalTradeLineSeries } from "@/lib/realtime/incrementalTradeLineSeries";
+import {
+  createIncrementalTradeLineSeries,
+  PLOTTED_TRADE_CAP,
+  downsampleTimeline,
+} from "@/lib/realtime/incrementalTradeLineSeries";
 import { liveTradeDatasetStore } from "@/lib/realtime/liveTradeDatasetStore";
 import { cn } from "@/lib/utils";
 
@@ -61,6 +65,7 @@ function bucketTrades(trades, timeframe) {
 /**
  * Shadcn ChartContainer live-line for a canvas trade sheet (Place path).
  * Shared-dataset path applies batch deltas incrementally instead of remapping history.
+ * Render cap is a full-timeline downsample (not newest-only).
  */
 export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = null }) {
   const [timeframe, setTimeframe] = useState("all");
@@ -76,32 +81,41 @@ export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = nul
     }
     if (!incrementalRef.current) {
       incrementalRef.current = createIncrementalTradeLineSeries(sheet);
-      const seed = liveTradeDatasetStore.getRows(datasetId) || rowsFromSheet(sheet);
-      incrementalRef.current.rebuildFromRows(seed);
-      setIncrementalTick((n) => n + 1);
     }
+    const engine = incrementalRef.current;
+    // Seed / timeframe change: exceptional full read (bucket before render cap).
+    const seed = liveTradeDatasetStore.getRows(datasetId) || rowsFromSheet(sheet);
+    if (timeframe === "all") engine.rebuildFromRows(seed);
+    else engine.rebuildBucketed(seed, (sideTrades) => bucketTrades(sideTrades, timeframe));
+    setIncrementalTick((n) => n + 1);
+
     const unsub = liveTradeDatasetStore.subscribe(datasetId, (event) => {
       if (event?.type !== "rows") return;
-      const engine = incrementalRef.current;
-      if (!engine) return;
-      engine.applyDelta({
-        revision: event.revision,
-        changed: event.changed,
-        reordered: event.reordered,
-        addedIds: event.addedIds,
-        deltaRows: event.deltaRows,
-        rows: event.reordered ? liveTradeDatasetStore.getRows(datasetId) : event.deltaRows,
-      });
+      if (timeframe !== "all") {
+        // Minute/Hour/Day: bucket from the full tape, then apply the render cap.
+        const full = liveTradeDatasetStore.getRows(datasetId) || [];
+        engine.rebuildBucketed(full, (sideTrades) => bucketTrades(sideTrades, timeframe));
+      } else {
+        engine.applyDelta({
+          revision: event.revision,
+          changed: event.changed,
+          reordered: event.reordered,
+          addedIds: event.addedIds,
+          deltaRows: event.deltaRows,
+          rows: event.reordered ? liveTradeDatasetStore.getRows(datasetId) : event.deltaRows,
+        });
+      }
       setIncrementalTick((n) => n + 1);
     });
     return () => {
       unsub?.();
     };
-  }, [datasetId, sheet]);
+  }, [datasetId, sheet, timeframe]);
 
-  // Session lastDelta (when subscribe is cold) — still incremental.
+  // Session lastDelta (when subscribe is cold) — still incremental on "all".
   useEffect(() => {
     if (!datasetId || !lastDelta || !incrementalRef.current) return;
+    if (timeframe !== "all") return;
     incrementalRef.current.applyDelta({
       revision: datasetRevision,
       changed: true,
@@ -111,33 +125,21 @@ export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = nul
       rows: lastDelta.reordered ? liveTradeDatasetStore.getRows(datasetId) : lastDelta.deltaRows,
     });
     setIncrementalTick((n) => n + 1);
-  }, [datasetId, datasetRevision, lastDelta]);
-
-  const trades = useMemo(() => {
-    if (datasetId && incrementalRef.current) {
-      void incrementalTick;
-      return incrementalRef.current.getTrades();
-    }
-    const list = Array.isArray(rows) && rows.length ? rows : rowsFromSheet(sheet);
-    return list.map(normalizeTradeRowForShadcnLine).filter(Boolean);
-  }, [datasetId, incrementalTick, rows, sheet]);
+  }, [datasetId, datasetRevision, lastDelta, timeframe]);
 
   const series = useMemo(() => {
     if (datasetId && incrementalRef.current) {
       void incrementalTick;
-      // Cached plotted series — no O(N) rebuild on prepend ticks.
-      const plotted = incrementalRef.current.getSeries?.() || incrementalRef.current.snapshot().series;
-      return plotted.map((item) => ({
-        ...item,
-        trades: bucketTrades(item.trades, timeframe),
-      }));
+      return incrementalRef.current.getSeries?.() || incrementalRef.current.snapshot().series || [];
     }
+    const list = Array.isArray(rows) && rows.length ? rows : rowsFromSheet(sheet);
+    const trades = list.map(normalizeTradeRowForShadcnLine).filter(Boolean);
     const split = buildTradeLineOutcomeSeries(trades, sheet);
     return split.map((item) => ({
       ...item,
-      trades: bucketTrades(item.trades, timeframe),
+      trades: downsampleTimeline(bucketTrades(item.trades, timeframe), PLOTTED_TRADE_CAP),
     }));
-  }, [datasetId, incrementalTick, trades, sheet, timeframe]);
+  }, [datasetId, incrementalTick, rows, sheet, timeframe]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">

@@ -163,14 +163,14 @@ window.runPr1aBrowserTest = async () => {
     handlers: { onStatus() {}, onDataset() {} },
   });
 
-  const chartLenBefore = chart.getTrades().length;
+  const chartLenBefore = chart.getSeriesLength();
   const detachSheet = registry.detachConsumer(datasetId, sheetKey);
   const runningAfterRemove = registry.isRunning(datasetId);
 
   // Release held mock print; chart-alone should advance.
   releaseHeld();
   await new Promise((r) => setTimeout(r, 120));
-  const chartLenAfter = chart.getTrades().length;
+  const chartLenAfter = chart.getSeriesLength();
   const revisionAfter = store.getRevision(datasetId);
 
   const remount = registry.attachConsumer(datasetId, sheetKey, {
@@ -211,11 +211,11 @@ window.runPr1aBrowserTest = async () => {
   const afterDupCount = store.selectCount(datasetId);
   const afterDupQty = store.selectQuantityTotal(datasetId);
   const dupOk = afterDupCount === beforeDupCount + 1 && afterDupQty === beforeDupQty + 4;
-  const chartAfterDup = chart.getTrades();
+  // Store is source of truth; chart only keeps a downsampled plotted window.
   const sheetChartMatch =
-    chartAfterDup.length === afterDupCount &&
-    selectTradeQuantityTotal(chartAfterDup) === afterDupQty &&
-    new Set(selectTradeIds(store.getRows(datasetId))).size === afterDupCount;
+    chart.getSeriesLength() === afterDupCount &&
+    new Set(store.selectTradeIds(datasetId)).size === afterDupCount &&
+    store.selectQuantityTotal(datasetId) === afterDupQty;
 
   // Stop → fresh history snapshot → save → reload (new store, no backfill).
   const savedAtStop = store.getRows(datasetId).map((row) => ({ ...row }));

@@ -205,8 +205,9 @@ export function useSheetRealtime(blocksByPage, pageId, onLiveCells, options = {}
       liveTradeDatasetPollers.stopDataset(id);
       liveTradeDatasetStore.setStatus(id, { connection: "stopped", freshness: "held" });
       if (persist) {
-        // Fresh history snapshot from the store (not the last live preview commit).
-        const history = (liveTradeDatasetStore.getRows(id) || []).slice(0, 10_000);
+        // Fresh full snapshot — do not pre-slice; IndexedDB retain via rememberSheetRecords,
+        // server caps stay in savedBlocksByPage / SAVED_SHEET_ROWS.
+        const history = liveTradeDatasetStore.getRows(id) || [];
         const revision = liveTradeDatasetStore.getRevision(id) || 0;
         const sheetKeys = consumers.filter((key) => {
           const blockId = String(key).includes(":") ? String(key).slice(String(key).indexOf(":") + 1) : String(key);

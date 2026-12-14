@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { resolveLiveSheetRecords } from "@/lib/realtime/liveSheetPersist.js";
-import { SAVED_SHEET_ROWS } from "@/components/dashboardComposer/sheetRecordCache.js";
+import { SAVED_SHEET_ROWS, savedBlocksByPage } from "@/components/dashboardComposer/sheetRecordCache.js";
 import {
   createLiveTradeDatasetStore,
   selectTradeIds,
@@ -49,35 +49,35 @@ test("live tick keeps existing records (preview stays out of persistence)", () =
   assert.equal(resolved.records, undefined);
 });
 
-test("stop/hydrate writes fresh history capped by SAVED_SHEET_ROWS", () => {
-  const existing = seed(50); // prior live preview clobber victim
+test("stop snapshot is not pre-sliced — full history kept for browser cache", () => {
+  const existing = seed(50);
   const store = createLiveTradeDatasetStore();
   const datasetId = "ds:persist-stop";
-  const full = seed(250);
+  const full = seed(12_500);
   store.ensureDataset(datasetId, { venue: "kalshi", ticker: "KX", feedKind: "trades" }, full);
   const snapshot = store.getRows(datasetId);
+  assert.equal(snapshot.length, 12_500);
   const resolved = resolveLiveSheetRecords({
     existingRecords: existing,
     incomingRecords: snapshot,
     datasetId,
     persistHistory: true,
-    maxHistory: SAVED_SHEET_ROWS,
   });
   assert.equal(resolved.wroteHistory, true);
-  assert.ok(resolved.records.length > 120);
-  assert.ok(resolved.records.length <= SAVED_SHEET_ROWS);
-  assert.equal(resolved.records.length, Math.min(250, SAVED_SHEET_ROWS));
-  // Reloaded IDs/qty match the store snapshot (before any backfill).
-  assert.deepEqual(
-    selectTradeIds(resolved.records).slice(0, 20),
-    selectTradeIds(snapshot).slice(0, 20),
-  );
-  assert.equal(selectTradeQuantityTotal(resolved.records), selectTradeQuantityTotal(snapshot.slice(0, resolved.records.length)));
+  assert.equal(resolved.records.length, 12_500);
+  // Server save path still caps via savedBlocksByPage / SAVED_SHEET_ROWS.
+  const saved = savedBlocksByPage({
+    tab: [{ id: "s1", type: "sheet", records: resolved.records, columns: [{ id: "trade_id" }] }],
+  });
+  const serverRows = saved.blocksByPage.tab[0].records.length;
+  assert.ok(serverRows <= SAVED_SHEET_ROWS);
+  assert.ok(serverRows < 12_500);
+  // Trimmed list still points at the full block for IndexedDB rememberSheetRecords.
+  assert.equal(saved.trimmed[0].block.records.length, 12_500);
 });
 
-test("reload-while-live: ordinary save must not shrink >120 history to 50", () => {
+test("reload-while-live: ordinary save must not shrink >120 history", () => {
   const history = seed(180);
-  // Simulate several live ticks that previously wrote 50-row previews.
   let blockRecords = history;
   for (let i = 0; i < 5; i += 1) {
     const live = seed(180 + i * 10);
@@ -90,7 +90,6 @@ test("reload-while-live: ordinary save must not shrink >120 history to 50", () =
     if (resolved.records !== undefined) blockRecords = resolved.records;
   }
   assert.equal(blockRecords.length, 180);
-  // Then Stop → save with fresh snapshot.
   const afterStop = resolveLiveSheetRecords({
     existingRecords: blockRecords,
     incomingRecords: seed(220),
@@ -98,12 +97,11 @@ test("reload-while-live: ordinary save must not shrink >120 history to 50", () =
     persistHistory: true,
   });
   assert.equal(afterStop.records.length, 220);
-  assert.ok(afterStop.records.length > 120);
 });
 
 console.log(
   JSON.stringify({
     savedSheetRowsCap: SAVED_SHEET_ROWS,
-    proof: "live ticks keep existing; stop writes fresh capped history",
+    proof: "stop keeps full snapshot for browser cache; server caps unchanged",
   }),
 );

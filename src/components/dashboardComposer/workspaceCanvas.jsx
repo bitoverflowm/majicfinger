@@ -132,7 +132,6 @@ import {
   restoreSheetRecords,
   savedBlocksByPage,
   savedTables,
-  SAVED_SHEET_ROWS,
 } from "@/components/dashboardComposer/sheetRecordCache";
 import { useSheetRealtime } from "@/components/dashboardComposer/sheetRealtimeSession";
 import { realtimeSessionKey, realtimeSheetForBlock, realtimeTargetForBlock, sheetAssetIds } from "@/lib/realtime/sheetRealtime";
@@ -553,7 +552,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         ? Math.max(Number(liveTradeDatasetStore.selectCount(datasetId) || 0), cells ? filledRowCount(cells) : 0)
         : filledRowCount(cells || {});
     // Live ticks must not clobber saved history with a 50-row preview. Stop/hydrate
-    // pass persistHistory and write a fresh store snapshot (capped by SAVED_SHEET_ROWS).
+    // pass persistHistory and write a fresh store snapshot (browser cache retains full;
+    // server caps stay in savedBlocksByPage).
     const persistHistory = Boolean(meta?.persistHistory);
     setBlocksByPage((prev) => {
       const list = prev[targetPageId] || [];
@@ -564,7 +564,6 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         incomingRecords: kept,
         datasetId,
         persistHistory,
-        maxHistory: SAVED_SHEET_ROWS,
       });
       const nextRecords =
         resolved.records !== undefined
@@ -2603,13 +2602,15 @@ function MarketLifeBar({ sheet, session, enabled }) {
 function liveBlock(block, canvas) {
   const datasetId = String(block?.datasetId || "").trim();
   if (datasetId) {
-    const rows = liveTradeDatasetStore.getRows(datasetId);
-    if (Array.isArray(rows) && rows.length) {
+    const count = liveTradeDatasetStore.selectCount(datasetId);
+    if (count > 0) {
+      // Do not flatten the live tape into React props on every tick — grid/chart
+      // read the store by datasetId (indexed / deltas). Keep prior saved records.
       return {
         ...block,
         datasetId,
         datasetRevision: liveTradeDatasetStore.getRevision(datasetId),
-        records: rows,
+        rowCount: Math.max(Number(block?.rowCount) || 0, count),
         cells: null,
       };
     }
@@ -2979,26 +2980,23 @@ function chartViewForBlock(block, canvas) {
       ? Object.values(canvas?.realtimeById || {}).find((session) => session?.datasetId === datasetId) || null
       : null;
   // New path: chart binds the shared dataset directly — works even if the source sheet UI is gone.
-  if (datasetId) {
-    const rows = liveTradeDatasetStore.getRows(datasetId);
-    if (Array.isArray(rows) && rows.length) {
-      const meta = source?.type === "sheet" ? source : block;
-      return {
-        source,
-        sourceSession,
-        chartSheet: {
-          ...meta,
-          type: "sheet",
-          datasetId,
-          datasetRevision: liveTradeDatasetStore.getRevision(datasetId),
-          columns: Array.isArray(source?.columns) ? source.columns : Array.isArray(block.columns) ? block.columns : meta.columns,
-          records: rows,
-          cells: null,
-          table: source?.table || meta.table || "trades",
-          title: source?.title || block.title || meta.title,
-        },
-      };
-    }
+  // Do not flatten the live tape into chart props on every tick.
+  if (datasetId && liveTradeDatasetStore.selectCount(datasetId) > 0) {
+    const meta = source?.type === "sheet" ? source : block;
+    return {
+      source,
+      sourceSession,
+      chartSheet: {
+        ...meta,
+        type: "sheet",
+        datasetId,
+        datasetRevision: liveTradeDatasetStore.getRevision(datasetId),
+        columns: Array.isArray(source?.columns) ? source.columns : Array.isArray(block.columns) ? block.columns : meta.columns,
+        cells: null,
+        table: source?.table || meta.table || "trades",
+        title: source?.title || block.title || meta.title,
+      },
+    };
   }
   // Legacy fallback: sourceSheetId → liveBlock(source).
   const sourceView = source?.type === "sheet" ? liveBlock(source, canvas) : null;

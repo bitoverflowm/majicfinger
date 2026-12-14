@@ -367,12 +367,17 @@ function startKalshiPoll(block, def, handlers) {
 
   const publishSharedTrades = (incoming, { hydrate = false } = {}) => {
     const applied = liveTradeDatasetStore.applyBatch(datasetId, incoming);
-    const rows = liveTradeDatasetStore.getRows(datasetId) || [];
-    tradeHistory = rows;
     liveTradeDatasetStore.setStatus(datasetId, {
       connection: "live",
       freshness: hydrate ? "hydrated" : applied.changed ? "fresh" : "unchanged",
     });
+    // Ordinary polls: do not flatten the whole store. Only hydrate / reorder take a full read.
+    if (hydrate || applied.reordered) {
+      tradeHistory = liveTradeDatasetStore.getRows(datasetId) || [];
+    } else if (applied.changed && Array.isArray(applied.deltaRows) && applied.deltaRows.length) {
+      // Cheap head marker for truncation checks — not a full tape copy.
+      tradeHistory = applied.deltaRows;
+    }
     // Duplicate batches: status may update, but do not notify row/UI subscribers again.
     if (applied.changed || hydrate) {
       handlers.onDataset?.({
@@ -385,8 +390,8 @@ function startKalshiPoll(block, def, handlers) {
         deltaRows: applied.deltaRows || [],
         seeded: hydrate,
       });
-      // Persist for save/compat without rebuilding the full cells map.
-      handlers.onRecords?.(rows, {
+      // Live ticks commit metadata only (null records). Hydrate persists a full snapshot.
+      handlers.onRecords?.(hydrate ? liveTradeDatasetStore.getRows(datasetId) : null, {
         commit: true,
         datasetId,
         revision: applied.revision,
