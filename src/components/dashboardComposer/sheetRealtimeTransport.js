@@ -382,10 +382,16 @@ function startKalshiPoll(block, def, handlers) {
         added: applied.added,
         reordered: applied.reordered,
         addedIds: applied.addedIds,
+        deltaRows: applied.deltaRows || [],
         seeded: hydrate,
       });
-      // Persist a preview for save/compat without rebuilding the full cells map.
-      handlers.onRecords?.(rows, { commit: true, datasetId, revision: applied.revision });
+      // Persist for save/compat without rebuilding the full cells map.
+      handlers.onRecords?.(rows, {
+        commit: true,
+        datasetId,
+        revision: applied.revision,
+        persistHistory: Boolean(hydrate),
+      });
     }
     // Do not call cellsFromRecords(entireTape) on this path — grid formats the visible band on demand.
   };

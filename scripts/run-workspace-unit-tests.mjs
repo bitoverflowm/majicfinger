@@ -53,6 +53,7 @@ import "@/lib/liveFeeds/registry.orderbook.node.test.js";
 import "@/lib/realtime/endpointRegistry.node.test.js";
 import "@/lib/realtime/sheetRealtime.node.test.js";
 import "@/lib/realtime/liveTradeDatasetStore.node.test.js";
+import "@/lib/realtime/liveTradeDatasetPoller.node.test.js";
 import "@/lib/polymarketLive/polymarketSocketHub.node.test.js";
 import "@/lib/sheetOperations/aggregateBucketRows.test.js";
 import "@/lib/sheetOperations/compileBandsConfigToCompose.test.js";

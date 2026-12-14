@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { HubKalshiLiveDemoTradesChart } from "@/components/hubs/kalshiLiveDemo/HubKalshiLiveDemoTradesChart";
 import {
   buildTradeLineOutcomeSeries,
   normalizeTradeRowForShadcnLine,
 } from "@/components/dashboardComposer/sheetTradeLineNormalize";
+import { createIncrementalTradeLineSeries } from "@/lib/realtime/incrementalTradeLineSeries";
+import { liveTradeDatasetStore } from "@/lib/realtime/liveTradeDatasetStore";
 import { cn } from "@/lib/utils";
 
 export { buildTradeLineOutcomeSeries, normalizeTradeRowForShadcnLine };
@@ -58,24 +60,83 @@ function bucketTrades(trades, timeframe) {
 
 /**
  * Shadcn ChartContainer live-line for a canvas trade sheet (Place path).
- * Not Spectrum MarketChart and not the npm `liveline` package.
- * Yes and No are separate series — never one merged path.
+ * Shared-dataset path applies batch deltas incrementally instead of remapping history.
  */
-export function SheetTradeLineChart({ sheet, live = false, rows }) {
+export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = null }) {
   const [timeframe, setTimeframe] = useState("all");
+  const datasetId = String(sheet?.datasetId || "").trim();
+  const datasetRevision = Number(sheet?.datasetRevision) || (datasetId ? liveTradeDatasetStore.getRevision(datasetId) : 0) || 0;
+  const incrementalRef = useRef(null);
+  const [incrementalTick, setIncrementalTick] = useState(0);
+
+  useEffect(() => {
+    if (!datasetId) {
+      incrementalRef.current = null;
+      return undefined;
+    }
+    if (!incrementalRef.current) {
+      incrementalRef.current = createIncrementalTradeLineSeries(sheet);
+      const seed = liveTradeDatasetStore.getRows(datasetId) || rowsFromSheet(sheet);
+      incrementalRef.current.rebuildFromRows(seed);
+      setIncrementalTick((n) => n + 1);
+    }
+    const unsub = liveTradeDatasetStore.subscribe(datasetId, (event) => {
+      if (event?.type !== "rows") return;
+      const engine = incrementalRef.current;
+      if (!engine) return;
+      engine.applyDelta({
+        revision: event.revision,
+        changed: event.changed,
+        reordered: event.reordered,
+        addedIds: event.addedIds,
+        deltaRows: event.deltaRows,
+        rows: event.reordered ? liveTradeDatasetStore.getRows(datasetId) : event.deltaRows,
+      });
+      setIncrementalTick((n) => n + 1);
+    });
+    return () => {
+      unsub?.();
+    };
+  }, [datasetId, sheet]);
+
+  // Session lastDelta (when subscribe is cold) — still incremental.
+  useEffect(() => {
+    if (!datasetId || !lastDelta || !incrementalRef.current) return;
+    incrementalRef.current.applyDelta({
+      revision: datasetRevision,
+      changed: true,
+      reordered: Boolean(lastDelta.reordered),
+      addedIds: lastDelta.addedIds,
+      deltaRows: lastDelta.deltaRows,
+      rows: lastDelta.reordered ? liveTradeDatasetStore.getRows(datasetId) : lastDelta.deltaRows,
+    });
+    setIncrementalTick((n) => n + 1);
+  }, [datasetId, datasetRevision, lastDelta]);
 
   const trades = useMemo(() => {
+    if (datasetId && incrementalRef.current) {
+      void incrementalTick;
+      return incrementalRef.current.getTrades();
+    }
     const list = Array.isArray(rows) && rows.length ? rows : rowsFromSheet(sheet);
     return list.map(normalizeTradeRowForShadcnLine).filter(Boolean);
-  }, [rows, sheet]);
+  }, [datasetId, incrementalTick, rows, sheet]);
 
   const series = useMemo(() => {
+    if (datasetId && incrementalRef.current) {
+      void incrementalTick;
+      const snap = incrementalRef.current.snapshot();
+      return snap.series.map((item) => ({
+        ...item,
+        trades: bucketTrades(item.trades, timeframe),
+      }));
+    }
     const split = buildTradeLineOutcomeSeries(trades, sheet);
     return split.map((item) => ({
       ...item,
       trades: bucketTrades(item.trades, timeframe),
     }));
-  }, [trades, sheet, timeframe]);
+  }, [datasetId, incrementalTick, trades, sheet, timeframe]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">

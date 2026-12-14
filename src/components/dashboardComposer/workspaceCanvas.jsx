@@ -550,8 +550,11 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       : datasetId
         ? Math.max(Number(liveTradeDatasetStore.selectCount(datasetId) || 0), cells ? filledRowCount(cells) : 0)
         : filledRowCount(cells || {});
-    // Compatibility preview only — do not clone the full shared tape into React context.
-    const preview = datasetId && kept ? kept.slice(0, 50) : kept;
+    // Live ticks keep a short React preview; stop/hydrate persist leading history for reload
+    // (sheetRecordCache / savedBlocksByPage still apply their own caps).
+    const persistHistory = Boolean(meta?.persistHistory);
+    const preview =
+      datasetId && kept ? kept.slice(0, persistHistory ? 10_000 : 50) : kept;
     setBlocksByPage((prev) => {
       const list = prev[targetPageId] || [];
       const current = list.find((block) => block.id === sheetId);
@@ -3010,6 +3013,7 @@ function ChartCanvas({ block, onChange, booting, chartSheet, sourceSession }) {
     <SheetBlockChart
       sheet={chartSheet}
       live={!!sourceSession?.running}
+      lastDelta={sourceSession?.lastDelta || null}
       view={block.chartView || ""}
       vizCustom={Boolean(block.vizCustom)}
       onViewChange={(chartView) => onChange({ chartView, vizCustom: true })}

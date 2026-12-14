@@ -477,7 +477,7 @@ function PriceHistorySheetChart({ sheet, live }) {
 
 const SUMMARY_VIEWS = new Set(["metric", "spec", "overview", "bars", "diverging", "quote", "quote-table"]);
 
-export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, view = "", vizCustom = false, onViewChange, onOpenRow, onFitHeight }) {
+export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, lastDelta = null, view = "", vizCustom = false, onViewChange, onOpenRow, onFitHeight }) {
   const storedSheet = useReadyTradeSheet(sheet?.id);
   const fullSheet = usesHistoricalTradeSheet(sheet) ? storedSheet : null;
   const liveline = view === "liveline" || (!view && isPriceStreamSheet(sheet));
@@ -536,7 +536,7 @@ export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, vie
       Array.isArray(sheet?.records) && sheet.records.length ? sheet.records : toObjects(matrixFromCells(sheet));
     const storedObjects = fullSheet?.rows?.length ? toObjects(fullSheet.rows) : [];
     const rows = (live || sheet?.filling) && liveObjects.length ? liveObjects : storedObjects.length ? storedObjects : liveObjects;
-    return <SheetTradeLineChart sheet={sheet} live={live && liveObjects.length > 0} rows={rows} />;
+    return <SheetTradeLineChart sheet={sheet} live={live && liveObjects.length > 0} rows={rows} lastDelta={lastDelta} />;
   }
   if (resolved?.view === "stat-cards") {
     return <MarketPriceStatCards sheet={sheet} dataset={dataset} onFitHeight={onFitHeight} />;

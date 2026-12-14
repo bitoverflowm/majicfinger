@@ -31,6 +31,7 @@
  * @property {number} updated
  * @property {boolean} reordered
  * @property {string[]} addedIds
+ * @property {object[]} [deltaRows]  new/updated row objects for this batch (not the full tape)
  * @property {LiveTradeDatasetMetrics} metrics
  * @property {number} [visibleInvalidateFrom]
  * @property {number} [visibleInvalidateTo]
@@ -364,6 +365,7 @@ export function createLiveTradeDatasetStore() {
       updated: 0,
       reordered: false,
       addedIds: [],
+      deltaRows: [],
       metrics: entry.metrics,
       visibleInvalidateFrom: 0,
       visibleInvalidateTo: -1,
@@ -436,6 +438,7 @@ export function createLiveTradeDatasetStore() {
       result.revision = entry.revision;
       result.added = brandNew.length;
       result.addedIds = brandNew.map((row) => row.trade_id);
+      result.deltaRows = brandNew;
       result.reordered = false;
       result.visibleInvalidateFrom = 0;
       result.visibleInvalidateTo = Math.max(0, brandNew.length); // callers expand to viewport
@@ -447,17 +450,21 @@ export function createLiveTradeDatasetStore() {
     }
 
     // Updates and/or late arrivals that change order: rebuild keyed map, sort once.
+    /** @type {object[]} */
+    const deltaRows = [];
     for (const row of updates) {
       const merged = { ...(entry.byId.get(row.trade_id) || {}), ...row, trade_id: row.trade_id };
       entry.byId.set(row.trade_id, merged);
       entry.metrics.rowsCopied += 1;
       result.updated += 1;
+      deltaRows.push(merged);
     }
     for (const row of brandNew) {
       entry.byId.set(row.trade_id, row);
       entry.metrics.rowsCopied += 1;
       result.added += 1;
       result.addedIds.push(row.trade_id);
+      deltaRows.push(row);
     }
     // Scan existing ids only to assemble the next ordered array (required for late reorder).
     const next = [...entry.byId.values()];
@@ -468,6 +475,7 @@ export function createLiveTradeDatasetStore() {
     result.changed = true;
     result.revision = entry.revision;
     result.reordered = needsFullReorder || result.updated > 0;
+    result.deltaRows = deltaRows;
     result.visibleInvalidateFrom = 0;
     result.visibleInvalidateTo = Math.max(0, next.length - 1);
     if (!options.seed) notify(entry, { type: "rows", datasetId: entry.id, ...result });
