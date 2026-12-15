@@ -524,7 +524,8 @@ function cleanBlock(block) {
     ? cleanPull(block.pull) || (ticker ? { lake: provenance?.lake || "kalshi", table: provenance?.table || "trades", ticker } : null)
     : null;
   const query = type === "sheet" ? cleanReplayQuery(block.query) : null;
-  const records = type === "sheet" ? cleanRecords(block.records) : null;
+  // Sheets and chart-only trade history both persist capped `records` (PR1A).
+  const records = type === "sheet" || type === "chart" ? cleanRecords(block.records) : null;
   const rowCount = Math.floor(num(block.rowCount, 0));
   const dataset = type === "sheet" ? cleanDataset(block.dataset) : null;
   const enrichment = type === "sheet" ? cleanEnrichment(block.enrichment) : null;
@@ -547,7 +548,7 @@ function cleanBlock(block) {
     title,
     body: cleanText(block.body, 4000),
     columns,
-    ...(records ? { records } : { cells: cleanCells(block.cells) }),
+    ...(records ? { records } : type === "chart" ? {} : { cells: cleanCells(block.cells) }),
     // P2: per-cell live vs snapshot formula recalc modes (survives Save for P4).
     ...(() => {
       const formulaModes = cleanFormulaModes(block.formulaModes);

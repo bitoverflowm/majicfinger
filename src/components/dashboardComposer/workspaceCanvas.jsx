@@ -125,6 +125,8 @@ import {
   tuckCalculationSheetsBelow,
 } from "@/lib/workspaceTabDuplicate";
 import {
+  SAVE_REQUEST_MAX_BYTES,
+  capSaveRequestBody,
   commitSheetRecords,
   estimateBlocksBytes,
   forgetOwnerSheetRecords,
@@ -392,7 +394,8 @@ function metaFromLive(live) {
 
 /** The whole dashboard, for a first create and the local backup. Tabs still loading keep their last local copy. */
 function draftFromLive(live) {
-  const saved = savedBlocksByPage(settledBlocksByPage(live.blocksByPage));
+  const settled = settledBlocksByPage(live.blocksByPage);
+  const saved = savedBlocksByPage(settled);
   const blocks = blocksForDocument(saved.blocksByPage);
   if (live.pendingTabs?.length) {
     const previous = readLocalDashboard(live.store);
@@ -400,7 +403,12 @@ function draftFromLive(live) {
       if (previous?.blocks?.[tabId]) blocks[tabId] = previous.blocks[tabId];
     }
   }
-  return { ...metaFromLive(live), blocks, tables: savedTables(live.tables, live.blocksByPage), charts: [] };
+  const draft = { ...metaFromLive(live), blocks, tables: savedTables(live.tables, live.blocksByPage), charts: [] };
+  // Complete serialized create body must stay under SAVE_REQUEST_MAX_BYTES.
+  return capSaveRequestBody(draft, {
+    maxBytes: SAVE_REQUEST_MAX_BYTES,
+    originalBlocks: blocksForDocument(settled),
+  }).body;
 }
 
 /** Server blocks for freshly loaded tabs. Blocks added to a tab while it was loading stay on it. */
@@ -892,8 +900,31 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     if (!docIdRef.current) {
       const seeded = settledBlocksByPage(live.blocksByPage);
       const seededSaved = savedBlocksByPage(seeded);
-      const run = commitSheetRecords(live.owner, seededSaved.trimmed)
-        .then(() => createWorkspaceDashboard(draftFromLive(live), { project: projectIdRef.current }))
+      const createBlocks = blocksForDocument(seededSaved.blocksByPage);
+      if (live.pendingTabs?.length) {
+        const previous = readLocalDashboard(live.store);
+        for (const tabId of live.pendingTabs) {
+          if (previous?.blocks?.[tabId]) createBlocks[tabId] = previous.blocks[tabId];
+        }
+      }
+      const rawDraft = {
+        ...metaFromLive(live),
+        blocks: createBlocks,
+        tables: savedTables(live.tables, live.blocksByPage),
+        charts: [],
+      };
+      const draftCap = capSaveRequestBody(rawDraft, {
+        maxBytes: SAVE_REQUEST_MAX_BYTES,
+        originalBlocks: blocksForDocument(seeded),
+      });
+      const createTrimmed = seededSaved.trimmed.concat(
+        (draftCap.trimmed || []).map(({ pageId, block }) => ({
+          pageId: String(pageId || "").startsWith("welcome:") ? pageId : pageIdForTab(pageId),
+          block,
+        })),
+      );
+      const run = commitSheetRecords(live.owner, createTrimmed)
+        .then(() => createWorkspaceDashboard(draftCap.body, { project: projectIdRef.current }))
         .then((created) => {
           if (!created.ok || !created.data?._id) return { ok: false, cacheOk: true };
           docIdRef.current = String(created.data._id);
@@ -911,7 +942,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     const settled = settledBlocksByPage(live.blocksByPage);
     const saved = savedBlocksByPage(settled);
     const base = saveBaseRef.current;
-    const result = buildSavePatch(base, {
+    const built = buildSavePatch(base, {
       meta: metaFromLive(live),
       tabIds: live.tabs.map((tab) => tab.id),
       blocksByPage: settled,
@@ -921,8 +952,38 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       pendingTabs: live.pendingTabs,
       removedTabs: removedTabsRef.current,
     });
+    /** @type {{ pageId: string, block: object }[]} */
+    let patchTrimmed = saved.trimmed;
+    let result = built;
+    if (built.patch) {
+      const patchCap = capSaveRequestBody(built.patch, {
+        maxBytes: SAVE_REQUEST_MAX_BYTES,
+        originalBlocks: blocksForDocument(settled),
+      });
+      const finalPatch = patchCap.body;
+      const priorCommit = built.commit;
+      result = {
+        patch: finalPatch,
+        removedTabs: built.removedTabs,
+        commit: () => {
+          priorCommit();
+          // Baseline signatures must match the capped payload we actually sent.
+          if (finalPatch?.blocks && typeof finalPatch.blocks === "object") {
+            for (const [tabId, list] of Object.entries(finalPatch.blocks)) {
+              base.sigs.set(tabId, JSON.stringify(list));
+            }
+          }
+        },
+      };
+      patchTrimmed = saved.trimmed.concat(
+        (patchCap.trimmed || []).map(({ pageId, block }) => ({
+          pageId: String(pageId || "").startsWith("welcome:") ? pageId : pageIdForTab(pageId),
+          block,
+        })),
+      );
+    }
     // Browser cache must finish before Save reports success (chart-only + sheet).
-    const run = commitSheetRecords(live.owner, saved.trimmed)
+    const run = commitSheetRecords(live.owner, patchTrimmed)
       .then(() => {
         if (!result.patch) {
           for (const id of result.removedTabs) removedTabsRef.current.delete(id);
@@ -1022,8 +1083,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         }
       }
       // Sheets and chart-only history blocks restore from IndexedDB when save was capped.
-      if ((block?.type !== "sheet" && block?.type !== "chart") || !Array.isArray(block.records)) continue;
-      if (!(Number(block.rowCount) > block.records.length)) continue;
+      // Charts may arrive with rowCount but no records (legacy docs) — still try IDB.
+      if (block?.type !== "sheet" && block?.type !== "chart") continue;
+      const savedLen = Array.isArray(block.records) ? block.records.length : 0;
+      if (!(Number(block.rowCount) > savedLen)) continue;
       const mark = `${page}:${block.id}:${block.pulledAt || 0}`;
       if (restoredRef.current.has(mark)) continue;
       restoredRef.current.add(mark);
@@ -1037,7 +1100,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           let hit = false;
           const next = current.map((item) => {
             if (item.id !== block.id || (item.pulledAt || 0) !== (block.pulledAt || 0)) return item;
-            if (!Array.isArray(item.records) || item.records.length >= records.length) return item;
+            const curLen = Array.isArray(item.records) ? item.records.length : 0;
+            if (curLen >= records.length) return item;
             hit = true;
             return { ...item, records };
           });

@@ -386,7 +386,7 @@ try {
   result.checks.savePayloadBounded =
     typeof result.checks.realSave.measuredBytes === "number" &&
     result.checks.realSave.measuredBytes > 0 &&
-    result.checks.realSave.measuredBytes < 6 * 1024 * 1024;
+    result.checks.realSave.measuredBytes < 4_000_000;
   result.checks.save2xx =
     (result.checks.realSave.patchStatus != null && result.checks.realSave.patchStatus >= 200 && result.checks.realSave.patchStatus < 300) ||
     (result.checks.realSave.measuredStatus >= 200 && result.checks.realSave.measuredStatus < 300);
@@ -455,7 +455,7 @@ try {
   result.checks.chartOnlySave = {
     patchStatus: chartPatch?.status ?? null,
     patchBytes: chartPatch?.bytes ?? null,
-    bounded: typeof chartPatch?.bytes === "number" && chartPatch.bytes < 6 * 1024 * 1024,
+    bounded: typeof chartPatch?.bytes === "number" && chartPatch.bytes < 4_000_000,
   };
   const chartOnlyIdsBefore = await page.evaluate((datasetId) => window.__pr1aDashboardTest.getStoreIds(datasetId), DATASET_ID);
   const chartOnlyIdSet = new Set(chartOnlyIdsBefore);

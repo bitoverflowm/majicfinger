@@ -2,8 +2,18 @@
 
 /** Rows one sheet may keep in the saved dashboard. */
 export const SAVED_SHEET_ROWS = 10000;
-/** Every tab saves in one request, and the server takes 16 MB. */
-const SAVED_ROWS_BYTES = 6 * 1024 * 1024;
+/**
+ * Hard ceiling for the **complete serialized Save request** (JSON body).
+ * Leave headroom under the API's 16mb parser; product requirement is 4,000,000 bytes.
+ */
+export const SAVE_REQUEST_MAX_BYTES = 4_000_000;
+/** Soft budget for sheet/chart `records` before the hard request-size pass. */
+const SAVED_ROWS_BYTES = Math.floor(SAVE_REQUEST_MAX_BYTES * 0.82);
+/**
+ * Blocks-map ceiling before wrapping into the complete Save body (meta/tables/charts).
+ * Leaves headroom so JSON.stringify(request) stays under SAVE_REQUEST_MAX_BYTES.
+ */
+export const SAVE_REQUEST_BLOCKS_MAX_BYTES = SAVE_REQUEST_MAX_BYTES - 128_000;
 const PREVIEW_ROWS = 50;
 
 const rowBytes = new WeakMap();
@@ -38,8 +48,94 @@ function sheetRecords(block) {
 }
 
 /**
+ * Apply per-block row caps from `keep` (block → row count). Blocks not in `keep`
+ * are left unchanged. Original uncapped blocks go into `trimmed` for IndexedDB.
+ */
+function applyRowCaps(blocksByPage, keep) {
+  if (!keep.size) return { blocksByPage, trimmed: [] };
+  const out = {};
+  const trimmed = [];
+  for (const [page, list] of Object.entries(blocksByPage || {})) {
+    if (!Array.isArray(list)) {
+      out[page] = list;
+      continue;
+    }
+    out[page] = list.map((block) => {
+      const rows = keep.get(block);
+      if (rows == null) return block;
+      trimmed.push({ pageId: page, block });
+      return { ...block, records: leadingRows(block.records, rows) };
+    });
+  }
+  return { blocksByPage: out, trimmed };
+}
+
+function serializedBlocksBytes(blocksByPage) {
+  try {
+    return JSON.stringify(blocksByPage || {}).length;
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+/**
+ * Shrink the largest sheet/chart record arrays until the serialized blocks map
+ * is under `maxBytes`. Always keeps at least PREVIEW_ROWS when possible.
+ *
+ * @param {Record<string, object[]>} blocksByPage
+ * @param {number} maxBytes
+ * @returns {{ blocksByPage: Record<string, object[]>, trimmed: { pageId: string, block: object }[], bytes: number }}
+ */
+export function enforceSaveRequestByteCap(blocksByPage, maxBytes = SAVE_REQUEST_MAX_BYTES) {
+  let current = blocksByPage || {};
+  /** @type {Map<object, number>} */
+  let keep = new Map();
+  let bytes = serializedBlocksBytes(current);
+  if (!(bytes > maxBytes)) {
+    return { blocksByPage: current, trimmed: [], bytes };
+  }
+
+  // Collect mutable caps for every sheet/chart with records.
+  /** @type {{ pageId: string, block: object, rows: number, per: number }[]} */
+  const targets = [];
+  for (const [pageId, list] of Object.entries(current)) {
+    for (const block of Array.isArray(list) ? list : []) {
+      const records = sheetRecords(block);
+      if (!records) continue;
+      const per = bytesPerRow(records);
+      targets.push({ pageId, block, rows: records.length, per });
+      keep.set(block, records.length);
+    }
+  }
+  if (!targets.length) {
+    return { blocksByPage: current, trimmed: [], bytes };
+  }
+
+  // Drop rows from the heaviest blocks first until under the hard ceiling.
+  while (bytes > maxBytes) {
+    targets.sort((a, b) => b.rows * b.per - a.rows * a.per);
+    const heaviest = targets[0];
+    if (!heaviest || heaviest.rows <= PREVIEW_ROWS) break;
+    const nextRows = Math.max(PREVIEW_ROWS, Math.floor(heaviest.rows * 0.85));
+    if (nextRows >= heaviest.rows) {
+      heaviest.rows = Math.max(PREVIEW_ROWS, heaviest.rows - Math.max(1, Math.ceil(50_000 / Math.max(1, heaviest.per))));
+    } else {
+      heaviest.rows = nextRows;
+    }
+    keep.set(heaviest.block, heaviest.rows);
+    const applied = applyRowCaps(blocksByPage, keep);
+    current = applied.blocksByPage;
+    bytes = serializedBlocksBytes(current);
+  }
+
+  const applied = applyRowCaps(blocksByPage, keep);
+  return { blocksByPage: applied.blocksByPage, trimmed: applied.trimmed, bytes: serializedBlocksBytes(applied.blocksByPage) };
+}
+
+/**
  * Small sheets/charts save whole first. Big ones keep as many leading rows as the
  * budget allows, and `trimmed` lists them so the full rows can stay in this browser.
+ * A final pass enforces SAVE_REQUEST_MAX_BYTES on the serialized blocks map.
  */
 export function savedBlocksByPage(blocksByPage) {
   const sized = [];
@@ -59,22 +155,80 @@ export function savedBlocksByPage(blocksByPage) {
     used += rows * item.per;
     if (rows < item.block.records.length) keep.set(item.block, rows);
   }
-  if (!keep.size) return { blocksByPage, trimmed: [] };
-  const out = {};
+  const soft = applyRowCaps(blocksByPage, keep);
+  // Leave wrapper headroom so a complete Save body (meta + blocks + tables) stays under 4MB.
+  const hard = enforceSaveRequestByteCap(soft.blocksByPage, SAVE_REQUEST_BLOCKS_MAX_BYTES);
+  // IndexedDB must keep the **original** full tape, not an intermediate soft-capped copy.
+  /** @type {{ pageId: string, block: object }[]} */
   const trimmed = [];
-  for (const [page, list] of Object.entries(blocksByPage)) {
-    if (!Array.isArray(list)) {
-      out[page] = list;
-      continue;
+  for (const [page, list] of Object.entries(hard.blocksByPage || {})) {
+    for (const saved of Array.isArray(list) ? list : []) {
+      const original = (Array.isArray(blocksByPage?.[page]) ? blocksByPage[page] : []).find((b) => b?.id === saved?.id);
+      if (!original || !Array.isArray(original.records) || !Array.isArray(saved.records)) continue;
+      if (saved.records.length < original.records.length) {
+        trimmed.push({ pageId: page, block: original });
+      }
     }
-    out[page] = list.map((block) => {
-      const rows = keep.get(block);
-      if (rows == null) return block;
-      trimmed.push({ pageId: page, block });
-      return { ...block, records: leadingRows(block.records, rows) };
-    });
   }
-  return { blocksByPage: out, trimmed };
+  return { blocksByPage: hard.blocksByPage, trimmed };
+}
+
+/**
+ * Final guard: shrink `body.blocks` until the **complete** serialized Save request
+ * is under `maxBytes`. `originalBlocks` (same keys as `body.blocks`) supplies full
+ * tapes for IndexedDB when this pass trims further.
+ *
+ * @param {object} body
+ * @param {{ maxBytes?: number, originalBlocks?: Record<string, object[]> }} [opts]
+ * @returns {{ body: object, bytes: number, trimmed: { pageId: string, block: object }[] }}
+ */
+export function capSaveRequestBody(body, opts = {}) {
+  const maxBytes = Number(opts.maxBytes) > 0 ? Number(opts.maxBytes) : SAVE_REQUEST_MAX_BYTES;
+  const originalBlocks = opts.originalBlocks && typeof opts.originalBlocks === "object" ? opts.originalBlocks : null;
+  if (!body || typeof body !== "object") {
+    return { body, bytes: 0, trimmed: [] };
+  }
+  let current = body;
+  let bytes = 0;
+  try {
+    bytes = JSON.stringify(current).length;
+  } catch {
+    return { body: current, bytes: Number.POSITIVE_INFINITY, trimmed: [] };
+  }
+  if (!(bytes > maxBytes) || !current.blocks || typeof current.blocks !== "object") {
+    return { body: current, bytes, trimmed: [] };
+  }
+
+  let working = current.blocks;
+  /** @type {{ pageId: string, block: object }[]} */
+  const trimmed = [];
+  for (let i = 0; i < 48 && bytes > maxBytes; i += 1) {
+    const excess = bytes - maxBytes;
+    const blockBytes = serializedBlocksBytes(working);
+    const target = Math.max(PREVIEW_ROWS * 64, blockBytes - excess - 256);
+    const capped = enforceSaveRequestByteCap(working, target);
+    working = capped.blocksByPage;
+    current = { ...current, blocks: working };
+    try {
+      bytes = JSON.stringify(current).length;
+    } catch {
+      bytes = Number.POSITIVE_INFINITY;
+      break;
+    }
+  }
+
+  if (originalBlocks) {
+    for (const [key, list] of Object.entries(working || {})) {
+      for (const saved of Array.isArray(list) ? list : []) {
+        const original = (Array.isArray(originalBlocks[key]) ? originalBlocks[key] : []).find((b) => b?.id === saved?.id);
+        if (!original || !Array.isArray(original.records) || !Array.isArray(saved.records)) continue;
+        if (saved.records.length < original.records.length) {
+          trimmed.push({ pageId: key, block: original });
+        }
+      }
+    }
+  }
+  return { body: current, bytes, trimmed };
 }
 
 /** The server drops a table's rows when its sheet has records, so they never need to travel. */
@@ -282,14 +436,15 @@ export function commitSheetRecords(owner, trimmed) {
 
 /** Full rows for a sheet/chart the dashboard saved short, when this browser kept them from the same pull. */
 export async function restoreSheetRecords(owner, pageId, block) {
-  if (!owner || !Array.isArray(block?.records)) return null;
+  if (!owner || !block?.id) return null;
   if (block.type !== "sheet" && block.type !== "chart") return null;
+  const savedRecords = Array.isArray(block.records) ? block.records : [];
   const key = cacheKey(owner, pageId, block.id);
   const entry = await get(key);
   if (!entry) return null;
   if (entry.pulledAt !== (Number(block.pulledAt) || 0) || entry.columns !== columnsKey(block.columns)) return null;
   const rows = Array.isArray(entry.records) ? entry.records.length : entry.rows || 0;
-  if (rows <= block.records.length) return null;
+  if (rows <= savedRecords.length) return null;
   const records = await readRecords(entry, key);
   if (!records) return null;
   written.set(key, records);

@@ -68,16 +68,22 @@ export function installPr1aDashboardTest(ctx) {
     setForceIdbFail(value) {
       window.__pr1aForceIdbFail = Boolean(value);
     },
-    placeKalshiSheetChart(datasetId, records) {
+    placeKalshiSheetChart(datasetId, records, opts = {}) {
       const id = String(datasetId || "").trim();
       const rows = Array.isArray(records) ? records : [];
+      const ticker = String(opts.ticker || rows[0]?.ticker || "KXDASH10K").trim() || "KXDASH10K";
+      const sheetId = String(opts.sheetId || "pr1a-sheet-10k").trim() || "pr1a-sheet-10k";
+      const chartId = String(opts.chartId || "pr1a-chart-10k").trim() || "pr1a-chart-10k";
+      const col = Number.isFinite(opts.col) ? Number(opts.col) : 0;
+      const xSheet = 28 + col * 560;
+      const xChart = 28 + col * 560;
+      const ySheet = 120;
+      const yChart = 500;
       liveTradeDatasetStore.ensureDataset(
         id,
-        { venue: "kalshi", ticker: "KXDASH10K", feedKind: "trades" },
+        { venue: "kalshi", ticker, feedKind: "trades" },
         rows,
       );
-      const sheetId = "pr1a-sheet-10k";
-      const chartId = "pr1a-chart-10k";
       const pulledAt = Date.now();
       const columns = [
         { id: "trade_id" },
@@ -89,11 +95,11 @@ export function installPr1aDashboardTest(ctx) {
       const sheet = {
         id: sheetId,
         type: "sheet",
-        x: 28,
-        y: 120,
+        x: xSheet,
+        y: ySheet,
         w: 540,
         h: 360,
-        title: "Trades · KXDASH10K",
+        title: `Trades · ${ticker}`,
         integrationId: "kalshiLive",
         table: "trades",
         datasetId: id,
@@ -107,16 +113,16 @@ export function installPr1aDashboardTest(ctx) {
         type: "chart",
         source: "sheet-chart",
         sourceSheetId: sheetId,
-        x: 584,
-        y: 120,
+        x: xChart,
+        y: yChart,
         w: 540,
         h: 360,
-        title: "Trades · KXDASH10K",
+        title: `Trades · ${ticker}`,
         integrationId: "kalshiLive",
         table: "trades",
-          datasetId: id,
-          chartView: "trade-line",
-          records: rows,
+        datasetId: id,
+        chartView: "trade-line",
+        records: rows,
         rowCount: rows.length,
         pulledAt,
         columns,
@@ -126,7 +132,23 @@ export function installPr1aDashboardTest(ctx) {
         ...prev,
         [pageId]: [...(prev[pageId] || []).filter((b) => b.id !== sheetId && b.id !== chartId), sheet, chart],
       }));
-      return { sheetId, chartId, count: liveTradeDatasetStore.selectCount(id), pulledAt };
+      return { sheetId, chartId, ticker, count: liveTradeDatasetStore.selectCount(id), pulledAt };
+    },
+    /** Place several Kalshi games (sheet+chart each) on one dashboard. */
+    placeKalshiMultiGame(games) {
+      const placed = [];
+      for (let i = 0; i < (Array.isArray(games) ? games : []).length; i += 1) {
+        const g = games[i];
+        placed.push(
+          this.placeKalshiSheetChart(g.datasetId, g.records, {
+            ticker: g.ticker,
+            sheetId: g.sheetId || `pr1a-sheet-${g.ticker || i}`,
+            chartId: g.chartId || `pr1a-chart-${g.ticker || i}`,
+            col: i,
+          }),
+        );
+      }
+      return placed;
     },
     startLive(sheetId) {
       startSheetRealtime(sheetId, pageId);
