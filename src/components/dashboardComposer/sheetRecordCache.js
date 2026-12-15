@@ -304,18 +304,68 @@ async function get(key) {
 /**
  * IndexedDB copies values on the main thread, about 3 seconds for 500k rows in one go.
  * Rows go in chunks with a pause between, so the page keeps responding.
+ *
+ * Snapshots use a generation id (`gen`). New chunks write under the next generation
+ * while the live entry keeps pointing at the previous one, so a mid-write failure or
+ * reload still reads the last complete snapshot.
  */
-const CHUNK_ROWS = 10000;
+export const CHUNK_ROWS = 10000;
 
 const pause = () => new Promise((resolve) => window.setTimeout(resolve, 0));
 
-const chunkKey = (key, index) => `${key}#${index}`;
+/** Legacy chunk keys (pre-generation). */
+const legacyChunkKey = (key, index) => `${key}#${index}`;
+/** Generation-scoped chunk keys. */
+const genChunkKey = (key, gen, index) => `${key}#g${gen}#${index}`;
+
+function chunkKeyForEntry(key, entry, index) {
+  if (entry && Number.isFinite(Number(entry.gen))) return genChunkKey(key, Number(entry.gen), index);
+  return legacyChunkKey(key, index);
+}
 
 function idbForceFailRequested() {
   if (typeof globalThis === "undefined") return false;
   const flag = globalThis.__pr1aForceIdbFail;
   if (typeof flag === "function") return Boolean(flag());
   return Boolean(flag);
+}
+
+/**
+ * Dev/e2e: fail after writing chunk index `n` (0 = after first chunk), before the
+ * live entry switches. `null` / unset = no mid-write fail.
+ */
+function idbFailAfterChunkIndex() {
+  if (typeof globalThis === "undefined") return null;
+  const flag = globalThis.__pr1aForceIdbFailAfterChunk;
+  if (typeof flag === "function") {
+    const n = flag();
+    return Number.isFinite(n) ? Math.floor(n) : null;
+  }
+  if (flag === true) return 0;
+  if (Number.isFinite(flag)) return Math.floor(flag);
+  return null;
+}
+
+async function del(key, { throwOnError = false } = {}) {
+  try {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("sheets", "readwrite");
+      tx.objectStore("sheets").delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (err) {
+    if (throwOnError) throw err;
+  }
+}
+
+async function deleteEntryChunks(key, entry) {
+  if (!entry || !(Number(entry.chunks) > 0)) return;
+  const n = Math.floor(Number(entry.chunks));
+  for (let index = 0; index < n; index += 1) {
+    await del(chunkKeyForEntry(key, entry, index));
+  }
 }
 
 async function writeRecords(key, block, { throwOnError = false } = {}) {
@@ -328,33 +378,85 @@ async function writeRecords(key, block, { throwOnError = false } = {}) {
     return;
   }
   const records = block.records;
-  const chunks = Math.ceil(records.length / CHUNK_ROWS);
-  // No entry while chunks are mid-write, so a reload never reads half old, half new rows.
-  await put(key, null, { throwOnError });
+  if (!Array.isArray(records)) return;
+  const chunks = Math.ceil(records.length / CHUNK_ROWS) || 0;
+  if (!chunks) {
+    // Empty tape: still leave any previous complete snapshot readable unless we
+    // intentionally clear via forget APIs.
+    return;
+  }
+
+  // Keep the previous live entry readable until the new generation is complete.
+  const prev = await get(key);
+  const prevGen = prev && Number.isFinite(Number(prev.gen)) ? Number(prev.gen) : 0;
+  const nextGen = (prev && (Number.isFinite(Number(prev.gen)) || Number(prev.chunks) > 0) ? prevGen : 0) + 1;
+  const failAfter = idbFailAfterChunkIndex();
+
   for (let index = 0; index < chunks; index += 1) {
     if (written.get(key) !== records) return;
-    await put(chunkKey(key, index), records.slice(index * CHUNK_ROWS, (index + 1) * CHUNK_ROWS), { throwOnError });
+    await put(genChunkKey(key, nextGen, index), records.slice(index * CHUNK_ROWS, (index + 1) * CHUNK_ROWS), {
+      throwOnError,
+    });
+    if (failAfter != null && index >= failAfter) {
+      const err = new Error("IndexedDB write forced failure after chunk");
+      err.code = "IDB_FORCE_FAIL_AFTER_CHUNK";
+      err.afterChunk = index;
+      if (throwOnError) throw err;
+      return;
+    }
     await pause();
   }
   if (written.get(key) !== records) return;
-  await put(
-    key,
-    {
-      pulledAt: Number(block.pulledAt) || 0,
-      columns: columnsKey(block.columns),
-      rows: records.length,
-      bytes: records.length * bytesPerRow(records),
-      chunks,
-    },
-    { throwOnError },
-  );
+
+  const nextEntry = {
+    pulledAt: Number(block.pulledAt) || 0,
+    columns: columnsKey(block.columns),
+    rows: records.length,
+    bytes: records.length * bytesPerRow(records),
+    chunks,
+    gen: nextGen,
+  };
+
+  // Switch live pointer only after every new chunk exists.
+  await put(key, nextEntry, { throwOnError });
+
+  // Confirm the new snapshot is readable and matches what we intended to cache
+  // (row count + metadata). On mismatch, roll the live pointer back to `prev`.
+  const verified = await readRecords(nextEntry, key);
+  const metaOk =
+    verified &&
+    verified.length === records.length &&
+    verified.length === nextEntry.rows &&
+    nextEntry.pulledAt === (Number(block.pulledAt) || 0) &&
+    nextEntry.columns === columnsKey(block.columns);
+  if (!metaOk) {
+    if (prev && typeof prev === "object" && !Array.isArray(prev)) {
+      await put(key, prev, { throwOnError });
+    } else {
+      await put(key, null, { throwOnError });
+    }
+    // Drop the incomplete/bad generation we just pointed at (best effort).
+    await deleteEntryChunks(key, nextEntry);
+    if (throwOnError) {
+      const err = new Error("IndexedDB snapshot verify failed");
+      err.code = "IDB_SNAPSHOT_VERIFY_FAIL";
+      err.cacheOk = false;
+      throw err;
+    }
+    return;
+  }
+
+  // Previous generation is unreachable from the live entry — reclaim chunks.
+  if (prev && typeof prev === "object" && !Array.isArray(prev)) {
+    await deleteEntryChunks(key, prev);
+  }
 }
 
 async function readRecords(entry, key) {
   if (Array.isArray(entry.records)) return entry.records;
   const out = [];
   for (let index = 0; index < (entry.chunks || 0); index += 1) {
-    const part = await get(chunkKey(key, index));
+    const part = await get(chunkKeyForEntry(key, entry, index));
     if (!Array.isArray(part)) return null;
     for (const row of part) out.push(row);
     await pause();

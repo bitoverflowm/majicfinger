@@ -67,6 +67,16 @@ export function installPr1aDashboardTest(ctx) {
     isPollerRunning: (datasetId) => liveTradeDatasetPollers.isRunning(datasetId),
     setForceIdbFail(value) {
       window.__pr1aForceIdbFail = Boolean(value);
+      if (!value) window.__pr1aForceIdbFailAfterChunk = null;
+    },
+    /** Fail cache write after chunk index `n` is stored (0 = after first chunk), before live snapshot switch. */
+    setForceIdbFailAfterChunk(n) {
+      if (n == null || n === false) {
+        window.__pr1aForceIdbFailAfterChunk = null;
+        return;
+      }
+      window.__pr1aForceIdbFail = false;
+      window.__pr1aForceIdbFailAfterChunk = Math.max(0, Math.floor(Number(n)));
     },
     placeKalshiSheetChart(datasetId, records, opts = {}) {
       const id = String(datasetId || "").trim();
@@ -259,6 +269,7 @@ export function installPr1aDashboardTest(ctx) {
     try {
       delete window.__pr1aDashboardTest;
       delete window.__pr1aForceIdbFail;
+      delete window.__pr1aForceIdbFailAfterChunk;
     } catch {
       /* ignore */
     }
