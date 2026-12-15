@@ -104,6 +104,8 @@ import "@/components/dashboardComposer/integrationRunSheets.layout.test.js";
 import "@/lib/workspaceDashboardDocument.untitled.test.js";
 import "@/lib/markets/marketCardTitleParts.node.test.js";
 import "@/components/dashboardComposer/integrationProvenance.node.test.js";
+import "@/components/dashboardComposer/sheetRecordCache.node.test.js";
+import "@/lib/workspaceDashboardClient.node.test.js";
 import "@/lib/kalshiPolymarketCompareDashboard.test.js";
 import "@/lib/parseSheetImportText.test.js";
 import "@/lib/sheetOperations/quant/quantOperations.test.js";

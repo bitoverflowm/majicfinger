@@ -3,27 +3,59 @@
 /** Rows one sheet may keep in the saved dashboard. */
 export const SAVED_SHEET_ROWS = 10000;
 /**
- * Hard ceiling for the **complete serialized Save request** (JSON body).
- * Leave headroom under the API's 16mb parser; product requirement is 4,000,000 bytes.
+ * Hard ceiling for the **complete serialized Save request** (JSON body, UTF-8).
+ * Leave headroom under Vercel's ~4.5MB body cap; product requirement is 4,000,000 bytes.
  */
 export const SAVE_REQUEST_MAX_BYTES = 4_000_000;
 /** Soft budget for sheet/chart `records` before the hard request-size pass. */
 const SAVED_ROWS_BYTES = Math.floor(SAVE_REQUEST_MAX_BYTES * 0.82);
 /**
  * Blocks-map ceiling before wrapping into the complete Save body (meta/tables/charts).
- * Leaves headroom so JSON.stringify(request) stays under SAVE_REQUEST_MAX_BYTES.
+ * Leaves headroom so the complete UTF-8 request stays under SAVE_REQUEST_MAX_BYTES.
  */
 export const SAVE_REQUEST_BLOCKS_MAX_BYTES = SAVE_REQUEST_MAX_BYTES - 128_000;
 const PREVIEW_ROWS = 50;
 
 const rowBytes = new WeakMap();
 const slices = new WeakMap();
+const textEncoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+
+/**
+ * UTF-8 byte length of a JSON value. `JSON.stringify(...).length` counts JS
+ * UTF-16 code units and under-sizes bodies with non-ASCII titles/outcomes —
+ * those still trip Vercel's Content Too Large (413) after a char-based trim.
+ *
+ * @param {unknown} value
+ * @returns {number}
+ */
+export function utf8JsonBytes(value) {
+  let text;
+  try {
+    text = JSON.stringify(value ?? null);
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+  if (textEncoder) return textEncoder.encode(text).byteLength;
+  if (typeof Buffer !== "undefined") return Buffer.byteLength(text, "utf8");
+  // Last resort: approximate multi-byte code points (still better than `.length`).
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4;
+      i += 1;
+    } else bytes += 3;
+  }
+  return bytes;
+}
 
 function bytesPerRow(records) {
   const known = rowBytes.get(records);
   if (known) return known;
   const sample = records.slice(0, 20);
-  const size = Math.max(16, Math.ceil(JSON.stringify(sample).length / Math.max(1, sample.length)));
+  const size = Math.max(16, Math.ceil(utf8JsonBytes(sample) / Math.max(1, sample.length)));
   rowBytes.set(records, size);
   return size;
 }
@@ -71,11 +103,7 @@ function applyRowCaps(blocksByPage, keep) {
 }
 
 function serializedBlocksBytes(blocksByPage) {
-  try {
-    return JSON.stringify(blocksByPage || {}).length;
-  } catch {
-    return Number.POSITIVE_INFINITY;
-  }
+  return utf8JsonBytes(blocksByPage || {});
 }
 
 /**
@@ -91,7 +119,8 @@ export function enforceSaveRequestByteCap(blocksByPage, maxBytes = SAVE_REQUEST_
   /** @type {Map<object, number>} */
   let keep = new Map();
   let bytes = serializedBlocksBytes(current);
-  if (!(bytes > maxBytes)) {
+  // Cap when at-or-over the ceiling (≥), matching the wire check before PATCH.
+  if (!(bytes >= maxBytes)) {
     return { blocksByPage: current, trimmed: [], bytes };
   }
 
@@ -112,7 +141,7 @@ export function enforceSaveRequestByteCap(blocksByPage, maxBytes = SAVE_REQUEST_
   }
 
   // Drop rows from the heaviest blocks first until under the hard ceiling.
-  while (bytes > maxBytes) {
+  while (bytes >= maxBytes) {
     targets.sort((a, b) => b.rows * b.per - a.rows * a.per);
     const heaviest = targets[0];
     if (!heaviest || heaviest.rows <= PREVIEW_ROWS) break;
@@ -175,46 +204,41 @@ export function savedBlocksByPage(blocksByPage) {
 
 /**
  * Final guard: shrink `body.blocks` until the **complete** serialized Save request
- * is under `maxBytes`. `originalBlocks` (same keys as `body.blocks`) supplies full
- * tapes for IndexedDB when this pass trims further.
+ * is under `maxBytes` (UTF-8). `originalBlocks` (same keys as `body.blocks`) supplies
+ * full tapes for IndexedDB when this pass trims further.
+ *
+ * When the body is still ≥ `maxBytes` after row caps (non-record bulk), `tooLarge`
+ * is set so callers can refuse the request and keep the browser cache path instead
+ * of sending a 413-bound payload.
  *
  * @param {object} body
  * @param {{ maxBytes?: number, originalBlocks?: Record<string, object[]> }} [opts]
- * @returns {{ body: object, bytes: number, trimmed: { pageId: string, block: object }[] }}
+ * @returns {{ body: object, bytes: number, trimmed: { pageId: string, block: object }[], tooLarge: boolean }}
  */
 export function capSaveRequestBody(body, opts = {}) {
   const maxBytes = Number(opts.maxBytes) > 0 ? Number(opts.maxBytes) : SAVE_REQUEST_MAX_BYTES;
   const originalBlocks = opts.originalBlocks && typeof opts.originalBlocks === "object" ? opts.originalBlocks : null;
   if (!body || typeof body !== "object") {
-    return { body, bytes: 0, trimmed: [] };
+    return { body, bytes: 0, trimmed: [], tooLarge: false };
   }
   let current = body;
-  let bytes = 0;
-  try {
-    bytes = JSON.stringify(current).length;
-  } catch {
-    return { body: current, bytes: Number.POSITIVE_INFINITY, trimmed: [] };
-  }
-  if (!(bytes > maxBytes) || !current.blocks || typeof current.blocks !== "object") {
-    return { body: current, bytes, trimmed: [] };
+  let bytes = utf8JsonBytes(current);
+  if (bytes < maxBytes || !current.blocks || typeof current.blocks !== "object") {
+    return { body: current, bytes, trimmed: [], tooLarge: bytes >= maxBytes };
   }
 
   let working = current.blocks;
   /** @type {{ pageId: string, block: object }[]} */
   const trimmed = [];
-  for (let i = 0; i < 48 && bytes > maxBytes; i += 1) {
-    const excess = bytes - maxBytes;
+  for (let i = 0; i < 48 && bytes >= maxBytes; i += 1) {
+    const excess = bytes - maxBytes + 1;
     const blockBytes = serializedBlocksBytes(working);
     const target = Math.max(PREVIEW_ROWS * 64, blockBytes - excess - 256);
     const capped = enforceSaveRequestByteCap(working, target);
     working = capped.blocksByPage;
     current = { ...current, blocks: working };
-    try {
-      bytes = JSON.stringify(current).length;
-    } catch {
-      bytes = Number.POSITIVE_INFINITY;
-      break;
-    }
+    bytes = utf8JsonBytes(current);
+    if (!(bytes < Infinity) || capped.bytes === blockBytes) break;
   }
 
   if (originalBlocks) {
@@ -228,7 +252,7 @@ export function capSaveRequestBody(body, opts = {}) {
       }
     }
   }
-  return { body: current, bytes, trimmed };
+  return { body: current, bytes, trimmed, tooLarge: bytes >= maxBytes };
 }
 
 /** The server drops a table's rows when its sheet has records, so they never need to travel. */
@@ -604,13 +628,10 @@ export function estimateBlocksBytes(blocks) {
     if (!block || typeof block !== "object") continue;
     const records = sheetRecords(block);
     const { records: _records, cells, ...rest } = block;
-    try {
-      bytes += JSON.stringify(rest).length;
-    } catch {
-      // A block that cannot serialize adds nothing.
-    }
+    const restBytes = utf8JsonBytes(rest);
+    if (Number.isFinite(restBytes)) bytes += restBytes;
     if (records) bytes += records.length * bytesPerRow(records);
-    else if (cells && typeof cells === "object") bytes += JSON.stringify(cells).length;
+    else if (cells && typeof cells === "object") bytes += utf8JsonBytes(cells);
   }
   return bytes;
 }

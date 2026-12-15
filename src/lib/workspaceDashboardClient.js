@@ -1,11 +1,66 @@
 import { emptyWorkspaceDashboard } from "@/lib/workspaceDashboardDocument";
 
+/** Keep in sync with `SAVE_REQUEST_MAX_BYTES` in sheetRecordCache.js (UTF-8 wire ceiling). */
+const SAVE_REQUEST_MAX_BYTES = 4_000_000;
+
 async function readJson(res) {
   try {
     return await res.json();
   } catch {
     return {};
   }
+}
+
+/**
+ * Serialize a Save body once, measuring UTF-8 bytes of the exact string we send.
+ * Refuses payloads ≥ SAVE_REQUEST_MAX_BYTES (would 413 on Vercel).
+ *
+ * @param {unknown} payload
+ * @returns {{ ok: true, body: string, bytes: number } | { ok: false, status: 413, tooLarge: true, bytes: number, message: string }}
+ */
+function prepareWorkspaceSaveBody(payload) {
+  let body;
+  try {
+    body = JSON.stringify(payload ?? {});
+  } catch {
+    return {
+      ok: false,
+      status: 413,
+      tooLarge: true,
+      bytes: Number.POSITIVE_INFINITY,
+      message: "Dashboard is too large to save.",
+    };
+  }
+  const bytes =
+    typeof TextEncoder !== "undefined"
+      ? new TextEncoder().encode(body).byteLength
+      : typeof Buffer !== "undefined"
+        ? Buffer.byteLength(body, "utf8")
+        : body.length;
+  if (bytes >= SAVE_REQUEST_MAX_BYTES) {
+    return {
+      ok: false,
+      status: 413,
+      tooLarge: true,
+      bytes,
+      message: "Dashboard is too large to save. Recent rows stay in this browser until you trim sheets.",
+    };
+  }
+  return { ok: true, body, bytes };
+}
+
+function saveFailure(res, json, bytes = 0) {
+  const status = Number(res?.status) || 0;
+  const tooLarge = status === 413;
+  return {
+    ok: false,
+    status,
+    tooLarge,
+    bytes,
+    message: tooLarge
+      ? json?.message || "Dashboard is too large to save."
+      : json?.message || "Could not save the dashboard.",
+  };
 }
 
 function withParams(path, params) {
@@ -50,17 +105,19 @@ export async function loadCurrentWorkspaceDashboard(tab, { blocksOnly = false, p
 
 /** Creates the user's first project; returns the existing one (or `project`) when there is one. */
 export async function createWorkspaceDashboard(draft, { project = "" } = {}) {
+  const prepared = prepareWorkspaceSaveBody(draft || emptyWorkspaceDashboard());
+  if (!prepared.ok) return prepared;
   const res = await fetch(withParams("/api/workspace-dashboards/current", { project }), {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(draft || emptyWorkspaceDashboard()),
+    body: prepared.body,
   });
   const json = await readJson(res);
   if (!res.ok || !json?.success || !json.data) {
-    return { ok: false, message: json?.message || "Could not create the dashboard." };
+    return saveFailure(res, json, prepared.bytes);
   }
-  return { ok: true, data: json.data };
+  return { ok: true, data: json.data, bytes: prepared.bytes };
 }
 
 /**
@@ -69,33 +126,33 @@ export async function createWorkspaceDashboard(draft, { project = "" } = {}) {
  * @param {{ meta?: object, blocks?: Record<string, object[]>, remove_tabs?: string[], tables?: { upsert?: object[], remove?: string[] }, project?: { starred?: boolean, kind?: string, name?: string } }} patch
  */
 export async function patchWorkspaceDashboard(id, patch, { keepalive = false } = {}) {
+  const prepared = prepareWorkspaceSaveBody(patch || {});
+  if (!prepared.ok) return prepared;
   const res = await fetch(`/api/workspace-dashboards/${id}`, {
     method: "PATCH",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(patch || {}),
+    body: prepared.body,
     keepalive,
   });
   const json = await readJson(res);
-  if (!res.ok || !json?.success) {
-    return { ok: false, message: json?.message || "Could not save the dashboard." };
-  }
-  return { ok: true, data: json.data };
+  if (!res.ok || !json?.success) return saveFailure(res, json, prepared.bytes);
+  return { ok: true, data: json.data, bytes: prepared.bytes };
 }
 
 export async function saveWorkspaceDashboard(id, draft, { keepalive = false } = {}) {
+  const prepared = prepareWorkspaceSaveBody(draft);
+  if (!prepared.ok) return prepared;
   const res = await fetch(`/api/workspace-dashboards/${id}`, {
     method: "PUT",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(draft),
+    body: prepared.body,
     keepalive,
   });
   const json = await readJson(res);
-  if (!res.ok || !json?.success) {
-    return { ok: false, message: json?.message || "Could not save the dashboard." };
-  }
-  return { ok: true, data: json.data };
+  if (!res.ok || !json?.success) return saveFailure(res, json, prepared.bytes);
+  return { ok: true, data: json.data, bytes: prepared.bytes };
 }
 
 /** Summaries of every project, newest edit first. */
