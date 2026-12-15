@@ -51,28 +51,35 @@ export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = nul
   sheetMetaRef.current = sheet;
   const bindingRef = useRef(null);
   const [incrementalTick, setIncrementalTick] = useState(0);
+  const [bindReady, setBindReady] = useState(() => !datasetId || !!liveTradeDatasetStore.getDataset?.(datasetId));
+  // Re-try bind when saved rows arrive after IndexedDB restore (same datasetId).
+  const recordsLen = Array.isArray(sheet?.records) ? sheet.records.length : Array.isArray(sheet?.rows) ? sheet.rows.length : 0;
 
   // Keyed ONLY on datasetId + timeframe — not sheet object / datasetRevision.
+  // recordsLen: hydrate may complete after first mount (reload / chart-only).
   useEffect(() => {
     if (!datasetId) {
       bindingRef.current?.unbind?.();
       bindingRef.current = null;
+      setBindReady(true);
       return undefined;
     }
     bindingRef.current?.unbind?.();
-    bindingRef.current = bindLiveTradeChartEngine({
+    const binding = bindLiveTradeChartEngine({
       datasetId,
       timeframe,
       sheetMeta: sheetMetaRef.current,
       store: liveTradeDatasetStore,
       onUpdate: () => setIncrementalTick((n) => n + 1),
     });
+    bindingRef.current = binding;
+    setBindReady(binding?.ready !== false && !!binding?.getEngine?.());
     setIncrementalTick((n) => n + 1);
     return () => {
       bindingRef.current?.unbind?.();
       bindingRef.current = null;
     };
-  }, [datasetId, timeframe]);
+  }, [datasetId, timeframe, recordsLen]);
 
   // Cold lastDelta only when the subscription has not already applied this revision.
   useEffect(() => {
@@ -131,14 +138,23 @@ export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = nul
           ))}
         </div>
       </div>
-      <HubKalshiLiveDemoTradesChart
-        series={series}
-        livePulse={Boolean(live)}
-        showDots={false}
-        emphasizeLiveDots={false}
-        animate={false}
-        className="min-h-0 flex-1"
-      />
+      {datasetId && !bindReady ? (
+        <div
+          className="flex min-h-0 flex-1 items-center justify-center rounded-md bg-muted/40 text-[12px] text-muted-foreground"
+          data-testid="sheet-trade-line-chart-loading"
+        >
+          Loading trades…
+        </div>
+      ) : (
+        <HubKalshiLiveDemoTradesChart
+          series={series}
+          livePulse={Boolean(live)}
+          showDots={false}
+          emphasizeLiveDots={false}
+          animate={false}
+          className="min-h-0 flex-1"
+        />
+      )}
     </div>
   );
 }

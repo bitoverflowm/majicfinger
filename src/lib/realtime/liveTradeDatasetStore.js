@@ -174,17 +174,19 @@ export function normalizeQuery(query) {
  * @returns {LiveTradeDatasetSource | null}
  */
 export function liveTradeDatasetSourceForBlock(block, ownerScope = "local") {
-  if (!block || block.type === "chart") return null;
-  const integration = String(block.integrationId || block.provenance?.integrationId || block.provenance?.lake || "")
+  if (!block) return null;
+  // Chart-only dashboards carry the same Kalshi trades meta; probe as a sheet.
+  const probe = block.type === "chart" ? { ...block, type: "sheet" } : block;
+  const integration = String(probe.integrationId || probe.provenance?.integrationId || probe.provenance?.lake || "")
     .trim()
     .toLowerCase()
     .replace(/[_-]/g, "");
-  const table = String(block.table || block.provenance?.table || block.pull?.table || "").trim();
+  const table = String(probe.table || probe.provenance?.table || probe.pull?.table || "").trim();
   const kalshi = integration === "kalshilive" || integration === "kalshi";
   if (!kalshi || table !== "trades") return null;
-  let ticker = String(block.pull?.ticker || "").trim().toUpperCase();
+  let ticker = String(probe.pull?.ticker || "").trim().toUpperCase();
   if (!ticker) {
-    const tail = String(block.title || "")
+    const tail = String(probe.title || "")
       .split("·")
       .pop()
       ?.trim();
@@ -197,11 +199,67 @@ export function liveTradeDatasetSourceForBlock(block, ownerScope = "local") {
     ticker,
     feedKind: "trades",
     query: normalizeQuery({
-      limit: block.pull?.limit,
-      min_ts: block.pull?.min_ts,
-      max_ts: block.pull?.max_ts,
+      limit: probe.pull?.limit,
+      min_ts: probe.pull?.min_ts,
+      max_ts: probe.pull?.max_ts,
     }),
   };
+}
+
+/** Rows saved on a sheet/chart block (reload hydrate). */
+export function savedTradeRowsFromBlock(block) {
+  if (Array.isArray(block?.records) && block.records.length) return block.records;
+  if (Array.isArray(block?.rows) && block.rows.length) return block.rows;
+  return [];
+}
+
+/**
+ * Fold a larger cached history into the **same** dataset by trade_id.
+ * Existing (live) rows always win — cache never overwrites them.
+ * Only missing trade_ids are inserted.
+ *
+ * @param {ReturnType<typeof createLiveTradeDatasetStore>} store
+ * @param {string} datasetId
+ * @param {object[]} cachedRows
+ * @returns {{ added: number, skippedExisting: number, changed: boolean } | null}
+ */
+export function reconcileCachedHistoryIntoDataset(store, datasetId, cachedRows) {
+  const id = String(datasetId || "").trim();
+  if (!id || !store?.getDataset?.(id) || typeof store.reconcileMissingByTradeId !== "function") {
+    return null;
+  }
+  return store.reconcileMissingByTradeId(id, cachedRows);
+}
+
+/**
+ * Register (or reconcile larger cached history into) a dataset from saved block
+ * state into the **existing** singleton store. Used on reload before chart
+ * subscribe / after IndexedDB restore. Does not create a second store.
+ *
+ * @param {ReturnType<typeof createLiveTradeDatasetStore>} store
+ * @param {string} datasetId
+ * @param {object | null | undefined} block
+ * @returns {object | null} dataset entry
+ */
+export function hydrateLiveTradeDatasetFromSaved(store, datasetId, block) {
+  const id = String(datasetId || "").trim();
+  if (!id || !store?.ensureDataset) return null;
+  const rows = savedTradeRowsFromBlock(block);
+  const source =
+    store.getSource?.(id) ||
+    liveTradeDatasetSourceForBlock(block) || {
+      venue: "kalshi",
+      ticker: String(block?.pull?.ticker || block?.ticker || "UNKNOWN").trim().toUpperCase() || "UNKNOWN",
+      feedKind: "trades",
+    };
+  const existing = store.getDataset?.(id);
+  if (existing) {
+    if (rows.length) {
+      reconcileCachedHistoryIntoDataset(store, id, rows);
+    }
+    return store.getDataset(id);
+  }
+  return store.ensureDataset(id, source, rows);
 }
 
 /**
@@ -390,6 +448,38 @@ export function createLiveTradeDatasetStore() {
       applyBatch(id, seedRows, { seed: true });
     }
     return entry;
+  }
+
+  /**
+   * Insert cached rows whose trade_id is not already present.
+   * Never overwrites an existing (live) row for the same id.
+   * @param {string} datasetId
+   * @param {object[]} cachedRows
+   * @returns {{ added: number, skippedExisting: number, changed: boolean }}
+   */
+  function reconcileMissingByTradeId(datasetId, cachedRows) {
+    const entry = getOrThrow(datasetId);
+    /** @type {object[]} */
+    const missing = [];
+    let skippedExisting = 0;
+    for (const row of Array.isArray(cachedRows) ? cachedRows : []) {
+      const tid = String(row?.trade_id || "").trim();
+      if (!tid) continue;
+      if (entry.byId.has(tid)) {
+        skippedExisting += 1;
+        continue;
+      }
+      missing.push({ ...row, trade_id: tid });
+    }
+    if (!missing.length) {
+      return { added: 0, skippedExisting, changed: false };
+    }
+    const applied = applyBatch(datasetId, missing);
+    return {
+      added: applied.added || missing.length,
+      skippedExisting,
+      changed: Boolean(applied.changed),
+    };
   }
 
   /**
@@ -669,6 +759,7 @@ export function createLiveTradeDatasetStore() {
   return {
     ensureDataset,
     applyBatch,
+    reconcileMissingByTradeId,
     setStatus,
     getDataset,
     getRevision,
@@ -686,6 +777,11 @@ export function createLiveTradeDatasetStore() {
     selectCount: (datasetId) => getDataset(datasetId)?.byId.size ?? 0,
     selectQuantityTotal,
     selectTradeIds,
+    hasTradeId: (datasetId, tradeId) => {
+      const entry = getDataset(datasetId);
+      const tid = String(tradeId || "").trim();
+      return Boolean(entry && tid && entry.byId.has(tid));
+    },
   };
 }
 

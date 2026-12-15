@@ -10,7 +10,10 @@
 import {
   createIncrementalTradeLineSeries,
 } from "@/lib/realtime/incrementalTradeLineSeries";
-import { liveTradeDatasetStore } from "@/lib/realtime/liveTradeDatasetStore";
+import {
+  hydrateLiveTradeDatasetFromSaved,
+  liveTradeDatasetStore,
+} from "@/lib/realtime/liveTradeDatasetStore";
 import {
   bucketTradesLatestOriginal,
 } from "@/lib/realtime/tradeBucketWinner";
@@ -49,6 +52,23 @@ export function bindLiveTradeChartEngine({
   if (!id) {
     return {
       engine: null,
+      ready: false,
+      unbind() {},
+      applyEvent() {},
+      getEngine: () => null,
+    };
+  }
+
+  // Reload: saved datasetId must be registered in this JS runtime before subscribe.
+  // Use the singleton store only — hydrate from sheet/chart saved state when missing.
+  if (!store.getDataset?.(id)) {
+    hydrateLiveTradeDatasetFromSaved(store, id, sheetMeta);
+  }
+  if (!store.getDataset?.(id)) {
+    // Not ready yet (e.g. waiting for IndexedDB restore). Caller should retry.
+    return {
+      engine: null,
+      ready: false,
       unbind() {},
       applyEvent() {},
       getEngine: () => null,
@@ -101,6 +121,7 @@ export function bindLiveTradeChartEngine({
 
   return {
     engine,
+    ready: true,
     unbind: () => unsub?.(),
     applyEvent,
     getEngine: () => engine,

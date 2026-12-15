@@ -125,6 +125,9 @@ import {
   tuckCalculationSheetsBelow,
 } from "@/lib/workspaceTabDuplicate";
 import {
+  SAVE_REQUEST_MAX_BYTES,
+  capSaveRequestBody,
+  commitSheetRecords,
   estimateBlocksBytes,
   forgetOwnerSheetRecords,
   forgetSheetRecords,
@@ -135,7 +138,10 @@ import {
 } from "@/components/dashboardComposer/sheetRecordCache";
 import { useSheetRealtime } from "@/components/dashboardComposer/sheetRealtimeSession";
 import { realtimeSessionKey, realtimeSheetForBlock, realtimeTargetForBlock, sheetAssetIds } from "@/lib/realtime/sheetRealtime";
-import { liveTradeDatasetStore } from "@/lib/realtime/liveTradeDatasetStore";
+import {
+  hydrateLiveTradeDatasetFromSaved,
+  liveTradeDatasetStore,
+} from "@/lib/realtime/liveTradeDatasetStore";
 import { resolveLiveSheetRecords } from "@/lib/realtime/liveSheetPersist";
 import { peekKalshiVsPolymarketDuplicateRerun } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 import { isPriceStreamSheet } from "@/lib/priceStreams";
@@ -388,7 +394,8 @@ function metaFromLive(live) {
 
 /** The whole dashboard, for a first create and the local backup. Tabs still loading keep their last local copy. */
 function draftFromLive(live) {
-  const saved = savedBlocksByPage(settledBlocksByPage(live.blocksByPage));
+  const settled = settledBlocksByPage(live.blocksByPage);
+  const saved = savedBlocksByPage(settled);
   const blocks = blocksForDocument(saved.blocksByPage);
   if (live.pendingTabs?.length) {
     const previous = readLocalDashboard(live.store);
@@ -396,7 +403,12 @@ function draftFromLive(live) {
       if (previous?.blocks?.[tabId]) blocks[tabId] = previous.blocks[tabId];
     }
   }
-  return { ...metaFromLive(live), blocks, tables: savedTables(live.tables, live.blocksByPage), charts: [] };
+  const draft = { ...metaFromLive(live), blocks, tables: savedTables(live.tables, live.blocksByPage), charts: [] };
+  // Complete serialized create body must stay under SAVE_REQUEST_MAX_BYTES.
+  return capSaveRequestBody(draft, {
+    maxBytes: SAVE_REQUEST_MAX_BYTES,
+    originalBlocks: blocksForDocument(settled),
+  }).body;
 }
 
 /** Server blocks for freshly loaded tabs. Blocks added to a tab while it was loading stay on it. */
@@ -558,7 +570,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     setBlocksByPage((prev) => {
       const list = prev[targetPageId] || [];
       const current = list.find((block) => block.id === sheetId);
-      if (!current || current.type !== "sheet") return prev;
+      // Chart-only dashboards may receive Stop history onto the chart block.
+      if (!current || (current.type !== "sheet" && !(current.type === "chart" && persistHistory))) return prev;
       const resolved = resolveLiveSheetRecords({
         existingRecords: current.records,
         incomingRecords: kept,
@@ -577,8 +590,16 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           block.id === sheetId
             ? {
                 ...block,
-                ...(cells ? { cells } : datasetId ? { cells: {} } : {}),
-                rowCount,
+                ...(current.type === "sheet"
+                  ? {
+                      ...(cells ? { cells } : datasetId ? { cells: {} } : {}),
+                      rowCount,
+                    }
+                  : {
+                      rowCount,
+                      table: block.table || "trades",
+                      integrationId: block.integrationId || "kalshiLive",
+                    }),
                 ...(nextRecords !== undefined ? { records: nextRecords } : {}),
                 ...(datasetId ? { datasetId } : {}),
               }
@@ -868,27 +889,60 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       }
       return result;
     };
+    const cacheFail = (err) => ({
+      ok: false,
+      cacheOk: false,
+      partial: Boolean(err?.partial),
+      failed: Number(err?.failed) || 0,
+      committed: Number(err?.committed) || 0,
+      reason: err?.partial ? "cache_partial" : "cache_failed",
+    });
     if (!docIdRef.current) {
-      const run = createWorkspaceDashboard(draftFromLive(live), { project: projectIdRef.current })
+      const seeded = settledBlocksByPage(live.blocksByPage);
+      const seededSaved = savedBlocksByPage(seeded);
+      const createBlocks = blocksForDocument(seededSaved.blocksByPage);
+      if (live.pendingTabs?.length) {
+        const previous = readLocalDashboard(live.store);
+        for (const tabId of live.pendingTabs) {
+          if (previous?.blocks?.[tabId]) createBlocks[tabId] = previous.blocks[tabId];
+        }
+      }
+      const rawDraft = {
+        ...metaFromLive(live),
+        blocks: createBlocks,
+        tables: savedTables(live.tables, live.blocksByPage),
+        charts: [],
+      };
+      const draftCap = capSaveRequestBody(rawDraft, {
+        maxBytes: SAVE_REQUEST_MAX_BYTES,
+        originalBlocks: blocksForDocument(seeded),
+      });
+      const createTrimmed = seededSaved.trimmed.concat(
+        (draftCap.trimmed || []).map(({ pageId, block }) => ({
+          pageId: String(pageId || "").startsWith("welcome:") ? pageId : pageIdForTab(pageId),
+          block,
+        })),
+      );
+      const run = commitSheetRecords(live.owner, createTrimmed)
+        .then(() => createWorkspaceDashboard(draftCap.body, { project: projectIdRef.current }))
         .then((created) => {
-          if (!created.ok || !created.data?._id) return { ok: false };
+          if (!created.ok || !created.data?._id) return { ok: false, cacheOk: true };
           docIdRef.current = String(created.data._id);
           projectIdRef.current = docIdRef.current;
           projectRef.current?.adopt?.(created.data);
           saveBaseRef.current = createSaveBaseline();
           resaveRef.current = true;
-          return { ok: true };
+          return { ok: true, cacheOk: true };
         })
-        .catch(() => ({ ok: false }))
+        .catch((err) => (err?.cacheOk === false || err?.code === "IDB_FORCE_FAIL" || /IndexedDB/i.test(String(err?.message || "")) ? cacheFail(err) : { ok: false }))
         .then(finish);
       savingRef.current = run;
       return run;
     }
     const settled = settledBlocksByPage(live.blocksByPage);
     const saved = savedBlocksByPage(settled);
-    rememberSheetRecords(live.owner, saved.trimmed);
     const base = saveBaseRef.current;
-    const result = buildSavePatch(base, {
+    const built = buildSavePatch(base, {
       meta: metaFromLive(live),
       tabIds: live.tabs.map((tab) => tab.id),
       blocksByPage: settled,
@@ -898,31 +952,64 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       pendingTabs: live.pendingTabs,
       removedTabs: removedTabsRef.current,
     });
-    if (!result.patch) {
-      for (const id of result.removedTabs) removedTabsRef.current.delete(id);
-      return Promise.resolve({ ok: true });
-    }
-    const small = keepalive && JSON.stringify(result.patch).length < 60000;
-    const run = patchWorkspaceDashboard(docIdRef.current, result.patch, { keepalive: small })
-      .then((response) => {
-        if (!response.ok) return { ok: false };
-        if (saveBaseRef.current === base) result.commit();
-        for (const id of result.removedTabs) removedTabsRef.current.delete(id);
-        const dropped = new Set(response.data?.removed_tables || []);
-        if (dropped.size) {
-          for (const id of dropped) {
-            base.tables.delete(id);
-            base.tableSigs.delete(id);
+    /** @type {{ pageId: string, block: object }[]} */
+    let patchTrimmed = saved.trimmed;
+    let result = built;
+    if (built.patch) {
+      const patchCap = capSaveRequestBody(built.patch, {
+        maxBytes: SAVE_REQUEST_MAX_BYTES,
+        originalBlocks: blocksForDocument(settled),
+      });
+      const finalPatch = patchCap.body;
+      const priorCommit = built.commit;
+      result = {
+        patch: finalPatch,
+        removedTabs: built.removedTabs,
+        commit: () => {
+          priorCommit();
+          // Baseline signatures must match the capped payload we actually sent.
+          if (finalPatch?.blocks && typeof finalPatch.blocks === "object") {
+            for (const [tabId, list] of Object.entries(finalPatch.blocks)) {
+              base.sigs.set(tabId, JSON.stringify(list));
+            }
           }
-          setTables((prev) => prev.filter((table) => !dropped.has(table.id)));
+        },
+      };
+      patchTrimmed = saved.trimmed.concat(
+        (patchCap.trimmed || []).map(({ pageId, block }) => ({
+          pageId: String(pageId || "").startsWith("welcome:") ? pageId : pageIdForTab(pageId),
+          block,
+        })),
+      );
+    }
+    // Browser cache must finish before Save reports success (chart-only + sheet).
+    const run = commitSheetRecords(live.owner, patchTrimmed)
+      .then(() => {
+        if (!result.patch) {
+          for (const id of result.removedTabs) removedTabsRef.current.delete(id);
+          return { ok: true, cacheOk: true };
         }
-        if (Date.now() - backupAtRef.current > 30000) {
-          backupAtRef.current = Date.now();
-          whenIdle(() => writeLocalDashboard(live.store, draftFromLive(liveRef.current)), 5000);
-        }
-        return { ok: true };
+        const small = keepalive && JSON.stringify(result.patch).length < 60000;
+        return patchWorkspaceDashboard(docIdRef.current, result.patch, { keepalive: small }).then((response) => {
+          if (!response.ok) return { ok: false, cacheOk: true };
+          if (saveBaseRef.current === base) result.commit();
+          for (const id of result.removedTabs) removedTabsRef.current.delete(id);
+          const dropped = new Set(response.data?.removed_tables || []);
+          if (dropped.size) {
+            for (const id of dropped) {
+              base.tables.delete(id);
+              base.tableSigs.delete(id);
+            }
+            setTables((prev) => prev.filter((table) => !dropped.has(table.id)));
+          }
+          if (Date.now() - backupAtRef.current > 30000) {
+            backupAtRef.current = Date.now();
+            whenIdle(() => writeLocalDashboard(live.store, draftFromLive(liveRef.current)), 5000);
+          }
+          return { ok: true, cacheOk: true };
+        });
       })
-      .catch(() => ({ ok: false }))
+      .catch((err) => cacheFail(err))
       .then(finish);
     savingRef.current = run;
     return run;
@@ -979,25 +1066,42 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
 
   // Full rows come back only for the tab on screen; a tab loaded in the background keeps its saved rows until opened.
   const restoredRef = useRef(new Set());
+  const hydratedDatasetRef = useRef(new Set());
   useEffect(() => {
     if (!ready || !owner) return;
     const page = pageId;
     const list = blocksByPage[page];
     for (const block of Array.isArray(list) ? list : []) {
-      if (block?.type !== "sheet" || !Array.isArray(block.records)) continue;
-      if (!(Number(block.rowCount) > block.records.length)) continue;
+      // Reload: register saved datasetId into the fresh in-memory store before chart bind.
+      const datasetId = String(block?.datasetId || "").trim();
+      if (datasetId && (block?.type === "sheet" || block?.type === "chart")) {
+        const rowN = Array.isArray(block.records) ? block.records.length : 0;
+        const mark = `${datasetId}:${rowN}`;
+        if (!hydratedDatasetRef.current.has(mark)) {
+          hydratedDatasetRef.current.add(mark);
+          hydrateLiveTradeDatasetFromSaved(liveTradeDatasetStore, datasetId, block);
+        }
+      }
+      // Sheets and chart-only history blocks restore from IndexedDB when save was capped.
+      // Charts may arrive with rowCount but no records (legacy docs) — still try IDB.
+      if (block?.type !== "sheet" && block?.type !== "chart") continue;
+      const savedLen = Array.isArray(block.records) ? block.records.length : 0;
+      if (!(Number(block.rowCount) > savedLen)) continue;
       const mark = `${page}:${block.id}:${block.pulledAt || 0}`;
       if (restoredRef.current.has(mark)) continue;
       restoredRef.current.add(mark);
       void restoreSheetRecords(owner, page, block).then((records) => {
         if (!records) return;
+        const ds = String(block.datasetId || "").trim();
+        if (ds) hydrateLiveTradeDatasetFromSaved(liveTradeDatasetStore, ds, { ...block, records });
         startTransition(() => setBlocksByPage((prev) => {
           const current = prev[page];
           if (!Array.isArray(current)) return prev;
           let hit = false;
           const next = current.map((item) => {
             if (item.id !== block.id || (item.pulledAt || 0) !== (block.pulledAt || 0)) return item;
-            if (!Array.isArray(item.records) || item.records.length >= records.length) return item;
+            const curLen = Array.isArray(item.records) ? item.records.length : 0;
+            if (curLen >= records.length) return item;
             hit = true;
             return { ...item, records };
           });
@@ -1006,6 +1110,36 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       });
     }
   }, [blocksByPage, owner, pageId, ready]);
+
+  // Dev-only e2e harness (?pr1aReloadTest=1). Dynamic import keeps it out of production builds.
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production") return undefined;
+    if (typeof window === "undefined" || readOnly || !ready) return undefined;
+    let cancelled = false;
+    let cleanup = () => {};
+    void import("@/components/dashboardComposer/pr1aDashboardTestHarness").then((mod) => {
+      if (cancelled) return;
+      cleanup =
+        mod.installPr1aDashboardTest({
+          pageId,
+          owner,
+          store,
+          storageKey,
+          dashboardName,
+          blocksByPageRef,
+          setBlocksByPage,
+          setSaveNonce,
+          startSheetRealtime,
+          stopSheetRealtime,
+          readLocalDashboard,
+          writeLocalDashboard,
+        }) || (() => {});
+    });
+    return () => {
+      cancelled = true;
+      cleanup();
+    };
+  }, [dashboardName, owner, pageId, readOnly, ready, startSheetRealtime, stopSheetRealtime, storageKey, store]);
 
   useEffect(() => {
     if (!ready) return;
@@ -2981,22 +3115,29 @@ function chartViewForBlock(block, canvas) {
       : null;
   // New path: chart binds the shared dataset directly — works even if the source sheet UI is gone.
   // Do not flatten the live tape into chart props on every tick.
-  if (datasetId && liveTradeDatasetStore.selectCount(datasetId) > 0) {
+  // Also pass meta when count is 0 so reload can hydrate/register before bind (incl. chart-only).
+  if (datasetId) {
     const meta = source?.type === "sheet" ? source : block;
-    return {
-      source,
-      sourceSession,
-      chartSheet: {
-        ...meta,
-        type: "sheet",
-        datasetId,
-        datasetRevision: liveTradeDatasetStore.getRevision(datasetId),
-        columns: Array.isArray(source?.columns) ? source.columns : Array.isArray(block.columns) ? block.columns : meta.columns,
-        cells: null,
-        table: source?.table || meta.table || "trades",
-        title: source?.title || block.title || meta.title,
-      },
-    };
+    const count = liveTradeDatasetStore.selectCount(datasetId);
+    if (count > 0 || meta) {
+      return {
+        source,
+        sourceSession,
+        chartSheet: {
+          ...meta,
+          type: "sheet",
+          datasetId,
+          datasetRevision: liveTradeDatasetStore.getRevision(datasetId),
+          columns: Array.isArray(source?.columns) ? source.columns : Array.isArray(block.columns) ? block.columns : meta.columns,
+          cells: count > 0 ? null : meta.cells,
+          records: count > 0 ? meta.records : meta.records,
+          table: source?.table || meta.table || "trades",
+          title: source?.title || block.title || meta.title,
+          integrationId: source?.integrationId || meta.integrationId || block.integrationId,
+          pull: source?.pull || meta.pull || block.pull,
+        },
+      };
+    }
   }
   // Legacy fallback: sourceSheetId → liveBlock(source).
   const sourceView = source?.type === "sheet" ? liveBlock(source, canvas) : null;
