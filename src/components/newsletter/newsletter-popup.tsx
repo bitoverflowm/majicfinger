@@ -1,7 +1,7 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Check, Gift, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
@@ -129,13 +129,8 @@ export function NewsletterPopup() {
                 </DialogPrimitive.Title>
                 <DialogPrimitive.Description className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-[0.9375rem]">
                   Get new Kalshi and Polymarket research, practical guides, educational content and the latest Lychee
-                  features in your inbox. Plus subscriber offers.
+                  features in your inbox.
                 </DialogPrimitive.Description>
-
-                <div className="mt-5 flex items-start gap-2.5 rounded-lg border border-dashed border-orange-500/60 px-3 py-2.5 text-sm text-primary">
-                  <Gift className="mt-0.5 size-4 shrink-0 text-orange-500" />
-                  <span>Something’s coming for Black Friday. Subscribers get the first look.</span>
-                </div>
 
                 <div className="mt-6">
                   <NewsletterField

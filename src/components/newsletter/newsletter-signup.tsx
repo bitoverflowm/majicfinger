@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 export const NEWSLETTER_SUCCESS = {
   title: "You’re on the list.",
-  body: "We’ll keep you posted on new research, useful workflows, and what’s coming next—including Black Friday.",
+  body: "We’ll keep you posted on new research, useful workflows, and what’s coming next.",
 };
 
 /** Off-screen field real visitors never fill; bots that autofill every input do. */
@@ -194,7 +194,7 @@ export function NewsletterInline({
   className,
   title = "Your next research idea starts here.",
   description = "New research, practical guides, feature releases, and subscriber offers from Lychee.",
-  note = "Psst. You’ll want to be on the list before Black Friday.",
+  note = "New research and feature notes, straight to your inbox.",
   plain = false,
 }: {
   /** "row" puts copy and field side by side on wide screens; "stacked" suits narrow article columns. */

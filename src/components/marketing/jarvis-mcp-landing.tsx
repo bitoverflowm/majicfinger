@@ -117,7 +117,7 @@ const FAQ = [
   },
   {
     question: "I already subscribe to Lychee. Should I preregister?",
-    answer: `No. Every paid Lychee plan includes Jarvis when it launches, and your plan accrues tokens each month: ${JARVIS_MONTHLY_TOKENS.lite} on Lite, ${JARVIS_MONTHLY_TOKENS.researcher} on Pro, and ${JARVIS_MONTHLY_TOKENS.quant} on Max. Skip the ${PRICE} founding payment. A Black Friday annual purchase also includes 3 months of free Jarvis at launch.`,
+    answer: `No. Every paid Lychee plan includes Jarvis when it launches, and your plan accrues tokens each month: ${JARVIS_MONTHLY_TOKENS.lite} on Lite, ${JARVIS_MONTHLY_TOKENS.researcher} on Pro, and ${JARVIS_MONTHLY_TOKENS.quant} on Max. Skip the ${PRICE} founding payment.`,
   },
 ];
 
@@ -141,8 +141,8 @@ export function JarvisMcpLanding() {
             <p className="text-sm leading-relaxed text-muted-foreground sm:text-[0.9375rem]">
               Connect Lychee MCP to ChatGPT, Claude, or Cursor. Jarvis briefs you on what&apos;s moving, drops charts into the
               conversation, runs whole research workflows, and answers{" "}
-              <span className="font-medium text-primary">@lychee_data</span> on X. Included in the Black Friday Special.
-              Preorder or a Black Friday purchase includes 3 months of free Jarvis at launch.
+              <span className="font-medium text-primary">@lychee_data</span> on X. Every paid Lychee plan includes Jarvis at
+              launch. Preregister for founding access and 3 months of free Jarvis usage when it ships.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -244,9 +244,9 @@ export function JarvisMcpLanding() {
                     </span>
                   </p>
                   <p className="text-sm leading-relaxed text-muted-foreground">
-                    Included in the Black Friday Special. Preorder or a Black Friday purchase includes 3 months of free
-                    Jarvis usage when it launches. Already on a Lychee subscription? Skip this — you&apos;re already
-                    accruing MCP tokens and will have Jarvis at launch.
+                    Preregister for founding access and 3 months of free Jarvis usage when it launches. Already on a
+                    Lychee subscription? Skip this — you&apos;re already accruing MCP tokens and will have Jarvis at
+                    launch.
                   </p>
                   <ul className="flex flex-col gap-2.5">
                     {(prereg?.features || []).map((feature) => (

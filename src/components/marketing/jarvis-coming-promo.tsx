@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { JARVIS_PROMO } from "@/lib/jarvisPromo";
-import { SEE_BLACK_FRIDAY_EVENT } from "@/components/promo/useBlackFriday";
-import { blackFridayActive } from "@/lib/promo/blackFriday";
 
 const PRIMARY_CTA =
   "flex h-12 items-center justify-center rounded-full border border-white/[0.12] bg-secondary px-6 text-base font-normal text-primary-foreground shadow-[inset_0_1px_2px_rgba(255,255,255,0.25),0_3px_3px_-1.5px_rgba(16,24,40,0.06),0_1px_1px_rgba(16,24,40,0.08)] transition-all ease-out hover:bg-secondary/80 active:scale-95 dark:text-secondary-foreground";
@@ -41,8 +39,6 @@ export function JarvisComingPromo({ variant = "section" }: Props) {
   if (pathname.startsWith("/dashboard") || pathname.startsWith("/checkout")) return null;
   if (variant === "banner" && pathname === "/") return null;
 
-  const bf = blackFridayActive();
-
   if (variant === "banner") {
     return (
       <aside aria-label={JARVIS_PROMO.title} className="relative z-40 border-b border-border bg-background/90 backdrop-blur-sm">
@@ -78,17 +74,12 @@ export function JarvisComingPromo({ variant = "section" }: Props) {
         <div className="mt-8 flex flex-col items-center gap-5 text-center md:mt-10">
           <p className="max-w-2xl text-balance text-sm leading-relaxed text-muted-foreground sm:text-[0.9375rem]">
             {JARVIS_PROMO.body} {JARVIS_PROMO.tokensLine}
-            {bf ? <span className="block">{JARVIS_PROMO.blackFridayLine}</span> : null}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <Link href={JARVIS_PROMO.href} className={PRIMARY_CTA}>
               {JARVIS_PROMO.meetCta}
             </Link>
-            <a
-              href="/#pricing"
-              onClick={bf ? () => window.dispatchEvent(new Event(SEE_BLACK_FRIDAY_EVENT)) : undefined}
-              className={SECONDARY_CTA}
-            >
+            <a href="/#pricing" className={SECONDARY_CTA}>
               {JARVIS_PROMO.plansCta}
               <span aria-hidden>→</span>
             </a>
