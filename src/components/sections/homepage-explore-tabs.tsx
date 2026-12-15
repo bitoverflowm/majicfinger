@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WarRoomNavigateRequest } from "@/components/warRoom/WarRoomView";
 import { useWarRoomResearchDemo } from "@/components/warRoom/useWarRoomResearchDemo";
 import { DashboardDemoSectionLazy } from "@/components/sections/dashboard-demo-section-lazy";
+import { SocialSignalsDemo } from "@/components/socialSignals/SocialSignalsDemo";
 import { useLandingExploreScrollHandoff } from "@/hooks/useLandingExploreScrollHandoff";
 import { retryImport } from "@/lib/retryImport";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,7 @@ const TABS = [
   { id: "present", label: "The Present" },
   { id: "markets", label: "Markets" },
   { id: "holders", label: "Holders" },
+  { id: "social-signals", label: "Social Signals" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -186,6 +188,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
   const showPresent = tab === "present";
   const showMarkets = tab === "markets" && marketsStart;
   const showHolders = tab === "holders" && holdersStart;
+  const showSocialSignals = tab === "social-signals";
   const holdersKey =
     holdersSubject?.kind === "market"
       ? holdersSubject.conditionId
@@ -322,6 +325,12 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
               workspaceStartTabs={holdersStart.workspaceStartTabs}
               activeWorkspaceStartTabId={holdersStart.activeWorkspaceStartTabId}
             />
+          </div>
+        ) : null}
+
+        {showSocialSignals ? (
+          <div className={TERMINAL_DEMO_STAGE_CLASS} data-landing-explore="">
+            <SocialSignalsDemo className="min-h-[max(32rem,min(88svh,58rem))]" />
           </div>
         ) : null}
       </div>

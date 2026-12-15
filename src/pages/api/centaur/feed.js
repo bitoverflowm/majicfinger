@@ -1,0 +1,94 @@
+import { CentaurApiError, fetchCentaurPartnerFeed } from "@/lib/centaur/client";
+import { isCentaurAssetClass, resolveCentaurRestConfig } from "@/lib/centaur/config";
+import { rejectIfAnonymousRateLimited } from "@/lib/kalshiLive/anonymousIpRateLimit";
+
+/**
+ * GET /api/centaur/feed
+ *
+ * Proxies Centaur curated partner feed (`GET /v2/feed`) using CENTAUR_REST_DEV.
+ * Query:
+ * - assetClass — crypto | stocks | indices | commodities | fx (omit for all)
+ * - limit — 1..100 (default 40)
+ * - cursor — scroll-back cursor
+ */
+export default async function handler(req, res) {
+  if (req.method !== "GET") {
+    res.setHeader("Allow", ["GET"]);
+    return res.status(405).json({ success: false, error: { code: "METHOD_NOT_ALLOWED", message: "Use GET" } });
+  }
+
+  if (
+    rejectIfAnonymousRateLimited(req, res, {
+      keyPrefix: "centaur-feed",
+      max: 45,
+      windowMs: 60_000,
+    })
+  ) {
+    return;
+  }
+
+  const assetClassRaw = Array.isArray(req.query.assetClass) ? req.query.assetClass[0] : req.query.assetClass;
+  const assetClass = String(assetClassRaw || "")
+    .trim()
+    .toLowerCase();
+  if (assetClass && !isCentaurAssetClass(assetClass)) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: "INVALID_ASSET_CLASS",
+        message: "assetClass must be crypto, stocks, indices, commodities, or fx.",
+      },
+    });
+  }
+
+  const { configured } = resolveCentaurRestConfig();
+  if (!configured) {
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(503).json({
+      success: false,
+      error: {
+        code: "NOT_CONFIGURED",
+        message: "Centaur REST is not configured. Set CENTAUR_REST_DEV (API key) on the server.",
+      },
+    });
+  }
+
+  const limitRaw = Number(Array.isArray(req.query.limit) ? req.query.limit[0] : req.query.limit);
+  const cursor = String(Array.isArray(req.query.cursor) ? req.query.cursor[0] : req.query.cursor || "").trim();
+
+  try {
+    const data = await fetchCentaurPartnerFeed({
+      assetClass: assetClass || null,
+      limit: Number.isFinite(limitRaw) ? limitRaw : 40,
+      cursor: cursor || null,
+    });
+    res.setHeader("Cache-Control", "private, max-age=15, stale-while-revalidate=30");
+    return res.status(200).json({
+      success: true,
+      data: {
+        results: data.results,
+        meta: data.meta,
+        filter: { assetClass: assetClass || null },
+      },
+      requestId: data.requestId,
+    });
+  } catch (error) {
+    res.setHeader("Cache-Control", "no-store");
+    if (error instanceof CentaurApiError) {
+      const status = error.status >= 400 && error.status < 600 ? error.status : 502;
+      return res.status(status).json({
+        success: false,
+        error: {
+          code: error.code,
+          message: error.message,
+          requestId: error.requestId || undefined,
+        },
+      });
+    }
+    console.error("[centaur/feed]", error);
+    return res.status(502).json({
+      success: false,
+      error: { code: "UPSTREAM_ERROR", message: "Could not reach Centaur feed." },
+    });
+  }
+}

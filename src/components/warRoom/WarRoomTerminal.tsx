@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { JarvisNavSearch } from "@/components/nav/jarvis-nav-search";
 import { DashboardDemoSectionLazy } from "@/components/sections/dashboard-demo-section-lazy";
+import { SocialSignalsDemo } from "@/components/socialSignals/SocialSignalsDemo";
 import { warRoomHref } from "@/lib/warRoom/href";
 import { WAR_ROOM_MARKET_PICK_EVENT, WAR_ROOM_NEWS_PICK_EVENT } from "@/lib/warRoom/pickMarket";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,7 @@ const TABS = [
   { id: "present", label: "Present" },
   { id: "markets", label: "Markets" },
   { id: "holders", label: "Holders" },
+  { id: "social-signals", label: "Social Signals" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -108,6 +110,7 @@ export function WarRoomTerminal() {
   const showPresent = tab === "present";
   const showMarkets = tab === "markets" && marketsStart;
   const showHolders = tab === "holders" && holdersStart;
+  const showSocialSignals = tab === "social-signals";
   const holdersKey =
     holdersSubject?.kind === "market"
       ? holdersSubject.conditionId
@@ -291,6 +294,12 @@ export function WarRoomTerminal() {
               workspaceStartTabs={holdersStart.workspaceStartTabs}
               activeWorkspaceStartTabId={holdersStart.activeWorkspaceStartTabId}
             />
+          </div>
+        ) : null}
+
+        {showSocialSignals ? (
+          <div className="h-full w-full overflow-auto bg-background">
+            <SocialSignalsDemo className="min-h-full" />
           </div>
         ) : null}
       </div>
