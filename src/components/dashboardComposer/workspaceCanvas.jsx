@@ -135,6 +135,7 @@ import {
   restoreSheetRecords,
   savedBlocksByPage,
   savedTables,
+  utf8JsonBytes,
 } from "@/components/dashboardComposer/sheetRecordCache";
 import { useSheetRealtime } from "@/components/dashboardComposer/sheetRealtimeSession";
 import { realtimeSessionKey, realtimeSheetForBlock, realtimeTargetForBlock, sheetAssetIds } from "@/lib/realtime/sheetRealtime";
@@ -544,6 +545,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const removedTabsRef = useRef(new Set());
   const savingRef = useRef(null);
   const resaveRef = useRef(false);
+  /** Fingerprint of a Save body that already 413'd / was refused as too large — never retry it. */
+  const saveRejectSigRef = useRef("");
   const [saveNonce, setSaveNonce] = useState(0);
   const pendingSelectRef = useRef("");
   const pendingRevealRef = useRef("");
@@ -882,8 +885,11 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     }
     const finish = (result) => {
       savingRef.current = null;
-      if (!result.ok) window.setTimeout(() => setSaveNonce((n) => n + 1), 5000);
-      else if (resaveRef.current) {
+      // Never auto-retry a 413 / too-large body — that re-stringifies the same multi-MB
+      // payload on a timer and freezes Chrome. Wait for the document to change instead.
+      if (!result.ok && !(result.tooLarge || result.status === 413 || result.reason === "payload_too_large")) {
+        window.setTimeout(() => setSaveNonce((n) => n + 1), 5000);
+      } else if (result.ok && resaveRef.current) {
         resaveRef.current = false;
         setSaveNonce((n) => n + 1);
       }
@@ -897,6 +903,18 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       committed: Number(err?.committed) || 0,
       reason: err?.partial ? "cache_partial" : "cache_failed",
     });
+    const rejectTooLarge = (bytes, sig) => {
+      if (sig) saveRejectSigRef.current = sig;
+      return {
+        ok: false,
+        cacheOk: true,
+        tooLarge: true,
+        status: 413,
+        bytes,
+        reason: "payload_too_large",
+        unsaved: true,
+      };
+    };
     if (!docIdRef.current) {
       const seeded = settledBlocksByPage(live.blocksByPage);
       const seededSaved = savedBlocksByPage(seeded);
@@ -923,16 +941,34 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           block,
         })),
       );
+      const createBytes = Number(draftCap.bytes) || utf8JsonBytes(draftCap.body);
+      const createSig = `${createBytes}:${Object.keys(draftCap.body?.blocks || {}).join(",")}`;
       const run = commitSheetRecords(live.owner, createTrimmed)
-        .then(() => createWorkspaceDashboard(draftCap.body, { project: projectIdRef.current }))
+        .then(() => {
+          // Full tape is in IndexedDB; do not POST a body that is still ≥ 4MB.
+          if (draftCap.tooLarge || createBytes >= SAVE_REQUEST_MAX_BYTES) {
+            return rejectTooLarge(createBytes, createSig);
+          }
+          if (saveRejectSigRef.current && saveRejectSigRef.current === createSig) {
+            return rejectTooLarge(createBytes, createSig);
+          }
+          return createWorkspaceDashboard(draftCap.body, { project: projectIdRef.current });
+        })
         .then((created) => {
-          if (!created.ok || !created.data?._id) return { ok: false, cacheOk: true };
+          if (created?.reason === "payload_too_large") return created;
+          if (created?.tooLarge || created?.status === 413) {
+            return rejectTooLarge(created.bytes || createBytes, createSig);
+          }
+          if (!created.ok || !created.data?._id) {
+            return { ok: false, cacheOk: true, status: created.status, tooLarge: Boolean(created.tooLarge) };
+          }
           docIdRef.current = String(created.data._id);
           projectIdRef.current = docIdRef.current;
           projectRef.current?.adopt?.(created.data);
           saveBaseRef.current = createSaveBaseline();
+          saveRejectSigRef.current = "";
           resaveRef.current = true;
-          return { ok: true, cacheOk: true };
+          return { ok: true, cacheOk: true, bytes: created.bytes || createBytes };
         })
         .catch((err) => (err?.cacheOk === false || err?.code === "IDB_FORCE_FAIL" || /IndexedDB/i.test(String(err?.message || "")) ? cacheFail(err) : { ok: false }))
         .then(finish);
@@ -955,12 +991,15 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     /** @type {{ pageId: string, block: object }[]} */
     let patchTrimmed = saved.trimmed;
     let result = built;
+    /** @type {{ tooLarge?: boolean, bytes?: number } | null} */
+    let patchCapMeta = null;
     if (built.patch) {
       const patchCap = capSaveRequestBody(built.patch, {
         maxBytes: SAVE_REQUEST_MAX_BYTES,
         originalBlocks: blocksForDocument(settled),
       });
       const finalPatch = patchCap.body;
+      patchCapMeta = { tooLarge: Boolean(patchCap.tooLarge), bytes: Number(patchCap.bytes) || utf8JsonBytes(finalPatch) };
       const priorCommit = built.commit;
       result = {
         patch: finalPatch,
@@ -989,10 +1028,26 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           for (const id of result.removedTabs) removedTabsRef.current.delete(id);
           return { ok: true, cacheOk: true };
         }
-        const small = keepalive && JSON.stringify(result.patch).length < 60000;
+        const patchBytes = Number(patchCapMeta?.bytes) || utf8JsonBytes(result.patch);
+        const patchSig = `${patchBytes}:${Object.keys(result.patch?.blocks || {}).sort().join(",")}:${result.patch?.meta?.active_tab_id || ""}`;
+        // Keep last good server snapshot: do not PATCH, do not commit() baseline.
+        if (patchCapMeta?.tooLarge || patchBytes >= SAVE_REQUEST_MAX_BYTES) {
+          return rejectTooLarge(patchBytes, patchSig);
+        }
+        if (saveRejectSigRef.current && saveRejectSigRef.current === patchSig) {
+          return rejectTooLarge(patchBytes, patchSig);
+        }
+        const small = keepalive && patchBytes < 60000;
         return patchWorkspaceDashboard(docIdRef.current, result.patch, { keepalive: small }).then((response) => {
-          if (!response.ok) return { ok: false, cacheOk: true };
+          if (response?.tooLarge || response?.status === 413) {
+            // Do not mark saved; do not advance baseline; remember this body so we never resend it.
+            return rejectTooLarge(response.bytes || patchBytes, patchSig);
+          }
+          if (!response.ok) {
+            return { ok: false, cacheOk: true, status: response.status, tooLarge: Boolean(response.tooLarge) };
+          }
           if (saveBaseRef.current === base) result.commit();
+          saveRejectSigRef.current = "";
           for (const id of result.removedTabs) removedTabsRef.current.delete(id);
           const dropped = new Set(response.data?.removed_tables || []);
           if (dropped.size) {
@@ -1006,7 +1061,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
             backupAtRef.current = Date.now();
             whenIdle(() => writeLocalDashboard(live.store, draftFromLive(liveRef.current)), 5000);
           }
-          return { ok: true, cacheOk: true };
+          return { ok: true, cacheOk: true, bytes: response.bytes || patchBytes };
         });
       })
       .catch((err) => cacheFail(err))
@@ -1017,6 +1072,16 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
 
   useEffect(() => {
     if (readOnly || !ready || !owner || owner === "local") return undefined;
+    // Disposable / harness only: `?disableAutosave=1` or `window.__lycheeDisableAutosave`
+    // isolates Place/Live long tasks from Save (never set in production UX).
+    try {
+      if (typeof window !== "undefined") {
+        if (window.__lycheeDisableAutosave) return undefined;
+        if (new URLSearchParams(window.location.search).get("disableAutosave") === "1") return undefined;
+      }
+    } catch {
+      // Ignore URL parse failures; keep normal autosave.
+    }
     const timer = window.setTimeout(() => {
       void flushSave();
     }, 700);

@@ -7,6 +7,7 @@ import {
   enforceSaveRequestByteCap,
   savedBlocksByPage,
   savedTables,
+  utf8JsonBytes,
 } from "./sheetRecordCache.js";
 
 const trade = (index) => ({
@@ -130,8 +131,64 @@ const sheet = (id, count) => ({
     maxBytes: SAVE_REQUEST_MAX_BYTES,
     originalBlocks: { welcome: games },
   });
-  assert.ok(capped.bytes <= SAVE_REQUEST_MAX_BYTES, `complete request ${capped.bytes} bytes`);
-  assert.ok(JSON.stringify(capped.body).length <= SAVE_REQUEST_MAX_BYTES);
+  assert.ok(capped.bytes < SAVE_REQUEST_MAX_BYTES, `complete request ${capped.bytes} bytes`);
+  assert.equal(capped.tooLarge, false);
+  assert.ok(utf8JsonBytes(capped.body) < SAVE_REQUEST_MAX_BYTES);
+}
+
+{
+  // Character-length under the cap can still exceed UTF-8 bytes (accented titles).
+  // Cap must measure UTF-8 and refuse a body that remains ≥ 4,000,000 bytes.
+  const heavy = (index) => ({
+    title: "Will Luiz Inácio Lula da Silva win the 2026 Brazilian presidential election? — São Paulo · Brasília",
+    outcome: index % 2 ? "Sim" : "Não",
+    side: "BUY",
+    price: 0.42,
+    size: 120 + index,
+    observed_at: "2026-10-16T06:00:00Z",
+    note: "café résumé naïve — 東京 🚀",
+  });
+  const records = Array.from({ length: 22000 }, (_, index) => heavy(index));
+  const block = {
+    id: "unicode-trades",
+    type: "sheet",
+    columns: [{ id: "title" }, { id: "outcome" }, { id: "note" }],
+    rowCount: records.length,
+    pulledAt: 1,
+    records,
+  };
+  const request = {
+    name: "Fed comparison",
+    active_tab_id: "welcome",
+    welcome_removed: false,
+    tabs: [{ id: "welcome", name: "Welcome" }],
+    blocks: { welcome: [block] },
+    tables: [],
+    charts: [],
+  };
+  const charLen = JSON.stringify(request).length;
+  const utf8 = utf8JsonBytes(request);
+  assert.ok(utf8 > charLen, `utf8 ${utf8} should exceed char length ${charLen}`);
+  const capped = capSaveRequestBody(request, {
+    maxBytes: SAVE_REQUEST_MAX_BYTES,
+    originalBlocks: { welcome: [block] },
+  });
+  assert.ok(capped.bytes < SAVE_REQUEST_MAX_BYTES || capped.tooLarge, "must shrink or mark tooLarge");
+  if (!capped.tooLarge) {
+    assert.ok(utf8JsonBytes(capped.body) < SAVE_REQUEST_MAX_BYTES);
+  }
+  // Exact ceiling: body at exactly 4,000,000 UTF-8 bytes must be refused.
+  const pad = "é".repeat(2000);
+  const exact = { meta: { name: pad }, blocks: {} };
+  let exactBytes = utf8JsonBytes(exact);
+  // Grow ASCII padding until UTF-8 lands at/over the ceiling without relying on char length.
+  while (exactBytes < SAVE_REQUEST_MAX_BYTES) {
+    exact.meta.name += "x".repeat(Math.min(50_000, SAVE_REQUEST_MAX_BYTES - exactBytes));
+    exactBytes = utf8JsonBytes(exact);
+  }
+  const refused = capSaveRequestBody(exact, { maxBytes: SAVE_REQUEST_MAX_BYTES });
+  assert.equal(refused.tooLarge, true);
+  assert.ok(refused.bytes >= SAVE_REQUEST_MAX_BYTES);
 }
 
 {
