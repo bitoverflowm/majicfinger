@@ -134,7 +134,7 @@ export function NewsletterPopup() {
 
                 <div className="mt-5 flex items-start gap-2.5 rounded-lg border border-dashed border-orange-500/60 px-3 py-2.5 text-sm text-primary">
                   <Gift className="mt-0.5 size-4 shrink-0 text-orange-500" />
-                  <span>Something’s coming for Black Friday. Subscribers get the first look.</span>
+                  <span>Something’s coming. Subscribers get the first look.</span>
                 </div>
 
                 <div className="mt-6">

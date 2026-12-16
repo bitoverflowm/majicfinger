@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 export const NEWSLETTER_SUCCESS = {
   title: "You’re on the list.",
-  body: "We’ll keep you posted on new research, useful workflows, and what’s coming next—including Black Friday.",
+  body: "We’ll keep you posted on new research, useful workflows, and what’s coming next.",
 };
 
 /** Off-screen field real visitors never fill; bots that autofill every input do. */
