@@ -350,35 +350,36 @@ function SignalSkeleton() {
   );
 }
 
-function RelatedSkeleton({ framed = false }: { framed?: boolean }) {
+function RelatedSkeleton() {
   return (
-    <div
-      className={cn("min-h-[12rem]", framed && "rounded-xl border border-border/70 bg-background/90 p-3")}
-      data-related-skeleton=""
-    >
-      <div className={cn("h-3 w-28", SKELETON_BAR)} />
-      <div className={cn("mt-3 h-3 w-16", SKELETON_BAR)} />
-      <div className="mt-3 flex gap-3 overflow-hidden">
-        <div className={cn("h-64 w-64 shrink-0 rounded-lg", SKELETON_BAR)} />
-        <div className={cn("h-64 w-64 shrink-0 rounded-lg", SKELETON_BAR)} />
-        <div className={cn("h-64 w-64 shrink-0 rounded-lg", SKELETON_BAR)} />
-      </div>
+    <div className="flex w-max gap-3" data-related-skeleton="">
+      <div className={cn("h-56 w-[16rem] shrink-0 rounded-lg", SKELETON_BAR)} />
+      <div className={cn("h-56 w-[16rem] shrink-0 rounded-lg", SKELETON_BAR)} />
     </div>
   );
 }
 
 function FeedRowSkeleton() {
   return (
-    <div className="flex flex-col gap-3">
-      <SignalSkeleton />
-      <RelatedSkeleton framed />
+    <div className="flex flex-nowrap items-stretch gap-3 overflow-x-auto" data-social-signal-row="">
+      <div className="w-[20rem] shrink-0">
+        <SignalSkeleton />
+      </div>
+      {(["polymarket", "kalshi"] as const).map((venue) => (
+        <div
+          key={venue}
+          className="min-w-[20rem] flex-1 overflow-x-auto rounded-xl border border-border/70 bg-background/90 p-2"
+        >
+          <RelatedSkeleton />
+        </div>
+      ))}
     </div>
   );
 }
 
 function FeedSkeletons() {
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-4 sm:px-5" aria-label="Loading social signals">
+    <div className="flex w-full flex-col gap-3 px-3 py-3 sm:px-4" aria-label="Loading social signals">
       {Array.from({ length: 4 }).map((_, i) => (
         <FeedRowSkeleton key={i} />
       ))}
@@ -386,106 +387,57 @@ function FeedSkeletons() {
   );
 }
 
-function RelatedMarketsPane({
+function RelatedVenueColumn({
+  venue,
   assets,
-  selectedKey,
-  onSelectAsset,
   related,
   loading,
   onExploreMarket,
   onResearchHolder,
   onCompareKalshi,
 }: {
+  venue: "polymarket" | "kalshi";
   assets: FeedAsset[];
-  selectedKey: string;
-  onSelectAsset: (key: string) => void;
   related: RelatedBundle | null;
   loading: boolean;
   onExploreMarket?: (market: SocialRelatedMarket) => void;
   onResearchHolder?: (market: SocialRelatedMarket) => void;
   onCompareKalshi?: (market: SocialRelatedMarket) => void;
 }) {
-  const selected = assets.find((asset) => relatedAssetCacheKey(asset) === selectedKey) || assets[0] || null;
+  const label = venue === "polymarket" ? "Polymarket" : "Kalshi";
   const waiting = Boolean(assets.length && loading && !related);
+  const block = related?.[venue];
 
   return (
-    <aside
-      className="min-w-0 rounded-xl border border-border/70 bg-background/90 p-3"
-      data-related-markets=""
-      data-related-asset={selected?.symbol || selected?.name || ""}
+    <section
+      className="flex min-h-0 min-w-[20rem] flex-1 flex-col overflow-hidden rounded-xl border border-border/70 bg-background/90"
+      data-related-column={venue}
+      data-related-markets={venue === "polymarket" ? "" : undefined}
     >
-      <SkeletonReveal loading={waiting} skeleton={<RelatedSkeleton />} className="min-h-[12rem]">
+      <p className="shrink-0 px-3 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </p>
+      <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-2 pb-2 pt-1.5">
         {waiting ? (
           <RelatedSkeleton />
+        ) : !assets.length ? (
+          <p className="px-1 text-[12px] text-muted-foreground">No assets on this post.</p>
+        ) : assets.length && !loading && !related ? (
+          <p className="px-1 text-[12px] text-muted-foreground">Related market lookup unavailable</p>
+        ) : block?.status === "unavailable" ? (
+          <p className="px-1 text-[12px] text-muted-foreground">{label} unavailable</p>
+        ) : !block?.markets?.length ? (
+          <p className="px-1 text-[12px] text-muted-foreground">No verified matches</p>
         ) : (
-          <>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Related Markets</p>
-            {assets.length > 1 ? (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {assets.map((asset) => {
-                  const key = relatedAssetCacheKey(asset);
-                  const on = key === selectedKey;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => onSelectAsset(key)}
-                      className={cn(
-                        "rounded-full px-2.5 py-1 text-[11px] font-medium transition",
-                        on ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {asset.symbol || asset.name || "Asset"}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : selected ? (
-              <p className="mt-1 text-[12px] text-muted-foreground">
-                {selected.symbol || selected.name}
-                {selected.className ? ` · ${selected.className}` : ""}
-              </p>
-            ) : null}
-
-            {!assets.length ? (
-              <p className="mt-3 text-[12px] text-muted-foreground">No assets on this post.</p>
-            ) : null}
-
-            {assets.length && !loading && !related ? (
-              <p className="mt-3 text-[12px] text-muted-foreground">Related market lookup unavailable</p>
-            ) : null}
-
-            {related ? (
-              <div className="mt-3 flex flex-col gap-4">
-                {(["polymarket", "kalshi"] as const).map((venue) => {
-                  const block = related[venue];
-                  const label = venue === "polymarket" ? "Polymarket" : "Kalshi";
-                  return (
-                    <div key={venue}>
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
-                      {block?.status === "unavailable" ? (
-                        <p className="mt-1 text-[12px] text-muted-foreground">{label} unavailable</p>
-                      ) : !block?.markets?.length ? (
-                        <p className="mt-1 text-[12px] text-muted-foreground">No verified matches</p>
-                      ) : (
-                        <div className="mt-1.5">
-                          <RelatedMarketStrip
-                            markets={block.markets}
-                            onExploreMarket={onExploreMarket}
-                            onResearchHolder={onResearchHolder}
-                            onCompareKalshi={onCompareKalshi}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : null}
-          </>
+          <RelatedMarketStrip
+            markets={block.markets}
+            onExploreMarket={onExploreMarket}
+            onResearchHolder={onResearchHolder}
+            onCompareKalshi={onCompareKalshi}
+          />
         )}
-      </SkeletonReveal>
-    </aside>
+      </div>
+    </section>
   );
 }
 
@@ -602,12 +554,15 @@ function SignalCard({
   return (
     <article
       ref={rootRef}
-      className="flex flex-col gap-3"
+      className="flex flex-nowrap items-stretch gap-3 overflow-x-auto"
       data-social-signal-card=""
+      data-social-signal-row=""
       data-source-kind={kind}
+      data-related-asset={selectedKey}
     >
+      <div className="flex w-[20rem] shrink-0 flex-col gap-2" data-signal-column="">
       <div
-        className="relative flex h-fit min-w-0 flex-col gap-4 overflow-hidden rounded-xl border border-border bg-card p-5 text-foreground shadow-sm"
+        className="relative flex h-fit min-w-0 flex-col gap-3 overflow-hidden rounded-xl border border-border bg-card p-3 text-foreground shadow-sm"
         data-tweet-card=""
       >
         <div className="flex flex-row items-start justify-between tracking-normal">
@@ -651,7 +606,7 @@ function SignalCard({
           </div>
         </div>
 
-        <p className="whitespace-pre-wrap text-[15px] leading-relaxed tracking-normal break-words text-foreground">{text}</p>
+        <p className="line-clamp-6 whitespace-pre-wrap text-[13px] leading-relaxed tracking-normal break-words text-foreground">{text}</p>
 
         {(events.length > 0 || views.length > 0) && (
           <ul className="flex flex-wrap gap-2" aria-label="Trading activity">
@@ -691,11 +646,41 @@ function SignalCard({
           </a>
         ) : null}
       </div>
+      {assets.length > 1 ? (
+        <div className="flex flex-nowrap gap-1.5 overflow-x-auto">
+          {assets.map((asset) => {
+            const key = relatedAssetCacheKey(asset);
+            const on = key === selectedKey;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setSelectedKey(key)}
+                className={cn(
+                  "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition",
+                  on ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {asset.symbol || asset.name || "Asset"}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      </div>
 
-      <RelatedMarketsPane
+      <RelatedVenueColumn
+        venue="polymarket"
         assets={assets}
-        selectedKey={selectedKey}
-        onSelectAsset={setSelectedKey}
+        related={related}
+        loading={relatedLoading}
+        onExploreMarket={onExploreMarket}
+        onResearchHolder={onResearchHolder}
+        onCompareKalshi={onCompareKalshi}
+      />
+      <RelatedVenueColumn
+        venue="kalshi"
+        assets={assets}
         related={related}
         loading={relatedLoading}
         onExploreMarket={onExploreMarket}
@@ -971,7 +956,7 @@ export function SocialSignalsDemo({
         No new signals for this filter. Try All, or refresh in a moment.
       </div>
     ) : state.status === "ready" ? (
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-4 sm:px-5">
+      <div className="flex w-full flex-col gap-3 px-3 py-3 sm:px-4">
         {state.items.map((item) => (
           <SignalCard
             key={item.id || `${item.writtenAt}-${item.trader?.id}`}

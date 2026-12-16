@@ -77,13 +77,17 @@ export function CompareLiveDashboardSession({
   useEffect(() => {
     if (!initialPair?.kalshiTicker) return;
     const key = `${initialPair.kalshiTicker}:${initialPair.polyTitle}`;
-    if (startedTicker.current === key) return;
+    const running = Boolean(abortRef.current && !abortRef.current.signal.aborted);
+    // React Strict Mode remounts and aborts the first boot. Restart when that
+    // abort left the loader mounted, but do not restart a board that is still live.
+    if (startedTicker.current === key && running) return;
     startedTicker.current = key;
     startBoard(initialPair);
   }, [initialPair, startBoard]);
 
   return (
     <div
+      data-compare-dashboard-stage={stage}
       className={cn(
         "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/70 bg-background",
         className,

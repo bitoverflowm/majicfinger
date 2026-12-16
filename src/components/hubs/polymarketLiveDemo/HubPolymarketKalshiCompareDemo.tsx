@@ -2061,6 +2061,9 @@ export function HubPolymarketKalshiCompareDemo({
   const polyMarket = selection?.markets?.[0] || null;
   const setMarkets = selection?.setMarkets;
   const polyKey = String(polyMarket?.conditionId || polyMarket?.id || polyMarket?.slug || "");
+  const polyMarketRef = useRef(polyMarket);
+  polyMarketRef.current = polyMarket;
+  const settledPolyMatchKey = useRef("");
 
   const rootRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
@@ -2297,14 +2300,22 @@ export function HubPolymarketKalshiCompareDemo({
   }, []);
 
   // Match Kalshi only when the user started from a Polymarket market.
+  // Scrolling the panel, or hiding it while the dashboard is open, must not
+  // clear a finished match. Restart only when the selected Polymarket key changes,
+  // and restart an unfinished search after Strict Mode aborts the first attempt.
   useEffect(() => {
     if (kalshiAnchor) return undefined;
-    if (!inView || !polyMarket || !polyKey) {
+    const market = polyMarketRef.current;
+    if (!market || !polyKey) {
+      settledPolyMatchKey.current = "";
       setCandidates([]);
       setSelectedTicker("");
       setEmptyMessage(null);
+      setMatchLoading(false);
       return undefined;
     }
+    if (settledPolyMatchKey.current === polyKey) return undefined;
+    if (!inView) return undefined;
 
     matchAbort.current?.abort();
     const ac = new AbortController();
@@ -2317,7 +2328,7 @@ export function HubPolymarketKalshiCompareDemo({
     setKalshiPoints([]);
     setSeriesError(null);
 
-    void findKalshiLiveMatchesForPolymarket(polyMarket, { signal: ac.signal })
+    void findKalshiLiveMatchesForPolymarket(market, { signal: ac.signal })
       .then(async (result) => {
         if (ac.signal.aborted) return;
         const listed = await filterListedKalshiCandidates(result.candidates, ac.signal);
@@ -2348,6 +2359,7 @@ export function HubPolymarketKalshiCompareDemo({
           });
           setSelectedTicker(listed[0]!.market.marketTicker);
         }
+        settledPolyMatchKey.current = polyKey;
       })
       .catch((err) => {
         if (ac.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
@@ -2361,7 +2373,7 @@ export function HubPolymarketKalshiCompareDemo({
       });
 
     return () => ac.abort();
-  }, [inView, kalshiAnchor, polyKey, polyMarket]);
+  }, [inView, kalshiAnchor, polyKey]);
 
   const selectedCandidate = useMemo(
     () => candidates.find((c) => c.market.marketTicker === selectedTicker) || null,
@@ -3543,6 +3555,7 @@ export function HubPolymarketKalshiCompareDemo({
                   <OpenLiveDashboardButton
                     label="Open my live dashboard →"
                     ariaLabel="Open my live dashboard"
+                    disabled={!hasCounterpart}
                   />
                   <button
                     type="button"

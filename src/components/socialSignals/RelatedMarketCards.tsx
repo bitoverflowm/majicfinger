@@ -262,15 +262,17 @@ export function RelatedMarketStrip({
   onExploreMarket,
   onResearchHolder,
   onCompareKalshi,
+  className,
 }: {
   markets: SocialRelatedMarket[];
   onExploreMarket?: (market: SocialRelatedMarket) => void;
   onResearchHolder?: (market: SocialRelatedMarket) => void;
   onCompareKalshi?: (market: SocialRelatedMarket) => void;
+  className?: string;
 }) {
   return (
     <div
-      className="flex gap-3 overflow-x-auto pb-1"
+      className={cn("flex w-max gap-3 pb-1", className)}
       data-related-market-strip=""
     >
       {markets.map((market) => {

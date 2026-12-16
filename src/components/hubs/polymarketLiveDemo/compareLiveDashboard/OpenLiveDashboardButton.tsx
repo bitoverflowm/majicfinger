@@ -29,10 +29,12 @@ export function OpenLiveDashboardButton({
   label,
   ariaLabel,
   className,
+  disabled = false,
 }: {
   label: string;
   ariaLabel?: string;
   className?: string;
+  disabled?: boolean;
 }) {
   const dashboard = useCompareLiveDashboardOptional();
   const user = useUser();
@@ -63,10 +65,11 @@ export function OpenLiveDashboardButton({
   const handleClick = useCallback(
     (event: MouseEvent<HTMLButtonElement>) => {
       event.preventDefault();
+      if (disabled) return;
       trackOpen();
       dashboard?.openDashboard();
     },
-    [dashboard, trackOpen],
+    [dashboard, disabled, trackOpen],
   );
 
   if (!dashboard) {
@@ -90,8 +93,9 @@ export function OpenLiveDashboardButton({
   return (
     <button
       type="button"
-      className={cn(PRIMARY, className)}
+      className={cn(PRIMARY, disabled && "cursor-not-allowed opacity-50", className)}
       aria-label={ariaLabel || label}
+      disabled={disabled}
       onClick={handleClick}
     >
       {label}
