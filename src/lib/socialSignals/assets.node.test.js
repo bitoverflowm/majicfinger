@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import { assetsFromFeedItem, classFromAssetSlug, normalizeFeedAsset } from "./assets.js";
+
+const mixed = {
+  events: [
+    { assetId: 10, asset: { id: 10, name: "Gold", symbol: "XAU", slug: "commodities-xau" } },
+    { assetId: 10, asset: { id: 10, name: "Gold", symbol: "XAU", slug: "commodities-xau" } },
+    {
+      assetId: 11,
+      asset: { id: 11, name: "S&P 500", symbol: "SPX", slug: "indices-spx", resolvedAssetClass: "indices" },
+    },
+  ],
+  views: [{ assetId: 12, asset: { id: 12, name: "BNP Paribas", symbol: "BNPQY", slug: "stocks-bnpqy" } }],
+};
+
+const assets = assetsFromFeedItem(mixed);
+assert.equal(assets.length, 3);
+assert.deepEqual(
+  assets.map((row) => row.symbol),
+  ["XAU", "SPX", "BNPQY"],
+);
+assert.equal(assets[1].className, "indices");
+assert.equal(assets[0].className, "commodities");
+assert.equal(classFromAssetSlug("crypto-btc"), "crypto");
+assert.equal(normalizeFeedAsset({ id: 1, name: "Bitcoin", symbol: "BTC", slug: "crypto-btc" }).className, "crypto");
+
+console.log("socialSignals/assets.node.test.js: ok");

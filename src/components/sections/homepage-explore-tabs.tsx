@@ -7,11 +7,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WarRoomNavigateRequest } from "@/components/warRoom/WarRoomView";
 import { useWarRoomResearchDemo } from "@/components/warRoom/useWarRoomResearchDemo";
 import { DashboardDemoSectionLazy } from "@/components/sections/dashboard-demo-section-lazy";
-import { SocialSignalsDemo } from "@/components/socialSignals/SocialSignalsDemo";
+import { SocialSignalsDemo, type SocialRelatedMarket } from "@/components/socialSignals/SocialSignalsDemo";
 import { useLandingExploreScrollHandoff } from "@/hooks/useLandingExploreScrollHandoff";
 import { retryImport } from "@/lib/retryImport";
 import { cn } from "@/lib/utils";
-import { WAR_ROOM_MARKET_PICK_EVENT, WAR_ROOM_NEWS_PICK_EVENT } from "@/lib/warRoom/pickMarket";
+import {
+  requestWarRoomMarketPick,
+  WAR_ROOM_MARKET_PICK_EVENT,
+  WAR_ROOM_NEWS_PICK_EVENT,
+} from "@/lib/warRoom/pickMarket";
 
 const TABS = [
   { id: "war-room", label: "War Room" },
@@ -165,6 +169,32 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
   const onMarketChange = useCallback((id: string | null) => {
     setMarket(id || "");
   }, []);
+
+  const onOpenRelatedMarket = useCallback(
+    (market: SocialRelatedMarket) => {
+      if (market.venue === "polymarket" && market.conditionId) {
+        const next = applyResearchNavigate({
+          type: "markets",
+          marketId: `polymarket:${market.conditionId}`,
+          title: market.question,
+          slug: market.slug,
+          venue: "polymarket",
+          conditionId: market.conditionId,
+        });
+        if (next) setTab(next);
+        return;
+      }
+      const ticker = String(market.ticker || "").trim();
+      if (market.venue === "kalshi" && ticker) {
+        const marketId = `kalshi:${ticker}`;
+        setMountWarRoom(true);
+        setMarket(marketId);
+        setTab("war-room");
+        requestWarRoomMarketPick(marketId, { title: market.question, venue: "kalshi", scroll: false });
+      }
+    },
+    [applyResearchNavigate],
+  );
 
   const onSelectExploreTab = useCallback(
     (id: TabId) => {
@@ -330,7 +360,10 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
 
         {showSocialSignals ? (
           <div className={TERMINAL_DEMO_STAGE_CLASS} data-landing-explore="">
-            <SocialSignalsDemo className="min-h-[max(32rem,min(88svh,58rem))]" />
+            <SocialSignalsDemo
+              className="min-h-[max(32rem,min(88svh,58rem))]"
+              onOpenRelatedMarket={onOpenRelatedMarket}
+            />
           </div>
         ) : null}
       </div>

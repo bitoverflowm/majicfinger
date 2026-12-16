@@ -7,9 +7,13 @@ import { useCallback, useEffect, useState } from "react";
 
 import { JarvisNavSearch } from "@/components/nav/jarvis-nav-search";
 import { DashboardDemoSectionLazy } from "@/components/sections/dashboard-demo-section-lazy";
-import { SocialSignalsDemo } from "@/components/socialSignals/SocialSignalsDemo";
+import { SocialSignalsDemo, type SocialRelatedMarket } from "@/components/socialSignals/SocialSignalsDemo";
 import { warRoomHref } from "@/lib/warRoom/href";
-import { WAR_ROOM_MARKET_PICK_EVENT, WAR_ROOM_NEWS_PICK_EVENT } from "@/lib/warRoom/pickMarket";
+import {
+  requestWarRoomMarketPick,
+  WAR_ROOM_MARKET_PICK_EVENT,
+  WAR_ROOM_NEWS_PICK_EVENT,
+} from "@/lib/warRoom/pickMarket";
 import { cn } from "@/lib/utils";
 
 import { useWarRoomResearchDemo } from "./useWarRoomResearchDemo";
@@ -87,6 +91,31 @@ export function WarRoomTerminal() {
       if (next === "markets" || next === "holders" || next === "war-room") setTab(next);
     },
     [applyResearchNavigate],
+  );
+
+  const onOpenRelatedMarket = useCallback(
+    (market: SocialRelatedMarket) => {
+      if (market.venue === "polymarket" && market.conditionId) {
+        const next = applyResearchNavigate({
+          type: "markets",
+          marketId: `polymarket:${market.conditionId}`,
+          title: market.question,
+          slug: market.slug,
+          venue: "polymarket",
+          conditionId: market.conditionId,
+        });
+        if (next === "markets" || next === "holders" || next === "war-room") setTab(next);
+        return;
+      }
+      const ticker = String(market.ticker || "").trim();
+      if (market.venue === "kalshi" && ticker) {
+        const marketId = `kalshi:${ticker}`;
+        setTab("war-room");
+        onMarketChange(marketId);
+        requestWarRoomMarketPick(marketId, { title: market.question, venue: "kalshi", scroll: false });
+      }
+    },
+    [applyResearchNavigate, onMarketChange],
   );
 
   const onSelectTab = useCallback(
@@ -299,7 +328,7 @@ export function WarRoomTerminal() {
 
         {showSocialSignals ? (
           <div className="h-full w-full overflow-auto bg-background">
-            <SocialSignalsDemo className="min-h-full" />
+            <SocialSignalsDemo className="min-h-full" onOpenRelatedMarket={onOpenRelatedMarket} />
           </div>
         ) : null}
       </div>

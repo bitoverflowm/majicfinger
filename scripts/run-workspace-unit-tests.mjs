@@ -98,6 +98,8 @@ import "@/components/dashboardComposer/enrichPreview.test.js";
 import "@/components/dashboardComposer/landingDemoViewportOverlay.node.test.js";
 import "@/lib/centaur/config.node.test.js";
 import "@/lib/centaur/sourceText.node.test.js";
+import "@/lib/socialSignals/assets.node.test.js";
+import "@/lib/socialSignals/match.node.test.js";
 import "@/components/dashboardComposer/sheetTradeAlerts.node.test.js";
 import "@/components/dashboardComposer/crossVenueTradesPull.node.test.js";
 import "@/components/dashboardComposer/crossVenueSideMapping.node.test.js";

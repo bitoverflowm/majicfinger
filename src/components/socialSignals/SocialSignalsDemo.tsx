@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { sourceText } from "@/lib/centaur/sourceText";
+import { assetsFromFeedItem, relatedAssetCacheKey } from "@/lib/socialSignals/assets";
 import { cn } from "@/lib/utils";
 import { formatAge } from "@/components/warRoom/format";
 
@@ -17,8 +18,16 @@ const FILTERS = [
 
 type FilterId = (typeof FILTERS)[number]["id"];
 
-type FeedAttachment = { type?: string; url?: string };
-type FeedAsset = { id?: number; name?: string; symbol?: string; slug?: string; logoUrl?: string | null };
+type FeedAsset = {
+  id?: number;
+  name?: string;
+  symbol?: string;
+  slug?: string | null;
+  logoUrl?: string | null;
+  assetClass?: string | null;
+  resolvedAssetClass?: string | null;
+  className?: string | null;
+};
 type FeedEvent = {
   id?: number;
   type?: string;
@@ -26,11 +35,13 @@ type FeedEvent = {
   price?: number | null;
   quoteSymbol?: string | null;
   retrospective?: boolean;
+  assetId?: number;
   asset?: FeedAsset | null;
 };
 type FeedView = {
   id?: number;
   direction?: string;
+  assetId?: number;
   asset?: FeedAsset | null;
 };
 type FeedItem = {
@@ -41,7 +52,6 @@ type FeedItem = {
     platform?: string;
     url?: string | null;
     text?: string | null;
-    attachments?: FeedAttachment[];
     identity?: {
       displayName?: string;
       handle?: string;
@@ -53,11 +63,38 @@ type FeedItem = {
   views?: FeedView[];
 };
 
+export type SocialRelatedMarket = {
+  venue: "polymarket" | "kalshi";
+  question: string;
+  eventTitle?: string;
+  closeAt?: string | null;
+  conditionId?: string | null;
+  slug?: string | null;
+  ticker?: string | null;
+};
+
+type VenueResult = {
+  venue: string;
+  status: "ok" | "unavailable";
+  markets: SocialRelatedMarket[];
+  error?: string | null;
+};
+
+type RelatedBundle = {
+  cacheKey: string;
+  asset: FeedAsset;
+  polymarket: VenueResult;
+  kalshi: VenueResult;
+};
+
 type FeedState =
   | { status: "loading" }
   | { status: "ready"; items: FeedItem[]; requestId?: string | null }
   | { status: "empty"; requestId?: string | null }
   | { status: "error"; message: string; code?: string };
+
+const relatedClientCache = new Map<string, RelatedBundle>();
+const relatedInflight = new Map<string, Promise<RelatedBundle | null>>();
 
 function platformLabel(platform?: string | null) {
   const p = String(platform || "").toUpperCase();
@@ -87,7 +124,216 @@ function formatPrice(price?: number | null, quote?: string | null) {
   return quote ? `${formatted} ${quote}` : formatted;
 }
 
-function SignalCard({ item }: { item: FeedItem }) {
+function formatWindow(iso?: string | null) {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return String(iso);
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(t));
+}
+
+function bundleReusable(row: RelatedBundle | undefined) {
+  if (!row) return false;
+  return row.polymarket?.status === "ok" || row.kalshi?.status === "ok";
+}
+
+async function loadRelatedForAssets(assets: FeedAsset[]): Promise<Map<string, RelatedBundle>> {
+  const needed: FeedAsset[] = [];
+  const pending: Promise<unknown>[] = [];
+  for (const asset of assets) {
+    const key = relatedAssetCacheKey(asset);
+    if (bundleReusable(relatedClientCache.get(key))) continue;
+    const inflight = relatedInflight.get(key);
+    if (inflight) {
+      pending.push(inflight);
+      continue;
+    }
+    needed.push(asset);
+  }
+  if (needed.length) {
+    const batch = (async () => {
+      const res = await fetch("/api/social-signals/related-markets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ assets: needed }),
+      });
+      const body = await res.json().catch(() => ({}));
+      const results = Array.isArray(body?.results) ? (body.results as RelatedBundle[]) : [];
+      for (let i = 0; i < needed.length; i += 1) {
+        const row = results[i];
+        if (!row) continue;
+        const requestKey = relatedAssetCacheKey(needed[i]);
+        if (bundleReusable(row)) relatedClientCache.set(requestKey, row);
+        if (row.cacheKey && bundleReusable(row)) relatedClientCache.set(row.cacheKey, row);
+      }
+    })();
+    for (const asset of needed) {
+      const key = relatedAssetCacheKey(asset);
+      const job = batch.then(() => relatedClientCache.get(key) || null);
+      relatedInflight.set(key, job);
+      pending.push(job.finally(() => relatedInflight.delete(key)));
+    }
+  }
+  await Promise.all(pending);
+  const out = new Map<string, RelatedBundle>();
+  for (const asset of assets) {
+    const key = relatedAssetCacheKey(asset);
+    const hit = relatedClientCache.get(key);
+    if (hit) out.set(key, hit);
+  }
+  return out;
+}
+
+const relatedBatchQueue: FeedAsset[] = [];
+let relatedBatchTimer: ReturnType<typeof setTimeout> | null = null;
+const relatedBatchWaiters: Array<() => void> = [];
+
+function enqueueRelatedAssets(assets: FeedAsset[]) {
+  relatedBatchQueue.push(...assets);
+  if (relatedBatchTimer) return;
+  relatedBatchTimer = setTimeout(() => {
+    relatedBatchTimer = null;
+    const batch = relatedBatchQueue.splice(0, relatedBatchQueue.length);
+    const waiters = relatedBatchWaiters.splice(0, relatedBatchWaiters.length);
+    void loadRelatedForAssets(batch).finally(() => {
+      for (const done of waiters) done();
+    });
+  }, 40);
+}
+
+function loadVisibleRelatedAssets(assets: FeedAsset[]) {
+  return new Promise<Map<string, RelatedBundle>>((resolve) => {
+    enqueueRelatedAssets(assets);
+    relatedBatchWaiters.push(() => {
+      void loadRelatedForAssets(assets).then(resolve);
+    });
+  });
+}
+
+function RelatedMarketsPane({
+  assets,
+  selectedKey,
+  onSelectAsset,
+  related,
+  loading,
+  onOpenMarket,
+}: {
+  assets: FeedAsset[];
+  selectedKey: string;
+  onSelectAsset: (key: string) => void;
+  related: RelatedBundle | null;
+  loading: boolean;
+  onOpenMarket?: (market: SocialRelatedMarket) => void;
+}) {
+  const selected = assets.find((asset) => relatedAssetCacheKey(asset) === selectedKey) || assets[0] || null;
+
+  return (
+    <aside
+      className="min-w-0 rounded-xl border border-border/70 bg-background/90 p-3"
+      data-related-markets=""
+      data-related-asset={selected?.symbol || selected?.name || ""}
+    >
+      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Related Markets</p>
+      {assets.length > 1 ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {assets.map((asset) => {
+            const key = relatedAssetCacheKey(asset);
+            const on = key === selectedKey;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => onSelectAsset(key)}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-[11px] font-medium transition",
+                  on ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {asset.symbol || asset.name || "Asset"}
+              </button>
+            );
+          })}
+        </div>
+      ) : selected ? (
+        <p className="mt-1 text-[12px] text-muted-foreground">
+          {selected.symbol || selected.name}
+          {selected.className ? ` · ${selected.className}` : ""}
+        </p>
+      ) : null}
+
+      {!assets.length ? (
+        <p className="mt-3 text-[12px] text-muted-foreground">No assets on this post.</p>
+      ) : null}
+
+      {assets.length && loading && !related ? (
+        <p className="mt-3 text-[12px] text-muted-foreground">Looking up related markets…</p>
+      ) : null}
+
+      {assets.length && !loading && !related ? (
+        <p className="mt-3 text-[12px] text-muted-foreground">Related market lookup unavailable</p>
+      ) : null}
+
+      {related ? (
+        <div className="mt-3 flex flex-col gap-3">
+          {(["polymarket", "kalshi"] as const).map((venue) => {
+            const block = related[venue];
+            const label = venue === "polymarket" ? "Polymarket" : "Kalshi";
+            return (
+              <div key={venue}>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+                {block?.status === "unavailable" ? (
+                  <p className="mt-1 text-[12px] text-muted-foreground">{label} unavailable</p>
+                ) : !block?.markets?.length ? (
+                  <p className="mt-1 text-[12px] text-muted-foreground">No verified matches</p>
+                ) : (
+                  <ul className="mt-1.5 flex flex-col gap-2">
+                    {block.markets.map((market) => {
+                      const windowLabel = formatWindow(market.closeAt);
+                      const idLabel =
+                        market.venue === "polymarket"
+                          ? market.conditionId
+                          : market.ticker;
+                      return (
+                        <li key={`${market.venue}-${idLabel}-${market.question}`} className="rounded-lg bg-muted/60 p-2">
+                          <p className="text-[12px] leading-snug text-foreground">{market.question}</p>
+                          <p className="mt-1 text-[10px] text-muted-foreground">
+                            {label}
+                            {windowLabel ? ` · ${windowLabel}` : ""}
+                            {idLabel ? ` · ${idLabel}` : ""}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => onOpenMarket?.(market)}
+                            className="mt-1.5 text-[11px] font-medium text-foreground underline-offset-2 hover:underline"
+                          >
+                            Open in Lychee
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+    </aside>
+  );
+}
+
+function SignalCard({
+  item,
+  onOpenMarket,
+}: {
+  item: FeedItem;
+  onOpenMarket?: (market: SocialRelatedMarket) => void;
+}) {
   const identity = item.source?.identity;
   const traderName = item.trader?.name || identity?.displayName || identity?.handle || "Trader";
   const handle = identity?.handle ? `@${String(identity.handle).replace(/^@/, "")}` : null;
@@ -97,87 +343,147 @@ function SignalCard({ item }: { item: FeedItem }) {
   const events = Array.isArray(item.events) ? item.events : [];
   const views = Array.isArray(item.views) ? item.views : [];
   const avatar = item.trader?.avatarUrl || identity?.avatarUrl || null;
+  const assets = useMemo(() => assetsFromFeedItem(item) as FeedAsset[], [item]);
+  const [selectedKey, setSelectedKey] = useState(() => (assets[0] ? relatedAssetCacheKey(assets[0]) : ""));
+  const [relatedMap, setRelatedMap] = useState<Map<string, RelatedBundle>>(new Map());
+  const [relatedLoading, setRelatedLoading] = useState(false);
+  const rootRef = useRef<HTMLElement | null>(null);
+  const fetchedRef = useRef(false);
+
+  useEffect(() => {
+    if (assets[0] && !assets.some((asset) => relatedAssetCacheKey(asset) === selectedKey)) {
+      setSelectedKey(relatedAssetCacheKey(assets[0]));
+    }
+  }, [assets, selectedKey]);
+
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || !assets.length) return undefined;
+    let cancelled = false;
+    const run = () => {
+      if (fetchedRef.current) return;
+      fetchedRef.current = true;
+      setRelatedLoading(true);
+      void loadVisibleRelatedAssets(assets)
+        .then((map) => {
+          if (!cancelled) setRelatedMap(map);
+        })
+        .finally(() => {
+          if (!cancelled) setRelatedLoading(false);
+        });
+    };
+    if (typeof IntersectionObserver === "undefined") {
+      run();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) run();
+      },
+      { rootMargin: "160px 0px", threshold: 0.01 },
+    );
+    io.observe(el);
+    return () => {
+      cancelled = true;
+      io.disconnect();
+    };
+  }, [assets]);
+
+  const related = selectedKey ? relatedMap.get(selectedKey) || relatedClientCache.get(selectedKey) || null : null;
 
   return (
-    <article className="border-b border-border/60 px-4 py-3.5 last:border-b-0 sm:px-5">
-      <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted">
-          {avatar ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={avatar} alt="" className="size-full object-cover" />
-          ) : (
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              {String(traderName).slice(0, 2)}
-            </span>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="truncate text-sm font-medium text-foreground">{traderName}</span>
-            {handle ? <span className="truncate text-[11px] text-muted-foreground">{handle}</span> : null}
-            <span className="text-[11px] text-muted-foreground">·</span>
-            <span className="text-[11px] font-medium text-muted-foreground">
-              {platformLabel(item.source?.platform)}
-            </span>
-            {age ? (
-              <>
-                <span className="text-[11px] text-muted-foreground">·</span>
-                <span className="text-[11px] text-muted-foreground">{age}</span>
-              </>
-            ) : null}
+    <article ref={rootRef} className="border-b border-border/60 px-4 py-3.5 last:border-b-0 sm:px-5">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(16rem,0.85fr)]">
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted">
+            {avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={avatar} alt="" className="size-full object-cover" />
+            ) : (
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {String(traderName).slice(0, 2)}
+              </span>
+            )}
           </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="truncate text-sm font-medium text-foreground">{traderName}</span>
+              {handle ? <span className="truncate text-[11px] text-muted-foreground">{handle}</span> : null}
+              <span className="text-[11px] text-muted-foreground">·</span>
+              <span className="text-[11px] font-medium text-muted-foreground">
+                {platformLabel(item.source?.platform)}
+              </span>
+              {age ? (
+                <>
+                  <span className="text-[11px] text-muted-foreground">·</span>
+                  <span className="text-[11px] text-muted-foreground">{age}</span>
+                </>
+              ) : null}
+            </div>
 
-          <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90">{text}</p>
+            <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90">{text}</p>
 
-          {(events.length > 0 || views.length > 0) && (
-            <ul className="mt-2.5 flex flex-col gap-1.5">
-              {events.map((event) => {
-                const price = formatPrice(event.price, event.quoteSymbol);
-                return (
+            {(events.length > 0 || views.length > 0) && (
+              <ul className="mt-2.5 flex flex-col gap-1.5">
+                {events.map((event) => {
+                  const price = formatPrice(event.price, event.quoteSymbol);
+                  return (
+                    <li
+                      key={`e-${event.id ?? `${event.asset?.symbol}-${event.type}`}`}
+                      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted/70 px-2.5 py-1.5 text-[11px]"
+                    >
+                      <span className="font-semibold tabular-nums text-foreground">
+                        {event.asset?.symbol || event.asset?.name || "Asset"}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {eventVerb(event.type)} {event.direction || ""}
+                      </span>
+                      {price ? <span className="tabular-nums text-foreground/80">{price}</span> : null}
+                      {event.retrospective ? (
+                        <span className="rounded bg-background/80 px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                          Retrospective
+                        </span>
+                      ) : null}
+                    </li>
+                  );
+                })}
+                {views.map((view) => (
                   <li
-                    key={`e-${event.id ?? `${event.asset?.symbol}-${event.type}`}`}
-                    className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted/70 px-2.5 py-1.5 text-[11px]"
+                    key={`v-${view.id ?? `${view.asset?.symbol}-${view.direction}`}`}
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted/50 px-2.5 py-1.5 text-[11px]"
                   >
                     <span className="font-semibold tabular-nums text-foreground">
-                      {event.asset?.symbol || event.asset?.name || "Asset"}
+                      {view.asset?.symbol || view.asset?.name || "Asset"}
                     </span>
-                    <span className="text-muted-foreground">
-                      {eventVerb(event.type)} {event.direction || ""}
-                    </span>
-                    {price ? <span className="tabular-nums text-foreground/80">{price}</span> : null}
-                    {event.retrospective ? (
-                      <span className="rounded bg-background/80 px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                        Retrospective
-                      </span>
-                    ) : null}
+                    <span className="text-muted-foreground">View · {view.direction || "—"}</span>
                   </li>
-                );
-              })}
-              {views.map((view) => (
-                <li
-                  key={`v-${view.id ?? `${view.asset?.symbol}-${view.direction}`}`}
-                  className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted/50 px-2.5 py-1.5 text-[11px]"
-                >
-                  <span className="font-semibold tabular-nums text-foreground">
-                    {view.asset?.symbol || view.asset?.name || "Asset"}
-                  </span>
-                  <span className="text-muted-foreground">View · {view.direction || "—"}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+                ))}
+              </ul>
+            )}
 
-          {sourceUrl ? (
-            <a
-              href={sourceUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-2.5 inline-flex text-[11px] font-medium text-foreground/70 underline-offset-2 hover:text-foreground hover:underline"
-            >
-              Read original
-            </a>
-          ) : null}
+            {sourceUrl ? (
+              <a
+                href={sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2.5 inline-flex text-[11px] font-medium text-foreground/70 underline-offset-2 hover:text-foreground hover:underline"
+              >
+                Read original
+              </a>
+            ) : null}
+          </div>
         </div>
+
+        <RelatedMarketsPane
+          assets={assets}
+          selectedKey={selectedKey}
+          onSelectAsset={setSelectedKey}
+          related={related}
+          loading={relatedLoading}
+          onOpenMarket={onOpenMarket}
+        />
       </div>
     </article>
   );
@@ -205,7 +511,13 @@ function LoadingRows() {
 /**
  * Landing `#demo` Social Signals surface — Centaur curated partner feed POC.
  */
-export function SocialSignalsDemo({ className }: { className?: string }) {
+export function SocialSignalsDemo({
+  className,
+  onOpenRelatedMarket,
+}: {
+  className?: string;
+  onOpenRelatedMarket?: (market: SocialRelatedMarket) => void;
+}) {
   const [filterId, setFilterId] = useState<FilterId>("all");
   const [state, setState] = useState<FeedState>({ status: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
@@ -341,9 +653,13 @@ export function SocialSignalsDemo({ className }: { className?: string }) {
         ) : null}
 
         {state.status === "ready" ? (
-          <div className="mx-auto w-full max-w-3xl">
+          <div className="mx-auto w-full max-w-6xl">
             {state.items.map((item) => (
-              <SignalCard key={item.id || `${item.writtenAt}-${item.trader?.id}`} item={item} />
+              <SignalCard
+                key={item.id || `${item.writtenAt}-${item.trader?.id}`}
+                item={item}
+                onOpenMarket={onOpenRelatedMarket}
+              />
             ))}
           </div>
         ) : null}
