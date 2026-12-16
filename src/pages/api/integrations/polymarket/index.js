@@ -651,6 +651,92 @@ async function fetchPolymarketPricesHistoryChunked(marketId, startSec, endSec, {
   return dedupeHistoryByT(merged);
 }
 
+const TOKEN_PRICE_HISTORY_INTERVALS = new Set(["max", "all", "1m", "1w", "1d", "6h", "1h"]);
+
+function v2PriceHistoryErrorMessage(err) {
+  const text = err instanceof Error ? err.message : "Token price history request failed";
+  let parsed = null;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = null;
+  }
+  return parsed && typeof parsed.error === "string" ? parsed.error : text;
+}
+
+/**
+ * Shared Data API v2 price-history walk. One window form is already on `base`
+ * (`start`/`end`, `interval`, or `as_of`). Follow `pagination.next_cursor`.
+ * @param {URLSearchParams} base
+ * @param {number} [wanted]
+ */
+async function fetchV2PricesHistoryPages(base, wanted = 10000) {
+  const limitWanted = Math.min(500000, Math.max(1, Number(wanted) || 10000));
+  const points = [];
+  let cursor = "";
+  const maxPages = Math.max(20, Math.ceil(limitWanted / 1000));
+  for (let page = 0; page < maxPages && points.length < limitWanted; page += 1) {
+    const params = new URLSearchParams(base);
+    params.set("limit", String(Math.min(10000, limitWanted - points.length)));
+    if (cursor) params.set("cursor", cursor);
+    const body = await fetchJson(`${DATA_API_BASE}/v2/prices-history?${params.toString()}`);
+    const list = Array.isArray(body?.data) ? body.data : [];
+    points.push(...list);
+    const next = body?.pagination?.next_cursor;
+    if (!next || body?.pagination?.has_more !== true || !list.length) break;
+    cursor = String(next);
+  }
+  return points.slice(0, limitWanted);
+}
+
+/** Map v2 `{ timestamp, price }` rows onto the batch `{ t, p }` series. Settlement (`resolution_seconds` 0) stays a price point. */
+function historyPointsFromV2(rows) {
+  const points = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const t = Number(row?.timestamp ?? row?.t);
+    const p = Number(row?.price ?? row?.p);
+    if (!Number.isFinite(t) || !Number.isFinite(p)) continue;
+    points.push({ t, p });
+  }
+  return points;
+}
+
+/**
+ * One outcome token's price series from GET /v2/prices-history.
+ * Full life uses `interval=max`. A selected range uses Unix-second `start`/`end`
+ * (never alongside interval). Spans over 15 days are fetched in bounded windows
+ * and stitched by timestamp. `bucket_seconds` is omitted so the server sizes the grain.
+ * @param {string} tokenId
+ * @param {{ start?: number; end?: number; interval?: string }} window
+ */
+async function fetchBatchOutcomePriceHistoryV2(tokenId, window = {}) {
+  const outcomeId = String(tokenId || "").trim();
+  const start = Number(window.start);
+  const end = Number(window.end);
+  const hasRange = Number.isFinite(start) && start > 0 && Number.isFinite(end) && end > start;
+  if (hasRange) {
+    const merged = [];
+    for (let cursor = start; cursor < end; ) {
+      const chunkEnd = Math.min(cursor + PRICES_HISTORY_MAX_CHUNK_SEC, end);
+      if (chunkEnd <= cursor) break;
+      const base = new URLSearchParams();
+      base.set("token_id", outcomeId);
+      base.set("start", String(Math.floor(cursor)));
+      base.set("end", String(Math.floor(chunkEnd)));
+      merged.push(...historyPointsFromV2(await fetchV2PricesHistoryPages(base, 500000)));
+      cursor = chunkEnd;
+    }
+    return dedupeHistoryByT(merged);
+  }
+
+  const intervalRaw = String(window.interval || "").trim();
+  const interval = intervalRaw === "all" ? "max" : intervalRaw;
+  const base = new URLSearchParams();
+  base.set("token_id", outcomeId);
+  base.set("interval", TOKEN_PRICE_HISTORY_INTERVALS.has(interval) ? interval : "max");
+  return dedupeHistoryByT(historyPointsFromV2(await fetchV2PricesHistoryPages(base, 500000)));
+}
+
 /** --- Polymarket metadata lookup (lycheedata.com/polymarket-metadata) --- */
 
 function parsePolymarketLookupInput(raw) {
@@ -1139,50 +1225,26 @@ export default async function handler(req, res) {
             message: "A maximum of 20 market token IDs may be requested per batch-prices-history call",
           });
         }
-        /** @type {Record<string, unknown>} */
-        const payload = { markets };
         const startTs = Number(rawBody.start_ts ?? rawBody.startTs);
         const endTs = Number(rawBody.end_ts ?? rawBody.endTs);
-        if (Number.isFinite(startTs) && startTs > 0) payload.start_ts = startTs;
-        if (Number.isFinite(endTs) && endTs > 0) payload.end_ts = endTs;
         const interval = String(rawBody.interval || "").trim();
-        if (interval) payload.interval = interval;
-        const fidelity = Number(rawBody.fidelity);
-        if (Number.isFinite(fidelity) && fidelity > 0) payload.fidelity = Math.floor(fidelity);
-        const rangeStart = Number(payload.start_ts);
-        const rangeEnd = Number(payload.end_ts);
-        const hasRange = Number.isFinite(rangeStart) && rangeStart > 0 && Number.isFinite(rangeEnd) && rangeEnd > rangeStart;
-        if (hasRange) delete payload.interval;
-        if (hasRange && rangeEnd - rangeStart > PRICES_HISTORY_MAX_CHUNK_SEC) {
-          const history = {};
-          for (const marketId of markets) {
-            const merged = [];
-            for (let cursor = rangeStart; cursor < rangeEnd; ) {
-              const chunkEnd = Math.min(cursor + PRICES_HISTORY_MAX_CHUNK_SEC, rangeEnd);
-              if (chunkEnd <= cursor) break;
-              const part = await fetchPolymarketPricesHistoryRaw(marketId, {
-                startTsStr: String(cursor),
-                endTsStr: String(chunkEnd),
-                interval: "",
-                fidelity: payload.fidelity || "",
-              });
-              merged.push(...part);
-              cursor = chunkEnd;
-            }
-            history[marketId] = dedupeHistoryByT(merged);
+        const rangeStart = Number.isFinite(startTs) && startTs > 0 ? startTs : NaN;
+        const rangeEnd = Number.isFinite(endTs) && endTs > 0 ? endTs : NaN;
+        const hasRange = Number.isFinite(rangeStart) && Number.isFinite(rangeEnd) && rangeEnd > rangeStart;
+        const history = {};
+        for (const marketId of markets) {
+          const outcomeId = String(marketId);
+          try {
+            history[outcomeId] = await fetchBatchOutcomePriceHistoryV2(outcomeId, {
+              start: hasRange ? rangeStart : undefined,
+              end: hasRange ? rangeEnd : undefined,
+              interval: hasRange ? "" : interval,
+            });
+          } catch (err) {
+            return res.status(502).json({ message: v2PriceHistoryErrorMessage(err) });
           }
-          return res.status(200).json({ history });
         }
-
-        const data = await fetchJson(`${CLOB_BASE}/batch-prices-history`, {
-          method: "POST",
-          headers: {
-            Accept: "application/json",
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(payload),
-        });
-        return res.status(200).json(data);
+        return res.status(200).json({ history });
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Request failed";
         return res.status(502).json({ message: msg });
@@ -2330,34 +2392,11 @@ export default async function handler(req, res) {
           });
         }
         if (!asOf && bucketRaw) base.set("bucket_seconds", bucketRaw);
-        const points = [];
-        let cursor = "";
-        const maxPages = Math.max(20, Math.ceil(wanted / 1000));
-        for (let page = 0; page < maxPages && points.length < wanted; page += 1) {
-          const params = new URLSearchParams(base);
-          params.set("limit", String(Math.min(10000, wanted - points.length)));
-          if (cursor) params.set("cursor", cursor);
-          let body;
-          try {
-            body = await fetchJson(`${DATA_API_BASE}/v2/prices-history?${params.toString()}`);
-          } catch (err) {
-            const text = err instanceof Error ? err.message : "Token price history request failed";
-            let parsed = null;
-            try {
-              parsed = JSON.parse(text);
-            } catch {
-              parsed = null;
-            }
-            const detail = parsed && typeof parsed.error === "string" ? parsed.error : text;
-            return res.status(400).json({ message: detail });
-          }
-          const list = Array.isArray(body?.data) ? body.data : [];
-          points.push(...list);
-          const next = body?.pagination?.next_cursor;
-          if (!next || body?.pagination?.has_more !== true || !list.length) break;
-          cursor = String(next);
+        try {
+          data = await fetchV2PricesHistoryPages(base, wanted);
+        } catch (err) {
+          return res.status(400).json({ message: v2PriceHistoryErrorMessage(err) });
         }
-        data = points.slice(0, wanted);
         break;
       }
       case "getTradesByMarket": {
