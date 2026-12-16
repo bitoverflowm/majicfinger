@@ -252,6 +252,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
       ticker,
       title: market.question,
       eventTitle: market.eventTitle,
+      seriesTicker: market.seriesTicker || undefined,
       lastPriceDollars: market.yesPrice ?? null,
       volume24h: market.volume ?? null,
       closeTime: market.closeAt || null,

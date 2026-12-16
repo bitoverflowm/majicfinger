@@ -898,7 +898,7 @@ function RulesStep({ loading, error, rulesPair, compareResult }) {
       ) : null}
       {compareResult ? (
         <div className="space-y-2 rounded-lg border border-border/70 bg-muted/20 px-3 py-3">
-          <p className="text-[12px] font-semibold text-foreground">
+          <p className="text-[12px] font-semibold text-foreground" data-rules-compare-source={compareResult.source}>
             {compareResult.source === "gpt" ? "Language model highlights" : "Quick text skim"}
           </p>
           {compareResult.similarities?.length ? (
@@ -969,6 +969,15 @@ function PullStep({ sourceVenue, joinIds, onToggle, onSelectAll }) {
 
 /**
  * Opinionated Kalshi vs Polymarket fast-track modal (same Dialog chrome as Integration).
+ */
+/**
+ * @param {{
+ *   open: boolean,
+ *   onOpenChange?: (open: boolean) => void,
+ *   embedded?: boolean,
+ *   initialMarket?: Record<string, unknown> | null,
+ *   onPlace?: ((payload: any) => void) | null,
+ * }} props
  */
 export function KalshiVsPolymarketFastTrackDialog({
   open,

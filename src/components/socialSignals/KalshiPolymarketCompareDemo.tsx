@@ -11,6 +11,7 @@ export type KalshiCompareSeed = {
   title: string;
   eventTitle?: string;
   seriesTicker?: string;
+  tags?: string[];
   lastPriceDollars?: number | null;
   volume24h?: number | null;
   closeTime?: string | null;
@@ -49,6 +50,7 @@ function seedMarket(seed: KalshiCompareSeed) {
     title: seed.title,
     eventTitle: seed.eventTitle,
     seriesTicker: seed.seriesTicker,
+    tags: seed.tags,
     volume24h: seed.volume24h ?? null,
     volume: seed.volume24h ?? null,
     closeTime: seed.closeTime || null,

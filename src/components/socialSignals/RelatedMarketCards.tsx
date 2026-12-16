@@ -22,6 +22,7 @@ export type SocialRelatedMarket = {
   conditionId?: string | null;
   slug?: string | null;
   ticker?: string | null;
+  seriesTicker?: string | null;
   yesPrice?: number | null;
   noPrice?: number | null;
   volume?: number | null;
