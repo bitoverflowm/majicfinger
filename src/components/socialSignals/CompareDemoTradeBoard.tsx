@@ -45,6 +45,20 @@ function cellText(value: unknown) {
   return String(value);
 }
 
+function asSummarySource(value: unknown, fallback: Record<string, unknown>): Record<string, unknown> {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return fallback;
+}
+
+function asMarket(value: unknown): Record<string, unknown> | null {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return null;
+}
+
 function price01(value: unknown) {
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
@@ -121,34 +135,47 @@ export function CompareDemoTradeBoard({ place }: { place: ComparePlacePayload })
           ),
           resolveSummaryForVenue(
             "polymarket",
-            place.sourceVenue === "polymarket" ? place.seed : place.match.pick || place.match,
+            place.sourceVenue === "polymarket" ? place.seed : asSummarySource(place.match.pick, place.match),
             ac.signal,
           ),
         ]);
         if (ac.signal.aborted) return;
         setSummaries({
-          kalshi: kalshiSummary.market,
-          polymarket: polySummary.market,
+          kalshi: asMarket(kalshiSummary.market),
+          polymarket: asMarket(polySummary.market),
         });
         setStatus("Pulling trades");
-        const pulled = await pullCrossVenueRecentTrades({
-          polyPick: resolved.polyPick,
-          kalshiMeta: resolved.kalshiMeta,
+        const pullArgs = {
+          polyPick: asMarket(resolved.polyPick),
+          kalshiMeta: asMarket(resolved.kalshiMeta),
           recentLimit: 200,
           venueOrder: place.sourceVenue === "kalshi" ? ["kalshi", "polymarket"] : ["polymarket", "kalshi"],
           onProgress: (text: string) => {
             if (!ac.signal.aborted) setStatus(text);
           },
-        });
+        };
+        const pulled = await pullCrossVenueRecentTrades(pullArgs);
         if (ac.signal.aborted) return;
         setTapes(
-          (Array.isArray(pulled) ? pulled : []).map((item: TradeTape) => ({
-            venue: item.venue,
-            label: item.label,
-            columns: item.columns || [],
-            rows: Array.isArray(item.rows) ? item.rows : [],
-            error: item.error,
-          })),
+          (Array.isArray(pulled) ? pulled : []).flatMap((item) => {
+            const row = item as {
+              venue?: string;
+              label?: string;
+              columns?: TradeTape["columns"];
+              rows?: Record<string, unknown>[];
+              error?: string;
+            };
+            if (row.venue !== "kalshi" && row.venue !== "polymarket") return [];
+            return [
+              {
+                venue: row.venue,
+                label: String(row.label || row.venue),
+                columns: row.columns || [],
+                rows: Array.isArray(row.rows) ? row.rows : [],
+                error: row.error,
+              },
+            ];
+          }),
         );
         setStatus("Ready");
       } catch (err) {
@@ -177,7 +204,7 @@ export function CompareDemoTradeBoard({ place }: { place: ComparePlacePayload })
               {venue === "kalshi" ? "Kalshi" : "Polymarket"} · market summary
             </p>
             {summaries[venue] ? (
-              <CrossVenueMarketSummaryCard market={summaries[venue]} live={false} />
+              <CrossVenueMarketSummaryCard market={summaries[venue]} live={false} className="" />
             ) : (
               <p className="px-4 py-6 text-[12px] text-muted-foreground">Loading market summary</p>
             )}

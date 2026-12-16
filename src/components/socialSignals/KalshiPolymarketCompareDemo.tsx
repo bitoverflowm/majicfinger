@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
 
 import type { ComparePlacePayload } from "@/components/socialSignals/CompareDemoTradeBoard";
@@ -17,10 +17,18 @@ export type KalshiCompareSeed = {
   imageUrl?: string;
 };
 
+type FastTrackDialogProps = {
+  open: boolean;
+  onOpenChange?: (open: boolean) => void;
+  embedded?: boolean;
+  initialMarket?: Record<string, unknown> | null;
+  onPlace?: ((payload: ComparePlacePayload) => void) | null;
+};
+
 const KalshiVsPolymarketFastTrackDialog = dynamic(
   () =>
     import("@/components/dashboardComposer/kalshiVsPolymarketFastTrack").then(
-      (mod) => mod.KalshiVsPolymarketFastTrackDialog,
+      (mod) => mod.KalshiVsPolymarketFastTrackDialog as ComponentType<FastTrackDialogProps>,
     ),
   {
     ssr: false,
