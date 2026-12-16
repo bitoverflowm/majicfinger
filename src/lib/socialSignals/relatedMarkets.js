@@ -2,7 +2,8 @@ import { resolveCentaurRestConfig } from "@/lib/centaur/config";
 import { kalshiLiveUrl } from "@/lib/kalshiLive/kalshiLiveApiBase";
 import { fetchKalshiEmbeddingSearchSuggestions, isKalshiEmbeddingSearchEligible } from "@/lib/kalshiLive/kalshiLiveEmbeddingSearch";
 import { normalizeKalshiTagsByCategories } from "@/lib/kalshiLive/seriesDiscovery";
-import { classFromAssetSlug, normalizeCentaurAssetClass, normalizeFeedAsset, relatedAssetCacheKey } from "@/lib/socialSignals/assets";
+import { normalizeFeedAsset, relatedAssetCacheKey, resolveAssetClassName } from "@/lib/socialSignals/assets";
+import { keepPolymarketConditionId } from "@/lib/socialSignals/conditionId";
 import { rankRelatedMarkets, verifyRelatedMarketMatch } from "@/lib/socialSignals/match";
 import { kalshiTagsForAsset, polymarketAssetTagSlugs, venueScopeForClass } from "@/lib/socialSignals/venueScope";
 
@@ -97,14 +98,14 @@ export async function enrichCentaurAssetClasses(assets) {
   if (!missing.length) {
     return list.map((asset) => ({
       ...asset,
-      className: asset.className || classFromAssetSlug(asset.slug),
+      className: resolveAssetClassName(asset),
     }));
   }
   const { apiKey, baseUrl, configured } = resolveCentaurRestConfig();
   if (!configured) {
     return list.map((asset) => ({
       ...asset,
-      className: asset.className || classFromAssetSlug(asset.slug),
+      className: resolveAssetClassName(asset),
     }));
   }
   const ids = [...new Set(missing.map((asset) => asset.id))].slice(0, 50);
@@ -135,16 +136,17 @@ export async function enrichCentaurAssetClasses(assets) {
   }
   return list.map((asset) => {
     const extra = asset.id != null ? byId.get(asset.id) : null;
-    const resolved = normalizeCentaurAssetClass(extra?.resolvedAssetClass) || normalizeCentaurAssetClass(asset.resolvedAssetClass);
-    const stored = normalizeCentaurAssetClass(extra?.assetClass) || normalizeCentaurAssetClass(asset.assetClass);
-    return {
+    const next = {
       ...asset,
       name: asset.name || String(extra?.name || ""),
       symbol: asset.symbol || String(extra?.symbol || ""),
       slug: asset.slug || extra?.slug || null,
       assetClass: extra?.assetClass ?? asset.assetClass,
       resolvedAssetClass: extra?.resolvedAssetClass ?? asset.resolvedAssetClass,
-      className: resolved || stored || asset.className || classFromAssetSlug(asset.slug || extra?.slug),
+    };
+    return {
+      ...next,
+      className: resolveAssetClassName(next),
     };
   });
 }
@@ -165,8 +167,8 @@ function flattenPolyEventMarkets(events) {
   for (const event of Array.isArray(events) ? events : []) {
     const markets = Array.isArray(event?.markets) ? event.markets : [];
     for (const market of markets) {
-      const conditionId = String(market?.conditionId || market?.condition_id || "").trim();
-      if (!/^0x[a-fA-F0-9]{64}$/.test(conditionId)) continue;
+      const conditionId = keepPolymarketConditionId(market?.conditionId || market?.condition_id);
+      if (!conditionId) continue;
       if (market?.closed === true || market?.active === false) continue;
       out.push({
         venue: "polymarket",
@@ -242,8 +244,8 @@ async function polymarketSearchCandidates(asset) {
       out.push(row);
     }
     for (const market of Array.isArray(body?.markets) ? body.markets : []) {
-      const conditionId = String(market?.conditionId || market?.condition_id || "").trim();
-      if (!/^0x[a-fA-F0-9]{64}$/.test(conditionId) || seen.has(conditionId)) continue;
+      const conditionId = keepPolymarketConditionId(market?.conditionId || market?.condition_id);
+      if (!conditionId || seen.has(conditionId)) continue;
       if (market?.closed === true) continue;
       seen.add(conditionId);
       out.push({
@@ -274,6 +276,33 @@ function pickVerified(asset, candidates) {
   return rankRelatedMarkets(verified).slice(0, MAX_PER_VENUE);
 }
 
+/**
+ * Holder Terminal needs the Gamma condition id. Keep a full venue id as-is.
+ * If the candidate id is missing or not 64 hex chars, recover it from the market slug.
+ * Never pad or rewrite a real id, including ids that end in zeros.
+ * @param {Array<{ conditionId?: string | null; slug?: string | null }>} markets
+ */
+async function resolvePolymarketConditionIds(markets) {
+  const out = [];
+  for (const market of Array.isArray(markets) ? markets : []) {
+    let conditionId = keepPolymarketConditionId(market?.conditionId);
+    const slug = String(market?.slug || "").trim();
+    if (slug) {
+      try {
+        const body = await fetchJson(gammaUrl(`/markets?slug=${encodeURIComponent(slug)}&limit=1`));
+        const row = Array.isArray(body) ? body[0] : body;
+        const resolved = keepPolymarketConditionId(row?.conditionId || row?.condition_id);
+        if (resolved) conditionId = resolved;
+      } catch {
+        /* keep the candidate id when slug lookup fails */
+      }
+    }
+    if (!conditionId) continue;
+    out.push({ ...market, conditionId });
+  }
+  return out;
+}
+
 async function discoverPolymarket(asset) {
   const scope = venueScopeForClass(asset.className)?.polymarketSlugs?.join(",") || "search";
   const key = `polymarket|${relatedAssetCacheKey(asset)}|${scope}`;
@@ -294,6 +323,7 @@ async function discoverPolymarket(asset) {
       const searched = await polymarketSearchCandidates(asset);
       picked = pickVerified(asset, searched);
     }
+    picked = await resolvePolymarketConditionIds(picked);
     const value = { venue: "polymarket", status: "ok", markets: picked, error: null };
     cacheSet(key, value);
     return value;

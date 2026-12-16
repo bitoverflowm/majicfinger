@@ -1,6 +1,7 @@
 /**
  * Verify a prediction-market candidate is about one Centaur asset.
  * Keyword search finds candidates; this gate keeps only exact underlying matches.
+ * A passing mention or ambiguous ticker is not a match.
  */
 
 const AMBIGUOUS_SYMBOLS = new Set([
@@ -23,6 +24,66 @@ const AMBIGUOUS_SYMBOLS = new Set([
   "CHF",
 ]);
 
+/** Tickers that are also ordinary words. A word hit is not the underlying. */
+const COMMON_WORD_SYMBOLS = new Set([
+  "SNOW",
+  "STAR",
+  "DIA",
+  "NOW",
+  "FAST",
+  "OPEN",
+  "TRUE",
+  "REAL",
+  "PATH",
+  "PLUS",
+  "LOVE",
+  "HOPE",
+  "CASH",
+  "PLAY",
+  "WELL",
+  "GOOD",
+  "BEST",
+  "NEXT",
+  "EVER",
+  "LIFE",
+  "HOME",
+  "LAND",
+  "BE",
+  "ARE",
+  "CAN",
+  "HAS",
+  "NEW",
+  "OLD",
+  "BIG",
+  "LOW",
+  "HIGH",
+  "OUT",
+  "ANY",
+  "SEE",
+  "TWO",
+  "ONE",
+]);
+
+const IDENTITY_ALIASES = new Set([
+  "gold",
+  "silver",
+  "bitcoin",
+  "ethereum",
+  "s&p 500",
+  "s&p",
+  "spx",
+  "sp500",
+  "nasdaq",
+  "nasdaq-100",
+  "ndx",
+  "xau",
+  "xauusd",
+  "xag",
+  "tsmc",
+  "btc",
+  "eth",
+]);
+
 const PRICE_HINT =
   /\b(price|hit|above|below|close|closing|performance|up or down|range|high|low|settle|settlement|market cap|earnings|eps)\b/i;
 
@@ -42,7 +103,7 @@ export function assetAliases(asset) {
     .replace(/^[a-z]+-/, "")
     .replace(/-/g, " ")
     .trim();
-  if (slug) aliases.add(slug);
+  if (slug && !isCommonWordSymbol(slug)) aliases.add(slug);
 
   if (symbol === "XAU" || /^gold$/i.test(name)) {
     aliases.add("Gold");
@@ -73,6 +134,10 @@ export function assetAliases(asset) {
     aliases.add("Ethereum");
     aliases.add("ETH");
   }
+  if (symbol === "TSM" || /tsmc|taiwan semiconductor/i.test(name)) {
+    aliases.add("TSMC");
+    aliases.add("Taiwan Semiconductor");
+  }
   const fx = symbol.replace(/[^A-Z]/g, "");
   if (fx.length === 6) {
     aliases.add(`${fx.slice(0, 3)}/${fx.slice(3)}`);
@@ -92,6 +157,37 @@ function hasBoundedTerm(haystack, term) {
   return pattern.test(haystack);
 }
 
+function hasUppercaseTicker(haystack, symbol) {
+  const needle = String(symbol || "").trim().toUpperCase();
+  if (!needle) return false;
+  const pattern = new RegExp(`(?:^|[^A-Za-z0-9])${escapeRegExp(needle)}(?:$|[^A-Za-z0-9])`);
+  return pattern.test(String(haystack || ""));
+}
+
+export function isCommonWordSymbol(symbol) {
+  const sym = String(symbol || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "");
+  return COMMON_WORD_SYMBOLS.has(sym);
+}
+
+function isIdentityAlias(alias) {
+  return IDENTITY_ALIASES.has(String(alias || "").trim().toLowerCase());
+}
+
+function distinctiveAssetName(name, symbol) {
+  const value = String(name || "").trim();
+  if (!value) return false;
+  if (isIdentityAlias(value)) return true;
+  const words = value.split(/\s+/).filter(Boolean);
+  if (value.toUpperCase() === String(symbol || "").trim().toUpperCase()) {
+    if (value.length <= 4 || isCommonWordSymbol(value)) return false;
+  }
+  if (words.length >= 2 && value.length >= 8) return true;
+  return value.length >= 5 && !isCommonWordSymbol(value);
+}
+
 /**
  * @param {string} symbol
  * @param {string} name
@@ -103,6 +199,7 @@ export function isAmbiguousAssetSymbol(symbol, name) {
   if (!sym) return !String(name || "").trim();
   if (sym.length <= 2) return true;
   if (AMBIGUOUS_SYMBOLS.has(sym)) return true;
+  if (isCommonWordSymbol(sym)) return true;
   return false;
 }
 
@@ -111,7 +208,7 @@ function looksLikeSportsSponsor(text, className) {
   return /\b(open|winner|vs\.?|versus|match|atp|wta|tennis|golf|cup)\b/i.test(text);
 }
 
-function metadataMatches(asset, aliases, metadata) {
+function metadataIdentityHit(asset, aliases, metadata) {
   const tags = Array.isArray(metadata?.tags) ? metadata.tags : [];
   const labels = tags
     .map((tag) => (typeof tag === "string" ? tag : String(tag?.label || tag?.slug || tag || "")))
@@ -120,15 +217,20 @@ function metadataMatches(asset, aliases, metadata) {
   const seriesTitle = String(metadata?.seriesTitle || "");
   const blob = [...labels, category, seriesTitle].join(" ");
   if (!blob.trim()) return false;
+  const name = String(asset?.name || "").trim();
+  if (distinctiveAssetName(name, asset?.symbol) && hasBoundedTerm(blob, name)) return true;
   for (const alias of aliases) {
-    if (alias.length <= 2) continue;
+    if (!aliasIsVerifiedIdentity(alias, asset)) continue;
     if (hasBoundedTerm(blob, alias)) return true;
   }
-  const symbol = String(asset?.symbol || "").trim();
-  if (symbol.length >= 3 && !isAmbiguousAssetSymbol(symbol, asset?.name) && hasBoundedTerm(blob, symbol)) {
-    return true;
-  }
   return false;
+}
+
+function aliasIsVerifiedIdentity(alias, asset) {
+  const value = String(alias || "").trim();
+  if (!value) return false;
+  if (isIdentityAlias(value)) return true;
+  return distinctiveAssetName(value, asset?.symbol);
 }
 
 /**
@@ -159,40 +261,39 @@ export function verifyRelatedMarketMatch(asset, candidate) {
     return { ok: false, reason: "sponsor" };
   }
 
-  const metaHit = metadataMatches(asset, aliases, candidate);
   const name = String(asset?.name || "").trim();
   const symbol = String(asset?.symbol || "").trim();
   const ambiguousTicker = Boolean(symbol) && isAmbiguousAssetSymbol(symbol, name);
-  const distinctiveName = name.split(/\s+/).filter(Boolean).length >= 2 && name.length >= 8;
+  const distinctiveName = distinctiveAssetName(name, symbol);
   const nameHit = name.length >= 3 && hasBoundedTerm(text, name);
   const equityContext = /\b(stock|shares|equity|earnings|ticker|nyse|nasdaq|company|corp|inc)\b/i.test(text);
-
-  const usableAliases = aliases.filter((alias) => {
-    const compact = alias.replace(/[^A-Za-z0-9]/g, "");
-    if (compact.length <= 2) return false;
-    if (ambiguousTicker && compact.toUpperCase() === symbol.toUpperCase()) return false;
-    if (ambiguousTicker && compact.toLowerCase() === name.toLowerCase() && !distinctiveName) return false;
-    return true;
-  });
-  const aliasHit = usableAliases.some((alias) => hasBoundedTerm(text, alias));
+  const priceLike = PRICE_HINT.test(text);
+  const metaHit = metadataIdentityHit(asset, aliases, candidate);
+  const identityAliasHit = aliases.some((alias) => aliasIsVerifiedIdentity(alias, asset) && hasBoundedTerm(text, alias));
+  const uppercaseTicker = Boolean(symbol) && !isCommonWordSymbol(symbol) && hasUppercaseTicker(text, symbol);
 
   if (ambiguousTicker) {
-    // Generic venue tags such as "Earnings & KPIs" are not identity proof.
-    const metaCorroborated = metaHit && (distinctiveName || equityContext);
-    const corroborated = metaCorroborated || (nameHit && (distinctiveName || equityContext));
+    // A common-word or short ticker is not identity. The distinctive name is.
+    const corroborated =
+      (distinctiveName && nameHit) ||
+      (metaHit && (distinctiveName || equityContext || priceLike)) ||
+      (identityAliasHit && (distinctiveName || equityContext || priceLike || isIdentityAlias(name)));
     if (corroborated) {
-      return { ok: true, reason: metaCorroborated ? "metadata" : "name", priceLike: PRICE_HINT.test(text) };
+      return { ok: true, reason: metaHit && !(distinctiveName && nameHit) ? "metadata" : "name", priceLike };
+    }
+    // Ford-style: short company name plus equity context, not a bare ticker or a price word.
+    if (nameHit && equityContext && name.toUpperCase() !== symbol.toUpperCase()) {
+      return { ok: true, reason: "name", priceLike };
     }
     return { ok: false, reason: "ambiguous" };
   }
 
-  if (metaHit || nameHit || aliasHit) {
-    const priceLike = PRICE_HINT.test(text);
-    return { ok: true, reason: metaHit ? "metadata" : nameHit ? "name" : "alias", priceLike };
+  if ((distinctiveName && nameHit) || identityAliasHit || metaHit) {
+    return { ok: true, reason: metaHit && !nameHit ? "metadata" : nameHit ? "name" : "alias", priceLike };
   }
 
-  if (symbol && !ambiguousTicker && hasBoundedTerm(text, symbol)) {
-    return { ok: true, reason: "symbol", priceLike: PRICE_HINT.test(text) };
+  if (uppercaseTicker && (priceLike || equityContext || symbol.length >= 3)) {
+    return { ok: true, reason: "symbol", priceLike };
   }
 
   return { ok: false, reason: "unverified" };
