@@ -344,12 +344,10 @@ function insightsFor(market: SocialRelatedMarket): Insight[] {
       value: formatVolume(market.volume),
     },
     {
-      id: "avatar",
-      label: "Avatar",
-      value: market.venue === "polymarket" ? "Poly" : "Kalshi",
-      avatarUrl: market.imageUrl || null,
-      avatarFallback: venue.slice(0, 1),
-      note: market.eventTitle || market.question,
+      id: "venue",
+      label: "",
+      value: venue,
+      badge: venue,
     },
   ];
 }
@@ -382,12 +380,13 @@ export function RelatedMarketCard({
       <CardContent className="px-3 pb-2">
         <InsightCards compact insights={insightsFor(market)} className="grid-cols-2 sm:grid-cols-2" />
       </CardContent>
-      <CardFooter className={cn("mt-auto flex flex-wrap gap-2 px-3 pb-3")}>
+      <CardFooter className={cn("mt-auto flex flex-wrap gap-1.5 px-3 pb-3")}>
         {market.venue === "polymarket" ? (
           <>
             <Button
               type="button"
               size="sm"
+              className="h-6 rounded px-2 text-[10px]"
               data-related-action="explore-market"
               onClick={() => onExploreMarket?.(market)}
             >
@@ -397,6 +396,7 @@ export function RelatedMarketCard({
               type="button"
               size="sm"
               variant="outline"
+              className="h-6 rounded px-2 text-[10px]"
               data-related-action="research-holder"
               disabled={!market.conditionId}
               onClick={() => onResearchHolder?.(market)}
@@ -409,6 +409,7 @@ export function RelatedMarketCard({
             <Button
               type="button"
               size="sm"
+              className="h-6 rounded px-2 text-[10px]"
               data-related-action="explore-market"
               disabled={!market.ticker}
               onClick={() => onExploreMarket?.(market)}
@@ -419,6 +420,7 @@ export function RelatedMarketCard({
               type="button"
               size="sm"
               variant="outline"
+              className="h-6 rounded px-2 text-[10px]"
               data-related-action="compare-polymarket"
               disabled={!market.ticker}
               onClick={() => onCompareKalshi?.(market)}

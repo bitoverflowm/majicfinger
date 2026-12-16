@@ -2,6 +2,7 @@
 
 import { Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 const KEYFRAMES = `
@@ -18,6 +19,8 @@ export interface Insight {
   /** Market avatar shown in the value slot when the stat is the market image. */
   avatarUrl?: string | null;
   avatarFallback?: string;
+  /** Venue badge shown alone, with no stat label. */
+  badge?: string;
 }
 
 export type InsightCardsVariant = "Grid" | "Row";
@@ -50,6 +53,24 @@ export function InsightCards({ insights, variant = "Grid", className, compact = 
               compact ? "rounded-lg p-1.5" : "p-3.5",
             )}
           >
+            {insight.badge ? (
+              <div className="flex min-h-8 items-center">
+                <Badge
+                  variant="secondary"
+                  className={cn(
+                    "font-semibold",
+                    insight.badge === "Kalshi"
+                      ? "bg-[#28CC95]/15 text-[#0f7a58] dark:bg-[#28CC95]/20 dark:text-[#7dEEC4]"
+                      : "bg-[#2E5CFF]/12 text-[#2E5CFF] dark:bg-[#2E5CFF]/20 dark:text-[#9db4ff]",
+                    compact ? "px-2 py-0 text-[10px]" : undefined,
+                  )}
+                  data-venue-badge={insight.badge}
+                >
+                  {insight.badge}
+                </Badge>
+              </div>
+            ) : (
+            <>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className={cn("truncate font-medium text-neutral-500 dark:text-neutral-400", compact ? "text-[10px]" : "text-[11.5px]")}>
@@ -130,6 +151,8 @@ export function InsightCards({ insights, variant = "Grid", className, compact = 
                 <span className="line-clamp-2">{insight.note}</span>
               </p>
             ) : null}
+            </>
+            )}
           </div>
         );
       })}
