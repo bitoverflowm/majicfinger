@@ -5,6 +5,7 @@ import {
   kalshiNoPrice,
   kalshiYesPrice,
   polymarketOutcomePrices,
+  polymarketNoTokenId,
   polymarketYesTokenId,
 } from "./relatedMarketDisplay.js";
 
@@ -24,6 +25,16 @@ test("polymarket yes token id uses the Yes outcome", () => {
       clobTokenIds: '["no-token","yes-token"]',
     }),
     "yes-token",
+  );
+});
+
+test("polymarket no token id uses the No outcome", () => {
+  assert.equal(
+    polymarketNoTokenId({
+      outcomes: '["No","Yes"]',
+      clobTokenIds: '["no-token","yes-token"]',
+    }),
+    "no-token",
   );
 });
 

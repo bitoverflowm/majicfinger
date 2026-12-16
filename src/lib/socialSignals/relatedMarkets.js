@@ -12,6 +12,7 @@ import {
   kalshiYesPrice,
   polymarketImageUrl,
   polymarketOutcomePrices,
+  polymarketNoTokenId,
   polymarketYesTokenId,
 } from "@/lib/socialSignals/relatedMarketDisplay";
 import { kalshiTagsForAsset, polymarketAssetTagSlugs, venueScopeForClass } from "@/lib/socialSignals/venueScope";
@@ -314,7 +315,7 @@ async function resolvePolymarketConditionIds(markets) {
 
 async function discoverPolymarket(asset) {
   const scope = venueScopeForClass(asset.className)?.polymarketSlugs?.join(",") || "search";
-  const key = `polymarket|display2|${relatedAssetCacheKey(asset)}|${scope}`;
+  const key = `polymarket|display3|${relatedAssetCacheKey(asset)}|${scope}`;
   const cached = cacheGet(key);
   if (cached) return cached;
 
@@ -506,6 +507,7 @@ async function enrichPolymarketDisplay(markets) {
       noPrice: prices.noPrice,
       imageUrl: polymarketImageUrl(row, event),
       tokenId: polymarketYesTokenId(row),
+      noTokenId: polymarketNoTokenId(row),
       closeAt: market.closeAt || row?.endDate || row?.end_date_iso || null,
       volume,
     });

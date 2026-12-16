@@ -26,13 +26,15 @@ export interface InsightCardsProps {
   insights: Insight[];
   variant?: InsightCardsVariant;
   className?: string;
+  compact?: boolean;
 }
 
-export function InsightCards({ insights, variant = "Grid", className }: InsightCardsProps) {
+export function InsightCards({ insights, variant = "Grid", className, compact = false }: InsightCardsProps) {
   return (
     <div
       className={cn(
-        "w-full gap-2.5",
+        "w-full",
+        compact ? "gap-1.5" : "gap-2.5",
         variant === "Grid" ? "grid sm:grid-cols-2" : "flex flex-col",
         className,
       )}
@@ -43,33 +45,45 @@ export function InsightCards({ insights, variant = "Grid", className }: InsightC
         return (
           <div
             key={insight.id}
-            className="rounded-xl border border-black/[0.07] bg-white p-3.5 transition-[border-color] duration-150 hover:border-black/[0.14] dark:border-white/[0.08] dark:bg-[#0B0B0D] dark:hover:border-white/[0.16]"
+            className={cn(
+              "rounded-xl border border-black/[0.07] bg-white transition-[border-color] duration-150 hover:border-black/[0.14] dark:border-white/[0.08] dark:bg-[#0B0B0D] dark:hover:border-white/[0.16]",
+              compact ? "rounded-lg p-1.5" : "p-3.5",
+            )}
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="truncate text-[11.5px] font-medium text-neutral-500 dark:text-neutral-400">
+                <p className={cn("truncate font-medium text-neutral-500 dark:text-neutral-400", compact ? "text-[10px]" : "text-[11.5px]")}>
                   {insight.label}
                 </p>
                 {insight.avatarUrl || insight.avatarFallback ? (
-                  <span className="mt-1 flex items-center gap-2">
+                  <span className={cn("flex items-center", compact ? "mt-0.5 gap-1.5" : "mt-1 gap-2")}>
                     {insight.avatarUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={insight.avatarUrl}
                         alt=""
-                        className="size-8 shrink-0 rounded-full object-cover"
+                        className={cn("shrink-0 rounded-full object-cover", compact ? "size-5" : "size-8")}
                       />
                     ) : (
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-[11px] font-semibold text-white dark:bg-neutral-100 dark:text-neutral-900">
+                      <span className={cn(
+                        "flex shrink-0 items-center justify-center rounded-full bg-neutral-900 font-semibold text-white dark:bg-neutral-100 dark:text-neutral-900",
+                        compact ? "size-5 text-[9px]" : "size-8 text-[11px]",
+                      )}>
                         {insight.avatarFallback}
                       </span>
                     )}
-                    <span className="truncate font-mono text-[14px] font-medium tabular-nums tracking-[-0.5px] text-neutral-900 dark:text-neutral-50">
+                    <span className={cn(
+                      "truncate font-mono font-medium tabular-nums tracking-[-0.5px] text-neutral-900 dark:text-neutral-50",
+                      compact ? "text-[11px]" : "text-[14px]",
+                    )}>
                       {insight.value}
                     </span>
                   </span>
                 ) : (
-                  <p className="mt-1 whitespace-nowrap font-mono text-[15px] font-medium tabular-nums tracking-[-0.5px] text-neutral-900 dark:text-neutral-50">
+                  <p className={cn(
+                    "whitespace-nowrap font-mono font-medium tabular-nums tracking-[-0.5px] text-neutral-900 dark:text-neutral-50",
+                    compact ? "mt-0.5 text-[12px]" : "mt-1 text-[15px]",
+                  )}>
                     {insight.value}
                   </p>
                 )}
@@ -110,7 +124,7 @@ export function InsightCards({ insights, variant = "Grid", className }: InsightC
               </p>
             ) : null}
 
-            {insight.note ? (
+            {insight.note && !compact ? (
               <p className="mt-2 flex items-start gap-1.5 border-t border-black/[0.05] pt-2 text-[11.5px] leading-[1.5] text-neutral-500 dark:border-white/[0.06] dark:text-neutral-400">
                 <Sparkles className="mt-0.5 size-3 shrink-0 text-neutral-400 dark:text-neutral-500" />
                 <span className="line-clamp-2">{insight.note}</span>

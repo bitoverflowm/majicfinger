@@ -47,6 +47,20 @@ export function polymarketYesTokenId(market) {
   return token || null;
 }
 
+/**
+ * No outcome token id used for Polymarket price history.
+ * @param {Record<string, unknown> | null | undefined} market
+ */
+export function polymarketNoTokenId(market) {
+  const tokens = parseJsonList(market?.clobTokenIds || market?.clob_token_ids).map((row) => String(row || "").trim());
+  const outcomes = parseJsonList(market?.outcomes).map((row) => String(row || "").trim().toLowerCase());
+  const noIndex = outcomes.findIndex((row) => row === "no");
+  const token = noIndex >= 0 ? tokens[noIndex] || "" : tokens.length > 1 ? tokens[1] : "";
+  const yes = polymarketYesTokenId(market);
+  if (!token || token === yes) return null;
+  return token;
+}
+
 export function polymarketImageUrl(market, event) {
   const candidates = [
     market?.image,

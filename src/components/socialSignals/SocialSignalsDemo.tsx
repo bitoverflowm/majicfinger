@@ -417,7 +417,7 @@ function RelatedVenueColumn({
       <p className="shrink-0 px-3 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
         {label}
       </p>
-      <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-2 pb-2 pt-1.5">
+      <div className="flex min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-2 pb-2 pt-1.5">
         {waiting ? (
           <RelatedSkeleton />
         ) : !assets.length ? (
@@ -560,9 +560,13 @@ function SignalCard({
       data-source-kind={kind}
       data-related-asset={selectedKey}
     >
-      <div className="flex w-[20rem] shrink-0 flex-col gap-2" data-signal-column="">
+      <div className="flex w-[20rem] shrink-0 flex-col self-stretch rounded-xl border border-transparent" data-signal-column="">
+      <p className="invisible shrink-0 px-3 pt-2 text-[10px] font-semibold uppercase tracking-wide" aria-hidden="true">
+        Signal
+      </p>
+      <div className="flex min-h-0 flex-1 flex-col px-0 pb-2 pt-1.5">
       <div
-        className="relative flex h-fit min-w-0 flex-col gap-3 overflow-hidden rounded-xl border border-border bg-card p-3 text-foreground shadow-sm"
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-xl border border-border bg-card p-3 text-foreground shadow-sm"
         data-tweet-card=""
       >
         <div className="flex flex-row items-start justify-between tracking-normal">
@@ -645,28 +649,30 @@ function SignalCard({
             Read original
           </a>
         ) : null}
+
+        {assets.length > 1 ? (
+          <div className="mt-auto flex flex-nowrap gap-1.5 overflow-x-auto pt-1">
+            {assets.map((asset) => {
+              const key = relatedAssetCacheKey(asset);
+              const on = key === selectedKey;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setSelectedKey(key)}
+                  className={cn(
+                    "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium transition",
+                    on ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {asset.symbol || asset.name || "Asset"}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
-      {assets.length > 1 ? (
-        <div className="flex flex-nowrap gap-1.5 overflow-x-auto">
-          {assets.map((asset) => {
-            const key = relatedAssetCacheKey(asset);
-            const on = key === selectedKey;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setSelectedKey(key)}
-                className={cn(
-                  "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition",
-                  on ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {asset.symbol || asset.name || "Asset"}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
+      </div>
       </div>
 
       <RelatedVenueColumn
