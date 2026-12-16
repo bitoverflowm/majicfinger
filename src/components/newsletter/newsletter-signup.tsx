@@ -194,7 +194,7 @@ export function NewsletterInline({
   className,
   title = "Your next research idea starts here.",
   description = "New research, practical guides, feature releases, and subscriber offers from Lychee.",
-  note = "Psst. You’ll want to be on the list before Black Friday.",
+  note = "Psst. You’ll want to be on the list.",
   plain = false,
 }: {
   /** "row" puts copy and field side by side on wide screens; "stacked" suits narrow article columns. */
