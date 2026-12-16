@@ -22,8 +22,11 @@ assert.deepEqual(
 assert.equal(assets[1].className, "indices");
 assert.equal(assets[0].className, "commodities");
 assert.equal(classFromAssetSlug("crypto-btc"), "crypto");
+assert.equal(classFromAssetSlug("stocks-bnpqy"), "stocks");
+assert.equal(classFromAssetSlug("equities-aapl"), "stocks");
 assert.equal(classFromAssetSlug("fx-xau"), "commodities");
 assert.equal(classFromAssetSlug("fx-eurusd"), "fx");
+assert.equal(normalizeFeedAsset({ id: 741, name: "Apple", symbol: "AAPL", slug: "equities-aapl" }).className, "stocks");
 assert.equal(normalizeFeedAsset({ id: 1, name: "Bitcoin", symbol: "BTC", slug: "crypto-btc" }).className, "crypto");
 assert.equal(normalizeFeedAsset({ id: 2, name: "Gold", symbol: "XAU", slug: "fx-xau" }).className, "commodities");
 assert.equal(

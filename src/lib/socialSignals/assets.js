@@ -55,7 +55,7 @@ export function classFromAssetSlug(slug) {
   const rest = parts.slice(1).join("-");
   if (rest === "xau" || rest === "xag" || rest === "gold" || rest === "silver") return "commodities";
   if (prefix === "crypto") return "crypto";
-  if (prefix === "stock" || prefix === "stocks") return "stocks";
+  if (prefix === "stock" || prefix === "stocks" || prefix === "equity" || prefix === "equities") return "stocks";
   if (prefix === "index" || prefix === "indices") return "indices";
   if (prefix === "commodity" || prefix === "commodities") return "commodities";
   if (prefix === "fx") return "fx";

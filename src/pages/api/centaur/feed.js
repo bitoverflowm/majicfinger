@@ -8,6 +8,7 @@ import { rejectIfAnonymousRateLimited } from "@/lib/kalshiLive/anonymousIpRateLi
  * Proxies Centaur curated partner feed (`GET /v2/feed`) using CENTAUR_REST_DEV.
  * Query:
  * - assetClass — crypto | stocks | indices | commodities | fx (omit for all)
+ * - assetIds — comma-separated Centaur numeric asset IDs
  * - limit — 1..100 (default 40)
  * - cursor — scroll-back cursor
  */
@@ -55,10 +56,25 @@ export default async function handler(req, res) {
 
   const limitRaw = Number(Array.isArray(req.query.limit) ? req.query.limit[0] : req.query.limit);
   const cursor = String(Array.isArray(req.query.cursor) ? req.query.cursor[0] : req.query.cursor || "").trim();
+  const assetIdsRaw = Array.isArray(req.query.assetIds) ? req.query.assetIds.join(",") : req.query.assetIds;
+  const assetIds = String(assetIdsRaw || "")
+    .split(",")
+    .map((value) => Number(String(value).trim()))
+    .filter((value) => Number.isSafeInteger(value) && value > 0);
+  if (String(assetIdsRaw || "").trim() && !assetIds.length) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: "INVALID_ASSET_IDS",
+        message: "assetIds must be positive Centaur asset IDs.",
+      },
+    });
+  }
 
   try {
     const data = await fetchCentaurPartnerFeed({
       assetClass: assetClass || null,
+      assetIds,
       limit: Number.isFinite(limitRaw) ? limitRaw : 40,
       cursor: cursor || null,
     });
@@ -68,7 +84,7 @@ export default async function handler(req, res) {
       data: {
         results: data.results,
         meta: data.meta,
-        filter: { assetClass: assetClass || null },
+        filter: { assetClass: assetClass || null, assetIds },
       },
       requestId: data.requestId,
     });
