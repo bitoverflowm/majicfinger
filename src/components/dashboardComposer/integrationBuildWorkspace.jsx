@@ -2713,6 +2713,14 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   const [step, setStep] = useState("query");
   /** Related panel click: skip Connect search; stats → joins → Same/New tab. */
   const [relatedMarketFlow, setRelatedMarketFlow] = useState(false);
+  /** Social Signals Explore Market: place the Kalshi Live search dashboard without the enhancement step. */
+  const [placeDashboard, setPlaceDashboard] = useState(() => {
+    const seed = peekRelatedConnectSeed();
+    return seed?.placeDashboard === true && seed.integrationId === integrationId;
+  });
+  const [placeDashboardFailed, setPlaceDashboardFailed] = useState(false);
+  const placeDashboardRunRef = useRef(false);
+  const onSaveAndRunRef = useRef(null);
   const [lockedQuery, setLockedQuery] = useState(null);
   const [justSaved, setJustSaved] = useState(false);
   const restoreRef = useRef(null);
@@ -4114,7 +4122,10 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       (integrationId === "kalshiLive" && tableId === "markets") ||
       (integrationId === "polymarket" && tableId === (source?.defaultTable || "getMarkets"));
     if (!marketTable) return;
-    if (seed.relatedFlow !== false) setRelatedMarketFlow(true);
+    if (seed.placeDashboard) {
+      setPlaceDashboard(true);
+      setRelatedMarketFlow(false);
+    } else if (seed.relatedFlow !== false) setRelatedMarketFlow(true);
     if (integrationId === "kalshiLive") {
       addLivePick(seed.pick);
       return;
@@ -10769,6 +10780,57 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       const top = scroller.scrollTop + section.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
       scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     }, 260);
+  }
+
+  onSaveAndRunRef.current = onSaveAndRun;
+
+  useEffect(() => {
+    if (!placeDashboard || placeDashboardFailed || placeDashboardRunRef.current) return undefined;
+    if (!liveMarketSearch) return undefined;
+    const pick = livePicks.find((item) => item && (item.kind === "market" || item.ticker));
+    if (pick?.status === "error") {
+      setPlaceDashboardFailed(true);
+      return undefined;
+    }
+    if (!pick || pick.status === "loading" || !liveJoinMarkets.length) return undefined;
+    if (step === "query") {
+      if (!canProceed) return undefined;
+      onNext();
+      return undefined;
+    }
+    if (step !== "enrich") return undefined;
+    const joins = ["trades", "orderbook", "candlesticks"];
+    if (!enrichPicks.has("join") || joins.some((id) => !liveJoinIds.has(id))) {
+      setEnrichPicks(new Set(["join"]));
+      setLiveJoinIds(new Set(joins));
+      return undefined;
+    }
+    if (!liveJoinReady) return undefined;
+    placeDashboardRunRef.current = true;
+    void onSaveAndRunRef.current?.();
+    return undefined;
+  }, [
+    placeDashboard,
+    placeDashboardFailed,
+    liveMarketSearch,
+    livePicks,
+    liveJoinMarkets,
+    step,
+    canProceed,
+    enrichPicks,
+    liveJoinIds,
+    liveJoinReady,
+  ]);
+
+  if (placeDashboard && !placeDashboardFailed) {
+    return (
+      <div
+        className="relative flex min-h-0 flex-1 items-center justify-center bg-background"
+        data-present-kalshi-opening=""
+      >
+        <SpectrumLoadingState label="Opening market" />
+      </div>
+    );
   }
 
   return (

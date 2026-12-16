@@ -2,27 +2,34 @@
  * Related panel → single-venue Integration Connect build handoff.
  * Arms a live pick; IntegrationBuildWorkspace claims it on the markets table.
  * `relatedFlow` skips Connect search and lands on MatchStep-style stats.
+ * `placeDashboard` opens the Kalshi Live market dashboard that search places
+ * after Save and run, without the enhancement step.
  *
  * `pending` is the one-shot handoff. `active` survives `take` / React Strict Mode
  * effect re-runs so the table-load wipe (`setLivePicks([])`) can re-apply the
  * same Related pick instead of leaving RelatedMarketStatsPane on an empty skeleton.
  */
 
-/** @type {{ integrationId: string, pick: Record<string, unknown>, relatedFlow: boolean } | null} */
+/** @type {{ integrationId: string, pick: Record<string, unknown>, relatedFlow: boolean, placeDashboard: boolean } | null} */
 let pending = null;
 
-/** @type {{ integrationId: string, pick: Record<string, unknown>, relatedFlow: boolean } | null} */
+/** @type {{ integrationId: string, pick: Record<string, unknown>, relatedFlow: boolean, placeDashboard: boolean } | null} */
 let active = null;
 
 /**
- * @param {{ integrationId?: string, pick?: Record<string, unknown>, relatedFlow?: boolean } | null | undefined} seed
+ * @param {{ integrationId?: string, pick?: Record<string, unknown>, relatedFlow?: boolean, placeDashboard?: boolean } | null | undefined} seed
  */
 export function armRelatedConnectSeed(seed) {
   const integrationId = String(seed?.integrationId || "").trim();
   const pick = seed?.pick && typeof seed.pick === "object" ? seed.pick : null;
   pending =
     integrationId && pick
-      ? { integrationId, pick, relatedFlow: seed?.relatedFlow !== false }
+      ? {
+          integrationId,
+          pick,
+          relatedFlow: seed?.relatedFlow !== false,
+          placeDashboard: seed?.placeDashboard === true,
+        }
       : null;
   active = pending;
 }

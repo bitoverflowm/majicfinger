@@ -54,6 +54,7 @@ import {
 import {
   armRelatedConnectSeed,
   clearRelatedConnectSeed,
+  peekRelatedConnectSeed,
 } from "@/lib/relatedMarkets/pendingRelatedConnectSeed";
 
 const loadBuildWorkspace = () => import("@/components/dashboardComposer/integrationBuildWorkspace");
@@ -1058,9 +1059,19 @@ export function IntegrationConnectLandingDemo({
   initialIntegrationId = null,
 }) {
   const connect = useIntegrationConnect();
+  const ctx = useMyStateV2();
+  const bootSeed = peekRelatedConnectSeed();
+  const bootKalshiDashboard =
+    ctx?.landingDemoSurface === "present" &&
+    bootSeed?.placeDashboard === true &&
+    bootSeed?.integrationId === "kalshiLive" &&
+    !!bootSeed?.pick;
   // Only the first open skips the picker; adding data later starts from the full list.
-  const [startId, setStartId] = useState(initialIntegrationId);
-  const [phase, setPhase] = useState(initialIntegrationId ? "build" : "pick");
+  const [startId, setStartId] = useState(bootKalshiDashboard ? "kalshiLive" : initialIntegrationId);
+  const [phase, setPhase] = useState(bootKalshiDashboard || initialIntegrationId ? "build" : "pick");
+  const [flowKey, setFlowKey] = useState(
+    bootKalshiDashboard ? `present-kalshi-${bootSeed.pick?.ticker || bootSeed.pick?.id || "market"}` : "flow",
+  );
   const [lockedFeature, setLockedFeature] = useState(null);
   const closeLocked = useCallback(() => setLockedFeature(null), []);
 
@@ -1068,7 +1079,24 @@ export function IntegrationConnectLandingDemo({
     if (connect?.inlineOpen) return;
     setPhase("pick");
     setStartId(null);
+    setFlowKey("flow");
   }, [connect?.inlineOpen]);
+
+  useEffect(() => {
+    if (ctx?.landingDemoSurface !== "present") return undefined;
+    const seed = peekRelatedConnectSeed();
+    if (!seed?.placeDashboard || seed.integrationId !== "kalshiLive" || !seed.pick) return undefined;
+    connect?.openBuildWithMarket?.({
+      integrationId: "kalshiLive",
+      pick: seed.pick,
+      relatedFlow: false,
+      placeDashboard: true,
+    });
+    setStartId("kalshiLive");
+    setPhase("build");
+    setFlowKey(`present-kalshi-${seed.pick.ticker || seed.pick.id || "market"}`);
+    return undefined;
+  }, [connect, ctx?.landingDemoSurface]);
 
   useEffect(() => {
     const reopen = () => {
@@ -1115,6 +1143,7 @@ export function IntegrationConnectLandingDemo({
           </button>
         ) : null}
         <IntegrationConnectFlow
+          key={flowKey}
           inline
           withClose={active}
           title="Pick a data source, we'll guide you through how it works."
@@ -1215,10 +1244,15 @@ export function IntegrationConnectProvider({ children, inlineStart = false, inli
   }, []);
 
   const openBuildWithMarket = useCallback(
-    ({ integrationId, pick } = {}) => {
+    ({ integrationId, pick, relatedFlow, placeDashboard } = {}) => {
       const id = String(integrationId || "").trim();
       if (!id || !pick || typeof pick !== "object") return;
-      armRelatedConnectSeed({ integrationId: id, pick });
+      armRelatedConnectSeed({
+        integrationId: id,
+        pick,
+        relatedFlow,
+        placeDashboard: placeDashboard === true,
+      });
       setCompareOpen(false);
       // Fresh nonce remounts IntegrationConnectFlow (keeps Dialog open — no false close that
       // would clear the armed Related pick before build can take it).

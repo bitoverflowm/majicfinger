@@ -5,6 +5,15 @@ import { normalizeKalshiTagsByCategories } from "@/lib/kalshiLive/seriesDiscover
 import { normalizeFeedAsset, relatedAssetCacheKey, resolveAssetClassName } from "@/lib/socialSignals/assets";
 import { keepPolymarketConditionId } from "@/lib/socialSignals/conditionId";
 import { rankRelatedMarkets, verifyRelatedMarketMatch } from "@/lib/socialSignals/match";
+import {
+  kalshiImageUrl,
+  kalshiNoPrice,
+  kalshiVolume,
+  kalshiYesPrice,
+  polymarketImageUrl,
+  polymarketOutcomePrices,
+  polymarketYesTokenId,
+} from "@/lib/socialSignals/relatedMarketDisplay";
 import { kalshiTagsForAsset, polymarketAssetTagSlugs, venueScopeForClass } from "@/lib/socialSignals/venueScope";
 
 const GAMMA_BASE =
@@ -305,7 +314,7 @@ async function resolvePolymarketConditionIds(markets) {
 
 async function discoverPolymarket(asset) {
   const scope = venueScopeForClass(asset.className)?.polymarketSlugs?.join(",") || "search";
-  const key = `polymarket|${relatedAssetCacheKey(asset)}|${scope}`;
+  const key = `polymarket|display2|${relatedAssetCacheKey(asset)}|${scope}`;
   const cached = cacheGet(key);
   if (cached) return cached;
 
@@ -324,6 +333,7 @@ async function discoverPolymarket(asset) {
       picked = pickVerified(asset, searched);
     }
     picked = await resolvePolymarketConditionIds(picked);
+    picked = await enrichPolymarketDisplay(picked);
     const value = { venue: "polymarket", status: "ok", markets: picked, error: null };
     cacheSet(key, value);
     return value;
@@ -425,7 +435,7 @@ async function kalshiSearchCandidates(asset) {
 async function discoverKalshi(asset) {
   const scope = venueScopeForClass(asset.className);
   const scopeKey = scope ? `${scope.kalshiCategory || "none"}` : "search";
-  const key = `kalshi|${relatedAssetCacheKey(asset)}|${scopeKey}`;
+  const key = `kalshi|display2|${relatedAssetCacheKey(asset)}|${scopeKey}`;
   const cached = cacheGet(key);
   if (cached) return cached;
 
@@ -458,6 +468,7 @@ async function discoverKalshi(asset) {
       const searched = await kalshiSearchCandidates(asset);
       picked = pickVerified(asset, searched);
     }
+    picked = await enrichKalshiDisplay(picked);
     const value = { venue: "kalshi", status: "ok", markets: picked, error: null };
     cacheSet(key, value);
     return value;
@@ -469,6 +480,64 @@ async function discoverKalshi(asset) {
       error: err instanceof Error ? err.message : "Kalshi unavailable",
     };
   }
+}
+
+async function enrichPolymarketDisplay(markets) {
+  const out = [];
+  for (const market of Array.isArray(markets) ? markets : []) {
+    const conditionId = keepPolymarketConditionId(market?.conditionId);
+    let row = null;
+    if (conditionId) {
+      try {
+        const body = await fetchJson(
+          gammaUrl(`/markets?condition_ids=${encodeURIComponent(conditionId)}&limit=1`),
+        );
+        row = Array.isArray(body) ? body[0] : body;
+      } catch {
+        row = null;
+      }
+    }
+    const event = Array.isArray(row?.events) ? row.events[0] : null;
+    const prices = polymarketOutcomePrices(row);
+    const volume = Number(row?.volume ?? row?.volumeNum ?? market.volume) || market.volume || 0;
+    out.push({
+      ...market,
+      yesPrice: prices.yesPrice,
+      noPrice: prices.noPrice,
+      imageUrl: polymarketImageUrl(row, event),
+      tokenId: polymarketYesTokenId(row),
+      closeAt: market.closeAt || row?.endDate || row?.end_date_iso || null,
+      volume,
+    });
+  }
+  return out;
+}
+
+async function enrichKalshiDisplay(markets) {
+  const out = [];
+  for (const market of Array.isArray(markets) ? markets : []) {
+    const ticker = String(market?.ticker || "").trim();
+    let row = null;
+    if (ticker) {
+      try {
+        const body = await fetchJson(kalshiLiveUrl(`markets/${encodeURIComponent(ticker)}`));
+        row = body?.market && typeof body.market === "object" ? body.market : body;
+      } catch {
+        row = null;
+      }
+    }
+    const yesPrice = kalshiYesPrice(row);
+    const noFromBook = row?.last_price_dollars || row?.last_price ? null : kalshiNoPrice(row, yesPrice);
+    out.push({
+      ...market,
+      yesPrice,
+      noPrice: yesPrice == null ? noFromBook : Math.max(0, Math.round((1 - yesPrice) * 10000) / 10000),
+      imageUrl: kalshiImageUrl(row),
+      closeAt: market.closeAt || row?.close_time || row?.expected_expiration_time || null,
+      volume: kalshiVolume(row) || market.volume || 0,
+    });
+  }
+  return out;
 }
 
 /**

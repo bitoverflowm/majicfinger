@@ -2042,7 +2042,20 @@ function CompareCounterpartSearch({
   );
 }
 
-export function HubPolymarketKalshiCompareDemo() {
+export function HubPolymarketKalshiCompareDemo({
+  initialKalshi = null,
+}: {
+  initialKalshi?: {
+    ticker: string;
+    title: string;
+    eventTitle?: string;
+    seriesTicker?: string;
+    lastPriceDollars?: number | null;
+    volume24h?: number | null;
+    closeTime?: string | null;
+    imageUrl?: string;
+  } | null;
+} = {}) {
   const dashboard = useCompareLiveDashboardOptional();
   const selection = useHubPolymarketLiveDemo();
   const polyMarket = selection?.markets?.[0] || null;
@@ -2242,6 +2255,24 @@ export function HubPolymarketKalshiCompareDemo() {
     },
     [applyPolyMatch, setMarkets],
   );
+
+  useEffect(() => {
+    const ticker = String(initialKalshi?.ticker || "").trim();
+    if (!ticker) return undefined;
+    startFromKalshi({
+      ticker,
+      title: String(initialKalshi?.title || ticker),
+      eventTitle: initialKalshi?.eventTitle,
+      seriesTicker: initialKalshi?.seriesTicker,
+      lastPriceDollars: initialKalshi?.lastPriceDollars ?? null,
+      volume24h: initialKalshi?.volume24h ?? null,
+      imageUrl: initialKalshi?.imageUrl,
+      closeTime: initialKalshi?.closeTime || undefined,
+    });
+    return () => {
+      matchAbort.current?.abort();
+    };
+  }, [initialKalshi, startFromKalshi]);
 
   useEffect(() => {
     const el = rootRef.current;

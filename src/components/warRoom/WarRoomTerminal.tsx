@@ -7,14 +7,20 @@ import { useCallback, useEffect, useState } from "react";
 
 import { JarvisNavSearch } from "@/components/nav/jarvis-nav-search";
 import { DashboardDemoSectionLazy } from "@/components/sections/dashboard-demo-section-lazy";
+import {
+  KalshiPolymarketCompareDemo,
+  type KalshiCompareSeed,
+} from "@/components/socialSignals/KalshiPolymarketCompareDemo";
 import { SocialSignalsDemo, type SocialRelatedMarket } from "@/components/socialSignals/SocialSignalsDemo";
 import { warRoomHref } from "@/lib/warRoom/href";
 import {
-  requestWarRoomMarketPick,
   WAR_ROOM_MARKET_PICK_EVENT,
   WAR_ROOM_NEWS_PICK_EVENT,
 } from "@/lib/warRoom/pickMarket";
 import { cn } from "@/lib/utils";
+
+import { armRelatedConnectSeed } from "@/lib/relatedMarkets/pendingRelatedConnectSeed";
+import { relatedMarketToConnectPick } from "@/lib/relatedMarkets/relatedMarketToConnectPick";
 
 import { useWarRoomResearchDemo } from "./useWarRoomResearchDemo";
 import { useWarRoomTheme } from "./useWarRoomTheme";
@@ -26,6 +32,7 @@ const TABS = [
   { id: "present", label: "Present" },
   { id: "markets", label: "Markets" },
   { id: "holders", label: "Holders" },
+  { id: "kalshi-polymarket", label: "Kalshi vs Polymarket" },
   { id: "social-signals", label: "Social Signals" },
 ] as const;
 
@@ -44,6 +51,8 @@ export function WarRoomTerminal() {
   const market = searchParams?.get("market") || "";
   const fixture = ["1", "true", "yes"].includes(String(searchParams?.get("fixture") || "").toLowerCase());
   const [tab, setTab] = useState<TabId>("war-room");
+  const [compareSeed, setCompareSeed] = useState<KalshiCompareSeed | null>(null);
+  const [presentExploreKey, setPresentExploreKey] = useState(0);
   /** Bumps on Jarvis / nav pick so WarRoomView re-applies select-only after URL sync. */
   const [pickNonce, setPickNonce] = useState(0);
   const {
@@ -109,13 +118,20 @@ export function WarRoomTerminal() {
       }
       const ticker = String(market.ticker || "").trim();
       if (market.venue === "kalshi" && ticker) {
-        const marketId = `kalshi:${ticker}`;
-        setTab("war-room");
-        onMarketChange(marketId);
-        requestWarRoomMarketPick(marketId, { title: market.question, venue: "kalshi", scroll: false });
+        void relatedMarketToConnectPick(market).then((seed) => {
+          if (!seed?.pick) return;
+          armRelatedConnectSeed({
+            integrationId: seed.integrationId,
+            pick: seed.pick,
+            relatedFlow: false,
+            placeDashboard: true,
+          });
+          setPresentExploreKey((n) => n + 1);
+          setTab("present");
+        });
       }
     },
-    [applyResearchNavigate, onMarketChange],
+    [applyResearchNavigate],
   );
 
   const onSelectTab = useCallback(
@@ -130,16 +146,49 @@ export function WarRoomTerminal() {
         setTab("holders");
         return;
       }
+      if (id === "kalshi-polymarket") setCompareSeed(null);
       setTab(id);
     },
     [holdersSubject, marketSubject, openHoldersTab, openMarketsTab],
   );
+
+  const onResearchHolder = useCallback(
+    (market: SocialRelatedMarket) => {
+      if (market.venue !== "polymarket" || !market.conditionId) return;
+      const next = applyResearchNavigate({
+        type: "holders",
+        marketId: `polymarket:${market.conditionId}`,
+        title: market.question,
+        slug: market.slug,
+        venue: "polymarket",
+        conditionId: market.conditionId,
+      });
+      if (next === "markets" || next === "holders" || next === "war-room") setTab(next);
+    },
+    [applyResearchNavigate],
+  );
+
+  const onCompareKalshi = useCallback((market: SocialRelatedMarket) => {
+    const ticker = String(market.ticker || "").trim();
+    if (market.venue !== "kalshi" || !ticker) return;
+    setCompareSeed({
+      ticker,
+      title: market.question,
+      eventTitle: market.eventTitle,
+      lastPriceDollars: market.yesPrice ?? null,
+      volume24h: market.volume ?? null,
+      closeTime: market.closeAt || null,
+      imageUrl: market.imageUrl || undefined,
+    });
+    setTab("kalshi-polymarket");
+  }, []);
 
   const showPast = tab === "past";
   const showPresent = tab === "present";
   const showMarkets = tab === "markets" && marketsStart;
   const showHolders = tab === "holders" && holdersStart;
   const showSocialSignals = tab === "social-signals";
+  const showCompare = tab === "kalshi-polymarket";
   const holdersKey =
     holdersSubject?.kind === "market"
       ? holdersSubject.conditionId
@@ -286,7 +335,7 @@ export function WarRoomTerminal() {
         {showPresent ? (
           <div className="h-full w-full overflow-auto bg-background">
             <DashboardDemoSectionLazy
-              key="war-room-present"
+              key={`war-room-present-${presentExploreKey}`}
               force
               bare
               sectionId="war-room-present"
@@ -326,9 +375,20 @@ export function WarRoomTerminal() {
           </div>
         ) : null}
 
+        {showCompare ? (
+          <div className="h-full w-full overflow-auto bg-background">
+            <KalshiPolymarketCompareDemo seed={compareSeed} />
+          </div>
+        ) : null}
+
         {showSocialSignals ? (
           <div className="h-full w-full overflow-auto bg-background">
-            <SocialSignalsDemo className="min-h-full" onOpenRelatedMarket={onOpenRelatedMarket} />
+            <SocialSignalsDemo
+              className="min-h-full"
+              onOpenRelatedMarket={onOpenRelatedMarket}
+              onResearchHolder={onResearchHolder}
+              onCompareKalshi={onCompareKalshi}
+            />
           </div>
         ) : null}
       </div>

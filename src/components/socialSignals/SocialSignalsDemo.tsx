@@ -11,6 +11,10 @@ import { formatAge } from "@/components/warRoom/format";
 import { SkeletonReveal } from "@/components/spectrumui/skeleton-reveal";
 import { Badge } from "@/components/ui/badge";
 import {
+  RelatedMarketStrip,
+  type SocialRelatedMarket,
+} from "@/components/socialSignals/RelatedMarketCards";
+import {
   Command,
   CommandEmpty,
   CommandGroup,
@@ -136,15 +140,7 @@ type FeedItem = {
   views?: FeedView[];
 };
 
-export type SocialRelatedMarket = {
-  venue: "polymarket" | "kalshi";
-  question: string;
-  eventTitle?: string;
-  closeAt?: string | null;
-  conditionId?: string | null;
-  slug?: string | null;
-  ticker?: string | null;
-};
+export type { SocialRelatedMarket };
 
 type VenueResult = {
   venue: string;
@@ -207,19 +203,6 @@ function formatPrice(price?: number | null, quote?: string | null) {
   if (price == null || !Number.isFinite(Number(price))) return null;
   const formatted = new Intl.NumberFormat("en", { maximumFractionDigits: 8 }).format(Number(price));
   return quote ? `${formatted} ${quote}` : formatted;
-}
-
-function formatWindow(iso?: string | null) {
-  if (!iso) return null;
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return String(iso);
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(t));
 }
 
 function bundleReusable(row: RelatedBundle | undefined) {
@@ -375,17 +358,18 @@ function RelatedSkeleton({ framed = false }: { framed?: boolean }) {
     >
       <div className={cn("h-3 w-28", SKELETON_BAR)} />
       <div className={cn("mt-3 h-3 w-16", SKELETON_BAR)} />
-      <div className={cn("mt-2 h-16 rounded-lg", SKELETON_BAR)} />
-      <div className={cn("mt-2 h-16 rounded-lg", SKELETON_BAR)} />
-      <div className={cn("mt-3 h-3 w-14", SKELETON_BAR)} />
-      <div className={cn("mt-2 h-16 rounded-lg", SKELETON_BAR)} />
+      <div className="mt-3 flex gap-3 overflow-hidden">
+        <div className={cn("h-64 w-64 shrink-0 rounded-lg", SKELETON_BAR)} />
+        <div className={cn("h-64 w-64 shrink-0 rounded-lg", SKELETON_BAR)} />
+        <div className={cn("h-64 w-64 shrink-0 rounded-lg", SKELETON_BAR)} />
+      </div>
     </div>
   );
 }
 
 function FeedRowSkeleton() {
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(16rem,0.85fr)]">
+    <div className="flex flex-col gap-3">
       <SignalSkeleton />
       <RelatedSkeleton framed />
     </div>
@@ -408,14 +392,18 @@ function RelatedMarketsPane({
   onSelectAsset,
   related,
   loading,
-  onOpenMarket,
+  onExploreMarket,
+  onResearchHolder,
+  onCompareKalshi,
 }: {
   assets: FeedAsset[];
   selectedKey: string;
   onSelectAsset: (key: string) => void;
   related: RelatedBundle | null;
   loading: boolean;
-  onOpenMarket?: (market: SocialRelatedMarket) => void;
+  onExploreMarket?: (market: SocialRelatedMarket) => void;
+  onResearchHolder?: (market: SocialRelatedMarket) => void;
+  onCompareKalshi?: (market: SocialRelatedMarket) => void;
 }) {
   const selected = assets.find((asset) => relatedAssetCacheKey(asset) === selectedKey) || assets[0] || null;
   const waiting = Boolean(assets.length && loading && !related);
@@ -468,7 +456,7 @@ function RelatedMarketsPane({
             ) : null}
 
             {related ? (
-              <div className="mt-3 flex flex-col gap-3">
+              <div className="mt-3 flex flex-col gap-4">
                 {(["polymarket", "kalshi"] as const).map((venue) => {
                   const block = related[venue];
                   const label = venue === "polymarket" ? "Polymarket" : "Kalshi";
@@ -480,32 +468,14 @@ function RelatedMarketsPane({
                       ) : !block?.markets?.length ? (
                         <p className="mt-1 text-[12px] text-muted-foreground">No verified matches</p>
                       ) : (
-                        <ul className="mt-1.5 flex flex-col gap-2">
-                          {block.markets.map((market) => {
-                            const windowLabel = formatWindow(market.closeAt);
-                            const idLabel =
-                              market.venue === "polymarket"
-                                ? market.conditionId
-                                : market.ticker;
-                            return (
-                              <li key={`${market.venue}-${idLabel}-${market.question}`} className="rounded-lg bg-muted/60 p-2">
-                                <p className="text-[12px] leading-snug text-foreground">{market.question}</p>
-                                <p className="mt-1 text-[10px] text-muted-foreground">
-                                  {label}
-                                  {windowLabel ? ` · ${windowLabel}` : ""}
-                                  {idLabel ? ` · ${idLabel}` : ""}
-                                </p>
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenMarket?.(market)}
-                                  className="mt-1.5 text-[11px] font-medium text-foreground underline-offset-2 hover:underline"
-                                >
-                                  Open in Lychee
-                                </button>
-                              </li>
-                            );
-                          })}
-                        </ul>
+                        <div className="mt-1.5">
+                          <RelatedMarketStrip
+                            markets={block.markets}
+                            onExploreMarket={onExploreMarket}
+                            onResearchHolder={onResearchHolder}
+                            onCompareKalshi={onCompareKalshi}
+                          />
+                        </div>
                       )}
                     </div>
                   );
@@ -557,10 +527,14 @@ function classForAsset(asset?: FeedAsset | null) {
 
 function SignalCard({
   item,
-  onOpenMarket,
+  onExploreMarket,
+  onResearchHolder,
+  onCompareKalshi,
 }: {
   item: FeedItem;
-  onOpenMarket?: (market: SocialRelatedMarket) => void;
+  onExploreMarket?: (market: SocialRelatedMarket) => void;
+  onResearchHolder?: (market: SocialRelatedMarket) => void;
+  onCompareKalshi?: (market: SocialRelatedMarket) => void;
 }) {
   const identity = item.source?.identity;
   const traderName = item.trader?.name || identity?.displayName || identity?.handle || "Trader";
@@ -628,7 +602,7 @@ function SignalCard({
   return (
     <article
       ref={rootRef}
-      className="grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(16rem,0.85fr)]"
+      className="flex flex-col gap-3"
       data-social-signal-card=""
       data-source-kind={kind}
     >
@@ -724,7 +698,9 @@ function SignalCard({
         onSelectAsset={setSelectedKey}
         related={related}
         loading={relatedLoading}
-        onOpenMarket={onOpenMarket}
+        onExploreMarket={onExploreMarket}
+        onResearchHolder={onResearchHolder}
+        onCompareKalshi={onCompareKalshi}
       />
     </article>
   );
@@ -893,9 +869,13 @@ function AssetPicker({
 export function SocialSignalsDemo({
   className,
   onOpenRelatedMarket,
+  onResearchHolder,
+  onCompareKalshi,
 }: {
   className?: string;
   onOpenRelatedMarket?: (market: SocialRelatedMarket) => void;
+  onResearchHolder?: (market: SocialRelatedMarket) => void;
+  onCompareKalshi?: (market: SocialRelatedMarket) => void;
 }) {
   const [filterId, setFilterId] = useState<FilterId>("all");
   const [selectedAsset, setSelectedAsset] = useState<ListedAsset | null>(null);
@@ -996,7 +976,9 @@ export function SocialSignalsDemo({
           <SignalCard
             key={item.id || `${item.writtenAt}-${item.trader?.id}`}
             item={item}
-            onOpenMarket={onOpenRelatedMarket}
+            onExploreMarket={onOpenRelatedMarket}
+            onResearchHolder={onResearchHolder}
+            onCompareKalshi={onCompareKalshi}
           />
         ))}
         {nextFeedCursor ? (
