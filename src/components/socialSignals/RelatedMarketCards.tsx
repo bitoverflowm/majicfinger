@@ -327,7 +327,6 @@ function MarketImageArea({ market }: { market: SocialRelatedMarket }) {
 }
 
 function insightsFor(market: SocialRelatedMarket): Insight[] {
-  const venue = market.venue === "polymarket" ? "Polymarket" : "Kalshi";
   return [
     {
       id: "prices",
@@ -343,12 +342,6 @@ function insightsFor(market: SocialRelatedMarket): Insight[] {
       id: "volume",
       label: "Volume",
       value: formatVolume(market.volume),
-    },
-    {
-      id: "venue",
-      label: "",
-      value: venue,
-      badge: venue,
     },
   ];
 }
@@ -381,7 +374,7 @@ export function RelatedMarketCard({
       <CardContent className="px-3 pb-2">
         <InsightCards compact insights={insightsFor(market)} className="grid-cols-2 sm:grid-cols-2" />
       </CardContent>
-      <CardFooter className={cn("mt-auto flex flex-wrap gap-1.5 px-3 pb-3")}>
+      <CardFooter className={cn("mt-auto flex w-full flex-wrap items-center justify-center gap-1.5 px-3 pb-3")}>
         {market.venue === "polymarket" ? (
           <>
             <Button

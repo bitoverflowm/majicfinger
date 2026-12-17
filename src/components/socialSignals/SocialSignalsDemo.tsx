@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 
 import { centaurAssetClasses } from "@/lib/centaur/config";
 import { sourceText } from "@/lib/centaur/sourceText";
@@ -10,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { formatAge } from "@/components/warRoom/format";
 import { SkeletonReveal } from "@/components/spectrumui/skeleton-reveal";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   RelatedMarketStrip,
   type SocialRelatedMarket,
@@ -368,7 +370,7 @@ function FeedRowSkeleton() {
       {(["polymarket", "kalshi"] as const).map((venue) => (
         <div
           key={venue}
-          className="min-w-[20rem] flex-1 overflow-x-auto rounded-xl border border-border/70 bg-background/90 p-2"
+          className="min-w-[20rem] flex-1 overflow-x-auto rounded-xl bg-background/90 p-2"
         >
           <RelatedSkeleton />
         </div>
@@ -407,16 +409,21 @@ function RelatedVenueColumn({
   const label = venue === "polymarket" ? "Polymarket" : "Kalshi";
   const waiting = Boolean(assets.length && loading && !related);
   const block = related?.[venue];
+  const noMatches =
+    !waiting &&
+    assets.length > 0 &&
+    Boolean(related) &&
+    block?.status !== "unavailable" &&
+    !block?.markets?.length;
+
+  if (noMatches) return null;
 
   return (
     <section
-      className="flex min-h-0 min-w-[20rem] flex-1 flex-col overflow-hidden rounded-xl border border-border/70 bg-background/90"
+      className="flex min-h-0 min-w-[20rem] flex-1 flex-col overflow-hidden rounded-xl bg-background/90"
       data-related-column={venue}
       data-related-markets={venue === "polymarket" ? "" : undefined}
     >
-      <p className="shrink-0 px-3 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-        {label}
-      </p>
       <div className="flex min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-2 pb-2 pt-1.5">
         {waiting ? (
           <RelatedSkeleton />
@@ -426,16 +433,14 @@ function RelatedVenueColumn({
           <p className="px-1 text-[12px] text-muted-foreground">Related market lookup unavailable</p>
         ) : block?.status === "unavailable" ? (
           <p className="px-1 text-[12px] text-muted-foreground">{label} unavailable</p>
-        ) : !block?.markets?.length ? (
-          <p className="px-1 text-[12px] text-muted-foreground">No verified matches</p>
-        ) : (
+        ) : block?.markets?.length ? (
           <RelatedMarketStrip
             markets={block.markets}
             onExploreMarket={onExploreMarket}
             onResearchHolder={onResearchHolder}
             onCompareKalshi={onCompareKalshi}
           />
-        )}
+        ) : null}
       </div>
     </section>
   );
@@ -561,9 +566,6 @@ function SignalCard({
       data-related-asset={selectedKey}
     >
       <div className="flex w-[20rem] shrink-0 flex-col self-stretch rounded-xl border border-transparent" data-signal-column="">
-      <p className="invisible shrink-0 px-3 pt-2 text-[10px] font-semibold uppercase tracking-wide" aria-hidden="true">
-        Signal
-      </p>
       <div className="flex min-h-0 flex-1 flex-col px-0 pb-2 pt-1.5">
       <div
         className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-xl border border-border bg-card p-3 text-foreground shadow-sm"
@@ -788,8 +790,7 @@ function AssetPicker({
   };
 
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Asset</span>
+    <div className="flex min-w-0 items-center">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
@@ -1077,14 +1078,17 @@ export function SocialSignalsDemo({
             selected={selectedAssets}
             onChange={onSelectAssets}
           />
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="icon"
+            className="h-8 w-8 shrink-0"
             onClick={() => setReloadKey((n) => n + 1)}
-            className="shrink-0 rounded-full bg-foreground px-3.5 py-1.5 text-[12px] font-medium text-background transition hover:bg-foreground/90"
+            aria-label="Refresh"
             data-social-refresh=""
           >
-            Refresh
-          </button>
+            <RefreshCw className="size-3.5" />
+          </Button>
         </div>
       </div>
 
