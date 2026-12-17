@@ -697,14 +697,20 @@ function SignalCard({
   );
 }
 
+function assetSelectionLabel(selected: ListedAsset[]) {
+  if (!selected.length) return "All assets";
+  if (selected.length === 1) return `${selected[0].symbol} · ${selected[0].name}`;
+  return `${selected.length} assets`;
+}
+
 function AssetPicker({
   assetClass,
   selected,
-  onSelect,
+  onChange,
 }: {
   assetClass: string | null;
-  selected: ListedAsset | null;
-  onSelect: (asset: ListedAsset | null) => void;
+  selected: ListedAsset[];
+  onChange: (assets: ListedAsset[]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -770,24 +776,36 @@ function AssetPicker({
       });
   };
 
-  const label = selected ? `${selected.symbol} · ${selected.name}` : "All assets";
+  const selectedIds = new Set(selected.map((asset) => asset.id));
+  const label = assetSelectionLabel(selected);
+
+  const toggleAsset = (asset: ListedAsset) => {
+    if (selectedIds.has(asset.id)) {
+      onChange(selected.filter((row) => row.id !== asset.id));
+      return;
+    }
+    onChange([...selected, asset]);
+  };
 
   return (
-    <div className="flex min-w-0 items-center gap-2 px-4 pb-3 sm:px-5">
+    <div className="flex min-w-0 items-center gap-2">
       <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Asset</span>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="inline-flex min-w-[12rem] max-w-full items-center justify-between gap-2 rounded-full border border-border bg-background px-3 py-1.5 text-left text-[12px] font-medium text-foreground"
+            className="inline-flex min-w-[12rem] max-w-[16rem] items-center justify-between gap-2 rounded-full border border-border bg-background px-3 py-1.5 text-left text-[12px] font-medium text-foreground"
             data-asset-picker=""
+            data-selected-asset-ids={selected.map((asset) => asset.id).join(",")}
             aria-label="Filter by asset"
+            aria-haspopup="listbox"
+            aria-expanded={open}
           >
             <span className="truncate">{label}</span>
             <span className="text-muted-foreground">▾</span>
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-80 p-0">
+        <PopoverContent align="center" className="w-80 p-0">
           <Command shouldFilter={false}>
             <CommandInput
               placeholder={assetClass ? `Search ${CLASS_LABELS[assetClass] || assetClass}…` : "Search assets…"}
@@ -800,33 +818,37 @@ function AssetPicker({
                 <CommandItem
                   value="all-assets"
                   onSelect={() => {
-                    onSelect(null);
-                    setOpen(false);
+                    onChange([]);
                   }}
+                  data-asset-clear=""
                 >
+                  <span className="w-4 shrink-0 text-center text-[11px]">{selected.length ? "" : "✓"}</span>
                   All assets
                 </CommandItem>
-                {results.map((asset) => (
-                  <CommandItem
-                    key={asset.id}
-                    value={`${asset.id}-${asset.symbol}-${asset.name}`}
-                    onSelect={() => {
-                      onSelect(asset);
-                      setOpen(false);
-                    }}
-                    data-asset-id={asset.id}
-                    data-asset-class={asset.assetClass || ""}
-                  >
-                    <span className="truncate">
-                      {asset.symbol} · {asset.name}
-                    </span>
-                    {asset.assetClass ? (
-                      <Badge variant="outline" className={cn("ml-auto", classBadgeClassName(asset.assetClass))}>
-                        {CLASS_LABELS[asset.assetClass] || asset.assetClass}
-                      </Badge>
-                    ) : null}
-                  </CommandItem>
-                ))}
+                {results.map((asset) => {
+                  const on = selectedIds.has(asset.id);
+                  return (
+                    <CommandItem
+                      key={asset.id}
+                      value={`${asset.id}-${asset.symbol}-${asset.name}`}
+                      onSelect={() => toggleAsset(asset)}
+                      data-asset-id={asset.id}
+                      data-asset-class={asset.assetClass || ""}
+                      data-asset-selected={on ? "true" : "false"}
+                      aria-selected={on}
+                    >
+                      <span className="w-4 shrink-0 text-center text-[11px]">{on ? "✓" : ""}</span>
+                      <span className="truncate">
+                        {asset.symbol} · {asset.name}
+                      </span>
+                      {asset.assetClass ? (
+                        <Badge variant="outline" className={cn("ml-auto", classBadgeClassName(asset.assetClass))}>
+                          {CLASS_LABELS[asset.assetClass] || asset.assetClass}
+                        </Badge>
+                      ) : null}
+                    </CommandItem>
+                  );
+                })}
               </CommandGroup>
               {nextCursor ? (
                 <button
@@ -841,10 +863,10 @@ function AssetPicker({
           </Command>
         </PopoverContent>
       </Popover>
-      {selected ? (
+      {selected.length ? (
         <button
           type="button"
-          onClick={() => onSelect(null)}
+          onClick={() => onChange([])}
           className="text-[11px] font-medium text-muted-foreground hover:text-foreground"
         >
           Clear
@@ -869,7 +891,7 @@ export function SocialSignalsDemo({
   onCompareKalshi?: (market: SocialRelatedMarket) => void;
 }) {
   const [filterId, setFilterId] = useState<FilterId>("all");
-  const [selectedAsset, setSelectedAsset] = useState<ListedAsset | null>(null);
+  const [selectedAssets, setSelectedAssets] = useState<ListedAsset[]>([]);
   const [feedCursor, setFeedCursor] = useState<string | null>(null);
   const [nextFeedCursor, setNextFeedCursor] = useState<string | null>(null);
   const [state, setState] = useState<FeedState>({ status: "loading" });
@@ -880,13 +902,13 @@ export function SocialSignalsDemo({
   const feedLoading = state.status === "loading";
 
   const load = useCallback(
-    async (assetClass: string | null, assetId: number | null, cursor: string | null, signal: AbortSignal) => {
+    async (assetClass: string | null, assetIds: number[], cursor: string | null, signal: AbortSignal) => {
     const seq = ++feedSeq.current;
     setState({ status: "loading" });
     try {
       const params = new URLSearchParams({ limit: "40" });
       if (assetClass) params.set("assetClass", assetClass);
-      if (assetId) params.set("assetIds", String(assetId));
+      if (assetIds.length) params.set("assetIds", assetIds.join(","));
       if (cursor) params.set("cursor", cursor);
       const response = await fetch(`/api/centaur/feed?${params}`, {
         signal,
@@ -925,15 +947,26 @@ export function SocialSignalsDemo({
     [],
   );
 
+  const selectedAssetKey = selectedAssets.map((asset) => asset.id).join(",");
+
   useEffect(() => {
     const controller = new AbortController();
-    void load(active.assetClass, selectedAsset?.id ?? null, feedCursor, controller.signal);
+    const assetIds = selectedAssetKey
+      ? selectedAssetKey.split(",").map((value) => Number(value)).filter((value) => Number.isSafeInteger(value) && value > 0)
+      : [];
+    void load(active.assetClass, assetIds, feedCursor, controller.signal);
     return () => controller.abort();
-  }, [active.assetClass, selectedAsset?.id, feedCursor, load, reloadKey]);
+  }, [active.assetClass, selectedAssetKey, feedCursor, load, reloadKey]);
 
   const onSelectClass = (nextId: FilterId) => {
     setFilterId(nextId);
-    setSelectedAsset(null);
+    setSelectedAssets([]);
+    setFeedCursor(null);
+    setNextFeedCursor(null);
+  };
+
+  const onSelectAssets = (assets: ListedAsset[]) => {
+    setSelectedAssets(assets);
     setFeedCursor(null);
     setNextFeedCursor(null);
   };
@@ -995,64 +1028,64 @@ export function SocialSignalsDemo({
       data-social-signals-demo=""
     >
       <div className="sticky top-0 z-10 border-b border-border/70 bg-[#f5f5f5]/95 backdrop-blur dark:bg-[#161616]/95">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Social Signals
-            </p>
-            <p className="mt-0.5 text-sm text-foreground/80">Centaur curated partner feed · new signals</p>
+        <div className="px-4 pt-3 sm:px-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            Social Signals
+          </p>
+          <p className="mt-0.5 text-sm text-foreground/80">Centaur curated partner feed · new signals</p>
+        </div>
+        <div
+          className="flex items-center justify-center gap-3 px-4 py-3 sm:px-5"
+          data-social-filter-row=""
+        >
+          <div
+            role="tablist"
+            aria-label="Asset class filters"
+            className={cn(
+              "flex min-w-0 max-w-[min(100%,42rem)] items-center justify-center gap-1.5 overflow-x-auto",
+              "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            )}
+          >
+            {FILTERS.map((filter) => {
+              const selected = filter.id === filterId;
+              return (
+                <button
+                  key={filter.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => onSelectClass(filter.id)}
+                  className="shrink-0"
+                  data-class-badge={filter.id}
+                >
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "px-3 py-1 text-[12px] font-medium",
+                      classBadgeClassName(filter.assetClass || "all", selected),
+                    )}
+                  >
+                    {filter.label}
+                  </Badge>
+                </button>
+              );
+            })}
           </div>
+          <AssetPicker
+            key={filterId}
+            assetClass={active.assetClass}
+            selected={selectedAssets}
+            onChange={onSelectAssets}
+          />
           <button
             type="button"
             onClick={() => setReloadKey((n) => n + 1)}
-            className="rounded-full bg-foreground px-3.5 py-1.5 text-[12px] font-medium text-background transition hover:bg-foreground/90"
+            className="shrink-0 rounded-full bg-foreground px-3.5 py-1.5 text-[12px] font-medium text-background transition hover:bg-foreground/90"
+            data-social-refresh=""
           >
             Refresh
           </button>
         </div>
-        <div
-          role="tablist"
-          aria-label="Asset class filters"
-          className={cn(
-            "flex min-w-0 gap-1.5 overflow-x-auto px-4 pb-2 sm:px-5",
-            "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-          )}
-        >
-          {FILTERS.map((filter) => {
-            const selected = filter.id === filterId;
-            return (
-              <button
-                key={filter.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => onSelectClass(filter.id)}
-                className="shrink-0"
-                data-class-badge={filter.id}
-              >
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "px-3 py-1 text-[12px] font-medium",
-                    classBadgeClassName(filter.assetClass || "all", selected),
-                  )}
-                >
-                  {filter.label}
-                </Badge>
-              </button>
-            );
-          })}
-        </div>
-        <AssetPicker
-          key={filterId}
-          assetClass={active.assetClass}
-          selected={selectedAsset}
-          onSelect={(asset) => {
-            setSelectedAsset(asset);
-            setFeedCursor(null);
-            setNextFeedCursor(null);
-          }}
-        />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto bg-background/80">
