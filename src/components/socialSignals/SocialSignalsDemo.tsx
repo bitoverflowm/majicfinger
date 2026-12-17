@@ -5,13 +5,18 @@ import { RefreshCw } from "lucide-react";
 
 import { centaurAssetClasses } from "@/lib/centaur/config";
 import { sourceText } from "@/lib/centaur/sourceText";
-import { assetsFromFeedItem, relatedAssetCacheKey, resolveAssetClassName } from "@/lib/socialSignals/assets";
+import { assetsFromFeedItem, relatedAssetCacheKey } from "@/lib/socialSignals/assets";
 import { classBadgeClassName } from "@/lib/socialSignals/classBadge";
 import { cn } from "@/lib/utils";
 import { formatAge } from "@/components/warRoom/format";
 import { SkeletonReveal } from "@/components/spectrumui/skeleton-reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { InspectTraderDialog } from "@/components/socialSignals/InspectTraderDialog";
+import {
+  TradeSignalBadgeRow,
+  usePositionMarks,
+} from "@/components/socialSignals/TradeSignalBadges";
 import {
   RelatedMarketStrip,
   type SocialRelatedMarket,
@@ -114,6 +119,8 @@ type FeedEvent = {
   price?: number | null;
   quoteSymbol?: string | null;
   retrospective?: boolean;
+  positionId?: number;
+  traderId?: number;
   assetId?: number;
   asset?: FeedAsset | null;
 };
@@ -184,27 +191,6 @@ function platformLabel(platform?: string | null) {
   if (kind === "telegram") return "Telegram";
   const raw = String(platform || "").trim();
   return raw || "Source";
-}
-
-function eventVerb(type?: string | null) {
-  switch (String(type || "").toLowerCase()) {
-    case "open":
-      return "open";
-    case "close":
-      return "close";
-    case "increase":
-      return "increase";
-    case "decrease":
-      return "decrease";
-    default:
-      return String(type || "trade").toLowerCase();
-  }
-}
-
-function formatPrice(price?: number | null, quote?: string | null) {
-  if (price == null || !Number.isFinite(Number(price))) return null;
-  const formatted = new Intl.NumberFormat("en", { maximumFractionDigits: 8 }).format(Number(price));
-  return quote ? `${formatted} ${quote}` : formatted;
 }
 
 function bundleReusable(row: RelatedBundle | undefined) {
@@ -453,42 +439,6 @@ function RelatedVenueColumn({
   );
 }
 
-function AssetChip({
-  symbol,
-  detail,
-  price,
-  retrospective,
-  assetClass,
-}: {
-  symbol: string;
-  detail: string;
-  price?: string | null;
-  retrospective?: boolean;
-  assetClass?: string | null;
-}) {
-  return (
-    <li data-asset-chip="" data-asset-class={assetClass || ""}>
-      <Badge
-        variant="outline"
-        className={cn("gap-1.5 px-2.5 py-1 text-[12px] font-medium", classBadgeClassName(assetClass))}
-      >
-        <span className="font-semibold tabular-nums">{symbol}</span>
-        <span className="font-normal opacity-80">{detail}</span>
-        {price ? <span className="tabular-nums opacity-90">{price}</span> : null}
-        {retrospective ? (
-          <span className="rounded bg-background/70 px-1.5 py-px text-[10px] font-medium uppercase tracking-wide">
-            Retrospective
-          </span>
-        ) : null}
-      </Badge>
-    </li>
-  );
-}
-
-function classForAsset(asset?: FeedAsset | null) {
-  return resolveAssetClassName(asset || {}) || asset?.className || null;
-}
-
 function SignalCard({
   item,
   onExploreMarket,
@@ -508,6 +458,14 @@ function SignalCard({
   const sourceUrl = item.source?.url || identity?.profileUrl || null;
   const events = Array.isArray(item.events) ? item.events : [];
   const views = Array.isArray(item.views) ? item.views : [];
+  const positionIds = events
+    .map((event) => Number(event.positionId))
+    .filter((id) => Number.isSafeInteger(id) && id > 0);
+  const traderIds = [Number(item.trader?.id), ...events.map((event) => Number(event.traderId))].filter(
+    (id) => Number.isSafeInteger(id) && id > 0,
+  );
+  const positionMarks = usePositionMarks(positionIds, traderIds);
+  const [inspectOpen, setInspectOpen] = useState(false);
   const avatar = item.trader?.avatarUrl || identity?.avatarUrl || null;
   const kind = sourceKind(item.source?.platform);
   const designation = platformLabel(item.source?.platform);
@@ -622,31 +580,55 @@ function SignalCard({
         <p className="line-clamp-6 whitespace-pre-wrap text-[13px] leading-relaxed tracking-normal break-words text-foreground">{text}</p>
 
         {(events.length > 0 || views.length > 0) && (
-          <ul className="flex flex-wrap gap-2" aria-label="Trading activity">
+          <ul className="flex flex-col gap-1.5" aria-label="Trading activity">
             {events.map((event) => {
-              const price = formatPrice(event.price, event.quoteSymbol);
-              const verb = eventVerb(event.type);
+              const mark = event.positionId ? positionMarks.get(event.positionId) : null;
+              const entryPrice = mark?.openPrice ?? (String(event.type || "").toLowerCase() === "open" ? event.price : null);
+              const entryQuote = mark?.quoteSymbol || event.quoteSymbol;
+              const livePnl = mark?.currentReturnPercentage;
+              const windowPnl = mark?.windowReturn;
+              const pnlPercent = livePnl ?? windowPnl?.returnPercentage ?? null;
+              const pnlWindow = livePnl == null && windowPnl?.window ? windowPnl.window : null;
               return (
-                <AssetChip
+                <TradeSignalBadgeRow
                   key={`e-${event.id ?? `${event.asset?.symbol}-${event.type}`}`}
-                  symbol={event.asset?.symbol || event.asset?.name || "Asset"}
-                  detail={[verb, event.direction].filter(Boolean).join(" · ")}
-                  price={price}
+                  direction={event.direction}
+                  asset={event.asset}
+                  entryPrice={entryPrice}
+                  entryQuote={entryQuote}
+                  pnlPercent={pnlPercent}
+                  pnlWindow={pnlWindow}
                   retrospective={event.retrospective}
-                  assetClass={classForAsset(event.asset)}
                 />
               );
             })}
             {views.map((view) => (
-              <AssetChip
+              <TradeSignalBadgeRow
                 key={`v-${view.id ?? `${view.asset?.symbol}-${view.direction}`}`}
-                symbol={view.asset?.symbol || view.asset?.name || "Asset"}
-                detail={`View · ${view.direction || "—"}`}
-                assetClass={classForAsset(view.asset)}
+                direction={view.direction}
+                asset={view.asset}
               />
             ))}
           </ul>
         )}
+
+        {item.trader?.id ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 w-fit border-border bg-card px-3 text-[12px] font-medium text-foreground"
+            onClick={() => setInspectOpen(true)}
+          >
+            Inspect Trader
+          </Button>
+        ) : null}
+        <InspectTraderDialog
+          open={inspectOpen}
+          onOpenChange={setInspectOpen}
+          traderId={item.trader?.id}
+          fallbackName={traderName}
+        />
 
         {sourceUrl ? (
           <a
