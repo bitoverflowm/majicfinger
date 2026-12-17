@@ -1033,7 +1033,7 @@ export function SocialSignalsDemo({
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             Social Signals
           </p>
-          <p className="mt-0.5 text-sm text-foreground/80">Centaur curated partner feed · new signals</p>
+          <p className="mt-0.5 text-sm text-foreground/80">verified trades and positioning from notable traders on X and Telegram</p>
         </div>
         <div
           className="flex items-center justify-center gap-3 px-4 py-3 sm:px-5"
