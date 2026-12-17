@@ -496,6 +496,7 @@ function SignalCard({
     Boolean(rowAsset && !bundleReusable(relatedKey ? relatedClientCache.get(relatedKey) : undefined)),
   );
   const rootRef = useRef<HTMLElement | null>(null);
+  const tweetRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (selected && selectedAssetId && assets.some((asset) => assetIdOf(asset) === selectedAssetId)) {
@@ -543,6 +544,34 @@ function SignalCard({
     };
   }, [rowAsset, relatedKey]);
 
+  useEffect(() => {
+    const root = rootRef.current;
+    const card = tweetRef.current;
+    if (!root || !card) return undefined;
+    const sync = () => {
+      const markets = [...root.querySelectorAll("[data-related-market-card]")];
+      if (!markets.length) {
+        card.style.height = "";
+        return;
+      }
+      const height = Math.max(...markets.map((market) => Math.round(market.getBoundingClientRect().height)));
+      card.style.height = height > 0 ? `${height}px` : "";
+    };
+    sync();
+    const resize = new ResizeObserver(sync);
+    const observeMarkets = () => {
+      for (const market of root.querySelectorAll("[data-related-market-card]")) resize.observe(market);
+      sync();
+    };
+    observeMarkets();
+    const mutations = new MutationObserver(observeMarkets);
+    mutations.observe(root, { childList: true, subtree: true });
+    return () => {
+      resize.disconnect();
+      mutations.disconnect();
+    };
+  }, [related, relatedLoading, rowAssetId]);
+
   return (
     <article
       ref={rootRef}
@@ -557,6 +586,7 @@ function SignalCard({
     >
       <div className="w-full shrink-0 md:w-[20rem]">
       <div
+        ref={tweetRef}
         className={cn(
           "relative flex min-w-0 cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border bg-card p-3 text-foreground shadow-sm",
           selected ? "border-violet-500" : "border-border",

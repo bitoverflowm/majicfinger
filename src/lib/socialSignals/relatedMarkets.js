@@ -23,7 +23,6 @@ const GAMMA_BASE =
 
 const CACHE_TTL_MS = 8 * 60_000;
 const TAG_TTL_MS = 30 * 60_000;
-const MAX_PER_VENUE = 2;
 const SERIES_EVENT_CAP = 4;
 
 /** @type {Map<string, { at: number; value: unknown }>} */
@@ -283,7 +282,7 @@ function pickVerified(asset, candidates) {
     if (!verdict.ok) continue;
     verified.push({ ...row, priceLike: verdict.priceLike, matchReason: verdict.reason });
   }
-  return rankRelatedMarkets(verified).slice(0, MAX_PER_VENUE);
+  return rankRelatedMarkets(verified);
 }
 
 /**
@@ -315,7 +314,7 @@ async function resolvePolymarketConditionIds(markets) {
 
 async function discoverPolymarket(asset) {
   const scope = venueScopeForClass(asset.className)?.polymarketSlugs?.join(",") || "search";
-  const key = `polymarket|display3|${relatedAssetCacheKey(asset)}|${scope}`;
+  const key = `polymarket|display4|${relatedAssetCacheKey(asset)}|${scope}`;
   const cached = cacheGet(key);
   if (cached) return cached;
 
@@ -436,7 +435,7 @@ async function kalshiSearchCandidates(asset) {
 async function discoverKalshi(asset) {
   const scope = venueScopeForClass(asset.className);
   const scopeKey = scope ? `${scope.kalshiCategory || "none"}` : "search";
-  const key = `kalshi|display2|${relatedAssetCacheKey(asset)}|${scopeKey}`;
+  const key = `kalshi|display3|${relatedAssetCacheKey(asset)}|${scopeKey}`;
   const cached = cacheGet(key);
   if (cached) return cached;
 
