@@ -34,6 +34,27 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]["id"];
 
+/** Keep the landing view still while a Social Signals handoff swaps the demo surface. */
+function keepDemoView() {
+  if (typeof window === "undefined") return;
+  const y = window.scrollY;
+  let released = false;
+  const release = () => {
+    released = true;
+  };
+  const restore = () => {
+    if (released) return;
+    if (Math.abs(window.scrollY - y) > 1) window.scrollTo({ top: y, behavior: "instant" });
+  };
+  window.addEventListener("scroll", restore, { passive: true });
+  window.addEventListener("wheel", release, { passive: true, once: true });
+  window.addEventListener("touchstart", release, { passive: true, once: true });
+  window.setTimeout(() => {
+    released = true;
+    window.removeEventListener("scroll", restore);
+  }, 4500);
+}
+
 /** Floor for every explore stage (War Room stays fixed at this size). */
 const DEMO_STAGE_FLOOR =
   "min-h-[max(32rem,min(88svh,58rem))] w-screen max-w-[100vw] relative left-1/2 -translate-x-1/2";
@@ -180,6 +201,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
 
   const onOpenRelatedMarket = useCallback(
     (market: SocialRelatedMarket) => {
+      keepDemoView();
       if (market.venue === "polymarket" && market.conditionId) {
         const next = applyResearchNavigate({
           type: "markets",
@@ -232,6 +254,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
   const onResearchHolder = useCallback(
     (market: SocialRelatedMarket) => {
       if (market.venue !== "polymarket" || !market.conditionId) return;
+      keepDemoView();
       const next = applyResearchNavigate({
         type: "holders",
         marketId: `polymarket:${market.conditionId}`,
@@ -248,6 +271,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
   const onCompareKalshi = useCallback((market: SocialRelatedMarket) => {
     const ticker = String(market.ticker || "").trim();
     if (market.venue !== "kalshi" || !ticker) return;
+    keepDemoView();
     setCompareSeed({
       ticker,
       title: market.question,
@@ -293,7 +317,8 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
         >
           {TABS.map((item) => {
             const selected = tab === item.id;
-            const showAlpha = selected && item.id === "war-room";
+            const showAlpha =
+              item.id === "war-room" || item.id === "kalshi-polymarket" || item.id === "social-signals";
             return (
               <button
                 key={item.id}
@@ -312,7 +337,12 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
                 {item.label}
                 {showAlpha ? (
                   <span
-                    className="inline-flex h-[18px] items-center rounded-full border border-background/30 px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-background/85"
+                    className={cn(
+                      "inline-flex h-[18px] items-center rounded-full border px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em]",
+                      selected
+                        ? "border-background/30 text-background/85"
+                        : "border-foreground/25 text-foreground/70",
+                    )}
                     aria-label="Alpha"
                   >
                     Alpha

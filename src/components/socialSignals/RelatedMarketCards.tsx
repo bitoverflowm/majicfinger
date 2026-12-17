@@ -212,12 +212,19 @@ function kalshiOutcomePrice(candle: Record<string, unknown>, side: "yes" | "no")
   return bid ?? ask;
 }
 
+function complementPrice(price: number | null) {
+  if (price == null) return null;
+  return Math.max(0, Math.round((1 - price) * 10000) / 10000);
+}
+
 async function loadKalshiHistory(ticker: string, signal: AbortSignal) {
-  const key = `kalshi:${ticker}:30d`;
+  const key = `kalshi:${ticker}:max`;
   const cached = historyCache.get(key);
   if (cached) return cached;
   const end = Math.floor(Date.now() / 1000);
-  const start = end - 30 * 24 * 60 * 60;
+  // Hourly candles, out to Kalshi's 5000-candle window, so the line covers the
+  // available history instead of only the last 30 days.
+  const start = end - 5000 * 60 * 60;
   const params = new URLSearchParams({
     market_tickers: ticker,
     start_ts: String(start),
@@ -245,9 +252,10 @@ async function loadKalshiHistory(ticker: string, signal: AbortSignal) {
     if (!Number.isFinite(t)) continue;
     const yesPrice = kalshiOutcomePrice(row, "yes");
     const noRaw = row.no_price_dollars ?? row.no_price;
-    const noPrice =
+    const quotedNo =
       kalshiOutcomePrice(row, "no") ??
       (noRaw == null || noRaw === "" ? null : normalizePrice(Number(noRaw)));
+    const noPrice = quotedNo ?? complementPrice(yesPrice);
     if (yesPrice != null) yes.push({ t, p: yesPrice });
     if (noPrice != null) no.push({ t, p: noPrice });
   }
@@ -264,7 +272,7 @@ function MarketImageArea({ market }: { market: SocialRelatedMarket }) {
     market.venue === "polymarket" && yesTokenId
       ? `poly:${yesTokenId}:${noTokenId}:max`
       : ticker
-        ? `kalshi:${ticker}:30d`
+        ? `kalshi:${ticker}:max`
         : "";
   const [series, setSeries] = useState<HistorySeries>(() => (cacheKey ? historyCache.get(cacheKey) || { yes: [], no: [] } : { yes: [], no: [] }));
 

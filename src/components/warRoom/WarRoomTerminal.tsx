@@ -38,6 +38,27 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]["id"];
 
+/** Keep the War Room view still while a Social Signals handoff swaps the demo surface. */
+function keepDemoView() {
+  if (typeof window === "undefined") return;
+  const y = window.scrollY;
+  let released = false;
+  const release = () => {
+    released = true;
+  };
+  const restore = () => {
+    if (released) return;
+    if (Math.abs(window.scrollY - y) > 1) window.scrollTo({ top: y, behavior: "instant" });
+  };
+  window.addEventListener("scroll", restore, { passive: true });
+  window.addEventListener("wheel", release, { passive: true, once: true });
+  window.addEventListener("touchstart", release, { passive: true, once: true });
+  window.setTimeout(() => {
+    released = true;
+    window.removeEventListener("scroll", restore);
+  }, 4500);
+}
+
 const BARE_DEMO_SECTION_CLASS = "relative z-30 m-0 h-full w-full p-0";
 
 /**
@@ -104,6 +125,7 @@ export function WarRoomTerminal() {
 
   const onOpenRelatedMarket = useCallback(
     (market: SocialRelatedMarket) => {
+      keepDemoView();
       if (market.venue === "polymarket" && market.conditionId) {
         const next = applyResearchNavigate({
           type: "markets",
@@ -155,6 +177,7 @@ export function WarRoomTerminal() {
   const onResearchHolder = useCallback(
     (market: SocialRelatedMarket) => {
       if (market.venue !== "polymarket" || !market.conditionId) return;
+      keepDemoView();
       const next = applyResearchNavigate({
         type: "holders",
         marketId: `polymarket:${market.conditionId}`,
@@ -171,6 +194,7 @@ export function WarRoomTerminal() {
   const onCompareKalshi = useCallback((market: SocialRelatedMarket) => {
     const ticker = String(market.ticker || "").trim();
     if (market.venue !== "kalshi" || !ticker) return;
+    keepDemoView();
     setCompareSeed({
       ticker,
       title: market.question,
@@ -269,7 +293,8 @@ export function WarRoomTerminal() {
       >
         {TABS.map((item) => {
           const selected = tab === item.id;
-          const showAlpha = selected && item.id === "war-room";
+          const showAlpha =
+            item.id === "war-room" || item.id === "kalshi-polymarket" || item.id === "social-signals";
           return (
             <button
               key={item.id}
@@ -293,9 +318,13 @@ export function WarRoomTerminal() {
                 <span
                   className={cn(
                     "inline-flex h-[16px] items-center rounded-full border px-1.5 text-[9px] font-semibold uppercase leading-none tracking-[0.08em] sm:h-[18px] sm:text-[10px]",
-                    dark
-                      ? "border-slate-950/30 text-slate-950/80"
-                      : "border-background/30 text-background/85",
+                    selected
+                      ? dark
+                        ? "border-slate-950/30 text-slate-950/80"
+                        : "border-background/30 text-background/85"
+                      : dark
+                        ? "border-white/30 text-white/75"
+                        : "border-foreground/25 text-foreground/70",
                   )}
                   aria-label="Alpha"
                 >
