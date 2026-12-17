@@ -478,7 +478,7 @@ async function discoverKalshi(asset) {
       venue: "kalshi",
       status: "unavailable",
       markets: [],
-      error: err instanceof Error ? err.message : "Kalshi unavailable",
+      error: err instanceof Error ? err.message : null,
     };
   }
 }

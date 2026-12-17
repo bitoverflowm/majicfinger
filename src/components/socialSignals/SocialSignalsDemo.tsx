@@ -417,6 +417,13 @@ function RelatedVenueColumn({
     !block?.markets?.length;
 
   if (noMatches) return null;
+  if (
+    venue === "kalshi" &&
+    !waiting &&
+    ((assets.length > 0 && !loading && !related) || block?.status === "unavailable")
+  ) {
+    return null;
+  }
 
   return (
     <section
@@ -431,8 +438,8 @@ function RelatedVenueColumn({
           <p className="px-1 text-[12px] text-muted-foreground">No assets on this post.</p>
         ) : assets.length && !loading && !related ? (
           <p className="px-1 text-[12px] text-muted-foreground">Related market lookup unavailable</p>
-        ) : block?.status === "unavailable" ? (
-          <p className="px-1 text-[12px] text-muted-foreground">{label} unavailable</p>
+        ) : block?.status === "unavailable" && venue === "polymarket" ? (
+          <p className="px-1 text-[12px] text-muted-foreground">Polymarket unavailable</p>
         ) : block?.markets?.length ? (
           <RelatedMarketStrip
             markets={block.markets}
