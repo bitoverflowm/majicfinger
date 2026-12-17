@@ -293,8 +293,12 @@ export function WarRoomTerminal() {
       >
         {TABS.map((item) => {
           const selected = tab === item.id;
-          const showAlpha =
-            item.id === "war-room" || item.id === "kalshi-polymarket" || item.id === "social-signals";
+          const badge =
+            item.id === "war-room"
+              ? "Alpha"
+              : item.id === "kalshi-polymarket" || item.id === "social-signals"
+                ? "New"
+                : null;
           return (
             <button
               key={item.id}
@@ -314,7 +318,7 @@ export function WarRoomTerminal() {
               )}
             >
               {item.label}
-              {showAlpha ? (
+              {badge ? (
                 <span
                   className={cn(
                     "inline-flex h-[16px] items-center rounded-full border px-1.5 text-[9px] font-semibold uppercase leading-none tracking-[0.08em] sm:h-[18px] sm:text-[10px]",
@@ -326,9 +330,9 @@ export function WarRoomTerminal() {
                         ? "border-white/30 text-white/75"
                         : "border-foreground/25 text-foreground/70",
                   )}
-                  aria-label="Alpha"
+                  aria-label={badge}
                 >
-                  Alpha
+                  {badge}
                 </span>
               ) : null}
             </button>

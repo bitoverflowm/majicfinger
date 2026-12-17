@@ -34,25 +34,49 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]["id"];
 
-/** Keep the landing view still while a Social Signals handoff swaps the demo surface. */
-function keepDemoView() {
+/**
+ * After a Social Signals tab switch, animate the page so the demo section top
+ * sits at the top of the screen. The Signals feed is taller than the next demo,
+ * and leaving the old scroll position makes that shorter view look fully scrolled.
+ */
+function scrollDemoTopToScreen() {
   if (typeof window === "undefined") return;
-  const y = window.scrollY;
-  let released = false;
-  const release = () => {
-    released = true;
+  const demo = document.getElementById("demo");
+  if (!demo) return;
+
+  const headerOffset = () => {
+    const header = document.querySelector("header");
+    if (!(header instanceof HTMLElement)) return 0;
+    const style = window.getComputedStyle(header);
+    if (style.position !== "sticky" && style.position !== "fixed") return 0;
+    return Math.round(header.getBoundingClientRect().height);
   };
-  const restore = () => {
-    if (released) return;
-    if (Math.abs(window.scrollY - y) > 1) window.scrollTo({ top: y, behavior: "instant" });
+  const targetTop = () =>
+    Math.max(0, Math.round(window.scrollY + demo.getBoundingClientRect().top - headerOffset()));
+  let cancelled = false;
+  const cancel = () => {
+    cancelled = true;
   };
-  window.addEventListener("scroll", restore, { passive: true });
-  window.addEventListener("wheel", release, { passive: true, once: true });
-  window.addEventListener("touchstart", release, { passive: true, once: true });
+  window.addEventListener("wheel", cancel, { passive: true, once: true });
+  window.addEventListener("touchstart", cancel, { passive: true, once: true });
+
+  const align = () => {
+    if (cancelled) return;
+    const top = targetTop();
+    const demoTop = demo.getBoundingClientRect().top;
+    if (Math.abs(demoTop - headerOffset()) <= 1 && Math.abs(window.scrollY - top) <= 1) return;
+    window.scrollTo({ top, behavior: "smooth" });
+  };
+
+  align();
+  window.requestAnimationFrame(() => window.requestAnimationFrame(align));
+  const settle = window.setTimeout(align, 450);
   window.setTimeout(() => {
-    released = true;
-    window.removeEventListener("scroll", restore);
-  }, 4500);
+    window.clearTimeout(settle);
+    align();
+    window.removeEventListener("wheel", cancel);
+    window.removeEventListener("touchstart", cancel);
+  }, 1400);
 }
 
 /** Floor for every explore stage (War Room stays fixed at this size). */
@@ -117,7 +141,14 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
   const [compareSeed, setCompareSeed] = useState<KalshiCompareSeed | null>(null);
   const [presentExploreKey, setPresentExploreKey] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
+  const previousTabRef = useRef<TabId>(tab);
   useLandingExploreScrollHandoff(stageRef);
+
+  useEffect(() => {
+    const previous = previousTabRef.current;
+    previousTabRef.current = tab;
+    if (previous === "social-signals" && tab !== "social-signals") scrollDemoTopToScreen();
+  }, [tab]);
   const {
     marketSubject,
     holdersSubject,
@@ -201,7 +232,6 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
 
   const onOpenRelatedMarket = useCallback(
     (market: SocialRelatedMarket) => {
-      keepDemoView();
       if (market.venue === "polymarket" && market.conditionId) {
         const next = applyResearchNavigate({
           type: "markets",
@@ -254,7 +284,6 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
   const onResearchHolder = useCallback(
     (market: SocialRelatedMarket) => {
       if (market.venue !== "polymarket" || !market.conditionId) return;
-      keepDemoView();
       const next = applyResearchNavigate({
         type: "holders",
         marketId: `polymarket:${market.conditionId}`,
@@ -271,7 +300,6 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
   const onCompareKalshi = useCallback((market: SocialRelatedMarket) => {
     const ticker = String(market.ticker || "").trim();
     if (market.venue !== "kalshi" || !ticker) return;
-    keepDemoView();
     setCompareSeed({
       ticker,
       title: market.question,
@@ -317,8 +345,12 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
         >
           {TABS.map((item) => {
             const selected = tab === item.id;
-            const showAlpha =
-              item.id === "war-room" || item.id === "kalshi-polymarket" || item.id === "social-signals";
+            const badge =
+              item.id === "war-room"
+                ? "Alpha"
+                : item.id === "kalshi-polymarket" || item.id === "social-signals"
+                  ? "New"
+                  : null;
             return (
               <button
                 key={item.id}
@@ -335,7 +367,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
                 )}
               >
                 {item.label}
-                {showAlpha ? (
+                {badge ? (
                   <span
                     className={cn(
                       "inline-flex h-[18px] items-center rounded-full border px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em]",
@@ -343,9 +375,9 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
                         ? "border-background/30 text-background/85"
                         : "border-foreground/25 text-foreground/70",
                     )}
-                    aria-label="Alpha"
+                    aria-label={badge}
                   >
-                    Alpha
+                    {badge}
                   </span>
                 ) : null}
               </button>
