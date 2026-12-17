@@ -617,7 +617,7 @@ function SignalCard({
             type="button"
             variant="outline"
             size="sm"
-            className="h-8 w-fit border-border bg-card px-3 text-[12px] font-medium text-foreground"
+            className="h-8 w-fit border border-zinc-400 bg-white px-3 text-[12px] font-semibold text-zinc-950 shadow-sm hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-500 dark:bg-zinc-900 dark:text-zinc-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
             onClick={() => setInspectOpen(true)}
           >
             Inspect Trader
