@@ -116,6 +116,8 @@ export function TradeSignalBadgeRow({
   pnlPercent,
   pnlWindow,
   retrospective,
+  selected,
+  onSelect,
 }: {
   direction?: string | null;
   asset?: TradeBadgeAsset | null;
@@ -124,6 +126,8 @@ export function TradeSignalBadgeRow({
   pnlPercent?: number | null;
   pnlWindow?: string | null;
   retrospective?: boolean;
+  selected?: boolean;
+  onSelect?: () => void;
 }) {
   const side = String(direction || "").trim().toLowerCase();
   const symbol = String(asset?.symbol || "").trim();
@@ -134,27 +138,68 @@ export function TradeSignalBadgeRow({
 
   return (
     <li className="flex flex-wrap items-center gap-1.5" data-trade-badge-row="">
-      {side === "long" || side === "short" ? (
-        <span
-          data-trade-direction={side}
+      {onSelect && (side === "long" || side === "short" || symbol) ? (
+        <button
+          type="button"
+          data-asset-chip={symbol || side}
+          data-asset-chip-selected={selected ? "true" : "false"}
+          aria-pressed={selected}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSelect();
+          }}
           className={cn(
-            "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold",
-            side === "long" ? "bg-emerald-950 text-emerald-300" : "bg-rose-950 text-rose-300",
+            "inline-flex items-center gap-1.5 rounded-full px-1 py-0.5",
+            selected ? "ring-1 ring-violet-400" : "",
           )}
         >
-          {side === "long" ? "Long" : "Short"}
-          {side === "long" ? <ArrowUpRight className="size-3.5" aria-hidden /> : <ArrowDownRight className="size-3.5" aria-hidden />}
-        </span>
-      ) : null}
-      {symbol ? (
-        <span
-          data-trade-asset={symbol}
-          className="inline-flex items-center gap-1.5 rounded-full bg-zinc-900 px-2.5 py-1 text-[12px] font-semibold text-zinc-100"
-        >
-          <AssetLogo logoUrl={asset?.logoUrl} symbol={symbol} />
-          {symbol}
-        </span>
-      ) : null}
+          {side === "long" || side === "short" ? (
+            <span
+              data-trade-direction={side}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold",
+                side === "long" ? "bg-emerald-950 text-emerald-300" : "bg-rose-950 text-rose-300",
+              )}
+            >
+              {side === "long" ? "Long" : "Short"}
+              {side === "long" ? <ArrowUpRight className="size-3.5" aria-hidden /> : <ArrowDownRight className="size-3.5" aria-hidden />}
+            </span>
+          ) : null}
+          {symbol ? (
+            <span
+              data-trade-asset={symbol}
+              className="inline-flex items-center gap-1.5 rounded-full bg-zinc-900 px-2.5 py-1 text-[12px] font-semibold text-zinc-100"
+            >
+              <AssetLogo logoUrl={asset?.logoUrl} symbol={symbol} />
+              {symbol}
+            </span>
+          ) : null}
+        </button>
+      ) : (
+        <>
+          {side === "long" || side === "short" ? (
+            <span
+              data-trade-direction={side}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold",
+                side === "long" ? "bg-emerald-950 text-emerald-300" : "bg-rose-950 text-rose-300",
+              )}
+            >
+              {side === "long" ? "Long" : "Short"}
+              {side === "long" ? <ArrowUpRight className="size-3.5" aria-hidden /> : <ArrowDownRight className="size-3.5" aria-hidden />}
+            </span>
+          ) : null}
+          {symbol ? (
+            <span
+              data-trade-asset={symbol}
+              className="inline-flex items-center gap-1.5 rounded-full bg-zinc-900 px-2.5 py-1 text-[12px] font-semibold text-zinc-100"
+            >
+              <AssetLogo logoUrl={asset?.logoUrl} symbol={symbol} />
+              {symbol}
+            </span>
+          ) : null}
+        </>
+      )}
       {entry ? (
         <span
           data-trade-entry=""

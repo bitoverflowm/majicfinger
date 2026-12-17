@@ -11,6 +11,8 @@ import { rejectIfAnonymousRateLimited } from "@/lib/kalshiLive/anonymousIpRateLi
  * - assetIds — comma-separated Centaur numeric asset IDs
  * - limit — 1..100 (default 40)
  * - cursor — scroll-back cursor
+ * - traderIds — comma-separated Centaur trader IDs
+ * - kinds — trade, view, or trade,view (default trade,view)
  */
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -71,10 +73,40 @@ export default async function handler(req, res) {
     });
   }
 
+  const traderIdsRaw = Array.isArray(req.query.traderIds) ? req.query.traderIds.join(",") : req.query.traderIds;
+  const traderIds = String(traderIdsRaw || "")
+    .split(",")
+    .map((value) => Number(String(value).trim()))
+    .filter((value) => Number.isSafeInteger(value) && value > 0);
+  if (String(traderIdsRaw || "").trim() && !traderIds.length) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: "INVALID_TRADER_IDS",
+        message: "traderIds must be positive Centaur trader IDs.",
+      },
+    });
+  }
+
+  const kindsRaw = String(Array.isArray(req.query.kinds) ? req.query.kinds.join(",") : req.query.kinds || "")
+    .trim()
+    .toLowerCase();
+  const kinds = kindsRaw
+    ? [...new Set(kindsRaw.split(",").map((value) => value.trim()).filter(Boolean))]
+    : [];
+  if (kinds.some((kind) => kind !== "trade" && kind !== "view")) {
+    return res.status(400).json({
+      success: false,
+      error: { code: "INVALID_KINDS", message: "kinds must be trade, view, or trade,view." },
+    });
+  }
+
   try {
     const data = await fetchCentaurPartnerFeed({
       assetClass: assetClass || null,
       assetIds,
+      traderIds,
+      kinds: kinds.length ? kinds.join(",") : undefined,
       limit: Number.isFinite(limitRaw) ? limitRaw : 40,
       cursor: cursor || null,
     });

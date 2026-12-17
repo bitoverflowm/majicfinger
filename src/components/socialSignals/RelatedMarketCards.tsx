@@ -264,7 +264,7 @@ async function loadKalshiHistory(ticker: string, signal: AbortSignal) {
   return series;
 }
 
-function MarketImageArea({ market }: { market: SocialRelatedMarket }) {
+function MarketImageArea({ market, compact = false }: { market: SocialRelatedMarket; compact?: boolean }) {
   const yesTokenId = market.venue === "polymarket" ? String(market.tokenId || "").trim() : "";
   const noTokenId = market.venue === "polymarket" ? String(market.noTokenId || "").trim() : "";
   const ticker = market.venue === "kalshi" ? String(market.ticker || "").trim() : "";
@@ -305,9 +305,10 @@ function MarketImageArea({ market }: { market: SocialRelatedMarket }) {
 
   return (
     <div
-      className="relative h-40 overflow-hidden bg-muted"
+      className={cn("relative overflow-hidden bg-muted", compact ? "h-[4.5rem]" : "h-40")}
       data-market-image=""
       data-history={chart ? "chart" : "fallback"}
+      data-sparkline={compact && chart ? "" : undefined}
     >
       {chart ? (
         <div className="relative flex h-full w-full items-stretch bg-[#f4f7ff] px-1.5 py-1.5 dark:bg-slate-900">
@@ -321,6 +322,10 @@ function MarketImageArea({ market }: { market: SocialRelatedMarket }) {
             {series.yes.length >= 2 ? <span style={{ color: market.venue === "polymarket" ? YES_STROKE : KALSHI_STROKE }}>Yes</span> : null}
             {series.no.length >= 2 ? <span style={{ color: NO_STROKE }}>No</span> : null}
           </div>
+        </div>
+      ) : compact ? (
+        <div className="flex h-full items-center px-3 text-[11px] text-muted-foreground" data-missing-chart="">
+          Price history unavailable
         </div>
       ) : market.imageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -356,11 +361,13 @@ function insightsFor(market: SocialRelatedMarket): Insight[] {
 
 export function RelatedMarketCard({
   market,
+  compact = false,
   onExploreMarket,
   onResearchHolder,
   onCompareKalshi,
 }: {
   market: SocialRelatedMarket;
+  compact?: boolean;
   onExploreMarket?: (market: SocialRelatedMarket) => void;
   onResearchHolder?: (market: SocialRelatedMarket) => void;
   onCompareKalshi?: (market: SocialRelatedMarket) => void;
@@ -368,11 +375,14 @@ export function RelatedMarketCard({
   const venueLabel = market.venue === "polymarket" ? "Polymarket" : "Kalshi";
   return (
     <Card
-      className="flex h-full w-[18.5rem] shrink-0 flex-col overflow-hidden pt-0"
+      className={cn(
+        "flex h-full flex-col overflow-hidden pt-0",
+        compact ? "w-full min-w-0" : "w-[18.5rem] shrink-0",
+      )}
       data-related-market-card=""
       data-venue={market.venue}
     >
-      <MarketImageArea market={market} />
+      <MarketImageArea market={market} compact={compact} />
       <CardHeader className="gap-0.5 p-3 pb-1.5">
         <CardDescription className="text-[10px] font-semibold uppercase tracking-[0.12em]">
           {venueLabel}

@@ -54,6 +54,7 @@ export default async function handler(req, res) {
         trader: data.trader,
         stats: data.stats,
         statsError: data.statsError,
+        sampleRange: data.sampleRange,
       },
       requestId: data.requestId,
     });

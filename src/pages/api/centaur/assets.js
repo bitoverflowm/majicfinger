@@ -11,6 +11,7 @@ import { rejectIfAnonymousRateLimited } from "@/lib/kalshiLive/anonymousIpRateLi
  * - search — typeahead term; keeps assetClass when a class is selected
  * - limit — 1..200 (default 20)
  * - cursor — `meta.nextCursor` from the previous page
+ * - assetIds — comma-separated Centaur asset IDs, joined on data.results[].id
  */
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -57,6 +58,20 @@ export default async function handler(req, res) {
   const search = String(Array.isArray(req.query.search) ? req.query.search[0] : req.query.search || "").trim();
   const cursor = String(Array.isArray(req.query.cursor) ? req.query.cursor[0] : req.query.cursor || "").trim();
   const limitRaw = Number(Array.isArray(req.query.limit) ? req.query.limit[0] : req.query.limit);
+  const assetIdsRaw = Array.isArray(req.query.assetIds) ? req.query.assetIds.join(",") : req.query.assetIds;
+  const assetIds = String(assetIdsRaw || "")
+    .split(",")
+    .map((value) => Number(String(value).trim()))
+    .filter((value) => Number.isSafeInteger(value) && value > 0);
+  if (String(assetIdsRaw || "").trim() && !assetIds.length) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: "INVALID_ASSET_IDS",
+        message: "assetIds must be positive Centaur asset IDs.",
+      },
+    });
+  }
 
   try {
     const data = await fetchCentaurAssets({
@@ -64,6 +79,7 @@ export default async function handler(req, res) {
       search: search || null,
       limit: Number.isFinite(limitRaw) ? limitRaw : 20,
       cursor: cursor || null,
+      assetIds,
     });
     res.setHeader("Cache-Control", "private, max-age=30");
     return res.status(200).json({

@@ -23,6 +23,7 @@ export class CentaurApiError extends Error {
  *   cursor?: string | null,
  *   kinds?: string,
  *   assetIds?: number[],
+ *   traderIds?: number[],
  *   signal?: AbortSignal,
  * }} [opts]
  */
@@ -57,6 +58,13 @@ export async function fetchCentaurPartnerFeed(opts = {}) {
         .filter((value) => Number.isSafeInteger(value) && value > 0)
     : [];
   if (assetIds.length) url.searchParams.set("assetIds", [...new Set(assetIds)].join(","));
+
+  const traderIds = Array.isArray(opts.traderIds)
+    ? opts.traderIds
+        .map((value) => Number(value))
+        .filter((value) => Number.isSafeInteger(value) && value > 0)
+    : [];
+  if (traderIds.length) url.searchParams.set("traderIds", [...new Set(traderIds)].join(","));
 
   const cursor = String(opts.cursor || "").trim();
   if (cursor) url.searchParams.set("cursor", cursor);
@@ -97,8 +105,8 @@ const ASSET_CACHE_TTL_MS = 60_000;
 /** @type {Map<string, { at: number, value: { results: object[], meta: object, requestId: string | null } }>} */
 const assetListCache = new Map();
 
-function assetCacheKey({ assetClass, search, cursor, limit }) {
-  return `${assetClass || ""}|${search || ""}|${cursor || ""}|${limit}`;
+function assetCacheKey({ assetClass, search, cursor, limit, assetIds }) {
+  return `${assetClass || ""}|${search || ""}|${cursor || ""}|${limit}|${assetIds || ""}`;
 }
 
 /**
@@ -117,6 +125,7 @@ function normalizeListedAsset(row) {
     symbol: String(rec.symbol || "").trim(),
     name: String(rec.name || "").trim(),
     assetClass: isCentaurAssetClass(assetClass) ? assetClass : assetClass || null,
+    logoUrl: String(rec.logoUrl || "").trim() || null,
   };
 }
 
@@ -127,6 +136,7 @@ function normalizeListedAsset(row) {
  *   search?: string | null,
  *   limit?: number,
  *   cursor?: string | null,
+ *   assetIds?: number[],
  *   signal?: AbortSignal,
  * }} [opts]
  */
@@ -149,7 +159,20 @@ export async function fetchCentaurAssets(opts = {}) {
   }
   const search = String(opts.search || "").trim();
   const cursor = String(opts.cursor || "").trim();
-  const cacheKey = assetCacheKey({ assetClass, search, cursor, limit });
+  const assetIds = Array.isArray(opts.assetIds)
+    ? [...new Set(
+        opts.assetIds
+          .map((value) => Number(value))
+          .filter((value) => Number.isSafeInteger(value) && value > 0),
+      )].sort((a, b) => a - b)
+    : [];
+  const cacheKey = assetCacheKey({
+    assetClass,
+    search,
+    cursor,
+    limit,
+    assetIds: assetIds.join(","),
+  });
   const cached = assetListCache.get(cacheKey);
   if (cached && Date.now() - cached.at < ASSET_CACHE_TTL_MS) return cached.value;
 
@@ -158,6 +181,7 @@ export async function fetchCentaurAssets(opts = {}) {
   if (assetClass) url.searchParams.set("assetClass", assetClass);
   if (search) url.searchParams.set("search", search);
   if (cursor) url.searchParams.set("cursor", cursor);
+  if (assetIds.length) url.searchParams.set("assetIds", assetIds.join(","));
 
   const timeout = AbortSignal.timeout(12_000);
   const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
@@ -357,10 +381,19 @@ export async function fetchCentaurTraderProfile(opts) {
   const stat = (Array.isArray(stats?.data?.results) ? stats.data.results : []).find(
     (row) => Number(row?.traderId) === traderId,
   ) || null;
+  const applied = stats?.data?.filtersApplied?.appliedTimeRange;
+  const sampleRange =
+    applied && typeof applied === "object"
+      ? {
+          startTime: applied.startTime ? String(applied.startTime) : null,
+          endTime: applied.endTime ? String(applied.endTime) : null,
+        }
+      : null;
   return {
     trader: identity,
     stats: stat,
     statsError,
+    sampleRange,
     requestId: directory?.requestId || stats?.requestId || null,
   };
 }
