@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
 import { centaurAssetClasses } from "@/lib/centaur/config";
@@ -18,7 +18,7 @@ import {
   usePositionMarks,
 } from "@/components/socialSignals/TradeSignalBadges";
 import {
-  RelatedMarketCard,
+  RelatedMarketStrip,
   type SocialRelatedMarket,
 } from "@/components/socialSignals/RelatedMarketCards";
 import {
@@ -338,21 +338,28 @@ function SignalSkeleton() {
   );
 }
 
+function RelatedSkeleton() {
+  return (
+    <div className="flex w-max gap-3" data-related-skeleton="">
+      <div className={cn("h-56 w-[18.5rem] shrink-0 rounded-lg", SKELETON_BAR)} />
+      <div className={cn("h-56 w-[18.5rem] shrink-0 rounded-lg", SKELETON_BAR)} />
+    </div>
+  );
+}
+
 function FeedSkeletons() {
   return (
-    <div className="grid w-full min-w-0 gap-3 px-3 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:px-4" aria-label="Loading social signals">
-      <div className="flex min-w-0 flex-col gap-3">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <SignalSkeleton key={i} />
-        ))}
-      </div>
-      <div className="hidden min-w-0 rounded-xl border border-border bg-card p-4 md:block">
-        <div className={cn("h-4 w-40", SKELETON_BAR)} />
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div className={cn("h-40 rounded-lg", SKELETON_BAR)} />
-          <div className={cn("h-40 rounded-lg", SKELETON_BAR)} />
+    <div className="flex w-full min-w-0 flex-col gap-3 px-3 py-3 sm:px-4" aria-label="Loading social signals">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="flex min-w-0 flex-col gap-3 md:flex-row">
+          <div className="w-full md:w-[20rem] md:shrink-0">
+            <SignalSkeleton />
+          </div>
+          <div className="min-w-0 flex-1 overflow-x-auto rounded-xl bg-background/90 p-2">
+            <RelatedSkeleton />
+          </div>
         </div>
-      </div>
+      ))}
     </div>
   );
 }
@@ -367,164 +374,65 @@ function assetIdOf(asset: FeedAsset | null | undefined) {
 }
 
 
-function venueMarkets(related: RelatedBundle | null, venue: "polymarket" | "kalshi") {
-  const block = related?.[venue];
-  if (!block || block.status === "unavailable") return [];
-  return Array.isArray(block.markets) ? block.markets : [];
-}
-
-function RelatedMarketsPanel({
-  item,
-  asset,
+function RelatedVenueColumn({
+  venue,
   assets,
   related,
   loading,
-  onSelectAsset,
   onExploreMarket,
   onResearchHolder,
   onCompareKalshi,
 }: {
-  item: FeedItem | null;
-  asset: FeedAsset | null;
+  venue: "polymarket" | "kalshi";
   assets: FeedAsset[];
   related: RelatedBundle | null;
   loading: boolean;
-  onSelectAsset: (assetId: number) => void;
   onExploreMarket?: (market: SocialRelatedMarket) => void;
   onResearchHolder?: (market: SocialRelatedMarket) => void;
   onCompareKalshi?: (market: SocialRelatedMarket) => void;
 }) {
-  const [moreOpen, setMoreOpen] = useState(false);
-  const identity = item?.source?.identity;
-  const traderName = item?.trader?.name || identity?.displayName || identity?.handle || "Trader";
-  const symbol = String(asset?.symbol || asset?.name || "asset").trim() || "asset";
-  const poly = venueMarkets(related, "polymarket");
-  const kalshi = venueMarkets(related, "kalshi");
-  const featured = [poly[0], kalshi[0]].filter(Boolean) as SocialRelatedMarket[];
-  const rest = [...poly.slice(1), ...kalshi.slice(1)];
-  const waiting = Boolean(asset && loading && !related);
-  const lookupFailed = Boolean(asset && !loading && !related);
-  const polymarketFailed = related?.polymarket?.status === "unavailable";
-  const none =
-    Boolean(asset) &&
+  const waiting = Boolean(assets.length && loading && !related);
+  const block = related?.[venue];
+  const noMatches =
     !waiting &&
-    !lookupFailed &&
-    !featured.length &&
-    !rest.length &&
-    related?.polymarket?.status !== "unavailable";
+    assets.length > 0 &&
+    Boolean(related) &&
+    block?.status !== "unavailable" &&
+    !block?.markets?.length;
 
-  useEffect(() => {
-    setMoreOpen(false);
-  }, [item?.id, asset?.id]);
+  if (noMatches) return null;
+  if (
+    venue === "kalshi" &&
+    !waiting &&
+    ((assets.length > 0 && !loading && !related) || block?.status === "unavailable")
+  ) {
+    return null;
+  }
 
   return (
     <section
-      className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card"
-      data-related-panel=""
-      data-related-asset={assetIdOf(asset) || ""}
-      data-selected-trader={traderName}
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-visible rounded-xl bg-background/90 md:min-w-[20rem]"
+      data-related-column={venue}
+      data-related-markets={venue === "polymarket" ? "" : undefined}
     >
-      <div className="border-b border-border/70 px-4 py-3">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Selected signal</p>
-        <h2 className="mt-1 text-lg font-semibold text-foreground">Related markets</h2>
-        <p className="mt-0.5 text-sm text-foreground/80">
-          {item ? `${traderName} · ${symbol}` : "Select a signal"}
-        </p>
-        <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
-          Related markets for this asset. A related contract is not the same underlying, and a short call does not imply a Yes or No side.
-        </p>
-        {assets.length > 1 ? (
-          <div className="mt-3 flex flex-wrap gap-1.5" data-panel-asset-switch="">
-            {assets.map((row) => {
-              const id = assetIdOf(row);
-              if (!id) return null;
-              const on = id === assetIdOf(asset);
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  data-panel-asset={row.symbol || id}
-                  aria-pressed={on}
-                  onClick={() => onSelectAsset(id)}
-                  className={cn(
-                    "rounded-full px-2.5 py-1 text-[12px] font-medium",
-                    on ? "bg-violet-500 text-white" : "bg-muted text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {row.symbol || row.name || "Asset"}
-                </button>
-              );
-            })}
-          </div>
+      <div className="flex min-h-0 flex-1 overflow-visible px-2 pb-2 pt-1.5">
+        {waiting ? (
+          <RelatedSkeleton />
+        ) : !assets.length ? (
+          <p className="px-1 text-[12px] text-muted-foreground">No assets on this post.</p>
+        ) : assets.length && !loading && !related ? (
+          <p className="px-1 text-[12px] text-muted-foreground">Related market lookup unavailable</p>
+        ) : block?.status === "unavailable" && venue === "polymarket" ? (
+          <p className="px-1 text-[12px] text-muted-foreground">Polymarket unavailable</p>
+        ) : block?.markets?.length ? (
+          <RelatedMarketStrip
+            markets={block.markets}
+            className="h-auto w-full flex-wrap items-start"
+            onExploreMarket={onExploreMarket}
+            onResearchHolder={onResearchHolder}
+            onCompareKalshi={onCompareKalshi}
+          />
         ) : null}
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {!item ? (
-          <p className="text-sm text-muted-foreground">Select a signal to see related markets.</p>
-        ) : !asset ? (
-          <p className="text-sm text-muted-foreground">No assets on this post.</p>
-        ) : waiting ? (
-          <p className="text-sm text-muted-foreground" data-related-loading="">
-            Loading related markets…
-          </p>
-        ) : lookupFailed ? (
-          <p className="text-sm text-muted-foreground">Related market lookup unavailable. The signal stays selected.</p>
-        ) : none ? (
-          <p className="text-sm text-foreground" data-no-related-markets="">
-            No related markets for {symbol}.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {polymarketFailed && !poly.length ? (
-              <p className="text-[12px] text-muted-foreground">Polymarket unavailable</p>
-            ) : null}
-            {featured.length ? (
-              <div className="grid min-w-0 gap-3 sm:grid-cols-2" data-featured-markets="">
-                {featured.map((market) => (
-                  <RelatedMarketCard
-                    key={`${market.venue}-${market.conditionId || market.ticker || market.question}`}
-                    market={market}
-                    compact
-                    onExploreMarket={onExploreMarket}
-                    onResearchHolder={onResearchHolder}
-                    onCompareKalshi={onCompareKalshi}
-                  />
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-foreground" data-no-related-markets="">
-                No related markets for {symbol}.
-              </p>
-            )}
-            {rest.length ? (
-              <div>
-                <button
-                  type="button"
-                  className="text-[12px] font-medium text-foreground"
-                  data-more-related=""
-                  aria-expanded={moreOpen}
-                  onClick={() => setMoreOpen((value) => !value)}
-                >
-                  {moreOpen ? "Hide related markets" : "More related markets"}
-                </button>
-                {moreOpen ? (
-                  <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2" data-more-related-list="">
-                    {rest.map((market) => (
-                      <RelatedMarketCard
-                        key={`${market.venue}-${market.conditionId || market.ticker || market.question}`}
-                        market={market}
-                        compact
-                        onExploreMarket={onExploreMarket}
-                        onResearchHolder={onResearchHolder}
-                        onCompareKalshi={onCompareKalshi}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        )}
       </div>
     </section>
   );
@@ -538,7 +446,9 @@ function SignalCard({
   onSelectAsset,
   onBeforeInspect,
   onAfterInspect,
-  mobilePanel,
+  onExploreMarket,
+  onResearchHolder,
+  onCompareKalshi,
 }: {
   item: FeedItem;
   selected: boolean;
@@ -547,7 +457,9 @@ function SignalCard({
   onSelectAsset: (assetId: number) => void;
   onBeforeInspect: (opener: HTMLElement) => void;
   onAfterInspect: () => void;
-  mobilePanel?: ReactNode;
+  onExploreMarket?: (market: SocialRelatedMarket) => void;
+  onResearchHolder?: (market: SocialRelatedMarket) => void;
+  onCompareKalshi?: (market: SocialRelatedMarket) => void;
 }) {
   const identity = item.source?.identity;
   const traderName = item.trader?.name || identity?.displayName || identity?.handle || "Trader";
@@ -571,16 +483,79 @@ function SignalCard({
   const designation = platformLabel(item.source?.platform);
   const longText = text.length > 140;
   const preview = expanded || !longText ? text : `${text.slice(0, 140).trimEnd()}…`;
+  const assets = useMemo(() => assetsFromFeedItem(item) as FeedAsset[], [item]);
+  const preferredAsset =
+    assets.find((asset) => selected && assetIdOf(asset) === selectedAssetId) || assets[0] || null;
+  const [rowAssetId, setRowAssetId] = useState<number | null>(() => assetIdOf(preferredAsset));
+  const rowAsset = assets.find((asset) => assetIdOf(asset) === rowAssetId) || preferredAsset;
+  const relatedKey = rowAsset ? relatedAssetCacheKey(rowAsset) : "";
+  const [related, setRelated] = useState<RelatedBundle | null>(() =>
+    relatedKey ? relatedClientCache.get(relatedKey) || null : null,
+  );
+  const [relatedLoading, setRelatedLoading] = useState(() =>
+    Boolean(rowAsset && !bundleReusable(relatedKey ? relatedClientCache.get(relatedKey) : undefined)),
+  );
+  const rootRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (selected && selectedAssetId && assets.some((asset) => assetIdOf(asset) === selectedAssetId)) {
+      setRowAssetId(selectedAssetId);
+    }
+  }, [assets, selected, selectedAssetId]);
+
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || !rowAsset) return undefined;
+    let cancelled = false;
+    const run = () => {
+      const key = relatedAssetCacheKey(rowAsset);
+      const cached = relatedClientCache.get(key);
+      if (bundleReusable(cached)) {
+        setRelated(cached || null);
+        setRelatedLoading(false);
+        return;
+      }
+      setRelatedLoading(true);
+      void loadVisibleRelatedAssets([rowAsset])
+        .then((map) => {
+          if (!cancelled) setRelated(map.get(key) || relatedClientCache.get(key) || null);
+        })
+        .finally(() => {
+          if (!cancelled) setRelatedLoading(false);
+        });
+    };
+    if (typeof IntersectionObserver === "undefined") {
+      run();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) run();
+      },
+      { rootMargin: "160px 0px", threshold: 0.01 },
+    );
+    io.observe(el);
+    return () => {
+      cancelled = true;
+      io.disconnect();
+    };
+  }, [rowAsset, relatedKey]);
 
   return (
     <article
-      className="min-w-0"
+      ref={rootRef}
+      className="flex min-w-0 flex-col gap-3 md:flex-row md:flex-wrap md:items-start"
       data-social-signal-card=""
+      data-social-signal-row=""
       data-source-kind={kind}
       data-source-message-id={messageId(item)}
       data-selected-post={selected ? "true" : "false"}
       data-trader-name={traderName}
+      data-related-asset={rowAssetId || ""}
     >
+      <div className="w-full shrink-0 md:w-[20rem]">
       <div
         className={cn(
           "relative flex min-w-0 cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border bg-card p-3 text-foreground shadow-sm",
@@ -670,11 +645,13 @@ function SignalCard({
                   pnlPercent={pnlPercent}
                   pnlWindow={pnlWindow}
                   retrospective={event.retrospective}
-                  selected={selected && assetIdOf(event.asset) === selectedAssetId}
+                  selected={assetIdOf(event.asset) === rowAssetId}
                   onSelect={() => {
                     const id = assetIdOf(event.asset) || Number(event.assetId);
-                    if (Number.isSafeInteger(id) && id > 0) onSelectAsset(id);
-                    else onSelect();
+                    if (Number.isSafeInteger(id) && id > 0) {
+                      setRowAssetId(id);
+                      onSelectAsset(id);
+                    } else onSelect();
                   }}
                 />
               );
@@ -684,11 +661,13 @@ function SignalCard({
                 key={`v-${view.id ?? `${view.asset?.symbol}-${view.direction}`}`}
                 direction={view.direction}
                 asset={view.asset}
-                selected={selected && assetIdOf(view.asset) === selectedAssetId}
+                selected={assetIdOf(view.asset) === rowAssetId}
                 onSelect={() => {
                   const id = assetIdOf(view.asset) || Number(view.assetId);
-                  if (Number.isSafeInteger(id) && id > 0) onSelectAsset(id);
-                  else onSelect();
+                  if (Number.isSafeInteger(id) && id > 0) {
+                    setRowAssetId(id);
+                    onSelectAsset(id);
+                  } else onSelect();
                 }}
               />
             ))}
@@ -733,7 +712,25 @@ function SignalCard({
           </a>
         ) : null}
       </div>
-      {mobilePanel}
+      </div>
+      <RelatedVenueColumn
+        venue="polymarket"
+        assets={rowAsset ? [rowAsset] : []}
+        related={related}
+        loading={relatedLoading}
+        onExploreMarket={onExploreMarket}
+        onResearchHolder={onResearchHolder}
+        onCompareKalshi={onCompareKalshi}
+      />
+      <RelatedVenueColumn
+        venue="kalshi"
+        assets={rowAsset ? [rowAsset] : []}
+        related={related}
+        loading={relatedLoading}
+        onExploreMarket={onExploreMarket}
+        onResearchHolder={onResearchHolder}
+        onCompareKalshi={onCompareKalshi}
+      />
     </article>
   );
 }
@@ -940,8 +937,6 @@ export function SocialSignalsDemo({
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
-  const [relatedMap, setRelatedMap] = useState<Map<string, RelatedBundle>>(new Map());
-  const [relatedLoading, setRelatedLoading] = useState(false);
   const feedSeq = useRef(0);
   const listRef = useRef<HTMLDivElement | null>(null);
   const restoreRef = useRef<{
@@ -1045,47 +1040,6 @@ export function SocialSignalsDemo({
   }, [state.status, items, selectedMessageId, selectedAssetId]);
 
   const selectedItem = items.find((item) => messageId(item) === selectedMessageId) || null;
-  const selectedAssetsOnPost = useMemo(
-    () => (selectedItem ? (assetsFromFeedItem(selectedItem) as FeedAsset[]) : []),
-    [selectedItem],
-  );
-  const selectedAsset =
-    selectedAssetsOnPost.find((asset) => assetIdOf(asset) === selectedAssetId) || selectedAssetsOnPost[0] || null;
-  const selectedRelatedKey = selectedAsset ? relatedAssetCacheKey(selectedAsset) : "";
-
-  useEffect(() => {
-    if (!selectedAsset) return undefined;
-    let cancelled = false;
-    const key = relatedAssetCacheKey(selectedAsset);
-    const cached = relatedClientCache.get(key);
-    if (bundleReusable(cached)) {
-      setRelatedMap((prev) => {
-        if (prev.get(key) === cached) return prev;
-        const next = new Map(prev);
-        next.set(key, cached as RelatedBundle);
-        return next;
-      });
-      setRelatedLoading(false);
-      return undefined;
-    }
-    setRelatedLoading(true);
-    void loadVisibleRelatedAssets([selectedAsset])
-      .then((map) => {
-        if (cancelled) return;
-        setRelatedMap((prev) => {
-          const next = new Map(prev);
-          for (const [assetKey, bundle] of map) next.set(assetKey, bundle);
-          return next;
-        });
-      })
-      .finally(() => {
-        if (!cancelled) setRelatedLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedAsset, selectedRelatedKey]);
-
   const selectPost = (item: FeedItem, assetId?: number | null) => {
     const id = messageId(item);
     if (id) setSelectedMessageId(id);
@@ -1131,26 +1085,6 @@ export function SocialSignalsDemo({
     setNextFeedCursor(null);
   };
 
-  const related = selectedRelatedKey
-    ? relatedMap.get(selectedRelatedKey) || relatedClientCache.get(selectedRelatedKey) || null
-    : null;
-
-  const panel = (
-    <RelatedMarketsPanel
-      item={selectedItem}
-      asset={selectedAsset}
-      assets={selectedAssetsOnPost}
-      related={related}
-      loading={relatedLoading}
-      onSelectAsset={(assetId) => {
-        if (selectedItem) selectPost(selectedItem, assetId);
-      }}
-      onExploreMarket={onOpenRelatedMarket}
-      onResearchHolder={onResearchHolder}
-      onCompareKalshi={onCompareKalshi}
-    />
-  );
-
   const revealed =
     state.status === "error" ? (
       <div className="flex flex-col items-start gap-3 px-5 py-10 sm:px-8">
@@ -1175,36 +1109,35 @@ export function SocialSignalsDemo({
         No new signals for this filter. Try All, or refresh in a moment.
       </div>
     ) : state.status === "ready" ? (
-      <div className="grid min-w-0 gap-3 px-3 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:px-4" data-social-workspace="">
-        <div ref={listRef} className="flex min-w-0 flex-col gap-3 md:max-h-[min(70svh,42rem)] md:overflow-y-auto" data-signal-feed="">
-          {state.items.map((item) => {
-            const id = messageId(item);
-            const selected = Boolean(id && id === selectedMessageId);
-            return (
-              <SignalCard
-                key={id || `${item.writtenAt}-${item.trader?.id}`}
-                item={item}
-                selected={selected}
-                selectedAssetId={selectedAssetId}
-                onSelect={() => selectPost(item)}
-                onSelectAsset={(assetId) => selectPost(item, assetId)}
-                onBeforeInspect={beforeInspect}
-                onAfterInspect={afterInspect}
-                mobilePanel={selected ? <div className="mt-3 min-w-0 md:hidden">{panel}</div> : null}
-              />
-            );
-          })}
-          {nextFeedCursor ? (
-            <button
-              type="button"
-              onClick={() => setFeedCursor(nextFeedCursor)}
-              className="mx-auto rounded-full border border-border bg-background px-4 py-1.5 text-[12px] font-medium text-foreground"
-            >
-              Load more
-            </button>
-          ) : null}
-        </div>
-        <div className="hidden min-w-0 md:block md:sticky md:top-0">{panel}</div>
+      <div ref={listRef} className="flex min-w-0 flex-col gap-3 px-3 py-3 sm:px-4" data-signal-feed="" data-social-workspace="">
+        {state.items.map((item) => {
+          const id = messageId(item);
+          const selected = Boolean(id && id === selectedMessageId);
+          return (
+            <SignalCard
+              key={id || `${item.writtenAt}-${item.trader?.id}`}
+              item={item}
+              selected={selected}
+              selectedAssetId={selectedAssetId}
+              onSelect={() => selectPost(item)}
+              onSelectAsset={(assetId) => selectPost(item, assetId)}
+              onBeforeInspect={beforeInspect}
+              onAfterInspect={afterInspect}
+              onExploreMarket={onOpenRelatedMarket}
+              onResearchHolder={onResearchHolder}
+              onCompareKalshi={onCompareKalshi}
+            />
+          );
+        })}
+        {nextFeedCursor ? (
+          <button
+            type="button"
+            onClick={() => setFeedCursor(nextFeedCursor)}
+            className="mx-auto rounded-full border border-border bg-background px-4 py-1.5 text-[12px] font-medium text-foreground"
+          >
+            Load more
+          </button>
+        ) : null}
       </div>
     ) : (
       <FeedSkeletons />

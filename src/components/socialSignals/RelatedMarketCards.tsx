@@ -376,7 +376,7 @@ export function RelatedMarketCard({
   return (
     <Card
       className={cn(
-        "flex h-full flex-col overflow-hidden pt-0",
+        "flex h-auto flex-col overflow-hidden pt-0",
         compact ? "w-full min-w-0" : "w-[18.5rem] shrink-0",
       )}
       data-related-market-card=""
