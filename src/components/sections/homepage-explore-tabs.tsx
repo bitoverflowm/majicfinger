@@ -300,19 +300,19 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
 
   return (
     <section id="demo" className="w-full pb-16">
-      <div className="mx-auto w-full max-w-[min(100%,72rem)] px-4 sm:px-6 lg:px-10">
+      <div className="relative left-1/2 w-screen max-w-[100vw] -translate-x-1/2 px-3 sm:px-4">
         {/*
           Mobile: swipeable explore pills only (hero already has See plans).
-          Desktop (lg+): pills wrap with Get full access on the right.
+          Desktop (lg+): every tab stays on one line, and Get full access sits at the right margin.
         */}
         <div
           role="tablist"
           aria-label="Explore Lychee"
           className={cn(
-            "flex min-w-0 items-center gap-2",
+            "flex w-full min-w-0 items-center gap-2",
             "flex-nowrap overflow-x-auto overscroll-x-contain pb-0.5",
             "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-            "lg:flex-wrap lg:overflow-visible lg:pb-0",
+            "lg:overflow-visible lg:pb-0",
           )}
         >
           {TABS.map((item) => {
