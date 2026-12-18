@@ -1,4 +1,8 @@
-import { isCentaurAssetClass, resolveCentaurRestConfig } from "@/lib/centaur/config";
+import {
+  centaurRestNotConfiguredMessage,
+  isCentaurAssetClass,
+  resolveCentaurRestConfig,
+} from "@/lib/centaur/config";
 
 export class CentaurApiError extends Error {
   /**
@@ -33,7 +37,7 @@ export async function fetchCentaurPartnerFeed(opts = {}) {
     throw new CentaurApiError(
       503,
       "NOT_CONFIGURED",
-      "Centaur REST is not configured. Set CENTAUR_REST_DEV on the server.",
+      centaurRestNotConfiguredMessage(),
     );
   }
 
@@ -146,7 +150,7 @@ export async function fetchCentaurAssets(opts = {}) {
     throw new CentaurApiError(
       503,
       "NOT_CONFIGURED",
-      "Centaur REST is not configured. Set CENTAUR_REST_DEV on the server.",
+      centaurRestNotConfiguredMessage(),
     );
   }
 
@@ -231,7 +235,7 @@ async function centaurGet(path, params, signal) {
     throw new CentaurApiError(
       503,
       "NOT_CONFIGURED",
-      "Centaur REST is not configured. Set CENTAUR_REST_DEV on the server.",
+      centaurRestNotConfiguredMessage(),
     );
   }
   const url = new URL(path, `${baseUrl}/`);

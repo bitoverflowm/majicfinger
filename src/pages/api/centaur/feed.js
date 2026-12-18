@@ -1,11 +1,16 @@
 import { CentaurApiError, fetchCentaurPartnerFeed } from "@/lib/centaur/client";
-import { isCentaurAssetClass, resolveCentaurRestConfig } from "@/lib/centaur/config";
+import {
+  centaurRestNotConfiguredMessage,
+  isCentaurAssetClass,
+  resolveCentaurRestConfig,
+} from "@/lib/centaur/config";
 import { rejectIfAnonymousRateLimited } from "@/lib/kalshiLive/anonymousIpRateLimit";
 
 /**
  * GET /api/centaur/feed
  *
- * Proxies Centaur curated partner feed (`GET /v2/feed`) using CENTAUR_REST_DEV.
+ * Proxies Centaur curated partner feed (`GET /v2/feed`) using CENTAUR_REST_DEV
+ * (dev) or CENTAUR_REST_PROD (production).
  * Query:
  * - assetClass — crypto | stocks | indices | commodities | fx (omit for all)
  * - assetIds — comma-separated Centaur numeric asset IDs
@@ -51,7 +56,7 @@ export default async function handler(req, res) {
       success: false,
       error: {
         code: "NOT_CONFIGURED",
-        message: "Centaur REST is not configured. Set CENTAUR_REST_DEV (API key) on the server.",
+        message: centaurRestNotConfiguredMessage(),
       },
     });
   }

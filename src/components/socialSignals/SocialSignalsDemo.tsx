@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
-import { centaurAssetClasses } from "@/lib/centaur/config";
+import { centaurAssetClasses, centaurRestKeyEnvName } from "@/lib/centaur/config";
 import { sourceText } from "@/lib/centaur/sourceText";
 import { assetsFromFeedItem, relatedAssetCacheKey } from "@/lib/socialSignals/assets";
 import { classBadgeClassName } from "@/lib/socialSignals/classBadge";
@@ -1122,7 +1122,8 @@ export function SocialSignalsDemo({
         <p className="max-w-lg text-[13px] leading-relaxed text-muted-foreground">{state.message}</p>
         {state.code === "NOT_CONFIGURED" ? (
           <p className="max-w-lg text-[12px] text-muted-foreground">
-            Add <code className="rounded bg-muted px-1 py-0.5 text-[11px]">CENTAUR_REST_DEV</code> to
+            Add{" "}
+            <code className="rounded bg-muted px-1 py-0.5 text-[11px]">{centaurRestKeyEnvName()}</code> to
             the server environment, then refresh.
           </p>
         ) : null}

@@ -1,5 +1,5 @@
 import { CentaurApiError, fetchCentaurPositionMarks } from "@/lib/centaur/client";
-import { resolveCentaurRestConfig } from "@/lib/centaur/config";
+import { centaurRestNotConfiguredMessage, resolveCentaurRestConfig } from "@/lib/centaur/config";
 import { rejectIfAnonymousRateLimited } from "@/lib/kalshiLive/anonymousIpRateLimit";
 
 /**
@@ -33,7 +33,7 @@ export default async function handler(req, res) {
       success: false,
       error: {
         code: "NOT_CONFIGURED",
-        message: "Centaur REST is not configured. Set CENTAUR_REST_DEV (API key) on the server.",
+        message: centaurRestNotConfiguredMessage(),
       },
     });
   }
