@@ -1155,6 +1155,18 @@ export async function loadKalshiLiveMarketByTicker(ticker) {
 }
 
 /**
+ * Social Signals Explore Market: build the Kalshi Markets preview from one
+ * `/markets/get` row instead of the broad discovery sample.
+ * @param {Record<string, unknown> | null | undefined} row
+ */
+export function buildKalshiLiveMarketPreview(row) {
+  const columns = kalshiLiveColumns("markets");
+  const ticker = String(row?.ticker || "").trim();
+  if (!ticker) return previewPack(columns, []);
+  return previewPack(columns, [row]);
+}
+
+/**
  * Every market in one series or one event, via GET /markets.
  * Paginates past the 1000-row page size. Stops at 20,000 rows.
  */

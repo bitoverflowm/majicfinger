@@ -7,9 +7,20 @@ import { useCallback, useEffect, useState } from "react";
 
 import { JarvisNavSearch } from "@/components/nav/jarvis-nav-search";
 import { DashboardDemoSectionLazy } from "@/components/sections/dashboard-demo-section-lazy";
+import {
+  KalshiPolymarketCompareDemo,
+  type KalshiCompareSeed,
+} from "@/components/socialSignals/KalshiPolymarketCompareDemo";
+import { SocialSignalsDemo, type SocialRelatedMarket } from "@/components/socialSignals/SocialSignalsDemo";
 import { warRoomHref } from "@/lib/warRoom/href";
-import { WAR_ROOM_MARKET_PICK_EVENT, WAR_ROOM_NEWS_PICK_EVENT } from "@/lib/warRoom/pickMarket";
+import {
+  WAR_ROOM_MARKET_PICK_EVENT,
+  WAR_ROOM_NEWS_PICK_EVENT,
+} from "@/lib/warRoom/pickMarket";
 import { cn } from "@/lib/utils";
+
+import { armRelatedConnectSeed } from "@/lib/relatedMarkets/pendingRelatedConnectSeed";
+import { relatedMarketToConnectPick } from "@/lib/relatedMarkets/relatedMarketToConnectPick";
 
 import { useWarRoomResearchDemo } from "./useWarRoomResearchDemo";
 import { useWarRoomTheme } from "./useWarRoomTheme";
@@ -21,9 +32,32 @@ const TABS = [
   { id: "present", label: "Present" },
   { id: "markets", label: "Markets" },
   { id: "holders", label: "Holders" },
+  { id: "kalshi-polymarket", label: "Kalshi vs Polymarket" },
+  { id: "social-signals", label: "Social Signals" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
+
+/** Keep the War Room view still while a Social Signals handoff swaps the demo surface. */
+function keepDemoView() {
+  if (typeof window === "undefined") return;
+  const y = window.scrollY;
+  let released = false;
+  const release = () => {
+    released = true;
+  };
+  const restore = () => {
+    if (released) return;
+    if (Math.abs(window.scrollY - y) > 1) window.scrollTo({ top: y, behavior: "instant" });
+  };
+  window.addEventListener("scroll", restore, { passive: true });
+  window.addEventListener("wheel", release, { passive: true, once: true });
+  window.addEventListener("touchstart", release, { passive: true, once: true });
+  window.setTimeout(() => {
+    released = true;
+    window.removeEventListener("scroll", restore);
+  }, 4500);
+}
 
 const BARE_DEMO_SECTION_CLASS = "relative z-30 m-0 h-full w-full p-0";
 
@@ -38,6 +72,8 @@ export function WarRoomTerminal() {
   const market = searchParams?.get("market") || "";
   const fixture = ["1", "true", "yes"].includes(String(searchParams?.get("fixture") || "").toLowerCase());
   const [tab, setTab] = useState<TabId>("war-room");
+  const [compareSeed, setCompareSeed] = useState<KalshiCompareSeed | null>(null);
+  const [presentExploreKey, setPresentExploreKey] = useState(0);
   /** Bumps on Jarvis / nav pick so WarRoomView re-applies select-only after URL sync. */
   const [pickNonce, setPickNonce] = useState(0);
   const {
@@ -87,6 +123,39 @@ export function WarRoomTerminal() {
     [applyResearchNavigate],
   );
 
+  const onOpenRelatedMarket = useCallback(
+    (market: SocialRelatedMarket) => {
+      keepDemoView();
+      if (market.venue === "polymarket" && market.conditionId) {
+        const next = applyResearchNavigate({
+          type: "markets",
+          marketId: `polymarket:${market.conditionId}`,
+          title: market.question,
+          slug: market.slug,
+          venue: "polymarket",
+          conditionId: market.conditionId,
+        });
+        if (next === "markets" || next === "holders" || next === "war-room") setTab(next);
+        return;
+      }
+      const ticker = String(market.ticker || "").trim();
+      if (market.venue === "kalshi" && ticker) {
+        void relatedMarketToConnectPick(market).then((seed) => {
+          if (!seed?.pick) return;
+          armRelatedConnectSeed({
+            integrationId: seed.integrationId,
+            pick: seed.pick,
+            relatedFlow: false,
+            placeDashboard: true,
+          });
+          setPresentExploreKey((n) => n + 1);
+          setTab("present");
+        });
+      }
+    },
+    [applyResearchNavigate],
+  );
+
   const onSelectTab = useCallback(
     (id: TabId) => {
       if (id === "markets") {
@@ -99,15 +168,52 @@ export function WarRoomTerminal() {
         setTab("holders");
         return;
       }
+      if (id === "kalshi-polymarket") setCompareSeed(null);
       setTab(id);
     },
     [holdersSubject, marketSubject, openHoldersTab, openMarketsTab],
   );
 
+  const onResearchHolder = useCallback(
+    (market: SocialRelatedMarket) => {
+      if (market.venue !== "polymarket" || !market.conditionId) return;
+      keepDemoView();
+      const next = applyResearchNavigate({
+        type: "holders",
+        marketId: `polymarket:${market.conditionId}`,
+        title: market.question,
+        slug: market.slug,
+        venue: "polymarket",
+        conditionId: market.conditionId,
+      });
+      if (next === "markets" || next === "holders" || next === "war-room") setTab(next);
+    },
+    [applyResearchNavigate],
+  );
+
+  const onCompareKalshi = useCallback((market: SocialRelatedMarket) => {
+    const ticker = String(market.ticker || "").trim();
+    if (market.venue !== "kalshi" || !ticker) return;
+    keepDemoView();
+    setCompareSeed({
+      ticker,
+      title: market.question,
+      eventTitle: market.eventTitle,
+      seriesTicker: market.seriesTicker || undefined,
+      lastPriceDollars: market.yesPrice ?? null,
+      volume24h: market.volume ?? null,
+      closeTime: market.closeAt || null,
+      imageUrl: market.imageUrl || undefined,
+    });
+    setTab("kalshi-polymarket");
+  }, []);
+
   const showPast = tab === "past";
   const showPresent = tab === "present";
   const showMarkets = tab === "markets" && marketsStart;
   const showHolders = tab === "holders" && holdersStart;
+  const showSocialSignals = tab === "social-signals";
+  const showCompare = tab === "kalshi-polymarket";
   const holdersKey =
     holdersSubject?.kind === "market"
       ? holdersSubject.conditionId
@@ -187,7 +293,12 @@ export function WarRoomTerminal() {
       >
         {TABS.map((item) => {
           const selected = tab === item.id;
-          const showAlpha = selected && item.id === "war-room";
+          const badge =
+            item.id === "war-room"
+              ? "Alpha"
+              : item.id === "kalshi-polymarket" || item.id === "social-signals"
+                ? "New"
+                : null;
           return (
             <button
               key={item.id}
@@ -207,17 +318,21 @@ export function WarRoomTerminal() {
               )}
             >
               {item.label}
-              {showAlpha ? (
+              {badge ? (
                 <span
                   className={cn(
                     "inline-flex h-[16px] items-center rounded-full border px-1.5 text-[9px] font-semibold uppercase leading-none tracking-[0.08em] sm:h-[18px] sm:text-[10px]",
-                    dark
-                      ? "border-slate-950/30 text-slate-950/80"
-                      : "border-background/30 text-background/85",
+                    selected
+                      ? dark
+                        ? "border-slate-950/30 text-slate-950/80"
+                        : "border-background/30 text-background/85"
+                      : dark
+                        ? "border-white/30 text-white/75"
+                        : "border-foreground/25 text-foreground/70",
                   )}
-                  aria-label="Alpha"
+                  aria-label={badge}
                 >
-                  Alpha
+                  {badge}
                 </span>
               ) : null}
             </button>
@@ -254,7 +369,7 @@ export function WarRoomTerminal() {
         {showPresent ? (
           <div className="h-full w-full overflow-auto bg-background">
             <DashboardDemoSectionLazy
-              key="war-room-present"
+              key={`war-room-present-${presentExploreKey}`}
               force
               bare
               sectionId="war-room-present"
@@ -290,6 +405,23 @@ export function WarRoomTerminal() {
               landingDemoSurface="holders"
               workspaceStartTabs={holdersStart.workspaceStartTabs}
               activeWorkspaceStartTabId={holdersStart.activeWorkspaceStartTabId}
+            />
+          </div>
+        ) : null}
+
+        {showCompare ? (
+          <div className="h-full w-full overflow-auto bg-background">
+            <KalshiPolymarketCompareDemo seed={compareSeed} />
+          </div>
+        ) : null}
+
+        {showSocialSignals ? (
+          <div className="h-full w-full overflow-auto bg-background">
+            <SocialSignalsDemo
+              className="min-h-full"
+              onOpenRelatedMarket={onOpenRelatedMarket}
+              onResearchHolder={onResearchHolder}
+              onCompareKalshi={onCompareKalshi}
             />
           </div>
         ) : null}

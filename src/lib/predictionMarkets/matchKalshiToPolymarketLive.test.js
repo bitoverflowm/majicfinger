@@ -218,6 +218,112 @@ const kalshi15m = {
 }
 
 {
+  const bitcoinYear = {
+    ticker: "KXBTCMINY-27JAN01-40000.00",
+    seriesTicker: "KXBTCMINY",
+    title: "Will Bitcoin be below $40000.00 by Jan 1, 2027 at 12:00am ET?",
+    eventTitle: "How low will Bitcoin get in 2026?",
+  };
+  const queries = polymarketMatchQueriesFromKalshi(bitcoinYear);
+  assert.match(queries[0] || "", /Bitcoin below 40000/i);
+  assert.ok(queries.some((query) => /Bitcoin be below/i.test(query)));
+  assert.ok(!queries.every((query) => /^How low will Bitcoin get in 2026/i.test(query)));
+
+  const treasury = scoreKalshiToPolymarketPair(bitcoinYear, {
+    title: "Will the 5-year Treasury yield dip below 4.00% before 2027?",
+    slug: "will-the-5-year-treasury-yield-dip-below-4pt00-before-2027",
+    eventTitle: "How low will 5-year Treasury yield get before 2027?",
+  });
+  const crypto = scoreKalshiToPolymarketPair(bitcoinYear, {
+    title: "Will Bitcoin's cryptography be broken by December 31, 2027?",
+    slug: "bitcoin-cryptography-broken-by-december-31-2027",
+  });
+  const price = scoreKalshiToPolymarketPair(bitcoinYear, {
+    title: "Will Bitcoin reach $40,000 by December 31, 2026?",
+    slug: "will-bitcoin-reach-40000-by-december-31-2026",
+  });
+  assert.equal(treasury.tier, "none");
+  assert.equal(crypto.tier, "none");
+  assert.notEqual(price.tier, "none");
+  assert.ok(price.score >= 0.18);
+
+  const ranked = rankPolymarketCandidatesForKalshi(bitcoinYear, [
+    {
+      title: "Will the 5-year Treasury yield dip below 4.00% before 2027?",
+      slug: "treasury",
+    },
+    {
+      title: "Will Bitcoin dip to $40,000 by December 31, 2026?",
+      slug: "bitcoin-40k",
+    },
+  ]);
+  assert.equal(ranked.length, 1);
+  assert.match(String(ranked[0].market.slug), /bitcoin-40k/);
+}
+
+{
+  // Dual-venue explore keeps the series question as the title. The strike is
+  // only on the YES label, and the ticker ends with that strike.
+  const exploreSeed = {
+    ticker: "KXBTCMINY-27JAN01-40000.00",
+    seriesTicker: "KXBTCMINY",
+    title: "How low will Bitcoin get this year?",
+    eventTitle: "How low will Bitcoin get this year?",
+    yesSubtitle: "Below $40,000.00",
+    outcomes: ["Below $40,000.00", "Not Below $40,000.00"],
+  };
+  const queries = polymarketMatchQueriesFromKalshi(exploreSeed);
+  assert.match(queries[0] || "", /Bitcoin below 40000/i);
+  assert.equal(
+    scoreKalshiToPolymarketPair(exploreSeed, {
+      title: "Will the 5-year Treasury yield dip below 4.00% before 2027?",
+      slug: "treasury-yield",
+    }).tier,
+    "none",
+  );
+  assert.notEqual(
+    scoreKalshiToPolymarketPair(exploreSeed, {
+      title: "Will Bitcoin dip to $40,000 by December 31, 2026?",
+      slug: "bitcoin-dip-40000",
+    }).tier,
+    "none",
+  );
+
+  const tickerOnly = {
+    ticker: "KXBTCMINY-27JAN01-40000.00",
+    seriesTicker: "KXBTCMINY",
+    title: "How low will Bitcoin get this year?",
+    eventTitle: "How low will Bitcoin get this year?",
+  };
+  assert.match(polymarketMatchQueriesFromKalshi(tickerOnly)[0] || "", /Bitcoin below 40000/i);
+}
+
+{
+  const priceRange = {
+    ticker: "KXBTC-26DEC1619-T35200",
+    seriesTicker: "KXBTC",
+    title: "Bitcoin price range on Dec 16, 2026?",
+    eventTitle: "BTC price range on Dec 16, 2026 at 7pm EST?",
+  };
+  assert.match(polymarketMatchQueriesFromKalshi(priceRange)[0] || "", /Bitcoin price/i);
+  const holdings = scoreKalshiToPolymarketPair(priceRange, {
+    title: "MicroStrategy announces >1000 BTC purchase December 15-21?",
+    slug: "microstrategy-announces-1000-btc-purchase-december-15-21-2026",
+  });
+  const reserve = scoreKalshiToPolymarketPair(priceRange, {
+    title: "Will El Salvador hold $1b+ of BTC by December 31, 2026?",
+    slug: "el-salvador-hold-1b-btc",
+  });
+  const range = scoreKalshiToPolymarketPair(priceRange, {
+    title: "What price will Bitcoin hit on December 16?",
+    slug: "bitcoin-price-december-16",
+  });
+  assert.equal(holdings.tier, "none");
+  assert.equal(reserve.tier, "none");
+  assert.notEqual(range.tier, "none");
+}
+
+{
   const tennis = {
     ticker: "KXWTACHALLENGERMATCH-26SEP15ITOKNU-KNU",
     seriesTicker: "KXWTACHALLENGERMATCH",

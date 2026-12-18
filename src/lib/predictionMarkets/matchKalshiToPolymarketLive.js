@@ -223,6 +223,121 @@ function searchQueryForAssetHorizon(asset, horizon) {
   return `${name} Up or Down ${rec}`;
 }
 
+const ASSET_QUERY_NAME = {
+  btc: "Bitcoin",
+  eth: "Ethereum",
+  sol: "Solana",
+  gold: "Gold",
+};
+
+/**
+ * Title, event, and the YES label. Explore stores a Bitcoin strike only on the
+ * YES label ("Below $40,000.00") while the title stays the series question.
+ * @param {KalshiMatchSource} kalshi
+ * @returns {string}
+ */
+function kalshiPriceHay(kalshi) {
+  const source = kalshi && typeof kalshi === "object" ? kalshi : {};
+  const outcomes = Array.isArray(source.outcomes) ? source.outcomes : [];
+  return [
+    source.title,
+    source.eventTitle,
+    source.yesSubtitle,
+    source.yes_sub_title,
+    source.subtitle,
+    source.noSubtitle,
+    source.no_sub_title,
+    ...outcomes,
+  ]
+    .map(str)
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * Strike written on a Kalshi ticker such as `KXBTCMINY-27JAN01-40000.00`.
+ * Recurring up/down contracts already have a horizon, so they are left alone.
+ * @param {KalshiMatchSource} kalshi
+ * @returns {string | null}
+ */
+function strikeFromPriceTicker(kalshi) {
+  const source = kalshi && typeof kalshi === "object" ? kalshi : {};
+  const { asset, horizon } = inferKalshiAssetHorizon(source);
+  if (!asset || horizon) return null;
+  const tail = str(source.ticker).toUpperCase().split("-").pop() || "";
+  if (!/^\d+(?:\.\d+)?$/.test(tail)) return null;
+  const value = tail.replace(/\.0+$/, "");
+  if (Number(value) < 100) return null;
+  return value;
+}
+
+/**
+ * Dollar threshold on a Kalshi price market, without the currency mark.
+ * Years are ignored unless the title uses a dollar amount.
+ * @param {KalshiMatchSource} kalshi
+ * @returns {string | null}
+ */
+export function kalshiPriceThreshold(kalshi) {
+  const match = kalshiPriceHay(kalshi).match(/\$\s*([\d,]+(?:\.\d+)?)/);
+  if (match) return match[1].replace(/,/g, "").replace(/\.0+$/, "");
+  return strikeFromPriceTicker(kalshi);
+}
+
+/**
+ * Search text for a calendar price market. The usual cleaner drops the strike,
+ * and a generic event title such as "How low will Bitcoin get in 2026?" then
+ * retrieves unrelated "how low" markets.
+ * @param {KalshiMatchSource} kalshi
+ * @returns {string | null}
+ */
+export function priceThresholdSearchQuery(kalshi) {
+  const source = kalshi && typeof kalshi === "object" ? kalshi : {};
+  const { asset } = inferKalshiAssetHorizon(source);
+  const name = asset ? ASSET_QUERY_NAME[asset] : "";
+  const threshold = kalshiPriceThreshold(source);
+  if (!name || !threshold) return null;
+  const hay = kalshiPriceHay(source).toLowerCase();
+  const direction = /\bbelow\b|\bdip\b|\bunder\b|\blow\b/.test(hay)
+    ? "below"
+    : /\babove\b|\breach\b|\bhit\b|\bover\b/.test(hay)
+      ? "above"
+      : "";
+  return [name, direction, threshold].filter(Boolean).join(" ");
+}
+
+function candidateMentionsAsset(asset, blob) {
+  if (asset === "btc") return /\b(bitcoin|btc)\b/.test(blob);
+  if (asset === "eth") return /\b(ethereum|eth)\b/.test(blob);
+  if (asset === "sol") return /\b(solana|sol)\b/.test(blob);
+  if (asset === "gold") return /\b(gold|xau)\b/.test(blob);
+  return true;
+}
+
+function looksLikeAssetPriceMarket(blob, threshold) {
+  const compact = blob.replace(/,/g, "");
+  if (threshold && compact.includes(threshold)) return true;
+  return /\$\s*\d/.test(blob) || /\b(price|range|dip|reach|below|above|under|over|hit)\b/.test(blob);
+}
+
+/**
+ * Calendar Bitcoin price contracts, including a range with no dollar strike
+ * in the title. Recurring up/down windows already have a horizon.
+ * @param {KalshiMatchSource} kalshi
+ * @returns {boolean}
+ */
+function kalshiLooksLikePriceContract(kalshi) {
+  if (kalshiPriceThreshold(kalshi)) return true;
+  return /\b(price|range|below|above|dip|reach|strike|target)\b/.test(kalshiPriceHay(kalshi).toLowerCase());
+}
+
+function candidateLooksCorporate(blob) {
+  if (/microstrategy|\bmstr\b|purchase|purchases|buys|bought|treasury|holdings|announces|reserves?/.test(blob)) {
+    return true;
+  }
+  // "El Salvador hold $1b of BTC" is a holdings market. "Bitcoin hold above $100k" is a price market.
+  return /\b(hold|holds|holding)\b/.test(blob) && !/\b(price|range|dip|reach|below|above|under|over|hit)\b/.test(blob);
+}
+
 /**
  * @param {KalshiMatchSource} kalshi
  * @returns {string[]}
@@ -241,6 +356,20 @@ export function polymarketMatchQueriesFromKalshi(kalshi) {
     queries.push(next);
   };
   push(pattern);
+  const priceQuery = priceThresholdSearchQuery(source);
+  push(priceQuery);
+  if (!pattern && !priceQuery && asset && kalshiLooksLikePriceContract(source)) {
+    // A range title has no strike. Search the asset price itself so a generic
+    // event title does not land on a holdings market.
+    push(`${ASSET_QUERY_NAME[asset]} price`);
+    push(cleanKalshiTextForPolymarketSearch(source.title));
+    push(cleanKalshiTextForPolymarketSearch(source.eventTitle));
+  }
+  if (!pattern && priceQuery) {
+    // Keep the market question. A series event title can be generic enough that
+    // Polymarket search returns a different underlying.
+    push(cleanKalshiTextForPolymarketSearch(source.title));
+  }
   if (!pattern) {
     // Prefer destination-venue sports names (e.g. Kalshi "New York G" → Polymarket "Giants").
     const sports = expandCrossVenueSportsQueries(source, {
@@ -481,6 +610,33 @@ export function scoreKalshiToPolymarketPair(kalshi, polymarket, opts = {}) {
   const pEth = /\beth\b|ethereum/.test(pBlob);
   const kSol = inferred.asset === "sol";
   const pSol = /\bsol\b|solana/.test(pBlob);
+  if (inferred.asset && !candidateMentionsAsset(inferred.asset, pBlob)) {
+    return {
+      market,
+      score: 0,
+      tier: "none",
+      reasons: ["Different underlying asset"],
+    };
+  }
+  const threshold = kalshiPriceThreshold(source);
+  const priceContract = Boolean(inferred.asset && !inferred.horizon && kalshiLooksLikePriceContract(source));
+  if (priceContract && candidateLooksCorporate(pBlob)) {
+    return {
+      market,
+      score: 0,
+      tier: "none",
+      reasons: ["Dropped corporate or holdings market"],
+    };
+  }
+  if (priceContract && !looksLikeAssetPriceMarket(pBlob, threshold)) {
+    return {
+      market,
+      score: 0,
+      tier: "none",
+      reasons: ["Not a price market for that underlying"],
+    };
+  }
+
   if ((kBtc && pBtc) || (kEth && pEth) || (kSol && pSol)) {
     score += 0.2;
     reasons.push("Same underlying asset");
@@ -496,8 +652,7 @@ export function scoreKalshiToPolymarketPair(kalshi, polymarket, opts = {}) {
     reasons.push("Both are up/down direction markets");
   }
 
-  const pCorporate =
-    /microstrategy|\bmstr\b|purchase|purchases|buys|bought|treasury|holdings|announces/.test(pBlob);
+  const pCorporate = candidateLooksCorporate(pBlob);
   if (pCorporate && (inferred.horizon || kDir)) {
     return {
       market,

@@ -898,7 +898,7 @@ function RulesStep({ loading, error, rulesPair, compareResult }) {
       ) : null}
       {compareResult ? (
         <div className="space-y-2 rounded-lg border border-border/70 bg-muted/20 px-3 py-3">
-          <p className="text-[12px] font-semibold text-foreground">
+          <p className="text-[12px] font-semibold text-foreground" data-rules-compare-source={compareResult.source}>
             {compareResult.source === "gpt" ? "Language model highlights" : "Quick text skim"}
           </p>
           {compareResult.similarities?.length ? (
@@ -970,10 +970,25 @@ function PullStep({ sourceVenue, joinIds, onToggle, onSelectAll }) {
 /**
  * Opinionated Kalshi vs Polymarket fast-track modal (same Dialog chrome as Integration).
  */
-export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
+/**
+ * @param {{
+ *   open: boolean,
+ *   onOpenChange?: (open: boolean) => void,
+ *   embedded?: boolean,
+ *   initialMarket?: Record<string, unknown> | null,
+ *   onPlace?: ((payload: any) => void) | null,
+ * }} props
+ */
+export function KalshiVsPolymarketFastTrackDialog({
+  open,
+  onOpenChange,
+  embedded = false,
+  initialMarket = null,
+  onPlace = null,
+}) {
   const ctx = useMyStateV2();
   const canvas = useWorkspaceCanvas();
-  const [step, setStep] = useState("explore");
+  const [step, setStep] = useState(initialMarket ? "match" : "explore");
   const [sourceVenue, setSourceVenue] = useState(null);
   const [seed, setSeed] = useState(null);
   const [polyOutcome, setPolyOutcome] = useState(null);
@@ -1023,11 +1038,15 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
   }, []);
 
   useEffect(() => {
-    if (open) {
+    if (open || embedded) {
       const pending = peekKalshiVsPolymarketDuplicateRerun();
       const preferred = filterPlaceTradeJoins(pending?.preferredJoinIds);
       if (preferred.length) setJoinIds(new Set(preferred));
-      applyRelatedExploreSeed();
+      if (initialMarket) {
+        queueMicrotask(() => pickExploreMarketRef.current?.(initialMarket));
+      } else {
+        applyRelatedExploreSeed();
+      }
       return undefined;
     }
     // Cancel without Place — drop armed Function-sheet handoff (Place take()s first).
@@ -1035,7 +1054,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     clearRelatedExploreSeed();
     reset();
     return undefined;
-  }, [open, reset, applyRelatedExploreSeed]);
+  }, [open, embedded, initialMarket, reset, applyRelatedExploreSeed]);
 
   // Related click while dialog already open — re-apply without requiring remount.
   useEffect(() => {
@@ -1337,7 +1356,29 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
 
   const placeOnDashboard = useCallback(
     (joinOverride = null) => {
-      if (!canvas?.revealRunSheets || !seed || !selectedMatch || !sourceVenue) return;
+      if (!seed || !selectedMatch || !sourceVenue) return;
+      if (typeof onPlace === "function") {
+        const joins =
+          joinOverride instanceof Set
+            ? joinOverride
+            : Array.isArray(joinOverride)
+              ? new Set(joinOverride)
+              : joinIds;
+        if (!joins.size) return;
+        setJoinIds(joins);
+        setPlacing(true);
+        Promise.resolve(
+          onPlace({
+            sourceVenue,
+            seed,
+            match: selectedMatch,
+            joinIds: [...joins],
+            polyOutcome,
+          }),
+        ).finally(() => setPlacing(false));
+        return;
+      }
+      if (!canvas?.revealRunSheets) return;
       const joins =
         joinOverride instanceof Set
           ? joinOverride
@@ -1372,7 +1413,7 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
         setPlacing(false);
       });
     },
-    [canvas, ctx, joinIds, onOpenChange, polyOutcome, seed, selectedMatch, sourceVenue],
+    [canvas, ctx, joinIds, onOpenChange, onPlace, polyOutcome, seed, selectedMatch, sourceVenue],
   );
 
   const onPrimary = () => {
@@ -1410,73 +1451,23 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
     });
   };
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          event.currentTarget?.focus?.();
-        }}
-        onPointerDownOutside={(event) => {
-          // Realtime leave overlay (z-700) sits above this dialog. Clicks on
-          // "Keep running" / "Stop pulls" must not dismiss Place / Rerun.
-          // Cursor/Grok Design Mode selection chrome is also outside DialogContent
-          // and must not close the modal mid-select — only the backdrop may.
-          if (
-            shouldIgnoreDialogOutsideDismiss(event, {
-              alsoIgnore: () =>
-                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
-            })
-          ) {
-            event.preventDefault();
-          }
-        }}
-        onFocusOutside={(event) => {
-          if (
-            shouldIgnoreDialogOutsideDismiss(event, {
-              alsoIgnore: () =>
-                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
-            })
-          ) {
-            event.preventDefault();
-          }
-        }}
-        onInteractOutside={(event) => {
-          if (
-            shouldIgnoreDialogOutsideDismiss(event, {
-              alsoIgnore: () =>
-                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
-            })
-          ) {
-            event.preventDefault();
-          }
-        }}
-        onEscapeKeyDown={(event) => {
-          // Design Mode uses Escape to clear selection / notes before exit.
-          if (shouldIgnoreDialogEscapeDismiss()) {
-            event.preventDefault();
-          }
-        }}
-        overlayClassName="z-[560] bg-black/40"
-        className={cn(
-          // Keep base DialogContent `fixed` (do not pass `relative` — twMerge would drop it).
-          // 8rem vertical inset + slight top bias so the sheet clears the viewport bottom.
-          "z-[560] flex h-[min(800px,calc(100dvh-8rem))] max-h-[calc(100dvh-8rem)] w-[min(1180px,calc(100vw-1.5rem))] max-w-none flex-col gap-0 overflow-hidden border-border/70 p-0 shadow-xl top-[47%] sm:rounded-2xl",
-        )}
-      >
+  const TitleTag = embedded ? "h2" : DialogTitle;
+  const DescriptionTag = embedded ? "p" : DialogDescription;
+  const body = (
+    <>
         <StepProgress step={step} />
         <div className="flex items-start gap-3 border-b border-border/70 px-5 py-3.5 pr-12">
           <div className="min-w-0 flex-1 space-y-1">
-            <DialogTitle className="text-[15px] font-semibold tracking-tight text-foreground">
+            <TitleTag className="text-[15px] font-semibold tracking-tight text-foreground">
               Kalshi vs Polymarket
-            </DialogTitle>
-            <DialogDescription className="text-[12px] leading-snug text-muted-foreground">
+            </TitleTag>
+            <DescriptionTag className="text-[12px] leading-snug text-muted-foreground">
               {step === "match"
                 ? `Compare your market to the available partner markets on ${
                     sourceVenue === "kalshi" ? "Polymarket" : "Kalshi"
                   }.`
                 : "Search anything like Polymarket or Kalshi market, series, event, ticker, or use our Markets Explore to find a market."}
-            </DialogDescription>
+            </DescriptionTag>
           </div>
         </div>
 
@@ -1562,7 +1553,81 @@ export function KalshiVsPolymarketFastTrackDialog({ open, onOpenChange }) {
             </button>
           </div>
         </div>
+    </>
+  );
+  const panel = (
+      <div
+        data-compare-fast-track=""
+        data-compare-step={step}
+        className={
+          embedded
+            ? "relative flex h-[min(800px,calc(100dvh-8rem))] min-h-[32rem] w-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-background shadow-sm"
+            : undefined
+        }
+      >
+      {embedded ? body : (
+      <DialogContent
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          event.currentTarget?.focus?.();
+        }}
+        onPointerDownOutside={(event) => {
+          // Realtime leave overlay (z-700) sits above this dialog. Clicks on
+          // "Keep running" / "Stop pulls" must not dismiss Place / Rerun.
+          // Cursor/Grok Design Mode selection chrome is also outside DialogContent
+          // and must not close the modal mid-select — only the backdrop may.
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onFocusOutside={(event) => {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onInteractOutside={(event) => {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onEscapeKeyDown={(event) => {
+          // Design Mode uses Escape to clear selection / notes before exit.
+          if (shouldIgnoreDialogEscapeDismiss()) {
+            event.preventDefault();
+          }
+        }}
+        overlayClassName="z-[560] bg-black/40"
+        className={cn(
+          // Keep base DialogContent `fixed` (do not pass `relative` — twMerge would drop it).
+          // 8rem vertical inset + slight top bias so the sheet clears the viewport bottom.
+          "z-[560] flex h-[min(800px,calc(100dvh-8rem))] max-h-[calc(100dvh-8rem)] w-[min(1180px,calc(100vw-1.5rem))] max-w-none flex-col gap-0 overflow-hidden border-border/70 p-0 shadow-xl top-[47%] sm:rounded-2xl",
+        )}
+      >
+        {body}
       </DialogContent>
+      )}
+      </div>
+  );
+
+  if (embedded) return panel;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {panel}
     </Dialog>
   );
 }
