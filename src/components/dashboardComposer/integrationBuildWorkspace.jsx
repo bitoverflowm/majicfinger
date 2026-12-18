@@ -60,6 +60,7 @@ import {
   loadBuildPreview,
   loadBuildUniverseCount,
   KALSHI_LIVE_MARKET_JOINS,
+  buildKalshiLiveMarketPreview,
   loadKalshiLiveDirect,
   loadKalshiLiveMarketByTicker,
   loadKalshiLiveMarketJoin,
@@ -113,6 +114,7 @@ import { PolymarketLiveBuildSearch } from "@/components/dashboardComposer/polyma
 import { RelatedMarketStatsPane } from "@/components/dashboardComposer/relatedMarketStatsPane";
 import { buildRelatedMarketSummarySheet } from "@/components/dashboardComposer/relatedMarketSummarySheet";
 import {
+  armRelatedConnectSeed,
   peekRelatedConnectSeed,
   takeRelatedConnectSeed,
 } from "@/lib/relatedMarkets/pendingRelatedConnectSeed";
@@ -3272,6 +3274,31 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       tableId === "candlesticks" ||
       tableId === "trades" ||
       tableId === "orderbook";
+    // Social Signals Kalshi Explore Market: skip the broad markets discovery preview.
+    // The exact ticker comes from /markets/get via addLivePick; ordinary browsing is unchanged.
+    const exactPlaceTicker =
+      placeDashboard &&
+      relatedSeed?.placeDashboard === true &&
+      relatedSeed.integrationId === integrationId &&
+      integrationId === "kalshiLive" &&
+      tableId === "markets" &&
+      relatedSeed.pick?.kind === "market" &&
+      String(relatedSeed.pick?.ticker || "").trim();
+    if (exactPlaceTicker) {
+      const preview = buildKalshiLiveMarketPreview(null);
+      setProgress(100);
+      baseRowsRef.current = [];
+      setPull(preview);
+      setRevealKey((key) => key + 1);
+      setHidden(new Set(preview.columns.filter((column) => column.defaultOn === false).map((column) => column.id)));
+      setFilterColumn(preview.columns[0]?.id || "");
+      window.clearInterval(timer);
+      setLoading(false);
+      return () => {
+        cancel = true;
+        window.clearInterval(timer);
+      };
+    }
     loadBuildPreview(
       integrationId,
       tableId,
@@ -3322,7 +3349,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       cancel = true;
       window.clearInterval(timer);
     };
-  }, [integrationId, tableId]);
+  }, [integrationId, tableId, placeDashboard]);
 
   useEffect(() => {
     if (!polymarketLive) return undefined;
@@ -4136,6 +4163,21 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       );
     }
   }, [integrationId, tableId, source?.defaultTable, livePicks.length]);
+
+  // Place-dashboard path: once /markets/get returns, swap the empty column skeleton
+  // for the normal Kalshi Markets columns plus that one normalized row.
+  useEffect(() => {
+    if (!placeDashboard || !liveMarketSearch) return;
+    const pick = livePicks.find(
+      (item) => item && item.kind === "market" && String(item.ticker || "").trim(),
+    );
+    if (!pick || pick.status !== "ready" || !pick.rows?.length) return;
+    const preview = buildKalshiLiveMarketPreview(pick.rows[0]);
+    baseRowsRef.current = preview.rows;
+    setPull(preview);
+    setLoading(false);
+    setError("");
+  }, [placeDashboard, liveMarketSearch, livePicks]);
 
   function addDirectPick(pick) {
     const forecastPick = tableId === "event_forecast" && (pick?.kind === "event" || pick?.kind === "series");
@@ -10784,6 +10826,32 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
 
   onSaveAndRunRef.current = onSaveAndRun;
 
+  function retryPlaceDashboard() {
+    const seed = peekRelatedConnectSeed();
+    const pick =
+      livePicks.find((item) => item && item.kind === "market" && String(item.ticker || "").trim()) ||
+      (seed?.placeDashboard && seed.integrationId === integrationId ? seed.pick : null);
+    if (!pick?.ticker && !pick?.id) return;
+    placeDashboardRunRef.current = false;
+    setPlaceDashboardFailed(false);
+    setPlaceDashboard(true);
+    setStep("query");
+    setLockedQuery(null);
+    setError("");
+    liveFetchRef.current.delete(pick.id);
+    armRelatedConnectSeed({
+      integrationId: "kalshiLive",
+      pick,
+      relatedFlow: false,
+      placeDashboard: true,
+    });
+    const preview = buildKalshiLiveMarketPreview(null);
+    baseRowsRef.current = [];
+    setPull(preview);
+    // Empty picks so the seed effect re-applies addLivePick for /markets/get.
+    setLivePicks([]);
+  }
+
   useEffect(() => {
     if (!placeDashboard || placeDashboardFailed || placeDashboardRunRef.current) return undefined;
     if (!liveMarketSearch) return undefined;
@@ -10792,20 +10860,14 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       setPlaceDashboardFailed(true);
       return undefined;
     }
-    if (!pick || pick.status === "loading" || !liveJoinMarkets.length) return undefined;
+    // Readiness is the selected ticker from /markets/get — not trades, order book, or candles.
+    if (!pick || pick.status === "loading" || !pick.rows?.length) return undefined;
+    if (!canProceed) return undefined;
     if (step === "query") {
-      if (!canProceed) return undefined;
       onNext();
       return undefined;
     }
     if (step !== "enrich") return undefined;
-    const joins = ["trades", "orderbook", "candlesticks"];
-    if (!enrichPicks.has("join") || joins.some((id) => !liveJoinIds.has(id))) {
-      setEnrichPicks(new Set(["join"]));
-      setLiveJoinIds(new Set(joins));
-      return undefined;
-    }
-    if (!liveJoinReady) return undefined;
     placeDashboardRunRef.current = true;
     void onSaveAndRunRef.current?.();
     return undefined;
@@ -10814,13 +10876,25 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     placeDashboardFailed,
     liveMarketSearch,
     livePicks,
-    liveJoinMarkets,
     step,
     canProceed,
-    enrichPicks,
-    liveJoinIds,
-    liveJoinReady,
   ]);
+
+  if (placeDashboard && placeDashboardFailed) {
+    const failedPick = livePicks.find((item) => item?.status === "error");
+    const message = failedPick?.error || "Could not open that market.";
+    return (
+      <div
+        className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-background px-6 text-center"
+        data-present-kalshi-opening-failed=""
+      >
+        <p className="max-w-sm text-[14px] text-muted-foreground">{message}</p>
+        <Button type="button" onClick={retryPlaceDashboard} data-present-kalshi-retry="">
+          Retry
+        </Button>
+      </div>
+    );
+  }
 
   if (placeDashboard && !placeDashboardFailed) {
     return (

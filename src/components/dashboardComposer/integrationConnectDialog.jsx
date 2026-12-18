@@ -714,7 +714,14 @@ function IntegrationConnectFlow({
   const sidebarTerminalIds = null;
 
   useEffect(() => {
-    prefetchIntegrationPreviews();
+    // Social Signals Explore Market boots straight into the Kalshi Live build with an
+    // exact ticker. Skip the Connect picker preview prefetch so that path does not
+    // hit the broad featured / historical discovery lists.
+    const placeDashboardBoot =
+      presentSurface &&
+      peekRelatedConnectSeed()?.placeDashboard === true &&
+      peekRelatedConnectSeed()?.integrationId === "kalshiLive";
+    if (!placeDashboardBoot) prefetchIntegrationPreviews();
     return whenIdle(() => {
       loadBuildWorkspace().catch(() => {});
       loadTradeHistoryRecipe().catch(() => {});

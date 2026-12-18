@@ -381,6 +381,7 @@ export function RelatedMarketCard({
       )}
       data-related-market-card=""
       data-venue={market.venue}
+      data-ticker={market.ticker || market.conditionId || undefined}
     >
       <MarketImageArea market={market} compact={compact} />
       <CardHeader className="gap-0.5 p-3 pb-1.5">
