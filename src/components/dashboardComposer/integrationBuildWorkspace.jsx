@@ -2715,13 +2715,12 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   const [step, setStep] = useState("query");
   /** Related panel click: skip Connect search; stats → joins → Same/New tab. */
   const [relatedMarketFlow, setRelatedMarketFlow] = useState(false);
-  /** Social Signals Explore Market: place the Kalshi Live search dashboard without the enhancement step. */
+  /** Social Signals Explore Market: open Kalshi Live Markets with the exact ticker seeded (no auto-place). */
   const [placeDashboard, setPlaceDashboard] = useState(() => {
     const seed = peekRelatedConnectSeed();
     return seed?.placeDashboard === true && seed.integrationId === integrationId;
   });
   const [placeDashboardFailed, setPlaceDashboardFailed] = useState(false);
-  const placeDashboardRunRef = useRef(false);
   const onSaveAndRunRef = useRef(null);
   const [lockedQuery, setLockedQuery] = useState(null);
   const [justSaved, setJustSaved] = useState(false);
@@ -10832,7 +10831,6 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       livePicks.find((item) => item && item.kind === "market" && String(item.ticker || "").trim()) ||
       (seed?.placeDashboard && seed.integrationId === integrationId ? seed.pick : null);
     if (!pick?.ticker && !pick?.id) return;
-    placeDashboardRunRef.current = false;
     setPlaceDashboardFailed(false);
     setPlaceDashboard(true);
     setStep("query");
@@ -10852,33 +10850,18 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     setLivePicks([]);
   }
 
+  // Exact-ticker Explore Market: surface a retryable error if /markets/get fails.
+  // Success stays on the Markets query step so the user can add attributes or markets.
   useEffect(() => {
-    if (!placeDashboard || placeDashboardFailed || placeDashboardRunRef.current) return undefined;
-    if (!liveMarketSearch) return undefined;
+    if (!placeDashboard || !liveMarketSearch) return undefined;
     const pick = livePicks.find((item) => item && (item.kind === "market" || item.ticker));
     if (pick?.status === "error") {
       setPlaceDashboardFailed(true);
       return undefined;
     }
-    // Readiness is the selected ticker from /markets/get — not trades, order book, or candles.
-    if (!pick || pick.status === "loading" || !pick.rows?.length) return undefined;
-    if (!canProceed) return undefined;
-    if (step === "query") {
-      onNext();
-      return undefined;
-    }
-    if (step !== "enrich") return undefined;
-    placeDashboardRunRef.current = true;
-    void onSaveAndRunRef.current?.();
+    if (pick?.status === "ready" && pick.rows?.length) setPlaceDashboardFailed(false);
     return undefined;
-  }, [
-    placeDashboard,
-    placeDashboardFailed,
-    liveMarketSearch,
-    livePicks,
-    step,
-    canProceed,
-  ]);
+  }, [placeDashboard, liveMarketSearch, livePicks]);
 
   if (placeDashboard && placeDashboardFailed) {
     const failedPick = livePicks.find((item) => item?.status === "error");
@@ -10892,17 +10875,6 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         <Button type="button" onClick={retryPlaceDashboard} data-present-kalshi-retry="">
           Retry
         </Button>
-      </div>
-    );
-  }
-
-  if (placeDashboard && !placeDashboardFailed) {
-    return (
-      <div
-        className="relative flex min-h-0 flex-1 items-center justify-center bg-background"
-        data-present-kalshi-opening=""
-      >
-        <SpectrumLoadingState label="Opening market" />
       </div>
     );
   }
@@ -11660,7 +11632,20 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
           </div>
 
           {liveMarketSearch ? (
-            <KalshiLiveMarketPicker picks={livePicks} onAdd={addLivePick} onRemove={removeLivePick} />
+            <div
+              data-present-kalshi-markets-step=""
+              data-present-kalshi-seeded-ticker={
+                placeDashboard
+                  ? String(
+                      livePicks.find((item) => item?.kind === "market")?.ticker ||
+                        peekRelatedConnectSeed()?.pick?.ticker ||
+                        "",
+                    ).trim() || undefined
+                  : undefined
+              }
+            >
+              <KalshiLiveMarketPicker picks={livePicks} onAdd={addLivePick} onRemove={removeLivePick} />
+            </div>
           ) : null}
           {liveDirect && !centerSearch ? (
             <KalshiLiveDirectQuery

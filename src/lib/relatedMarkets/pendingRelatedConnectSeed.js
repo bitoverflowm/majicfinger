@@ -2,8 +2,9 @@
  * Related panel → single-venue Integration Connect build handoff.
  * Arms a live pick; IntegrationBuildWorkspace claims it on the markets table.
  * `relatedFlow` skips Connect search and lands on MatchStep-style stats.
- * `placeDashboard` opens the Kalshi Live market dashboard that search places
- * after Save and run, without the enhancement step.
+ * `placeDashboard` opens Kalshi Live on the Markets step with the explored
+ * ticker already selected and its `/markets/get` row in the preview. The user
+ * stays in the pipeline to add attributes or markets, then Next through joins.
  *
  * `pending` is the one-shot handoff. `active` survives `take` / React Strict Mode
  * effect re-runs so the table-load wipe (`setLivePicks([])`) can re-apply the

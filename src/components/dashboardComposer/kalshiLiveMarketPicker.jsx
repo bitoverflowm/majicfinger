@@ -1051,10 +1051,14 @@ function PickDetails({ pick }) {
 
 function PickChip({ pick, onRemove }) {
   const label = tagLabel(pick);
+  const ticker = String(pick?.ticker || "").trim();
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
+          data-kalshi-pick-chip=""
+          data-kalshi-pick-ticker={ticker || undefined}
+          data-kalshi-pick-status={pick.status || undefined}
           className={cn(
             "inline-flex max-w-full items-center gap-0.5 rounded-full border py-px pl-1.5 pr-0.5 text-[10px] font-medium leading-4",
             pick.status === "error"
