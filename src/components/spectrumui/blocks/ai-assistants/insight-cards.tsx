@@ -115,7 +115,7 @@ export function InsightCards({ insights, variant = "Grid", className, compact = 
                     <span
                       key={index}
                       className={cn(
-                        "w-[3px] origin-bottom rounded-sm transition-[height] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] motion-safe:animate-[su-grow_400ms_cubic-bezier(0.23,1,0.32,1)_both]",
+                        "w-[3px] origin-bottom rounded-sm transition-[height] duration-500 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] motion-safe:animate-[su-grow_400ms_cubic-bezier(0.23,1,0.32,1)_both]",
                         index === insight.spark!.length - 1
                           ? "bg-neutral-900 dark:bg-neutral-100"
                           : "bg-black/[0.12] dark:bg-white/[0.16]",
