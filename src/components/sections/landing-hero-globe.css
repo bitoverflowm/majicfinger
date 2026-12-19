@@ -1,0 +1,435 @@
+.hero-globe {
+  --hero-globe-dot: #6a7194;
+  --hero-globe-weather: #9ec9e6;
+  --hero-globe-quake: #c4b6e4;
+  --hero-globe-fire: #d7a15a;
+  --hero-globe-flight: #7eb8b0;
+  --hero-globe-activity: #8f97c4;
+  --hero-globe-conflict: #e63946;
+  --hero-globe-wash: #eceef4;
+  color: var(--hero-globe-dot);
+}
+
+.dark .hero-globe {
+  --hero-globe-dot: #9aa3c8;
+  --hero-globe-weather: #b7d7ee;
+  --hero-globe-quake: #d2c6ee;
+  --hero-globe-fire: #e0b06a;
+  --hero-globe-flight: #8fc9c0;
+  --hero-globe-activity: #a7aed4;
+  --hero-globe-wash: #14161c;
+}
+
+.hero-globe-wash {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 46%, color-mix(in oklab, var(--hero-globe-wash) 70%, #2a2422) 0%, var(--hero-globe-wash) 62%, var(--background) 100%);
+}
+
+.dark .hero-globe-wash {
+  background:
+    radial-gradient(ellipse at 18% 48%, #1b2030 0%, transparent 42%),
+    radial-gradient(ellipse at 84% 46%, #1a1c28 0%, transparent 40%),
+    radial-gradient(ellipse at 50% 46%, #1a1718 0%, #121418 58%, #0e1014 100%);
+}
+
+.hero-globe-stage {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 48%;
+  height: min(78%, 43.75vw);
+  min-height: 11.5rem;
+  transform: translateY(-50%);
+}
+
+.hero-globe-map {
+  position: absolute;
+  inset: 0;
+  background-color: currentColor;
+  -webkit-mask-image: url("/landing/hero-globe-dots.webp");
+  mask-image: url("/landing/hero-globe-dots.webp");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  opacity: 1;
+}
+
+.hero-globe-signal {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  opacity: 0.72;
+}
+
+.hero-globe-signal-teal {
+  left: 18%;
+  top: 42%;
+  background: #7eb8b0;
+  box-shadow: 0 0 16px 6px color-mix(in oklab, #7eb8b0 35%, transparent);
+}
+
+.hero-globe-signal-indigo {
+  left: 24%;
+  top: 68%;
+  width: 5px;
+  height: 5px;
+  background: #8f97c4;
+  box-shadow: 0 0 12px 4px color-mix(in oklab, #8f97c4 30%, transparent);
+}
+
+.hero-globe-signal-crimson {
+  right: 16%;
+  top: 46%;
+  background: #e63946;
+  box-shadow: 0 0 18px 7px color-mix(in oklab, #e63946 32%, transparent);
+}
+
+.hero-globe-center {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 46% 62% at 50% 46%,
+    var(--background) 0%,
+    color-mix(in oklab, var(--background) 78%, transparent) 46%,
+    transparent 74%
+  );
+}
+
+.hero-globe-fade-top,
+.hero-globe-fade-bottom {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+}
+
+.hero-globe-fade-top {
+  top: 0;
+  height: 4.5rem;
+  background: linear-gradient(to bottom, var(--background), transparent);
+}
+
+.hero-globe-fade-bottom {
+  bottom: 0;
+  height: 6rem;
+  background: linear-gradient(to top, var(--background), transparent);
+}
+
+.hero-globe-events {
+  position: absolute;
+  inset: 0;
+}
+
+.hero-globe-event {
+  position: absolute;
+  opacity: 0;
+  transition: opacity 1.1s ease;
+}
+
+.hero-globe-events.is-live .hero-globe-event.is-active {
+  opacity: 1;
+}
+
+.hero-globe-events.is-live .hero-globe-event.is-outgoing {
+  opacity: 0.26;
+}
+
+.hero-globe-events.is-paused .hero-globe-event,
+.hero-globe-events.is-paused .hero-globe-event * {
+  animation-play-state: paused !important;
+}
+
+.hero-globe-weather {
+  left: 4%;
+  top: 28%;
+  width: min(20vw, 210px);
+  height: min(14vw, 108px);
+}
+
+.hero-globe-weather path {
+  fill: none;
+  stroke: var(--hero-globe-weather);
+  stroke-width: 11;
+  stroke-linecap: round;
+  opacity: 0.4;
+}
+
+.hero-globe-events.is-live .hero-globe-weather.is-active path,
+.hero-globe-events.is-live .hero-globe-weather.is-outgoing path {
+  animation: hero-globe-weather 6.2s ease-in-out both;
+}
+
+.hero-globe-quake {
+  right: 7%;
+  top: 34%;
+  width: 84px;
+  height: 84px;
+}
+
+.hero-globe-quake span {
+  position: absolute;
+  inset: 30px;
+  border: 1.5px solid var(--hero-globe-quake);
+  border-radius: 999px;
+  opacity: 0;
+}
+
+.hero-globe-events.is-live .hero-globe-quake.is-active span,
+.hero-globe-events.is-live .hero-globe-quake.is-outgoing span {
+  animation: hero-globe-quake 2.4s ease-out infinite;
+}
+
+.hero-globe-events.is-live .hero-globe-quake.is-active span:nth-child(2),
+.hero-globe-events.is-live .hero-globe-quake.is-outgoing span:nth-child(2) {
+  animation-delay: 0.7s;
+}
+
+.hero-globe-fire {
+  right: 8%;
+  bottom: 12%;
+  width: 54px;
+  height: 42px;
+}
+
+.hero-globe-fire i,
+.hero-globe-activity i {
+  position: absolute;
+  display: block;
+}
+
+.hero-globe-fire i {
+  width: 6px;
+  height: 6px;
+  background: var(--hero-globe-fire);
+  box-shadow: 0 0 7px 1px color-mix(in oklab, var(--hero-globe-fire) 40%, transparent);
+  opacity: 0.2;
+}
+
+.hero-globe-events.is-live .hero-globe-fire.is-active i,
+.hero-globe-events.is-live .hero-globe-fire.is-outgoing i {
+  animation: hero-globe-fire 2.8s ease-in-out infinite;
+}
+
+.hero-globe-flight {
+  right: 4%;
+  top: 16%;
+  width: min(22vw, 230px);
+  height: 104px;
+}
+
+.hero-globe-flight path {
+  fill: none;
+  stroke: var(--hero-globe-flight);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 5;
+  opacity: 0.55;
+}
+
+.hero-globe-flight-dot {
+  fill: var(--hero-globe-flight);
+  offset-path: path("M8 78 C 70 16, 156 16, 228 64");
+  offset-distance: 0%;
+}
+
+.hero-globe-events.is-live .hero-globe-flight.is-active .hero-globe-flight-dot,
+.hero-globe-events.is-live .hero-globe-flight.is-outgoing .hero-globe-flight-dot {
+  animation: hero-globe-flight 6s linear both;
+}
+
+.hero-globe-activity {
+  left: 5%;
+  top: 58%;
+  width: 72px;
+  height: 56px;
+}
+
+.hero-globe-activity i {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--hero-globe-activity);
+  box-shadow: 0 0 8px 2px color-mix(in oklab, var(--hero-globe-activity) 35%, transparent);
+  opacity: 0.22;
+}
+
+.hero-globe-events.is-live .hero-globe-activity.is-active i,
+.hero-globe-events.is-live .hero-globe-activity.is-outgoing i {
+  animation: hero-globe-activity 1.8s ease-in-out infinite;
+}
+
+.hero-globe-conflict {
+  right: 9%;
+  bottom: 28%;
+  width: 128px;
+  height: 92px;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--hero-globe-conflict) 38%, transparent) 0%,
+    transparent 72%
+  );
+}
+
+.hero-globe-events.is-live .hero-globe-conflict.is-active,
+.hero-globe-events.is-live .hero-globe-conflict.is-outgoing {
+  animation: hero-globe-conflict 5.6s ease-in-out both;
+}
+
+@keyframes hero-globe-weather {
+  0% {
+    opacity: 0.14;
+    transform: translateX(-8px);
+  }
+  35% {
+    opacity: 0.46;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0.16;
+    transform: translateX(10px);
+  }
+}
+
+@keyframes hero-globe-quake {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes hero-globe-fire {
+  0%,
+  100% {
+    opacity: 0.14;
+    transform: scale(0.85);
+  }
+  45% {
+    opacity: 0.88;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes hero-globe-flight {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  88% {
+    opacity: 0.95;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes hero-globe-activity {
+  0%,
+  100% {
+    opacity: 0.16;
+  }
+  40% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes hero-globe-conflict {
+  0% {
+    opacity: 0.18;
+  }
+  40% {
+    opacity: 0.62;
+  }
+  100% {
+    opacity: 0.22;
+  }
+}
+
+@media (max-width: 639px) {
+  .hero-globe-stage {
+    top: 40%;
+    height: 15.75rem;
+    min-height: 15.75rem;
+  }
+
+  .hero-globe-center {
+    background: radial-gradient(
+      ellipse 78% 48% at 50% 40%,
+      var(--background) 0%,
+      color-mix(in oklab, var(--background) 72%, transparent) 52%,
+      transparent 82%
+    );
+  }
+
+  .hero-globe-event.is-outgoing {
+    display: none;
+  }
+
+  .hero-globe-event {
+    display: none;
+  }
+
+  .hero-globe-events[data-mobile-event="weather"] .hero-globe-weather,
+  .hero-globe-events[data-mobile-event="quake"] .hero-globe-quake,
+  .hero-globe-events[data-mobile-event="fire"] .hero-globe-fire,
+  .hero-globe-events[data-mobile-event="flight"] .hero-globe-flight,
+  .hero-globe-events[data-mobile-event="activity"] .hero-globe-activity,
+  .hero-globe-events[data-mobile-event="conflict"] .hero-globe-conflict {
+    display: block;
+  }
+
+  .hero-globe-weather,
+  .hero-globe-activity,
+  .hero-globe-quake,
+  .hero-globe-flight,
+  .hero-globe-fire,
+  .hero-globe-conflict {
+    top: -2.7rem;
+    bottom: auto;
+  }
+
+  .hero-globe-weather,
+  .hero-globe-activity {
+    left: 2%;
+  }
+
+  .hero-globe-weather {
+    width: 6.6rem;
+    height: 3.2rem;
+  }
+
+  .hero-globe-quake,
+  .hero-globe-flight,
+  .hero-globe-fire,
+  .hero-globe-conflict {
+    right: 2%;
+    left: auto;
+  }
+
+  .hero-globe-flight {
+    width: 7.4rem;
+    height: 3.4rem;
+  }
+
+  .hero-globe-signal-indigo {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-globe-events {
+    display: none;
+  }
+}

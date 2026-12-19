@@ -5,7 +5,7 @@ import { NewsletterInline } from "@/components/newsletter/newsletter-signup";
 import { LandingDemoScrollManager } from "./landing-demo-scroll";
 import { DemoScrollLink } from "./demo-scroll-link";
 import { HomepageExploreTabs } from "./homepage-explore-tabs";
-import { LandingHeroDither } from "./landing-hero-dither";
+import { LandingHeroGlobe } from "./landing-hero-globe";
 import { scrollToPricingSection } from "@/lib/scrollToPricing";
 
 export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
@@ -17,7 +17,7 @@ export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
         Desktop keeps the original tall hero padding.
       */}
       <div className="relative isolate overflow-visible">
-        <LandingHeroDither />
+        <LandingHeroGlobe />
         <div className="relative z-10 mx-auto flex w-full max-w-[min(100%,48rem)] flex-col items-center px-6 py-[4.5rem] text-center sm:px-8 sm:py-20 lg:py-[150px]">
           <h1 className="text-balance text-[1.75rem] font-semibold leading-tight tracking-tight text-foreground sm:text-5xl sm:leading-none md:text-6xl">
             The Ultimate Intelligence Terminal for Predicting the Future
