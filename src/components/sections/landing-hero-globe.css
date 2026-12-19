@@ -36,12 +36,11 @@
 
 .hero-globe-stage {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 48%;
-  height: min(78%, 43.75vw);
-  min-height: 11.5rem;
-  transform: translateY(-50%);
+  left: 50%;
+  top: 47%;
+  width: min(108vw, 98rem);
+  aspect-ratio: 16 / 9;
+  transform: translate(-50%, -50%);
 }
 
 .hero-globe-map {
@@ -54,50 +53,19 @@
   mask-repeat: no-repeat;
   -webkit-mask-position: center;
   mask-position: center;
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
+  -webkit-mask-size: contain;
+  mask-size: contain;
   opacity: 1;
-}
-
-.hero-globe-signal {
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  opacity: 0.72;
-}
-
-.hero-globe-signal-teal {
-  left: 18%;
-  top: 42%;
-  background: #7eb8b0;
-  box-shadow: 0 0 16px 6px color-mix(in oklab, #7eb8b0 35%, transparent);
-}
-
-.hero-globe-signal-indigo {
-  left: 24%;
-  top: 68%;
-  width: 5px;
-  height: 5px;
-  background: #8f97c4;
-  box-shadow: 0 0 12px 4px color-mix(in oklab, #8f97c4 30%, transparent);
-}
-
-.hero-globe-signal-crimson {
-  right: 16%;
-  top: 46%;
-  background: #e63946;
-  box-shadow: 0 0 18px 7px color-mix(in oklab, #e63946 32%, transparent);
 }
 
 .hero-globe-center {
   position: absolute;
   inset: 0;
   background: radial-gradient(
-    ellipse 46% 62% at 50% 46%,
+    ellipse 38% 58% at 50% 46%,
     var(--background) 0%,
-    color-mix(in oklab, var(--background) 78%, transparent) 46%,
-    transparent 74%
+    color-mix(in oklab, var(--background) 82%, transparent) 52%,
+    transparent 78%
   );
 }
 
@@ -145,10 +113,10 @@
 }
 
 .hero-globe-weather {
-  left: 4%;
-  top: 28%;
-  width: min(20vw, 210px);
-  height: min(14vw, 108px);
+  left: 7%;
+  top: 26%;
+  width: min(16vw, 180px);
+  height: min(12vw, 96px);
 }
 
 .hero-globe-weather path {
@@ -165,7 +133,7 @@
 }
 
 .hero-globe-quake {
-  right: 7%;
+  right: 8%;
   top: 34%;
   width: 84px;
   height: 84px;
@@ -190,8 +158,8 @@
 }
 
 .hero-globe-fire {
-  right: 8%;
-  bottom: 12%;
+  right: 11%;
+  bottom: 16%;
   width: 54px;
   height: 42px;
 }
@@ -216,10 +184,10 @@
 }
 
 .hero-globe-flight {
-  right: 4%;
-  top: 16%;
-  width: min(22vw, 230px);
-  height: 104px;
+  right: 6%;
+  top: 18%;
+  width: min(16vw, 190px);
+  height: 92px;
 }
 
 .hero-globe-flight path {
@@ -242,8 +210,8 @@
 }
 
 .hero-globe-activity {
-  left: 5%;
-  top: 58%;
+  left: 10%;
+  top: 62%;
   width: 72px;
   height: 56px;
 }
@@ -263,8 +231,8 @@
 }
 
 .hero-globe-conflict {
-  right: 9%;
-  bottom: 28%;
+  right: 12%;
+  top: 42%;
   width: 128px;
   height: 92px;
   border-radius: 999px;
@@ -359,9 +327,9 @@
 
 @media (max-width: 639px) {
   .hero-globe-stage {
-    top: 40%;
-    height: 15.75rem;
-    min-height: 15.75rem;
+    top: 42%;
+    width: 148vw;
+    aspect-ratio: 16 / 9;
   }
 
   .hero-globe-center {
@@ -423,9 +391,6 @@
     height: 3.4rem;
   }
 
-  .hero-globe-signal-indigo {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

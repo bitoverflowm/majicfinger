@@ -4,9 +4,9 @@ import { LandingHeroGlobeEvents } from "./landing-hero-globe-events";
 import "./landing-hero-globe.css";
 
 /**
- * Still dotted world map behind the landing headline. The map is a local mask
- * and paints with the hero. Event motion starts after first paint and stays
- * at the edges, away from the copy.
+ * Still dotted globe behind the landing headline. Left and right hemispheres
+ * paint with the hero. Event motion starts after first paint and stays on the
+ * limbs, away from the copy.
  */
 export function LandingHeroGlobe() {
   return (
@@ -18,9 +18,6 @@ export function LandingHeroGlobe() {
       <div className="hero-globe-wash" />
       <div className="hero-globe-stage">
         <div className="hero-globe-map" />
-        <span className="hero-globe-signal hero-globe-signal-teal" />
-        <span className="hero-globe-signal hero-globe-signal-indigo" />
-        <span className="hero-globe-signal hero-globe-signal-crimson" />
         <LandingHeroGlobeEvents />
       </div>
       <div className="hero-globe-center" />
