@@ -285,20 +285,21 @@ export function LandingHeroEvents() {
           <stop offset="0%" stopColor="#c5cad6" stopOpacity="0.72" />
           <stop offset="100%" stopColor="#8d93a3" stopOpacity="0" />
         </linearGradient>
-        <radialGradient id="hero-drought-wash" cx="50%" cy="50%" r="50%">
-          <stop className="drought-stop-a" offset="0%" stopColor="#c4a56e" stopOpacity="0.14" />
-          <stop className="drought-stop-b" offset="68%" stopColor="#a88852" stopOpacity="0.07" />
-          <stop offset="100%" stopColor="#8d7044" stopOpacity="0" />
+        <radialGradient id="hero-drought-wash" cx="50%" cy="48%" r="58%">
+          <stop className="drought-stop-a" offset="0%" stopColor="#c9a86e" stopOpacity="0.82" />
+          <stop className="drought-stop-b" offset="62%" stopColor="#a88852" stopOpacity="0.58" />
+          <stop offset="100%" stopColor="#8a6a3c" stopOpacity="0" />
         </radialGradient>
         <radialGradient id="hero-conflict-wash" cx="46%" cy="48%" r="62%">
           <stop offset="0%" stopColor="#d44854" stopOpacity="0.58" />
           <stop offset="62%" stopColor="#c43340" stopOpacity="0.34" />
           <stop offset="100%" stopColor="#b42834" stopOpacity="0" />
         </radialGradient>
-        <linearGradient id="hero-plume-wash" x1="0.5" y1="1" x2="0.55" y2="0">
-          <stop offset="0%" stopColor="#e0cbb4" stopOpacity="0.55" />
-          <stop offset="55%" stopColor="#c8b6a2" stopOpacity="0.24" />
-          <stop offset="100%" stopColor="#a89c90" stopOpacity="0" />
+        <linearGradient id="hero-plume-wash" x1="0.5" y1="1" x2="0.62" y2="0">
+          <stop offset="0%" stopColor="#fffaf3" stopOpacity="0.96" />
+          <stop offset="34%" stopColor="#f6eadb" stopOpacity="0.86" />
+          <stop offset="68%" stopColor="#e6d6c4" stopOpacity="0.48" />
+          <stop offset="100%" stopColor="#d4c4b2" stopOpacity="0" />
         </linearGradient>
         <mask id="hero-land-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1440" height="720">
           <image href="/landing/hero-land-mask.png" width="1440" height="720" />
@@ -345,24 +346,34 @@ export function LandingHeroEvents() {
       </g>
 
       <g className="hero-scene hero-scene-fire">
-        <g transform="translate(268 586)">
-          <g className="fire-core">
-            <polygon points="0,18 12,8 24,14 20,28 4,30" fill="#d4a05a" />
-            <polygon points="18,4 34,0 44,12 36,24 20,20" fill="#e0b06a" />
-            <polygon points="40,10 56,6 64,20 52,30 38,24" fill="#c9924c" />
-            <polygon points="8,28 24,24 32,40 14,46 2,36" fill="#c9924c" />
-            <polygon points="28,26 46,22 54,38 36,46 24,36" fill="#e0b06a" />
+        <g transform="translate(246 572)" shapeRendering="geometricPrecision">
+          <g className="fire-core" fill="none" stroke="#3a200c" strokeWidth="1.15" strokeLinejoin="miter" strokeMiterlimit="4">
+            <polygon points="6,22 38,-10 54,14 24,38 -4,30" fill="#f0b04e" />
+            <polygon points="46,-4 92,-22 74,16 40,12" fill="#ffc56a" />
+            <polygon points="82,0 128,-20 110,22 76,16" fill="#e09438" />
+            <polygon points="-10,40 28,24 16,72 -16,56" fill="#d88830" />
+            <polygon points="34,44 78,24 90,56 52,78 24,60" fill="#f2b656" />
+            <polygon points="86,34 124,16 134,46 100,62" fill="#e8a044" />
           </g>
-          <polygon className="fire-edge" points="52,8 66,4 70,18 56,22" fill="#b45a32" />
-          <path
-            className="fire-plume"
-            d="M26 8 C 30 -2, 24 -10, 33 -16 C 40 -20, 46 -14, 41 -6 C 37 0, 32 6, 26 8 Z"
-            fill="url(#hero-plume-wash)"
-          />
-          <circle className="fire-grain" cx="36" cy="-24" r="1.35" fill="#d8c8b4" />
-          <circle className="fire-grain" cx="44" cy="-28" r="1.05" fill="#cbbba8" />
-          <circle className="fire-grain" cx="32" cy="-30" r="0.9" fill="#bbae9e" />
-          <circle className="fire-grain" cx="40" cy="-34" r="0.75" fill="#aea294" />
+          <polygon className="fire-edge" points="112,6 146,-12 134,16 106,22" fill="#c44722" stroke="#7a2e14" strokeWidth="1" />
+          <g className="fire-plume">
+            <path
+              d="M10 10 C -2 -10, -4 -28, 8 -44 C 0 -58, 12 -72, 28 -76 C 22 -88, 44 -96, 62 -86 C 78 -94, 98 -80, 94 -66 C 110 -56, 116 -36, 104 -22 C 114 -8, 98 10, 76 12 C 50 16, 24 14, 10 10 Z"
+              fill="#101012"
+              opacity="0.72"
+              transform="translate(2 3)"
+            />
+            <path
+              d="M10 10 C -2 -10, -4 -28, 8 -44 C 0 -58, 12 -72, 28 -76 C 22 -88, 44 -96, 62 -86 C 78 -94, 98 -80, 94 -66 C 110 -56, 116 -36, 104 -22 C 114 -8, 98 10, 76 12 C 50 16, 24 14, 10 10 Z"
+              fill="url(#hero-plume-wash)"
+            />
+          </g>
+          <circle className="fire-grain" cx="44" cy="-82" r="2.15" fill="#fff6ea" />
+          <circle className="fire-grain" cx="68" cy="-88" r="1.75" fill="#f3e6d4" />
+          <circle className="fire-grain" cx="30" cy="-90" r="1.5" fill="#e8d8c4" />
+          <circle className="fire-grain" cx="54" cy="-96" r="1.35" fill="#dcccb8" />
+          <circle className="fire-grain" cx="78" cy="-92" r="1.15" fill="#d0c0ac" />
+          <circle className="fire-grain" cx="40" cy="-100" r="1.05" fill="#c4b4a0" />
         </g>
       </g>
 
@@ -377,19 +388,19 @@ export function LandingHeroEvents() {
         </g>
       </g>
 
-      <g className="hero-scene hero-scene-drought hero-scene-drought-wide" mask="url(#hero-land-mask)" transform="translate(8 -16)">
-        <ellipse className="drought-wash" cx="368" cy="512" rx="52" ry="34" fill="url(#hero-drought-wash)" />
-        <ellipse className="drought-wash" cx="424" cy="524" rx="48" ry="32" fill="url(#hero-drought-wash)" />
-        <ellipse className="drought-wash" cx="392" cy="548" rx="44" ry="28" fill="url(#hero-drought-wash)" />
-        <path className="drought-line" d="M338 498 C 352 492, 366 494, 378 500" />
-        <path className="drought-line" d="M396 494 C 412 490, 428 494, 442 502" />
-        <path className="drought-line" d="M332 516 C 348 510, 364 512, 376 518" />
-        <path className="drought-line" d="M392 514 C 410 508, 428 512, 444 520" />
-        <path className="drought-line" d="M346 536 C 362 530, 378 532, 390 538" />
-        <path className="drought-line" d="M406 534 C 422 530, 438 534, 450 542" />
-        <path className="drought-line" d="M354 556 C 368 552, 382 554, 394 560" />
-        <path className="drought-line" d="M340 526 C 352 522, 364 524, 374 530" />
-        <path className="drought-line" d="M400 546 C 414 542, 426 546, 436 552" />
+      <g className="hero-scene hero-scene-drought hero-scene-drought-wide" mask="url(#hero-land-mask)" transform="translate(0 28)">
+        <ellipse className="drought-wash" cx="358" cy="494" rx="74" ry="42" fill="url(#hero-drought-wash)" />
+        <ellipse className="drought-wash" cx="416" cy="506" rx="66" ry="40" fill="url(#hero-drought-wash)" />
+        <ellipse className="drought-wash" cx="384" cy="524" rx="60" ry="36" fill="url(#hero-drought-wash)" />
+        <path className="drought-line" d="M330 482 C 348 474, 366 476, 382 484" />
+        <path className="drought-line" d="M398 476 C 416 470, 436 474, 450 484" />
+        <path className="drought-line" d="M324 498 C 344 490, 364 492, 380 500" />
+        <path className="drought-line" d="M394 496 C 414 488, 434 492, 450 502" />
+        <path className="drought-line" d="M336 516 C 354 508, 374 510, 390 518" />
+        <path className="drought-line" d="M404 514 C 422 508, 440 512, 454 520" />
+        <path className="drought-line" d="M342 532 C 358 526, 376 528, 390 536" />
+        <path className="drought-line" d="M328 508 C 342 502, 356 504, 366 512" />
+        <path className="drought-line" d="M398 528 C 414 522, 430 526, 442 534" />
       </g>
 
       <g className="hero-scene hero-scene-conflict">
