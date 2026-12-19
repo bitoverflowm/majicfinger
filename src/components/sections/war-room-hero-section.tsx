@@ -16,7 +16,7 @@ export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
         Mobile: enough air that the first screen still ends on the explore tags + demo top.
         Desktop keeps the original tall hero padding.
       */}
-      <div className="relative isolate overflow-visible">
+        <div className="relative isolate overflow-visible max-md:pb-36">
         <LandingHeroPlate />
         <div className="relative z-10 mx-auto flex w-full max-w-[min(100%,48rem)] flex-col items-center px-6 py-[4.5rem] text-center sm:px-8 sm:py-20 lg:py-[150px]">
           <h1 className="text-balance text-[1.75rem] font-semibold leading-tight tracking-tight text-foreground sm:text-5xl sm:leading-none md:text-6xl">

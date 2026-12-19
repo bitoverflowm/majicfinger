@@ -1,5 +1,5 @@
 .hero-plate {
-  background: transparent;
+  background: #f4f4f2;
 }
 
 .dark .hero-plate {
@@ -15,15 +15,37 @@
   transform: translate(-50%, -50%);
 }
 
+.hero-plate-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.hero-plate-map-dark {
+  display: none;
+}
+
+.dark .hero-plate-map-light {
+  display: none;
+}
+
+.dark .hero-plate-map-dark {
+  display: block;
+}
+
 .hero-plate-dither {
   position: absolute;
   inset: 0;
-  opacity: 0.42;
+  opacity: 0.34;
+  mix-blend-mode: multiply;
   -webkit-mask-image:
-    url("/landing/hero-map-plate.webp"),
+    url("/landing/hero-land-mask.png"),
     radial-gradient(ellipse 34rem 20rem at 50% 46%, transparent 0%, transparent 36%, #000 72%);
   mask-image:
-    url("/landing/hero-map-plate.webp"),
+    url("/landing/hero-land-mask.png"),
     radial-gradient(ellipse 34rem 20rem at 50% 46%, transparent 0%, transparent 36%, #000 72%);
   -webkit-mask-size: 100% 100%, 100% 100%;
   mask-size: 100% 100%, 100% 100%;
@@ -33,14 +55,9 @@
   mask-composite: intersect;
 }
 
-.hero-plate-map {
-  position: absolute;
-  inset: 0;
-  background: url("/landing/hero-map-plate-light.webp") center / 100% 100% no-repeat;
-}
-
-.dark .hero-plate-map {
-  background-image: url("/landing/hero-map-plate.webp");
+.dark .hero-plate-dither {
+  opacity: 0.38;
+  mix-blend-mode: screen;
 }
 
 .hero-plate.is-static-fallback .hero-plate-dither,
@@ -51,51 +68,47 @@
 /* Narrow screens: one atlas wing, cropped rather than the whole map shrunk. */
 @media (max-width: 767px) {
   .hero-plate-stage {
-    top: 0;
-    width: 210%;
-    height: min(92%, 560px);
-    aspect-ratio: auto;
-    left: 0;
-    transform: none;
+    top: 50%;
+    width: 295%;
+    height: auto;
+    aspect-ratio: 2 / 1;
+    left: -20%;
+    transform: translateY(-50%);
   }
 
   .hero-plate-stage[data-wing="right"] {
     left: auto;
-    right: 0;
+    right: -8%;
   }
 
   .hero-plate-map {
-    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 72%, transparent 100%);
-    mask-image: linear-gradient(to right, #000 0%, #000 72%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 78%, transparent 96%);
+    mask-image: linear-gradient(to right, #000 0%, #000 78%, transparent 96%);
   }
 
   .hero-plate-stage[data-wing="right"] .hero-plate-map {
-    -webkit-mask-image: linear-gradient(to left, #000 0%, #000 72%, transparent 100%);
-    mask-image: linear-gradient(to left, #000 0%, #000 72%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to left, #000 0%, #000 78%, transparent 96%);
+    mask-image: linear-gradient(to left, #000 0%, #000 78%, transparent 96%);
   }
 
   .hero-plate-dither {
     -webkit-mask-image:
-      url("/landing/hero-map-plate.webp"),
-      linear-gradient(to right, #000 0%, #000 72%, transparent 100%),
-      radial-gradient(ellipse 15rem 13rem at 50% 40%, transparent 0%, transparent 32%, #000 72%);
+      url("/landing/hero-land-mask.png"),
+      linear-gradient(to right, #000 0%, #000 70%, transparent 92%);
     mask-image:
-      url("/landing/hero-map-plate.webp"),
-      linear-gradient(to right, #000 0%, #000 72%, transparent 100%),
-      radial-gradient(ellipse 15rem 13rem at 50% 40%, transparent 0%, transparent 32%, #000 72%);
-    -webkit-mask-size: 100% 100%, 100% 100%, 100% 100%;
-    mask-size: 100% 100%, 100% 100%, 100% 100%;
+      url("/landing/hero-land-mask.png"),
+      linear-gradient(to right, #000 0%, #000 70%, transparent 92%);
+    -webkit-mask-size: 100% 100%, 100% 100%;
+    mask-size: 100% 100%, 100% 100%;
   }
 
   .hero-plate-stage[data-wing="right"] .hero-plate-dither {
     -webkit-mask-image:
-      url("/landing/hero-map-plate.webp"),
-      linear-gradient(to left, #000 0%, #000 72%, transparent 100%),
-      radial-gradient(ellipse 15rem 13rem at 50% 40%, transparent 0%, transparent 32%, #000 72%);
+      url("/landing/hero-land-mask.png"),
+      linear-gradient(to left, #000 0%, #000 70%, transparent 92%);
     mask-image:
-      url("/landing/hero-map-plate.webp"),
-      linear-gradient(to left, #000 0%, #000 72%, transparent 100%),
-      radial-gradient(ellipse 15rem 13rem at 50% 40%, transparent 0%, transparent 32%, #000 72%);
+      url("/landing/hero-land-mask.png"),
+      linear-gradient(to left, #000 0%, #000 70%, transparent 92%);
   }
 }
 
