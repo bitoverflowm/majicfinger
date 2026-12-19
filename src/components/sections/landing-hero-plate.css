@@ -13,6 +13,31 @@
   width: 100%;
   aspect-ratio: 2 / 1;
   transform: translate(-50%, -50%);
+  overflow: hidden;
+}
+
+.hero-plate-world {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.hero-plate-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse 34rem 20rem at 50% 46%, rgb(23 23 25 / 0.72) 0%, rgb(23 23 25 / 0.28) 46%, transparent 74%);
+  transition: opacity 500ms ease;
+}
+
+.hero-plate.is-focused .hero-plate-scrim {
+  opacity: 1;
+}
+
+:root:not(.dark) .hero-plate-scrim {
+  background: radial-gradient(ellipse 34rem 20rem at 50% 46%, rgb(244 244 242 / 0.78) 0%, rgb(244 244 242 / 0.3) 46%, transparent 74%);
 }
 
 .hero-plate-map {
@@ -68,12 +93,12 @@
 /* Narrow screens: one atlas wing, cropped rather than the whole map shrunk. */
 @media (max-width: 767px) {
   .hero-plate-stage {
-    top: 50%;
-    width: 295%;
+    top: 64%;
+    width: 200%;
     height: auto;
     aspect-ratio: 2 / 1;
-    left: -20%;
-    transform: translateY(-50%);
+    left: 50%;
+    transform: translate(-50%, -50%);
   }
 
   .hero-plate-stage[data-wing="right"] {
@@ -114,8 +139,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-plate-dither,
-  .hero-events {
+  .hero-plate-dither {
     display: none;
+  }
+
+  .hero-plate-world {
+    transform: none !important;
   }
 }

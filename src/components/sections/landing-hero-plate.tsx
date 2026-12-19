@@ -6,7 +6,7 @@ import { LandingHeroEvents } from "./landing-hero-events";
 import "./landing-hero-plate.css";
 
 /**
- * Flat atlas behind the landing headline. The approved map is the base.
+ * Flat atlas behind the landing headline. The world plate is the base.
  * Moving Magic UI dither sits on the land. Event scenes sit on that atlas.
  * Reduced motion keeps the composed static atlas.
  * Review the fixed scene order with `?heroPreview=1`.
@@ -43,27 +43,30 @@ export function LandingHeroPlate() {
         fetchPriority="high"
       />
       <div className="hero-plate-stage" data-wing="left">
-        <img
-          className="hero-plate-map hero-plate-map-light"
-          src="/landing/hero-map-plate-light.webp"
-          alt=""
-          loading="lazy"
-          decoding="async"
-        />
-        <img
-          className="hero-plate-map hero-plate-map-dark"
-          src="/landing/hero-map-plate.webp"
-          alt=""
-          fetchPriority="high"
-          decoding="sync"
-        />
-        {motion ? (
-          <div className="hero-plate-dither">
-            <LandingHeroDither />
-          </div>
-        ) : null}
-        {/* Events are in the first HTML so the opening scene can start with the paint. */}
-        <LandingHeroEvents />
+        <div className="hero-plate-world">
+          <img
+            className="hero-plate-map hero-plate-map-light"
+            src="/landing/hero-map-plate-light.webp"
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+          <img
+            className="hero-plate-map hero-plate-map-dark"
+            src="/landing/hero-map-plate.webp"
+            alt=""
+            fetchPriority="high"
+            decoding="sync"
+          />
+          {motion ? (
+            <div className="hero-plate-dither">
+              <LandingHeroDither />
+            </div>
+          ) : null}
+          {/* Scene canvas stays on the atlas so a zoom keeps the focus aligned. */}
+          <LandingHeroEvents />
+        </div>
+        <div className="hero-plate-scrim" />
       </div>
     </div>
   );
