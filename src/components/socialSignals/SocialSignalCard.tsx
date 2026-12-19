@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 
 import { sourceText } from "@/lib/centaur/sourceText";
 import { actionPriceLabel, finiteNumber, priceQualifier } from "@/lib/socialSignals/enrichment";
@@ -240,6 +241,181 @@ function OnceNumber({
   );
 }
 
+type SignalChip = {
+  key: string;
+  direction?: string | null;
+  asset?: FeedAsset | null;
+};
+
+function signalSide(direction?: string | null) {
+  const side = String(direction || "")
+    .trim()
+    .toLowerCase();
+  return side === "long" || side === "short" ? side : null;
+}
+
+function signalChips(events: FeedEvent[], views: FeedView[]): SignalChip[] {
+  const chips: SignalChip[] = [];
+  const seen = new Set<string>();
+  const add = (key: string, direction?: string | null, asset?: FeedAsset | null) => {
+    const side = signalSide(direction);
+    const symbol = String(asset?.symbol || "").trim();
+    if (!side && !symbol) return;
+    const dedupe = `${side || ""}|${symbol.toUpperCase()}`;
+    if (seen.has(dedupe)) return;
+    seen.add(dedupe);
+    chips.push({ key, direction, asset });
+  };
+  events.forEach((event, index) => {
+    add(`e-${event.id ?? `${event.asset?.symbol || "asset"}-${index}`}`, event.direction, event.asset);
+  });
+  views.forEach((view, index) => {
+    add(`v-${view.id ?? `${view.asset?.symbol || "asset"}-${index}`}`, view.direction, view.asset);
+  });
+  return chips;
+}
+
+function AssetLogo({ logoUrl }: { logoUrl?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (!logoUrl || failed) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={logoUrl}
+      alt=""
+      className="size-3.5 shrink-0 rounded-full object-cover"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function SignalChipGroup({ chip }: { chip: SignalChip }) {
+  const side = signalSide(chip.direction);
+  const symbol = String(chip.asset?.symbol || "").trim();
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1" data-signal-chip-group={chip.key}>
+      {side ? (
+        <span
+          data-trade-direction={side}
+          className={cn(
+            "inline-flex h-6 items-center gap-0.5 rounded-full px-1.5 text-[11px] font-semibold",
+            side === "long" ? "bg-emerald-950 text-emerald-300" : "bg-rose-950 text-rose-300",
+          )}
+        >
+          {side === "long" ? "Long" : "Short"}
+          {side === "long" ? (
+            <ArrowUpRight className="size-3" aria-hidden />
+          ) : (
+            <ArrowDownRight className="size-3" aria-hidden />
+          )}
+        </span>
+      ) : null}
+      {symbol ? (
+        <span
+          data-trade-asset={symbol}
+          className="inline-flex h-6 items-center gap-1 rounded-full bg-[#24201c] px-1.5 text-[11px] font-semibold text-[#f4efe8]"
+        >
+          <AssetLogo logoUrl={chip.asset?.logoUrl} />
+          {symbol}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function SignalTopPills({ chips, onMore }: { chips: SignalChip[]; onMore: () => void }) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const measureRef = useRef<HTMLDivElement | null>(null);
+  const [visibleCount, setVisibleCount] = useState(chips.length);
+  const [moreFits, setMoreFits] = useState(false);
+
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    const measure = measureRef.current;
+    if (!host || !measure) return undefined;
+    const fit = () => {
+      const available = host.clientWidth;
+      const groups = [...measure.querySelectorAll<HTMLElement>("[data-signal-chip-group]")];
+      const more = measure.querySelector<HTMLElement>("[data-more-measure]");
+      const gap = 4;
+      const widths = groups.map((group) => group.getBoundingClientRect().width);
+      const moreWidth = more?.getBoundingClientRect().width ?? 52;
+      const allWidth = widths.reduce((sum, width, index) => sum + width + (index ? gap : 0), 0);
+      if (allWidth <= available + 0.5) {
+        setVisibleCount((current) => (current === chips.length ? current : chips.length));
+        setMoreFits(false);
+        return;
+      }
+      const fitCount = (reserveMore: boolean) => {
+        let used = 0;
+        let next = 0;
+        for (let i = 0; i < widths.length; i += 1) {
+          const trial = used + (next ? gap : 0) + widths[i];
+          const remaining = chips.length - (i + 1);
+          const reserve = reserveMore && remaining > 0 ? gap + moreWidth : 0;
+          if (trial + reserve > available + 0.5) break;
+          used = trial;
+          next = i + 1;
+        }
+        return { next, used };
+      };
+      const withMore = fitCount(true);
+      const withoutMore = withMore.next > 0 ? withMore : fitCount(false);
+      let next = withoutMore.next;
+      let used = withoutMore.used;
+      if (next === 0 && widths[0] != null && widths[0] <= available + 0.5) {
+        next = 1;
+        used = widths[0];
+      }
+      const hiddenAfter = chips.length - next;
+      const canShowMore = hiddenAfter > 0 && used + gap + moreWidth <= available + 0.5;
+      setVisibleCount((current) => (current === next ? current : next));
+      setMoreFits((current) => (current === canShowMore ? current : canShowMore));
+    };
+    fit();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
+    observer?.observe(host);
+    observer?.observe(measure);
+    return () => observer?.disconnect();
+  }, [chips]);
+
+  if (!chips.length) return <div className="min-w-0 flex-1" />;
+
+  const hidden = Math.max(0, chips.length - visibleCount);
+
+  return (
+    <div ref={hostRef} className="relative ml-auto min-w-0 flex-1" data-signal-top-pills="">
+      <div
+        ref={measureRef}
+        className="pointer-events-none absolute right-0 top-0 flex items-center gap-1 opacity-0"
+        aria-hidden
+      >
+        {chips.map((chip) => (
+          <SignalChipGroup key={`measure-${chip.key}`} chip={chip} />
+        ))}
+        <span className="shrink-0 text-[11px]" data-more-measure="">
+          {`+${Math.max(1, chips.length - 1)} more`}
+        </span>
+      </div>
+      <div className="flex items-center justify-end gap-1 overflow-hidden">
+        {chips.slice(0, visibleCount).map((chip) => (
+          <SignalChipGroup key={chip.key} chip={chip} />
+        ))}
+        {hidden > 0 && moreFits ? (
+          <button
+            type="button"
+            className="shrink-0 text-[11px] text-[#9a9288] hover:text-[#f4efe8]"
+            onClick={onMore}
+            data-more-events=""
+          >
+            {`+${hidden} more`}
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function TradeLine({
   event,
   mark,
@@ -331,7 +507,9 @@ export function SocialSignalCard({
   const handle = identity?.handle ? `@${String(identity.handle).replace(/^@/, "")}` : null;
   const text = sourceText(item.source?.text) || "Source text is unavailable.";
   const age = formatAge(item.writtenAt);
-  const events = Array.isArray(item.events) ? item.events : [];
+  const events = useMemo(() => (Array.isArray(item.events) ? item.events : []), [item.events]);
+  const views = useMemo(() => (Array.isArray(item.views) ? item.views : []), [item.views]);
+  const chips = useMemo(() => signalChips(events, views), [events, views]);
   const avatar = item.trader?.avatarUrl || identity?.avatarUrl || null;
   const kind = sourceKind(item.source?.platform);
   const designation = platformLabel(item.source?.platform);
@@ -342,21 +520,33 @@ export function SocialSignalCard({
       : null;
   const messageId = String(item.id || `${item.writtenAt || ""}-${traderId || ""}`);
   const leadEvent = events[0] || null;
-  const extraCount = Math.max(0, events.length - 1);
+  const extraCount = Math.max(0, chips.length - 1);
   const [inspectOpen, setInspectOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [clamped, setClamped] = useState(false);
+  const [lineClamp, setLineClamp] = useState(6);
   const textRef = useRef<HTMLParagraphElement | null>(null);
+  const textBoxRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const box = textBoxRef.current;
     const node = textRef.current;
-    if (!node) return undefined;
-    const measure = () => setClamped(node.scrollHeight > node.clientHeight + 1);
+    if (!box || !node) return undefined;
+    const measure = () => {
+      const styles = getComputedStyle(box);
+      const pad = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
+      const lineHeight = parseFloat(getComputedStyle(node).lineHeight) || 18;
+      const available = Math.max(0, box.clientHeight - pad);
+      const nextClamp = Math.max(6, Math.floor(available / lineHeight));
+      setLineClamp((current) => (current === nextClamp ? current : nextClamp));
+      setClamped(node.scrollHeight > node.clientHeight + 1);
+    };
     measure();
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(box);
     observer?.observe(node);
     return () => observer?.disconnect();
-  }, [text]);
+  }, [text, lineClamp]);
 
   const openDetail = () => setDetailOpen(true);
 
@@ -376,30 +566,38 @@ export function SocialSignalCard({
         data-signal-tile=""
       >
         <div className="flex items-center gap-1.5" data-signal-top-row="">
-          {age ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {age ? (
+              <span
+                className="inline-flex h-6 items-center rounded-full border border-[#34302b] bg-[#24201c] px-2 text-[10px] font-medium uppercase tracking-[0.08em] text-[#c8c0b6]"
+                data-signal-age=""
+              >
+                {age}
+              </span>
+            ) : null}
             <span
-              className="inline-flex h-6 items-center rounded-full border border-[#34302b] bg-[#24201c] px-2 text-[10px] font-medium uppercase tracking-[0.08em] text-[#c8c0b6]"
-              data-signal-age=""
+              className="inline-flex h-6 items-center gap-1 rounded-full border border-[#34302b] bg-[#24201c] px-2 text-[10px] font-medium text-[#c8c0b6]"
+              data-source-designation={designation}
+              title={designation}
+              aria-label={designation}
             >
-              {age}
+              {kind === "telegram" ? <TelegramIcon className="size-3.5" /> : null}
+              {kind === "x" ? <XLogo className="size-3" /> : null}
+              {kind === "x" ? <span className="sr-only">X</span> : designation}
             </span>
-          ) : null}
-          <span
-            className="inline-flex h-6 items-center gap-1 rounded-full border border-[#34302b] bg-[#24201c] px-2 text-[10px] font-medium text-[#c8c0b6]"
-            data-source-designation={designation}
-            title={designation}
-            aria-label={designation}
-          >
-            {kind === "telegram" ? <TelegramIcon className="size-3.5" /> : null}
-            {kind === "x" ? <XLogo className="size-3" /> : null}
-            {kind === "x" ? <span className="sr-only">X</span> : designation}
-          </span>
+          </div>
+          <SignalTopPills chips={chips} onMore={openDetail} />
         </div>
 
-        <div className="flex min-h-0 flex-1 items-center py-5" data-signal-text="">
+        <div ref={textBoxRef} className="flex min-h-0 flex-1 items-center py-5" data-signal-text="">
           <p
             ref={textRef}
-            className="line-clamp-6 w-full text-left text-[16px] leading-6 text-[#f7f3ee]"
+            className="w-full overflow-hidden text-left text-[12px] leading-[18px] text-[#f7f3ee]"
+            style={{
+              display: "-webkit-box",
+              WebkitBoxOrient: "vertical",
+              WebkitLineClamp: lineClamp,
+            }}
           >
             {text}
           </p>
@@ -496,6 +694,20 @@ export function SocialSignalCard({
                   enriching={enriching}
                   messageId={`${messageId}:detail`}
                   animateNumbers={false}
+                />
+              ))}
+            </div>
+          ) : null}
+          {views.length ? (
+            <div className="flex flex-wrap items-center gap-1.5" data-signal-detail-views="">
+              {views.map((view, index) => (
+                <SignalChipGroup
+                  key={`detail-view-${view.id ?? `${view.asset?.symbol || "asset"}-${index}`}`}
+                  chip={{
+                    key: `detail-view-${index}`,
+                    direction: view.direction,
+                    asset: view.asset,
+                  }}
                 />
               ))}
             </div>

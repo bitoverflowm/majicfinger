@@ -107,16 +107,20 @@ function SignalSkeleton() {
   return (
     <div className="flex h-full min-w-0 flex-col" data-signal-skeleton="">
       <div className="flex min-h-[22.5rem] flex-1 flex-col rounded-[18px] border border-[#2c2824] bg-[#1c1916] px-4 pb-3.5 pt-3.5">
-        <div className="flex gap-1.5">
+        <div className="flex items-center gap-1.5">
           <Skeleton className="h-6 w-16 rounded-full bg-[#2a2622]" />
           <Skeleton className="h-6 w-8 rounded-full bg-[#2a2622]" />
+          <Skeleton className="ml-auto h-6 w-14 rounded-full bg-[#2a2622]" />
+          <Skeleton className="h-6 w-16 rounded-full bg-[#2a2622]" />
         </div>
         <div className="flex flex-1 items-center py-5">
-          <div className="w-full space-y-2.5">
-            <Skeleton className="h-3.5 w-full bg-[#2a2622]" />
-            <Skeleton className="h-3.5 w-11/12 bg-[#2a2622]" />
-            <Skeleton className="h-3.5 w-4/5 bg-[#2a2622]" />
-            <Skeleton className="h-3.5 w-2/3 bg-[#2a2622]" />
+          <div className="w-full space-y-2">
+            <Skeleton className="h-3 w-full bg-[#2a2622]" />
+            <Skeleton className="h-3 w-11/12 bg-[#2a2622]" />
+            <Skeleton className="h-3 w-full bg-[#2a2622]" />
+            <Skeleton className="h-3 w-4/5 bg-[#2a2622]" />
+            <Skeleton className="h-3 w-full bg-[#2a2622]" />
+            <Skeleton className="h-3 w-2/3 bg-[#2a2622]" />
           </div>
         </div>
         <div className="min-h-[3.25rem] space-y-2">
