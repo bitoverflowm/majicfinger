@@ -6,52 +6,102 @@
   background: #171719;
 }
 
-.hero-plate-map {
+.hero-plate-stage {
   position: absolute;
   left: 50%;
   top: 50%;
   width: 100%;
   aspect-ratio: 2 / 1;
   transform: translate(-50%, -50%);
-  background: url("/landing/hero-map-plate.webp") center / 100% 100% no-repeat;
 }
 
-/* Narrow screens: keep the center under the copy.
-   Show each side larger than a full-width shrink so the
-   continents and dots stay readable, then fade before the headline. */
+.hero-plate-dither {
+  position: absolute;
+  inset: 0;
+  opacity: 0.42;
+  -webkit-mask-image:
+    url("/landing/hero-map-plate.webp"),
+    radial-gradient(ellipse 34rem 20rem at 50% 46%, transparent 0%, transparent 36%, #000 72%);
+  mask-image:
+    url("/landing/hero-map-plate.webp"),
+    radial-gradient(ellipse 34rem 20rem at 50% 46%, transparent 0%, transparent 36%, #000 72%);
+  -webkit-mask-size: 100% 100%, 100% 100%;
+  mask-size: 100% 100%, 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+.hero-plate-map {
+  position: absolute;
+  inset: 0;
+  background: url("/landing/hero-map-plate-light.webp") center / 100% 100% no-repeat;
+}
+
+.dark .hero-plate-map {
+  background-image: url("/landing/hero-map-plate.webp");
+}
+
+.hero-plate.is-static-fallback .hero-plate-dither,
+.hero-plate.is-static-fallback .hero-events {
+  display: none;
+}
+
+/* Narrow screens: one atlas wing, cropped rather than the whole map shrunk. */
 @media (max-width: 767px) {
-  .hero-plate-map {
-    top: 42%;
-    width: 100%;
+  .hero-plate-stage {
+    top: 0;
+    width: 210%;
     height: min(92%, 560px);
     aspect-ratio: auto;
-    background: none;
+    left: 0;
+    transform: none;
   }
 
-  .hero-plate-map::before,
-  .hero-plate-map::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 64%;
-    background-image: url("/landing/hero-map-plate.webp");
-    background-repeat: no-repeat;
-    background-size: auto 118%;
-    background-position-y: center;
+  .hero-plate-stage[data-wing="right"] {
+    left: auto;
+    right: 0;
   }
 
-  .hero-plate-map::before {
-    left: -8%;
-    background-position-x: left;
-    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 70%, transparent 100%);
-    mask-image: linear-gradient(to right, #000 0%, #000 70%, transparent 100%);
+  .hero-plate-map {
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 72%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 72%, transparent 100%);
   }
 
-  .hero-plate-map::after {
-    right: -8%;
-    background-position-x: right;
-    -webkit-mask-image: linear-gradient(to left, #000 0%, #000 70%, transparent 100%);
-    mask-image: linear-gradient(to left, #000 0%, #000 70%, transparent 100%);
+  .hero-plate-stage[data-wing="right"] .hero-plate-map {
+    -webkit-mask-image: linear-gradient(to left, #000 0%, #000 72%, transparent 100%);
+    mask-image: linear-gradient(to left, #000 0%, #000 72%, transparent 100%);
+  }
+
+  .hero-plate-dither {
+    -webkit-mask-image:
+      url("/landing/hero-map-plate.webp"),
+      linear-gradient(to right, #000 0%, #000 72%, transparent 100%),
+      radial-gradient(ellipse 15rem 13rem at 50% 40%, transparent 0%, transparent 32%, #000 72%);
+    mask-image:
+      url("/landing/hero-map-plate.webp"),
+      linear-gradient(to right, #000 0%, #000 72%, transparent 100%),
+      radial-gradient(ellipse 15rem 13rem at 50% 40%, transparent 0%, transparent 32%, #000 72%);
+    -webkit-mask-size: 100% 100%, 100% 100%, 100% 100%;
+    mask-size: 100% 100%, 100% 100%, 100% 100%;
+  }
+
+  .hero-plate-stage[data-wing="right"] .hero-plate-dither {
+    -webkit-mask-image:
+      url("/landing/hero-map-plate.webp"),
+      linear-gradient(to left, #000 0%, #000 72%, transparent 100%),
+      radial-gradient(ellipse 15rem 13rem at 50% 40%, transparent 0%, transparent 32%, #000 72%);
+    mask-image:
+      url("/landing/hero-map-plate.webp"),
+      linear-gradient(to left, #000 0%, #000 72%, transparent 100%),
+      radial-gradient(ellipse 15rem 13rem at 50% 40%, transparent 0%, transparent 32%, #000 72%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-plate-dither,
+  .hero-events {
+    display: none;
   }
 }
