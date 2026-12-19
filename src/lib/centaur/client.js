@@ -3,6 +3,7 @@ import {
   isCentaurAssetClass,
   resolveCentaurRestConfig,
 } from "@/lib/centaur/config";
+import { buildSignalEnrichment, uniquePositiveIds } from "@/lib/socialSignals/enrichment";
 
 export class CentaurApiError extends Error {
   /**
@@ -400,4 +401,180 @@ export async function fetchCentaurTraderProfile(opts) {
     sampleRange,
     requestId: directory?.requestId || stats?.requestId || null,
   };
+}
+
+const ENRICH_CACHE_TTL_MS = 20_000;
+const RANKING_CACHE_TTL_MS = 5 * 60_000;
+/** @type {Map<string, { at: number, value: object }>} */
+const enrichCache = new Map();
+/** @type {Map<string, { at: number, value: object }>} */
+const rankingCache = new Map();
+
+function idsParam(ids) {
+  return uniquePositiveIds(ids).join(",");
+}
+
+async function fetchCentaurPages(path, baseParams, signal, { maxPages = 8 } = {}) {
+  const results = [];
+  let cursor = "";
+  let requestId = null;
+  for (let page = 0; page < maxPages; page += 1) {
+    const params = new URLSearchParams(baseParams);
+    if (cursor) params.set("cursor", cursor);
+    const body = await centaurGet(path, params, signal);
+    requestId = body?.requestId || requestId;
+    const rows = Array.isArray(body?.data?.results) ? body.data.results : [];
+    results.push(...rows);
+    cursor = String(body?.data?.meta?.nextCursor || "").trim();
+    if (!cursor) break;
+  }
+  return { results, requestId };
+}
+
+async function mapPool(items, limit, mapper) {
+  const out = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      out[index] = await mapper(items[index], index);
+    }
+  }
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => worker());
+  await Promise.all(workers);
+  return out;
+}
+
+/**
+ * GET /v2/traders/rankings — server-side only. Cached briefly.
+ * @param {{
+ *   metric?: string,
+ *   assetIds?: number[],
+ *   timeBasedPerformanceWindow?: string,
+ *   minPositions?: number,
+ *   limit?: number,
+ *   signal?: AbortSignal,
+ * }} [opts]
+ */
+export async function fetchCentaurTraderRankings(opts = {}) {
+  const metric = String(opts.metric || "avg_return").trim() || "avg_return";
+  const window = String(opts.timeBasedPerformanceWindow || "30D").trim() || "30D";
+  const minPositions = Number.isFinite(opts.minPositions) ? Math.max(0, Math.floor(opts.minPositions)) : 10;
+  const limit = Number.isFinite(opts.limit) ? Math.min(50, Math.max(1, Math.floor(opts.limit))) : 50;
+  const assetIds = uniquePositiveIds(opts.assetIds);
+  const cacheKey = `${metric}|${window}|${minPositions}|${limit}|${assetIds.join(",")}`;
+  const cached = rankingCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < RANKING_CACHE_TTL_MS) return cached.value;
+
+  const params = new URLSearchParams({
+    metric,
+    timeBasedPerformanceWindow: window,
+    minPositions: String(minPositions),
+    limit: String(limit),
+  });
+  if (assetIds.length) params.set("assetIds", assetIds.join(","));
+
+  try {
+    const body = await centaurGet("/v2/traders/rankings", params, opts.signal);
+    const value = {
+      results: Array.isArray(body?.data?.results) ? body.data.results : [],
+      requestId: body?.requestId || null,
+    };
+    rankingCache.set(cacheKey, { at: Date.now(), value });
+    return value;
+  } catch (error) {
+    if (error instanceof CentaurApiError && error.status === 422) {
+      const value = { results: [], requestId: error.requestId || null };
+      rankingCache.set(cacheKey, { at: Date.now(), value });
+      return value;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Cached batch enrichment for the Social Signals first view.
+ * Open returns come from /v2/positions/open. Historical 30D returns come from /v2/positions.
+ * Rankings stay on the server and join by traderId.
+ * @param {{
+ *   positionIds?: number[],
+ *   traderIds?: number[],
+ *   assetIds?: number[],
+ *   signal?: AbortSignal,
+ * }} [opts]
+ */
+export async function fetchCentaurSignalEnrichment(opts = {}) {
+  const positionIds = uniquePositiveIds(opts.positionIds);
+  const traderIds = uniquePositiveIds(opts.traderIds);
+  const assetIds = uniquePositiveIds(opts.assetIds);
+  const cacheKey = `${positionIds.join(",")}|${traderIds.join(",")}|${assetIds.join(",")}`;
+  const cached = enrichCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < ENRICH_CACHE_TTL_MS) return cached.value;
+
+  let requestId = null;
+  let openRows = [];
+  let historyRows = [];
+
+  if (positionIds.length && traderIds.length) {
+    const params = new URLSearchParams({ limit: "200" });
+    params.set("traderIds", idsParam(traderIds));
+    if (assetIds.length) params.set("assetIds", idsParam(assetIds));
+    const open = await fetchCentaurPages("/v2/positions/open", params, opts.signal);
+    requestId = open.requestId || requestId;
+    const wanted = new Set(positionIds);
+    openRows = open.results.filter((row) => wanted.has(Number(row?.id)));
+  }
+
+  if (positionIds.length) {
+    const params = new URLSearchParams({
+      limit: "200",
+      positionIds: idsParam(positionIds),
+    });
+    const history = await fetchCentaurPages("/v2/positions", params, opts.signal);
+    requestId = history.requestId || requestId;
+    const wanted = new Set(positionIds);
+    historyRows = history.results.filter((row) => wanted.has(Number(row?.id)));
+  }
+
+  const rankingJobs = [
+    fetchCentaurTraderRankings({ metric: "avg_return", signal: opts.signal }),
+    fetchCentaurTraderRankings({ metric: "win_rate", signal: opts.signal }),
+    fetchCentaurTraderRankings({ metric: "median_return", signal: opts.signal }),
+    fetchCentaurTraderRankings({ metric: "sharpe_ratio", signal: opts.signal }),
+  ];
+  const [avgReturn, winRate, medianReturn, sharpe] = await Promise.all(rankingJobs);
+  requestId = avgReturn.requestId || winRate.requestId || medianReturn.requestId || sharpe.requestId || requestId;
+
+  const assetRankings = {};
+  if (assetIds.length) {
+    const ranked = await mapPool(assetIds, 4, async (assetId) => {
+      const page = await fetchCentaurTraderRankings({
+        metric: "avg_return",
+        assetIds: [assetId],
+        signal: opts.signal,
+      });
+      return { assetId, results: page.results, requestId: page.requestId };
+    });
+    for (const row of ranked) {
+      assetRankings[row.assetId] = row.results;
+      requestId = row.requestId || requestId;
+    }
+  }
+
+  const value = {
+    ...buildSignalEnrichment({
+      positionIds,
+      openRows,
+      historyRows,
+      avgReturnRows: avgReturn.results,
+      winRateRows: winRate.results,
+      medianReturnRows: medianReturn.results,
+      sharpeRows: sharpe.results,
+      assetRankings,
+    }),
+    requestId,
+  };
+  enrichCache.set(cacheKey, { at: Date.now(), value });
+  return value;
 }
