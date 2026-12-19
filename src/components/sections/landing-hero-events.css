@@ -67,9 +67,10 @@
 
 .hero-scene-storm .storm-band {
   opacity: 0.92;
+  fill: none;
 }
 .hero-scene-storm .storm-tail {
-  opacity: 0.84;
+  opacity: 0.62;
 }
 .hero-scene-storm.is-live .storm-drift {
   animation: hero-storm-drift 5s ease-in-out both;
@@ -123,9 +124,9 @@
 }
 .hero-scene-drought .drought-line {
   fill: none;
-  stroke: #6a3c14;
-  stroke-width: 2;
-  stroke-dasharray: 5 4.5;
+  stroke: #d2bc90;
+  stroke-width: 1.2;
+  stroke-dasharray: 3 6;
   stroke-linecap: round;
 }
 .hero-scene-drought.is-live .drought-wash {
@@ -212,8 +213,8 @@
 }
 @keyframes hero-political-contour {
   0% { opacity: 0; }
-  30% { opacity: 1; }
-  68% { opacity: 0.78; }
+  30% { opacity: 0.72; }
+  68% { opacity: 0.5; }
   100% { opacity: 0; }
 }
 @keyframes hero-drought-wash {
@@ -223,14 +224,14 @@
   100% { opacity: 0; }
 }
 @keyframes hero-drought-tone-a {
-  0%, 22% { stop-color: #d2b078; }
-  70% { stop-color: #a67c42; }
-  100% { stop-color: #8f6a38; }
+  0%, 22% { stop-color: #cbb484; }
+  70% { stop-color: #b39462; }
+  100% { stop-color: #9a7d52; }
 }
 @keyframes hero-drought-tone-b {
-  0%, 22% { stop-color: #b0894e; }
-  70% { stop-color: #8c6434; }
-  100% { stop-color: #745228; }
+  0%, 22% { stop-color: #b39664; }
+  70% { stop-color: #9a7c50; }
+  100% { stop-color: #846844; }
 }
 @keyframes hero-drought-line {
   0%, 18% { opacity: 0; }
@@ -251,18 +252,18 @@
 
 @media (max-width: 767px) {
   /* Keep each scene on its atlas wing, in the band under the copy. */
-  .hero-scene-quake { transform: translate(28px, 390px); }
-  .hero-scene-storm { transform: translate(-20px, 220px); }
-  .hero-scene-fire { transform: translate(8px, 88px); }
-  .hero-scene-political { transform: translate(-70px, 400px); }
-  .hero-scene-conflict { transform: translate(-30px, 300px); }
+  .hero-scene-quake { transform: translate(36px, 250px); }
+  .hero-scene-storm { transform: translate(-8px, 150px); }
+  .hero-scene-fire { transform: translate(18px, -36px); }
+  .hero-scene-political { transform: translate(-40px, 300px); }
+  .hero-scene-conflict { transform: translate(-16px, 210px); }
   .hero-scene-quake .quake-wave-a { stroke-width: 2.05; }
   .hero-scene-quake .quake-wave-b { stroke-width: 1.7; }
   .hero-scene-quake .quake-pin { r: 1.7; }
-  .hero-scene-drought-wide { transform: translate(-46px, 168px); }
+  .hero-scene-drought-wide { transform: translate(-86px, 18px); }
 
   .hero-events {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 68%, #000 76%, #000 100%);
-    mask-image: linear-gradient(to bottom, transparent 0%, transparent 68%, #000 76%, #000 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 62%, #000 68%, #000 88%, transparent 94%);
+    mask-image: linear-gradient(to bottom, transparent 0%, transparent 62%, #000 68%, #000 88%, transparent 94%);
   }
 }

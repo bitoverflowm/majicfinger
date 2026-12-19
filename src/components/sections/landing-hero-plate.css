@@ -82,13 +82,14 @@
   }
 
   .hero-plate-map {
-    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 78%, transparent 96%);
-    mask-image: linear-gradient(to right, #000 0%, #000 78%, transparent 96%);
+    -webkit-mask-image: none;
+    mask-image: none;
+    filter: brightness(1.85);
   }
 
   .hero-plate-stage[data-wing="right"] .hero-plate-map {
-    -webkit-mask-image: linear-gradient(to left, #000 0%, #000 78%, transparent 96%);
-    mask-image: linear-gradient(to left, #000 0%, #000 78%, transparent 96%);
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 
   .hero-plate-dither {
