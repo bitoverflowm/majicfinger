@@ -399,7 +399,7 @@ export function SocialSignalCard({
         <div className="flex min-h-0 flex-1 items-center py-5" data-signal-text="">
           <p
             ref={textRef}
-            className="line-clamp-6 w-full text-left text-[15px] leading-6 text-[#f4efe8]"
+            className="line-clamp-6 w-full text-left text-[16px] leading-6 text-[#f7f3ee]"
           >
             {text}
           </p>
@@ -434,7 +434,7 @@ export function SocialSignalCard({
         </div>
       </article>
 
-      <div className="mt-3 flex min-h-[2.75rem] items-center gap-2.5 px-0.5" data-trader-caption="">
+      <div className="mt-2.5 flex min-h-[2.75rem] items-center gap-2.5 px-0.5" data-trader-caption="">
         <button
           type="button"
           className="flex min-w-0 flex-1 items-center gap-2.5 text-left"

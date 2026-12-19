@@ -124,7 +124,7 @@ function SignalSkeleton() {
           <Skeleton className="h-3 w-2/3 bg-[#2a2622]" />
         </div>
       </div>
-      <div className="mt-3 flex min-h-[2.75rem] items-center gap-2.5 px-0.5">
+      <div className="mt-2.5 flex min-h-[2.75rem] items-center gap-2.5 px-0.5">
         <Skeleton className="size-8 rounded-full bg-[#2a2622]" />
         <div className="space-y-1.5">
           <Skeleton className="h-3 w-24 bg-[#2a2622]" />
@@ -138,7 +138,7 @@ function SignalSkeleton() {
 function FeedSkeletons() {
   return (
     <div
-      className="grid w-full min-w-0 grid-cols-1 items-stretch gap-x-4 gap-y-6 px-3 py-4 md:grid-cols-2 lg:grid-cols-4 sm:px-4"
+      className="grid w-full min-w-0 grid-cols-1 items-stretch gap-x-4 gap-y-10 px-3 py-4 md:grid-cols-2 lg:grid-cols-4 sm:px-4"
       aria-label="Loading social signals"
       data-signal-grid=""
     >
@@ -567,7 +567,7 @@ export function SocialSignalsDemo({
     ) : state.status === "ready" ? (
       <div
         ref={listRef}
-        className="grid min-w-0 grid-cols-1 items-stretch gap-x-4 gap-y-6 px-3 py-4 md:grid-cols-2 lg:grid-cols-4 sm:px-4"
+        className="grid min-w-0 grid-cols-1 items-stretch gap-x-4 gap-y-10 px-3 py-4 md:grid-cols-2 lg:grid-cols-4 sm:px-4"
         data-signal-feed=""
         data-signal-grid=""
         data-social-workspace=""
