@@ -1,0 +1,528 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+import { sourceText } from "@/lib/centaur/sourceText";
+import { actionPriceLabel, finiteNumber, priceQualifier } from "@/lib/socialSignals/enrichment";
+import { cn } from "@/lib/utils";
+import { formatAge } from "@/components/warRoom/format";
+import { NumberTicker } from "@/components/motion/number-ticker";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { InspectTraderDialog } from "@/components/socialSignals/InspectTraderDialog";
+
+export type FeedAsset = {
+  id?: number;
+  name?: string;
+  symbol?: string;
+  slug?: string | null;
+  logoUrl?: string | null;
+  assetClass?: string | null;
+  resolvedAssetClass?: string | null;
+  className?: string | null;
+};
+
+export type FeedEvent = {
+  id?: number;
+  type?: string;
+  direction?: string;
+  price?: number | null;
+  priceStatus?: string | null;
+  quoteSymbol?: string | null;
+  assumed?: boolean;
+  retrospective?: boolean;
+  positionId?: number;
+  traderId?: number;
+  assetId?: number;
+  asset?: FeedAsset | null;
+};
+
+export type FeedView = {
+  id?: number;
+  direction?: string;
+  traderId?: number;
+  assetId?: number;
+  asset?: FeedAsset | null;
+};
+
+export type FeedItem = {
+  id?: string;
+  writtenAt?: string;
+  trader?: { id?: number; name?: string; slug?: string; avatarUrl?: string | null } | null;
+  source?: {
+    platform?: string;
+    url?: string | null;
+    text?: string | null;
+    identity?: {
+      displayName?: string;
+      handle?: string;
+      avatarUrl?: string | null;
+      profileUrl?: string | null;
+    } | null;
+  } | null;
+  events?: FeedEvent[];
+  views?: FeedView[];
+};
+
+export type PositionEnrichment = {
+  positionId: number;
+  open?: boolean;
+  openPrice?: number | null;
+  currentPrice?: number | null;
+  currentReturnPercentage?: number | null;
+  return30d?: number | null;
+  quoteSymbol?: string | null;
+};
+
+export type TraderEnrichment = {
+  rank?: number | null;
+  scoredPositionsCount?: number | null;
+  averageReturnPercentage?: number | null;
+  medianReturnPercentage?: number | null;
+  winRatePercentage?: number | null;
+  sharpeRatio?: number | null;
+};
+
+export type AssetRankEnrichment = {
+  rank?: number | null;
+  metricValue?: number | null;
+  scoredPositionsCount?: number | null;
+};
+
+export type SignalEnrichment = {
+  positions: Record<string, PositionEnrichment>;
+  traders: Record<string, TraderEnrichment>;
+  assets: Record<string, Record<string, AssetRankEnrichment>>;
+};
+
+type SourceKind = "x" | "telegram" | "other";
+
+const animatedNumbers = new Set<string>();
+
+function sourceKind(platform?: string | null): SourceKind {
+  const p = String(platform || "")
+    .trim()
+    .toUpperCase();
+  if (p === "X" || p === "TWITTER") return "x";
+  if (p === "TELEGRAM") return "telegram";
+  return "other";
+}
+
+function platformLabel(platform?: string | null) {
+  const kind = sourceKind(platform);
+  if (kind === "x") return "X";
+  if (kind === "telegram") return "Telegram";
+  const raw = String(platform || "").trim();
+  return raw || "Source";
+}
+
+function XLogo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden fill="currentColor">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.727-8.835L1.254 2.25H8.08l4.253 5.622L18.244 2.25zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  );
+}
+
+function TelegramIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      <circle cx="12" cy="12" r="12" fill="currentColor" />
+      <path
+        fill="#1a1714"
+        d="M5.4 11.7 16.9 7.3c.5-.2 1 .1.8.9l-2 9.2c-.1.6-.5.8-1 .5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2 0-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.2-.9Z"
+      />
+    </svg>
+  );
+}
+
+function formatPriceNumber(value: number) {
+  const abs = Math.abs(value);
+  const digits = abs >= 1 ? 2 : abs >= 0.01 ? 4 : 6;
+  return new Intl.NumberFormat("en", {
+    minimumFractionDigits: abs >= 1 ? 2 : 0,
+    maximumFractionDigits: digits,
+  }).format(value);
+}
+
+function formatSignedPercent(value: number) {
+  const abs = Math.abs(value);
+  const digits = abs > 0 && abs < 1 ? 2 : abs >= 10 ? 0 : 1;
+  const factor = 10 ** digits;
+  let rounded = Math.round(value * factor) / factor;
+  if (rounded === 0 && value !== 0) rounded = value > 0 ? 1 / factor : -1 / factor;
+  const sign = rounded > 0 ? "+" : "";
+  return `${sign}${rounded}`;
+}
+
+function quotePrefix(quote?: string | null) {
+  const quoteSymbol = String(quote || "")
+    .trim()
+    .toUpperCase();
+  if (quoteSymbol === "USD" || quoteSymbol === "USDT" || quoteSymbol === "USDC") return "$";
+  return "";
+}
+
+function quoteSuffix(quote?: string | null) {
+  const quoteSymbol = String(quote || "")
+    .trim()
+    .toUpperCase();
+  if (!quoteSymbol || quoteSymbol === "USD" || quoteSymbol === "USDT" || quoteSymbol === "USDC") return "";
+  return ` ${quoteSymbol}`;
+}
+
+function formatMoney(value: number, quote?: string | null) {
+  return `${quotePrefix(quote)}${formatPriceNumber(value)}${quoteSuffix(quote)}`;
+}
+
+function markForEvent(event: FeedEvent, enrichment: SignalEnrichment | null) {
+  const positionId = Number(event.positionId);
+  if (!Number.isSafeInteger(positionId) || positionId <= 0) return null;
+  return enrichment?.positions?.[positionId] || enrichment?.positions?.[String(positionId)] || null;
+}
+
+function eventVerb(type?: string | null) {
+  const kind = String(type || "")
+    .trim()
+    .toLowerCase();
+  if (kind === "open") return "Opened";
+  if (kind === "increase" || kind === "add") return "Added";
+  if (kind === "decrease" || kind === "trim") return "Trimmed";
+  if (kind === "close") return "Closed";
+  return kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : "Traded";
+}
+
+function eventHeadline(event: FeedEvent) {
+  const side = String(event.direction || "")
+    .trim()
+    .toLowerCase();
+  const verb = eventVerb(event.type);
+  if (side === "long" || side === "short") return `${verb} ${side}`;
+  return verb;
+}
+
+function OnceNumber({
+  animationKey,
+  value,
+  format,
+  suffix,
+  animate,
+}: {
+  animationKey: string;
+  value: number;
+  format: (value: number) => string;
+  suffix?: string;
+  animate: boolean;
+}) {
+  const [useTicker] = useState(() => animate && !animatedNumbers.has(animationKey));
+  const [settled, setSettled] = useState(!useTicker);
+  useEffect(() => {
+    animatedNumbers.add(animationKey);
+    if (!useTicker) return undefined;
+    const timer = window.setTimeout(() => setSettled(true), 700);
+    return () => window.clearTimeout(timer);
+  }, [animationKey, useTicker]);
+  if (settled) {
+    return (
+      <span className="tabular-nums">
+        {format(value)}
+        {suffix || ""}
+      </span>
+    );
+  }
+  return (
+    <NumberTicker value={value} format={format} suffix={suffix} startOnView={false} duration={0.55} />
+  );
+}
+
+function TradeLine({
+  event,
+  mark,
+  enriching,
+  messageId,
+  animateNumbers,
+}: {
+  event: FeedEvent;
+  mark: PositionEnrichment | null;
+  enriching: boolean;
+  messageId: string;
+  animateNumbers: boolean;
+}) {
+  const symbol = String(event.asset?.symbol || "").trim();
+  const price = finiteNumber(event.price);
+  const priceLabel = actionPriceLabel(event.type);
+  const qualifier = priceQualifier(event);
+  const quote = event.quoteSymbol || mark?.quoteSymbol;
+  const openReturn = mark?.open ? finiteNumber(mark.currentReturnPercentage) : null;
+  const windowReturn = mark && !mark.open ? finiteNumber(mark.return30d) : null;
+  const returnValue = openReturn ?? windowReturn;
+  const returnLabel = openReturn != null ? "Open return" : windowReturn != null ? "30D return" : null;
+  const waitingReturn = Boolean(event.positionId && enriching && !mark);
+  const priceKey = `${messageId}:price:${event.id ?? event.positionId ?? symbol}`;
+  const returnKey = `${messageId}:return:${event.id ?? event.positionId ?? symbol}`;
+
+  return (
+    <p
+      className="line-clamp-2 min-h-[2rem] text-[11px] leading-4 text-[#c4bdb3]"
+      data-trade-line=""
+      data-trade-entry={price != null ? "" : undefined}
+      data-trade-return={returnLabel || undefined}
+    >
+      <span>{eventHeadline(event)}</span>
+      {symbol ? <span>{` · ${symbol}`}</span> : null}
+      {price != null && priceLabel ? (
+        <span data-trade-price="">
+          {` · ${priceLabel} `}
+          <OnceNumber
+            animationKey={priceKey}
+            value={price}
+            format={(n) => formatMoney(n, quote)}
+            animate={animateNumbers}
+          />
+          {qualifier ? <span className="uppercase tracking-wide text-[#8f887e]">{` ${qualifier}`}</span> : null}
+        </span>
+      ) : null}
+      {waitingReturn || (returnValue != null && returnLabel) ? <span aria-hidden> · </span> : null}
+      <span className="align-baseline" data-return-slot="">
+        {waitingReturn ? (
+          <span className="text-[#6f6962]" data-return-skeleton="">
+            <span className="inline-block h-2.5 w-16 translate-y-[1px] rounded-sm bg-[#2c2824]" />
+          </span>
+        ) : null}
+        {returnValue != null && returnLabel ? (
+          <span className={returnValue >= 0 ? "text-[#9dccb0]" : "text-[#d7a0a0]"}>
+            {`${returnLabel} `}
+            <OnceNumber
+              animationKey={returnKey}
+              value={returnValue}
+              format={formatSignedPercent}
+              suffix="%"
+              animate={animateNumbers}
+            />
+          </span>
+        ) : null}
+      </span>
+    </p>
+  );
+}
+
+export function SocialSignalCard({
+  item,
+  enrichment,
+  enriching,
+  animateNumbers = true,
+  onBeforeInspect,
+  onAfterInspect,
+}: {
+  item: FeedItem;
+  enrichment: SignalEnrichment | null;
+  enriching: boolean;
+  animateNumbers?: boolean;
+  onBeforeInspect: (opener: HTMLElement) => void;
+  onAfterInspect: () => void;
+}) {
+  const identity = item.source?.identity;
+  const traderName = item.trader?.name || identity?.displayName || identity?.handle || "Trader";
+  const handle = identity?.handle ? `@${String(identity.handle).replace(/^@/, "")}` : null;
+  const text = sourceText(item.source?.text) || "Source text is unavailable.";
+  const age = formatAge(item.writtenAt);
+  const events = Array.isArray(item.events) ? item.events : [];
+  const avatar = item.trader?.avatarUrl || identity?.avatarUrl || null;
+  const kind = sourceKind(item.source?.platform);
+  const designation = platformLabel(item.source?.platform);
+  const traderId = Number(item.trader?.id);
+  const stats =
+    enrichment?.traders && Number.isSafeInteger(traderId) && traderId > 0
+      ? enrichment.traders[traderId] || enrichment.traders[String(traderId)] || null
+      : null;
+  const messageId = String(item.id || `${item.writtenAt || ""}-${traderId || ""}`);
+  const leadEvent = events[0] || null;
+  const extraCount = Math.max(0, events.length - 1);
+  const [inspectOpen, setInspectOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [clamped, setClamped] = useState(false);
+  const textRef = useRef<HTMLParagraphElement | null>(null);
+
+  useEffect(() => {
+    const node = textRef.current;
+    if (!node) return undefined;
+    const measure = () => setClamped(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(node);
+    return () => observer?.disconnect();
+  }, [text]);
+
+  const openDetail = () => setDetailOpen(true);
+
+  return (
+    <div
+      className="flex h-full min-w-0 flex-col"
+      data-social-signal-card=""
+      data-source-kind={kind}
+      data-source-message-id={messageId}
+      data-trader-name={traderName}
+      data-post-length={text.length > 180 ? "long" : "short"}
+      data-event-count={events.length}
+      data-has-rank={stats?.rank != null ? "true" : "false"}
+    >
+      <article
+        className="flex min-h-[22.5rem] flex-1 flex-col rounded-[18px] border border-[#2c2824] bg-[#1c1916] px-4 pb-3.5 pt-3.5"
+        data-signal-tile=""
+      >
+        <div className="flex items-center gap-1.5" data-signal-top-row="">
+          {age ? (
+            <span
+              className="inline-flex h-6 items-center rounded-full border border-[#34302b] bg-[#24201c] px-2 text-[10px] font-medium uppercase tracking-[0.08em] text-[#c8c0b6]"
+              data-signal-age=""
+            >
+              {age}
+            </span>
+          ) : null}
+          <span
+            className="inline-flex h-6 items-center gap-1 rounded-full border border-[#34302b] bg-[#24201c] px-2 text-[10px] font-medium text-[#c8c0b6]"
+            data-source-designation={designation}
+            title={designation}
+            aria-label={designation}
+          >
+            {kind === "telegram" ? <TelegramIcon className="size-3.5" /> : null}
+            {kind === "x" ? <XLogo className="size-3" /> : null}
+            {kind === "x" ? <span className="sr-only">X</span> : designation}
+          </span>
+        </div>
+
+        <div className="flex min-h-0 flex-1 items-center py-5" data-signal-text="">
+          <p
+            ref={textRef}
+            className="line-clamp-6 w-full text-left text-[16px] leading-6 text-[#f7f3ee]"
+          >
+            {text}
+          </p>
+        </div>
+
+        <div className="mt-auto min-h-[3.25rem]" data-signal-trade-slot="">
+          {leadEvent ? (
+            <TradeLine
+              event={leadEvent}
+              mark={markForEvent(leadEvent, enrichment)}
+              enriching={enriching}
+              messageId={messageId}
+              animateNumbers={animateNumbers}
+            />
+          ) : (
+            <p className="h-8 text-[11px] leading-4 text-transparent" aria-hidden>
+              &nbsp;
+            </p>
+          )}
+          <div className="mt-0.5 flex h-5 items-center gap-3 text-[11px] text-[#9a9288]">
+            {clamped ? (
+              <button type="button" className="hover:text-[#f4efe8]" onClick={openDetail} data-read-more="">
+                Read more
+              </button>
+            ) : null}
+            {extraCount > 0 ? (
+              <button type="button" className="hover:text-[#f4efe8]" onClick={openDetail} data-more-events="">
+                {`+${extraCount} more`}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </article>
+
+      <div className="mt-2.5 flex min-h-[2.75rem] items-center gap-2.5 px-0.5" data-trader-caption="">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          onClick={(event) => {
+            if (!item.trader?.id) return;
+            onBeforeInspect(event.currentTarget);
+            setInspectOpen(true);
+          }}
+          disabled={!item.trader?.id}
+        >
+          <div className="size-8 shrink-0 overflow-hidden rounded-full bg-[#2a2622]">
+            {avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={avatar} alt="" className="size-full object-cover" />
+            ) : (
+              <span className="flex size-full items-center justify-center text-[10px] font-semibold uppercase tracking-wide text-[#b7b0a6]">
+                {String(traderName).slice(0, 2)}
+              </span>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-medium text-[#f4efe8]">{traderName}</p>
+            <div className="mt-0.5 flex min-w-0 items-center gap-2">
+              {handle ? <p className="truncate text-[12px] text-[#9a9288]">{handle}</p> : null}
+              <span className="inline-flex h-5 min-w-[7.5rem] items-center" data-rank-slot="">
+                {stats?.rank != null ? (
+                  <span
+                    className="inline-flex items-center rounded-full border border-[#34302b] px-1.5 text-[10px] font-medium text-[#c8c0b6]"
+                    data-trader-rank=""
+                  >
+                    {`Current Centaur #${Math.round(stats.rank)}`}
+                  </span>
+                ) : null}
+              </span>
+            </div>
+          </div>
+        </button>
+      </div>
+
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        <DialogContent
+          className="max-h-[85vh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto border-[#2c2824] bg-[#161310] p-5 text-[#f4efe8]"
+          data-signal-detail=""
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base text-[#f4efe8]">{traderName}</DialogTitle>
+            <DialogDescription className="text-[#9a9288]">
+              {[age, designation].filter(Boolean).join(" · ")}
+            </DialogDescription>
+          </DialogHeader>
+          <p className="whitespace-pre-wrap break-words text-left text-[14px] leading-6 text-[#f4efe8]">{text}</p>
+          {events.length ? (
+            <div className="space-y-1.5" data-signal-detail-events="">
+              {events.map((event) => (
+                <TradeLine
+                  key={`detail-${event.id ?? `${event.asset?.symbol}-${event.type}`}`}
+                  event={event}
+                  mark={markForEvent(event, enrichment)}
+                  enriching={enriching}
+                  messageId={`${messageId}:detail`}
+                  animateNumbers={false}
+                />
+              ))}
+            </div>
+          ) : null}
+          {item.source?.url ? (
+            <a
+              href={item.source.url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[12px] text-[#c8c0b6] underline-offset-2 hover:underline"
+            >
+              Open source post
+            </a>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <InspectTraderDialog
+        open={inspectOpen}
+        onOpenChange={(open) => {
+          setInspectOpen(open);
+          if (!open) onAfterInspect();
+        }}
+        traderId={item.trader?.id}
+        fallbackName={traderName}
+        rankSnapshot={stats}
+      />
+    </div>
+  );
+}
