@@ -106,15 +106,17 @@ type FeedState =
 function SignalSkeleton() {
   return (
     <div
-      className="flex min-h-[22rem] flex-col overflow-hidden rounded-[22px] bg-[#1a1a1a] p-4"
+      className="flex min-h-[16rem] flex-col overflow-hidden rounded-[22px] bg-[#1a1a1a] p-4"
       data-signal-skeleton=""
     >
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Skeleton className="h-6 w-16 rounded-full bg-[#2a2a2a]" />
+        <Skeleton className="h-6 w-12 rounded-full bg-[#2a2a2a]" />
         <Skeleton className="h-6 w-14 rounded-full bg-[#2a2a2a]" />
         <Skeleton className="h-6 w-16 rounded-full bg-[#2a2a2a]" />
+        <Skeleton className="h-6 w-24 rounded-full bg-[#2a2a2a]" />
       </div>
-      <div className="mt-4 flex flex-1 items-center rounded-2xl border border-[#2c2c2c] bg-[#101010] p-4">
+      <div className="mt-3 flex flex-1 items-center rounded-xl border border-[#2c2c2c] bg-[#101010] p-3">
         <div className="w-full space-y-2">
           <Skeleton className="mx-auto h-3 w-5/6 bg-[#2a2a2a]" />
           <Skeleton className="mx-auto h-3 w-2/3 bg-[#2a2a2a]" />
@@ -135,7 +137,7 @@ function SignalSkeleton() {
 function FeedSkeletons() {
   return (
     <div
-      className="grid w-full min-w-0 grid-cols-1 items-stretch gap-3 px-3 py-3 sm:grid-cols-2 lg:grid-cols-4 sm:px-4"
+      className="grid w-full min-w-0 grid-cols-1 items-start gap-3 px-3 py-3 sm:grid-cols-2 lg:grid-cols-4 sm:px-4"
       aria-label="Loading social signals"
       data-signal-grid=""
     >
@@ -564,7 +566,7 @@ export function SocialSignalsDemo({
     ) : state.status === "ready" ? (
       <div
         ref={listRef}
-        className="grid min-w-0 grid-cols-1 items-stretch gap-3 px-3 py-3 sm:grid-cols-2 lg:grid-cols-4 sm:px-4"
+        className="grid min-w-0 grid-cols-1 items-start gap-3 px-3 py-3 sm:grid-cols-2 lg:grid-cols-4 sm:px-4"
         data-signal-feed=""
         data-signal-grid=""
         data-social-workspace=""
