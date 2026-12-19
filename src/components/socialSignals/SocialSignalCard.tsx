@@ -436,8 +436,9 @@ function TradeLine({
   const quote = event.quoteSymbol || mark?.quoteSymbol;
   const openReturn = mark?.open ? finiteNumber(mark.currentReturnPercentage) : null;
   const windowReturn = mark && !mark.open ? finiteNumber(mark.return30d) : null;
-  const returnValue = openReturn ?? windowReturn;
-  const returnLabel = openReturn != null ? "Open return" : windowReturn != null ? "30D return" : null;
+  const rawReturn = openReturn ?? windowReturn;
+  const returnValue = rawReturn != null && rawReturn !== 0 ? rawReturn : null;
+  const returnLabel = returnValue == null ? null : openReturn != null ? "Open return" : "30D return";
   const waitingReturn = Boolean(event.positionId && enriching && !mark);
   const priceKey = `${messageId}:price:${event.id ?? event.positionId ?? symbol}`;
   const returnKey = `${messageId}:return:${event.id ?? event.positionId ?? symbol}`;
