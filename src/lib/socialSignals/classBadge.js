@@ -34,14 +34,14 @@ const CLASS_BADGE_SELECTED = {
  * Light: light gray pill, dark label. Dark: dark gray pill, light label.
  */
 export const CLASS_FILTER_TAG_UNSELECTED =
-  "border-slate-300 bg-slate-200 text-slate-900 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-50 dark:hover:bg-slate-800";
+  "border-slate-400 bg-slate-300 text-slate-900 hover:bg-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-50 dark:hover:bg-slate-800";
 
 /**
  * Shared selected look for Social Signals class filter tags.
  * Light: white pill, dark border, dark label. Dark: black pill, white border, light label.
  */
 export const CLASS_FILTER_TAG_SELECTED =
-  "border-slate-900 bg-white text-slate-900 hover:bg-white dark:border-slate-100 dark:bg-black dark:text-slate-50 dark:hover:bg-black";
+  "border-2 border-black bg-white text-slate-900 hover:bg-white dark:border dark:border-slate-100 dark:bg-black dark:text-slate-50 dark:hover:bg-black";
 
 /**
  * @param {string | null | undefined} className
