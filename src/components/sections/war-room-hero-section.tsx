@@ -1,33 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { NewsletterInline } from "@/components/newsletter/newsletter-signup";
 import { LandingDemoScrollManager } from "./landing-demo-scroll";
 import { DemoScrollLink } from "./demo-scroll-link";
 import { HomepageExploreTabs } from "./homepage-explore-tabs";
-import { LandingHeroDither } from "./landing-hero-dither";
 import { scrollToPricingSection } from "@/lib/scrollToPricing";
 
-const LandingHeroPlate = dynamic(
-  () => import("./landing-hero-plate").then((mod) => mod.LandingHeroPlate),
+// Resolve the rollback before importing either effect. The ISR page renders the copy first.
+const HeroBackground = dynamic(
+  () =>
+    new URLSearchParams(window.location.search).get("heroField") === "dither"
+      ? import("./landing-hero-dither").then((mod) => mod.LandingHeroDither)
+      : import("./hero-atlas").then((mod) => mod.HeroAtlas),
   { ssr: false },
 );
 
 export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
-  // Default is the pre-globe MagicUI Dither. The two-scene atlas is opt-in: `?heroField=atlas`.
-  const [atlas, setAtlas] = useState(false);
-
-  useEffect(() => {
-    try {
-      const value = new URLSearchParams(window.location.search).get("heroField");
-      setAtlas(value === "atlas");
-    } catch {
-      setAtlas(false);
-    }
-  }, []);
-
   return (
     <section id="hero" className="relative w-full overflow-visible">
       <LandingDemoScrollManager />
@@ -36,7 +26,7 @@ export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
         Desktop keeps the original tall hero padding.
       */}
       <div className="relative isolate overflow-visible max-md:pb-36">
-        {atlas ? <LandingHeroPlate /> : <LandingHeroDither />}
+        <HeroBackground />
         <div className="relative z-10 mx-auto flex w-full max-w-[min(100%,48rem)] flex-col items-center px-6 py-[4.5rem] text-center sm:px-8 sm:py-20 lg:py-[150px]">
           <h1 className="text-balance text-[1.75rem] font-semibold leading-tight tracking-tight text-foreground sm:text-5xl sm:leading-none md:text-6xl">
             The Ultimate Intelligence Terminal for Predicting the Future
