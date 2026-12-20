@@ -23,10 +23,10 @@ export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
       <LandingDemoScrollManager />
       {/*
         Mobile: enough air that the first screen still ends on the explore tags + demo top.
-        Desktop keeps the original copy padding. The hero and atlas canvas grow together,
-        with clear space below the navbar and a wider gap above the explore tabs.
+        Desktop: the black hero fills the first screen under the navbar, and the tab bar
+        starts below the fold. The atlas canvas fills that hero.
       */}
-      <div className="relative isolate overflow-visible bg-white max-md:pb-36 dark:bg-black md:left-1/2 md:flex md:min-h-[945.6px] md:w-screen md:max-w-[100vw] md:-translate-x-1/2 md:items-center md:pb-[86.4px] md:pt-[43.2px] lg:min-h-[1029.6px]">
+      <div className="relative isolate overflow-visible bg-white max-md:pb-36 dark:bg-black md:left-1/2 md:flex md:h-[calc(100svh-3.5rem)] md:w-screen md:max-w-[100vw] md:-translate-x-1/2 md:items-center">
         <HeroBackground />
         <div className="relative z-10 mx-auto flex w-full max-w-[min(100%,48rem)] flex-col items-center px-6 py-[4.5rem] text-center sm:px-8 sm:py-20 lg:py-[150px]">
           <h1 className="text-balance text-[1.75rem] font-semibold leading-tight tracking-tight text-foreground sm:text-5xl sm:leading-none md:text-6xl">
