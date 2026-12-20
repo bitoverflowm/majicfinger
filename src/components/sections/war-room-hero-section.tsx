@@ -1,14 +1,28 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { NewsletterInline } from "@/components/newsletter/newsletter-signup";
 import { LandingDemoScrollManager } from "./landing-demo-scroll";
 import { DemoScrollLink } from "./demo-scroll-link";
 import { HomepageExploreTabs } from "./homepage-explore-tabs";
+import { LandingHeroDither } from "./landing-hero-dither";
 import { LandingHeroPlate } from "./landing-hero-plate";
 import { scrollToPricingSection } from "@/lib/scrollToPricing";
 
 export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
+  // One switch back to the pre-globe MagicUI hero: `?heroField=dither`.
+  const [originalDither, setOriginalDither] = useState(false);
+
+  useEffect(() => {
+    try {
+      const value = new URLSearchParams(window.location.search).get("heroField");
+      setOriginalDither(value === "dither");
+    } catch {
+      setOriginalDither(false);
+    }
+  }, []);
+
   return (
     <section id="hero" className="relative w-full overflow-visible">
       <LandingDemoScrollManager />
@@ -17,7 +31,7 @@ export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
         Desktop keeps the original tall hero padding.
       */}
         <div className="relative isolate overflow-visible max-md:pb-36">
-        <LandingHeroPlate />
+        {originalDither ? <LandingHeroDither /> : <LandingHeroPlate />}
         <div className="relative z-10 mx-auto flex w-full max-w-[min(100%,48rem)] flex-col items-center px-6 py-[4.5rem] text-center sm:px-8 sm:py-20 lg:py-[150px]">
           <h1 className="text-balance text-[1.75rem] font-semibold leading-tight tracking-tight text-foreground sm:text-5xl sm:leading-none md:text-6xl">
             The Ultimate Intelligence Terminal for Predicting the Future

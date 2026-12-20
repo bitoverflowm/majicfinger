@@ -1,24 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LandingHeroDither } from "./landing-hero-dither";
-import { LandingHeroEvents } from "./landing-hero-events";
+import { LandingHeroAtlasDither } from "./landing-hero-atlas-dither";
+import { LandingHeroAnchors } from "./landing-hero-anchors";
 import "./landing-hero-plate.css";
 
 /**
- * Flat atlas behind the landing headline. The world plate is the base.
- * Moving Magic UI dither sits on the land. Event scenes sit on that atlas.
- * Reduced motion keeps the composed static atlas.
- * Review the fixed scene order with `?heroPreview=1`.
+ * Fixed atlas behind the landing headline. Americas sit on the left wing,
+ * Eurasia on the right, and the center stays quiet. The old zoom cycle is off.
+ * Debug anchors: `?heroAnchors=1`.
  */
 export function LandingHeroPlate() {
   const [motion, setMotion] = useState(false);
+  const [anchors, setAnchors] = useState(false);
 
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches) return;
-    // The first effect runs after the hero copy has painted.
-    setMotion(true);
+    if (!reduced.matches) setMotion(true);
+    try {
+      const value = new URLSearchParams(window.location.search).get("heroAnchors");
+      setAnchors(value === "1" || value === "true");
+    } catch {
+      setAnchors(false);
+    }
   }, []);
 
   return (
@@ -42,31 +46,38 @@ export function LandingHeroPlate() {
         media="(prefers-color-scheme: light)"
         fetchPriority="high"
       />
-      <div className="hero-plate-stage" data-wing="left">
-        <div className="hero-plate-world">
-          <img
-            className="hero-plate-map hero-plate-map-light"
-            src="/landing/hero-map-plate-light.webp"
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-          <img
-            className="hero-plate-map hero-plate-map-dark"
-            src="/landing/hero-map-plate.webp"
-            alt=""
-            fetchPriority="high"
-            decoding="sync"
-          />
-          {motion ? (
-            <div className="hero-plate-dither">
-              <LandingHeroDither />
-            </div>
-          ) : null}
-          {/* Scene canvas stays on the atlas so a zoom keeps the focus aligned. */}
-          <LandingHeroEvents />
-        </div>
-        <div className="hero-plate-scrim" />
+      <div className="hero-plate-stage">
+        <Wing side="left" motion={motion} />
+        <Wing side="right" motion={motion} />
+      </div>
+      {anchors ? <LandingHeroAnchors /> : null}
+    </div>
+  );
+}
+
+function Wing({ side, motion }: { side: "left" | "right"; motion: boolean }) {
+  return (
+    <div className="hero-wing" data-wing={side}>
+      <div className="hero-wing-world" data-wing={side}>
+        <img
+          className="hero-plate-map hero-plate-map-light"
+          src="/landing/hero-map-plate-light.webp"
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
+        <img
+          className="hero-plate-map hero-plate-map-dark"
+          src="/landing/hero-map-plate.webp"
+          alt=""
+          fetchPriority="high"
+          decoding="sync"
+        />
+        {motion ? (
+          <div className="hero-plate-dither">
+            <LandingHeroAtlasDither />
+          </div>
+        ) : null}
       </div>
     </div>
   );
