@@ -38,10 +38,10 @@ export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-8">
             <DemoScrollLink
-              href="#demo"
+              href="/#demo"
               className="inline-flex h-11 items-center justify-center rounded-full bg-foreground px-6 text-sm font-medium text-background transition hover:opacity-90"
             >
-              Learn More
+              Explore the demo
             </DemoScrollLink>
             <Link
               href="/#pricing"
