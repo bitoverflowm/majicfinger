@@ -6,13 +6,96 @@ import {
 } from "@/lib/centaur/config";
 import { rejectIfAnonymousRateLimited } from "@/lib/kalshiLive/anonymousIpRateLimit";
 
+const MULTI_CURSOR_PREFIX = "m1.";
+
+function feedItemKey(item) {
+  const id = String(item?.id || "").trim();
+  if (id) return id;
+  return `${item?.writtenAt || ""}|${item?.trader?.id || ""}`;
+}
+
+function writtenAtMs(item) {
+  const value = Date.parse(String(item?.writtenAt || ""));
+  return Number.isFinite(value) ? value : 0;
+}
+
+function encodeMultiCursor(cursorsByClass) {
+  return MULTI_CURSOR_PREFIX + Buffer.from(JSON.stringify(cursorsByClass), "utf8").toString("base64url");
+}
+
+function decodeMultiCursor(cursor, classes) {
+  if (!cursor) return Object.fromEntries(classes.map((assetClass) => [assetClass, null]));
+  if (!String(cursor).startsWith(MULTI_CURSOR_PREFIX)) return null;
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(String(cursor).slice(MULTI_CURSOR_PREFIX.length), "base64url").toString("utf8"),
+    );
+    if (!parsed || typeof parsed !== "object") return null;
+    const out = {};
+    for (const assetClass of classes) {
+      const value = parsed[assetClass];
+      out[assetClass] = value == null || value === "" ? null : String(value);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchUnionFeed({ assetClasses, assetIds, traderIds, kinds, limit, cursor }) {
+  const classCursors = decodeMultiCursor(cursor, assetClasses);
+  if (!classCursors) {
+    throw new CentaurApiError(400, "INVALID_CURSOR", "cursor is not valid for a multi-class feed.");
+  }
+  const pages = await Promise.all(
+    assetClasses.map(async (assetClass) => {
+      if (cursor && !classCursors[assetClass]) {
+        return { assetClass, results: [], meta: {}, requestId: null };
+      }
+      const page = await fetchCentaurPartnerFeed({
+        assetClass,
+        assetIds,
+        traderIds,
+        kinds,
+        limit,
+        cursor: classCursors[assetClass],
+      });
+      return { assetClass, ...page };
+    }),
+  );
+  const seen = new Set();
+  const results = [];
+  for (const page of pages) {
+    for (const item of page.results || []) {
+      const key = feedItemKey(item);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      results.push(item);
+    }
+  }
+  results.sort((a, b) => writtenAtMs(b) - writtenAtMs(a));
+  const nextCursors = {};
+  let hasMore = false;
+  for (const page of pages) {
+    const next = page.meta?.nextCursor ? String(page.meta.nextCursor) : null;
+    nextCursors[page.assetClass] = next;
+    if (next) hasMore = true;
+  }
+  return {
+    results,
+    meta: { nextCursor: hasMore ? encodeMultiCursor(nextCursors) : null },
+    requestId: pages.map((page) => page.requestId).find(Boolean) || null,
+  };
+}
+
 /**
  * GET /api/centaur/feed
  *
  * Proxies Centaur curated partner feed (`GET /v2/feed`) using CENTAUR_REST_DEV
  * (dev) or CENTAUR_REST_PROD (production).
  * Query:
- * - assetClass — crypto | stocks | indices | commodities | fx (omit for all)
+ * - assetClass — crypto | stocks | indices | commodities | fx, or a comma-separated
+ *   union of those classes (omit for all)
  * - assetIds — comma-separated Centaur numeric asset IDs
  * - limit — 1..100 (default 40)
  * - cursor — scroll-back cursor
@@ -35,11 +118,18 @@ export default async function handler(req, res) {
     return;
   }
 
-  const assetClassRaw = Array.isArray(req.query.assetClass) ? req.query.assetClass[0] : req.query.assetClass;
-  const assetClass = String(assetClassRaw || "")
-    .trim()
-    .toLowerCase();
-  if (assetClass && !isCentaurAssetClass(assetClass)) {
+  const assetClassRaw = Array.isArray(req.query.assetClass)
+    ? req.query.assetClass.join(",")
+    : req.query.assetClass;
+  const assetClasses = [
+    ...new Set(
+      String(assetClassRaw || "")
+        .split(",")
+        .map((value) => value.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ];
+  if (assetClasses.some((value) => !isCentaurAssetClass(value))) {
     return res.status(400).json({
       success: false,
       error: {
@@ -48,6 +138,7 @@ export default async function handler(req, res) {
       },
     });
   }
+  const assetClass = assetClasses.length === 1 ? assetClasses[0] : assetClasses.length ? assetClasses.join(",") : "";
 
   const { configured } = resolveCentaurRestConfig();
   if (!configured) {
@@ -107,14 +198,26 @@ export default async function handler(req, res) {
   }
 
   try {
-    const data = await fetchCentaurPartnerFeed({
-      assetClass: assetClass || null,
-      assetIds,
-      traderIds,
-      kinds: kinds.length ? kinds.join(",") : undefined,
-      limit: Number.isFinite(limitRaw) ? limitRaw : 40,
-      cursor: cursor || null,
-    });
+    const limit = Number.isFinite(limitRaw) ? limitRaw : 40;
+    const kindsValue = kinds.length ? kinds.join(",") : undefined;
+    const data =
+      assetClasses.length > 1
+        ? await fetchUnionFeed({
+            assetClasses,
+            assetIds,
+            traderIds,
+            kinds: kindsValue,
+            limit,
+            cursor: cursor || null,
+          })
+        : await fetchCentaurPartnerFeed({
+            assetClass: assetClass || null,
+            assetIds,
+            traderIds,
+            kinds: kindsValue,
+            limit,
+            cursor: cursor || null,
+          });
     res.setHeader("Cache-Control", "private, max-age=15, stale-while-revalidate=30");
     return res.status(200).json({
       success: true,

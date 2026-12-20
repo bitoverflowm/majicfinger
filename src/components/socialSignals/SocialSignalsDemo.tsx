@@ -1,10 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import {
+  ArrowLeftRight,
+  BarChart3,
+  Bitcoin,
+  Gem,
+  RefreshCw,
+  TrendingUp,
+  X,
+} from "lucide-react";
 
 import { centaurAssetClasses, centaurRestKeyEnvName } from "@/lib/centaur/config";
-import { classBadgeClassName } from "@/lib/socialSignals/classBadge";
+import { classBadgeClassName, classFilterTagClassName } from "@/lib/socialSignals/classBadge";
 import { cn } from "@/lib/utils";
 import { SkeletonReveal } from "@/components/spectrumui/skeleton-reveal";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +51,33 @@ const FILTERS = [
   })),
 ];
 
-type FilterId = string;
+const CLASS_TAG_ICONS: Record<
+  string,
+  { Icon: typeof Bitcoin; tileClassName: string }
+> = {
+  crypto: { Icon: Bitcoin, tileClassName: "bg-amber-500 text-white" },
+  stocks: { Icon: TrendingUp, tileClassName: "bg-sky-500 text-white" },
+  indices: { Icon: BarChart3, tileClassName: "bg-violet-500 text-white" },
+  commodities: { Icon: Gem, tileClassName: "bg-yellow-500 text-yellow-950" },
+  fx: { Icon: ArrowLeftRight, tileClassName: "bg-teal-500 text-white" },
+};
+
+function ClassTagIcon({ assetClass }: { assetClass: string }) {
+  const spec = CLASS_TAG_ICONS[assetClass];
+  if (!spec) return null;
+  const { Icon, tileClassName } = spec;
+  return (
+    <span
+      className={cn(
+        "inline-flex size-4 shrink-0 items-center justify-center rounded-[4px]",
+        tileClassName,
+      )}
+      aria-hidden
+    >
+      <Icon className="size-2.5" strokeWidth={2.4} />
+    </span>
+  );
+}
 
 type ListedAsset = {
   id: number;
@@ -371,7 +405,7 @@ export function SocialSignalsDemo({
   onResearchHolder?: (market: SocialRelatedMarket) => void;
   onCompareKalshi?: (market: SocialRelatedMarket) => void;
 }) {
-  const [filterId, setFilterId] = useState<FilterId>("all");
+  const [selectedClasses, setSelectedClasses] = useState<string[]>([]);
   const [selectedAssets, setSelectedAssets] = useState<ListedAsset[]>([]);
   const [feedCursor, setFeedCursor] = useState<string | null>(null);
   const [nextFeedCursor, setNextFeedCursor] = useState<string | null>(null);
@@ -393,7 +427,8 @@ export function SocialSignalsDemo({
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  const active = FILTERS.find((f) => f.id === filterId) || FILTERS[0];
+  const selectedClassKey = selectedClasses.join(",");
+  const pickerAssetClass = selectedClasses.length === 1 ? selectedClasses[0] : null;
   const feedLoading = state.status === "loading";
 
   const load = useCallback(
@@ -471,9 +506,9 @@ export function SocialSignalsDemo({
     const keepVisible =
       keepVisibleOnReload.current && (stateRef.current.status === "ready" || stateRef.current.status === "empty");
     keepVisibleOnReload.current = false;
-    void load(active.assetClass, assetIds, feedCursor, controller.signal, keepVisible);
+    void load(selectedClassKey || null, assetIds, feedCursor, controller.signal, keepVisible);
     return () => controller.abort();
-  }, [active.assetClass, selectedAssetKey, feedCursor, load, reloadKey]);
+  }, [selectedClassKey, selectedAssetKey, feedCursor, load, reloadKey]);
 
   useEffect(() => {
     if (state.status !== "ready") {
@@ -531,11 +566,28 @@ export function SocialSignalsDemo({
     });
   };
 
-  const onSelectClass = (nextId: FilterId) => {
-    setFilterId(nextId);
+  const resetFeedForClassChange = () => {
     setSelectedAssets([]);
     setFeedCursor(null);
     setNextFeedCursor(null);
+  };
+
+  const onSelectAllClasses = () => {
+    if (!selectedClasses.length) return;
+    setSelectedClasses([]);
+    resetFeedForClassChange();
+  };
+
+  const onToggleClass = (assetClass: string) => {
+    setSelectedClasses((prev) =>
+      prev.includes(assetClass) ? prev.filter((value) => value !== assetClass) : [...prev, assetClass],
+    );
+    resetFeedForClassChange();
+  };
+
+  const onRemoveClass = (assetClass: string) => {
+    setSelectedClasses((prev) => prev.filter((value) => value !== assetClass));
+    resetFeedForClassChange();
   };
 
   const onSelectAssets = (assets: ListedAsset[]) => {
@@ -634,32 +686,47 @@ export function SocialSignalsDemo({
           data-social-filter-row=""
         >
           <div
-            role="tablist"
+            role="group"
             aria-label="Asset class filters"
             className="flex min-w-0 flex-wrap items-center gap-1.5"
           >
             {FILTERS.map((filter) => {
-              const selected = filter.id === filterId;
+              const isAll = filter.id === "all";
+              const selected = isAll ? selectedClasses.length === 0 : selectedClasses.includes(filter.id);
               return (
-                <button
+                <Badge
                   key={filter.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => onSelectClass(filter.id)}
-                  className="shrink-0"
+                  variant="outline"
+                  className={cn(
+                    "shrink-0 gap-1.5 px-3 py-1 text-[12px] font-medium",
+                    filter.assetClass ? "pl-1.5" : "",
+                    selected && filter.assetClass ? "pr-1.5" : "",
+                    classFilterTagClassName(filter.assetClass || "all", selected),
+                  )}
                   data-class-badge={filter.id}
+                  data-class-selected={selected ? "true" : "false"}
                 >
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "px-3 py-1 text-[12px] font-medium",
-                      classBadgeClassName(filter.assetClass || "all", selected),
-                    )}
+                  <button
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => (isAll ? onSelectAllClasses() : onToggleClass(filter.id))}
+                    className="inline-flex items-center gap-1.5"
                   >
+                    {filter.assetClass ? <ClassTagIcon assetClass={filter.assetClass} /> : null}
                     {filter.label}
-                  </Badge>
-                </button>
+                  </button>
+                  {selected && filter.assetClass ? (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${filter.label}`}
+                      data-class-remove={filter.id}
+                      onClick={() => onRemoveClass(filter.id)}
+                      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full border border-current/50"
+                    >
+                      <X className="size-2.5" strokeWidth={2.6} />
+                    </button>
+                  ) : null}
+                </Badge>
               );
             })}
           </div>
@@ -667,8 +734,8 @@ export function SocialSignalsDemo({
             →
           </span>
           <AssetPicker
-            key={filterId}
-            assetClass={active.assetClass}
+            key={selectedClassKey || "all"}
+            assetClass={pickerAssetClass}
             selected={selectedAssets}
             onChange={onSelectAssets}
           />
