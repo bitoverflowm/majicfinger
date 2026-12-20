@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUpRight, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 
 import { sourceText } from "@/lib/centaur/sourceText";
 import {
@@ -430,14 +430,31 @@ export function SocialSignalPopup({
           </div>
         </div>
 
+        <style>{`
+          @keyframes more-like-this-arrow {
+            0% { transform: translateY(-4px); opacity: 0.25; }
+            35% { transform: translateY(0); opacity: 1; }
+            70% { transform: translateY(4px); opacity: 1; }
+            100% { transform: translateY(7px); opacity: 0; }
+          }
+        `}</style>
         <button
           type="button"
-          className="mt-5 inline-flex flex-col items-center gap-1 text-[13px] font-medium text-[#f4efe8]"
+          className="mt-5 inline-flex h-9 items-center gap-2 rounded-full border border-[#3a342e] bg-[#221e1a] py-1 pl-3.5 pr-1 text-[13px] font-medium text-[#f4efe8] hover:bg-[#2a2520]"
           onClick={onMoreLikeThis}
           data-more-like-this=""
         >
           More like this
-          <ChevronDown className="size-4 animate-bounce" aria-hidden />
+          <span
+            className="inline-flex size-7 items-center justify-center overflow-hidden rounded-full bg-[#322c27]"
+            data-more-like-this-chip=""
+          >
+            <ArrowDown
+              className="size-3.5 text-[#f4efe8]"
+              style={{ animation: "more-like-this-arrow 1.35s ease-in-out infinite" }}
+              aria-hidden
+            />
+          </span>
         </button>
 
         {moreOpen ? (
