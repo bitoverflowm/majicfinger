@@ -3,7 +3,7 @@ export const STUDY_W = 1440;
 export const STUDY_H = 810;
 export const SCENE = 10.5;
 export const IDLE = 2;
-export const CYCLE = SCENE + IDLE + SCENE + IDLE;
+export const CYCLE = SCENE + IDLE + SCENE + IDLE + SCENE + IDLE;
 
 const LON = [-180, -48, 4.48, 180];
 const X = [0, 503, 1060, 1460];
@@ -34,6 +34,7 @@ export function geo(lon: number, lat: number): [number, number] {
 
 export const ROTTERDAM = { x: geo(4.48, 51.92)[0], y: geo(4.48, 51.92)[1] };
 export const GUANTANAMO = { x: geo(-75.15, 19.93)[0], y: geo(-75.15, 19.93)[1] };
+export const MANDALAY = { x: geo(95.936, 22.011)[0], y: geo(95.936, 22.011)[1] };
 
 export const CUBA_OX = 244;
 export const CUBA_OY = 400;
@@ -205,5 +206,65 @@ export function fitCuba(view: StudyView, copyLeft: number): CubaFit | null {
 }
 
 export function placeCuba(fit: CubaFit, x: number, y: number): [number, number] {
+  return [fit.x + (x - fit.ox) * fit.scale, fit.y + (y - fit.oy) * fit.scale];
+}
+
+export const MANDALAY_OX = 1190;
+export const MANDALAY_OY = 415;
+
+export function projectMandalay(x: number, y: number, z: number): [number, number] {
+  return [MANDALAY_OX + 5.98 * (x + 0.46 * y), MANDALAY_OY + 5.18 * (0.37 * x - 0.63 * y - 0.93 * z)];
+}
+
+export type MandalayFit = PortFit;
+
+const MANDALAY_CORNERS: [number, number][] = [
+  [974, 276],
+  [1406, 276],
+  [1406, 545],
+  [974, 545],
+  [1099, 284],
+  [1110, 295],
+  [1039, 600],
+  [1370, 623],
+];
+
+export function mandalayBounds(view: StudyView, fit?: MandalayFit) {
+  const points = MANDALAY_CORNERS.map(([x, y]) => {
+    const sx = fit ? fit.x + (x - fit.ox) * fit.scale : x;
+    const sy = fit ? fit.y + (y - fit.oy) * fit.scale : y;
+    return [view.left + sx * view.scale, view.top + sy * view.scale] as const;
+  });
+  return {
+    left: Math.min(...points.map((point) => point[0])),
+    right: Math.max(...points.map((point) => point[0])),
+    top: Math.min(...points.map((point) => point[1])),
+    bottom: Math.max(...points.map((point) => point[1])),
+  };
+}
+
+// Keep the Mandalay pin fixed. If the live headline is wider than the study,
+// shrink and shift the terrain just enough to clear the copy.
+export function fitMandalay(view: StudyView, copyRight: number): MandalayFit | null {
+  if (view.width < 768) return null;
+  const raw = mandalayBounds(view);
+  const gap = 18;
+  const rightLimit = view.width - 10;
+  const leftLimit = copyRight + gap;
+  const width = raw.right - raw.left;
+  const available = rightLimit - leftLimit;
+  if (available < 280 || width <= 0) return null;
+  const scale = Math.min(1, available / width);
+  if (scale < 0.74) return null;
+  const fittedWidth = width * scale;
+  let left = raw.left;
+  if (left < leftLimit) left = leftLimit;
+  if (left + fittedWidth > rightLimit) left = rightLimit - fittedWidth;
+  if (left < leftLimit - 0.5) return null;
+  const shift = (left - raw.left) / view.scale;
+  return { scale, ox: MANDALAY_OX, oy: MANDALAY_OY, x: MANDALAY_OX + shift, y: MANDALAY_OY };
+}
+
+export function placeMandalay(fit: MandalayFit, x: number, y: number): [number, number] {
   return [fit.x + (x - fit.ox) * fit.scale, fit.y + (y - fit.oy) * fit.scale];
 }

@@ -85,8 +85,31 @@ export function pythonRandom(seed: number) {
     return (hi * 67108864 + lo) / 9007199254740992;
   };
 
+  const getrandbits = (k: number) => {
+    if (k <= 0) return 0;
+    if (k <= 32) return int32() >>> (32 - k);
+    let value = 0;
+    let left = k;
+    let shift = 0;
+    while (left > 0) {
+      const take = Math.min(32, left);
+      value += (int32() >>> (32 - take)) * 2 ** shift;
+      shift += take;
+      left -= take;
+    }
+    return value;
+  };
+
+  const randbelow = (n: number) => {
+    const k = Math.floor(Math.log2(n)) + 1;
+    let r = getrandbits(k);
+    while (r >= n) r = getrandbits(k);
+    return r;
+  };
+
   return {
     random,
     uniform: (lo: number, hi: number) => lo + (hi - lo) * random(),
+    randint: (lo: number, hi: number) => lo + randbelow(hi - lo + 1),
   };
 }

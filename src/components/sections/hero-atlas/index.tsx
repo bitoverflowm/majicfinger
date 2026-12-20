@@ -7,18 +7,22 @@ import {
   CYCLE,
   GUANTANAMO,
   IDLE,
+  MANDALAY,
   ROTTERDAM,
   SCENE,
   fitCuba,
+  fitMandalay,
   fitPort,
   fitStudy,
   type CubaFit,
+  type MandalayFit,
   type PortFit,
   type StudyView,
 } from "./projection";
 import { pythonRandom } from "./random";
 import type { Scene, drawRotterdam, finishScene } from "./rotterdam";
 import type { CubaScene, drawCuba, finishCuba } from "./cuba";
+import type { MandalayScene, drawMandalay, finishMandalay } from "./mandalay";
 
 function supportsMotion() {
   try {
@@ -62,6 +66,12 @@ function islandFit(canvas: HTMLCanvasElement, view: StudyView) {
   return fitCuba(view, copyBox(canvas).left);
 }
 
+function terrainFit(canvas: HTMLCanvasElement, view: StudyView) {
+  const pinX = view.left + MANDALAY.x * view.scale;
+  if (pinX <= view.width * 0.55) return null;
+  return fitMandalay(view, copyBox(canvas).right);
+}
+
 type AtlasState = {
   view: StudyView;
   points: AtlasPoint[];
@@ -70,6 +80,7 @@ type AtlasState = {
   random: ReturnType<typeof pythonRandom>;
   fit: PortFit | null;
   cubaFit: CubaFit | null;
+  mandalayFit: MandalayFit | null;
   copyLeft: number;
 };
 
@@ -102,10 +113,11 @@ function prepare(canvas: HTMLCanvasElement, dark: boolean, still: boolean): Atla
   const fit = still ? null : foregroundFit(canvas, view);
   const copyLeft = copyBox(canvas).left;
   const cubaFit = still || !fit ? null : islandFit(canvas, view);
+  const mandalayFit = still || !fit ? null : terrainFit(canvas, view);
   drawAtlas(ctx, view, dark, points, routes, fit ? 0 : null, ratio);
   canvas.dataset.atlasReady = "";
   canvas.dataset.atlasMotion = fit ? "on" : "off";
-  return { view, points, near: nearPin(points, ROTTERDAM.x, ROTTERDAM.y), routes, random, fit, cubaFit, copyLeft };
+  return { view, points, near: nearPin(points, ROTTERDAM.x, ROTTERDAM.y), routes, random, fit, cubaFit, mandalayFit, copyLeft };
 }
 
 export function HeroAtlas() {
@@ -125,10 +137,13 @@ export function HeroAtlas() {
     let state: AtlasState | null = null;
     let scene: Scene | null = null;
     let cuba: CubaScene | null = null;
+    let mandalay: MandalayScene | null = null;
     let paint: typeof drawRotterdam | undefined;
     let paintCuba: typeof drawCuba | undefined;
+    let paintMandalay: typeof drawMandalay | undefined;
     let complete: typeof finishScene | undefined;
     let completeCuba: typeof finishCuba | undefined;
+    let completeMandalay: typeof finishMandalay | undefined;
     let requested = false;
     let visible = false;
     let frame = 0;
@@ -161,6 +176,14 @@ export function HeroAtlas() {
         paintCuba(ctx, cuba, cycle - SCENE - IDLE, ratio);
         return;
       }
+      if (cycle < SCENE + IDLE + SCENE + IDLE || !mandalay || !paintMandalay || !state.mandalayFit) {
+        drawAtlas(ctx, state.view, dark, state.points, state.routes, cycle, ratio);
+        return;
+      }
+      if (cycle < SCENE + IDLE + SCENE + IDLE + SCENE) {
+        paintMandalay(ctx, mandalay, cycle - SCENE - IDLE - SCENE - IDLE, ratio);
+        return;
+      }
       drawAtlas(ctx, state.view, dark, state.points, state.routes, cycle, ratio);
     };
 
@@ -189,9 +212,20 @@ export function HeroAtlas() {
       } catch {
         return;
       }
+      try {
+        const terrain = await import("./mandalay");
+        paintMandalay = terrain.drawMandalay;
+        completeMandalay = terrain.finishMandalay;
+      } catch {
+        paintMandalay = undefined;
+        completeMandalay = undefined;
+      }
       if (state?.fit && complete) scene = complete(state.random, state.view, dark, state.points, state.near, state.routes, state.fit);
       if (state?.cubaFit && completeCuba) {
         cuba = completeCuba(state.view, dark, state.points, state.routes, state.cubaFit, state.copyLeft);
+      }
+      if (state?.mandalayFit && completeMandalay) {
+        mandalay = completeMandalay(state.view, dark, state.points, state.routes, state.mandalayFit);
       }
       sync();
     };
@@ -223,9 +257,11 @@ export function HeroAtlas() {
       state = prepare(canvas, dark, reduced.matches || !supportsMotion());
       scene = null;
       cuba = null;
+      mandalay = null;
       requested = false;
       paint = undefined;
       paintCuba = undefined;
+      paintMandalay = undefined;
       sync();
     };
     // Headline width settles after webfonts load; refit so the island keeps its gap.
@@ -244,6 +280,7 @@ export function HeroAtlas() {
       state = null;
       scene = null;
       cuba = null;
+      mandalay = null;
       cancelAnimationFrame(frame);
       resize.disconnect();
       intersection.disconnect();
