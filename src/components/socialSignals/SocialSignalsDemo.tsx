@@ -612,7 +612,7 @@ export function SocialSignalsDemo({
         <div className="flex items-start justify-between gap-3 px-4 pt-3 sm:px-5">
           <div className="min-w-0">
             <p className="text-[15px] font-semibold text-[#f4efe8]">Social Signals</p>
-            <p className="mt-0.5 text-sm text-[#b7b0a6]">verified trades and positioning from notable traders on X and Telegram</p>
+            <p className="mt-0.5 text-sm text-[#b7b0a6]">Verified trades and positioning from notable traders on X and Telegram</p>
           </div>
           <Button
             type="button"
@@ -627,7 +627,6 @@ export function SocialSignalsDemo({
             data-social-refresh=""
           >
             <RefreshCw className={cn("size-3.5", refreshing ? "animate-spin" : "")} />
-            Refresh
           </Button>
         </div>
         <div
