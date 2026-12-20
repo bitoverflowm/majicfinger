@@ -342,7 +342,7 @@ export function fitPizza(view: StudyView, copy: CopyRect[]): PizzaFit | null {
   const maxRight = (view.width - 8 - view.left) / view.scale;
   if (pentRight + rightShift > maxRight) rightShift = maxRight - pentRight;
   if (pentLeft + rightShift < rightLimit - 0.5) return null;
-  const yShift = (view.height - 12 - view.top) / view.scale - 753;
+  const yShift = (view.height - 28 - view.top) / view.scale - 753;
   const fit: PizzaFit = { scale: 1, ox: 0, oy: 0, x: 0, y: 0, leftShift, rightShift, yShift, copyLeft, copyRight };
   for (const [x, y] of PIZZA_GUARD) {
     const [sx, sy] = placePizza(fit, x, y);
