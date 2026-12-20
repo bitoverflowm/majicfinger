@@ -727,7 +727,7 @@ export function SocialSignalsDemo({
                       aria-label={`Remove ${filter.label}`}
                       data-class-remove={filter.id}
                       onClick={() => onRemoveClass(filter.id)}
-                      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full bg-[#1A1A1A] text-white dark:bg-[#F2F2F2] dark:text-[#1A1A1A]"
+                      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full bg-[#0F0F0F] text-white dark:bg-[#F5F5F4] dark:text-[#0B0A09]"
                     >
                       <X className="size-2.5" strokeWidth={2.6} />
                     </button>
