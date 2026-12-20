@@ -3,38 +3,61 @@
 import { useTheme } from "next-themes";
 import { useEffect, useRef } from "react";
 import land from "./land.json";
-import { ATLAS_WIDTH, ROTTERDAM, fitAtlas, latitudeY, longitudeX } from "./projection";
+import {
+  ATLAS_WIDTH,
+  ROTTERDAM,
+  fitAtlas,
+  fitPort,
+  latitudeY,
+  longitudeX,
+  scatter,
+  smoothstep as fade,
+} from "./projection";
+import type { AtlasPatch, drawRotterdam } from "./rotterdam";
 
 const dark = { point: "#9db6d4", pole: "#080d15", ocean: "#0b131e" };
 const light = { point: "#294363", pole: "#eff3f8", ocean: "#e7ecf4" };
 
-function fade(from: number, to: number, value: number) {
-  const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
-  return t * t * (3 - 2 * t);
+// The same 2D canvas handles both modes. Respect browsers that disable WebGL
+// without retaining a second graphics context for the illustration.
+function supportsMotion() {
+  try {
+    const probe = document.createElement("canvas");
+    probe.width = probe.height = 1;
+    const gl = probe.getContext("webgl2") || probe.getContext("webgl");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
+  } catch {
+    return false;
+  }
 }
 
-function draw(canvas: HTMLCanvasElement, width: number, height: number, color: string) {
+function drawAtlas(canvas: HTMLCanvasElement, palette: typeof dark, still: boolean): AtlasPatch | null {
+  const { width, height } = canvas.getBoundingClientRect();
   const ctx = canvas.getContext("2d");
-  if (!ctx || !width || !height) return;
+  if (!ctx || !width || !height) return null;
+  const copyWidth = canvas.parentElement?.querySelector("p")?.getBoundingClientRect().width ?? 640;
   const ratio = Math.min(window.devicePixelRatio, 2);
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
-  ctx.fillStyle = color;
+  ctx.fillStyle = palette.point;
 
   const view = fitAtlas(width, height);
   // Thin the lattice on small screens instead of shrinking dots into a solid silhouette.
   const rowStride = Math.max(1, Math.round(0.75 / view.scaleY));
   const pitch = Math.max(4, Math.round(3.2 / view.scaleX));
   const size = Math.max(1, Math.round(ratio * Math.min(1, (view.scaleX * pitch) / 4)));
+  const layout = still ? null : fitPort(view, width, height, copyWidth);
+  const patch: AtlasPatch | null = layout && {
+    ctx, layout, ratio, size,
+    points: [],
+    pointColor: palette.point,
+    dark: palette === dark,
+    left: Math.floor(Math.min(layout.pinX - 80, layout.copyRight) * ratio),
+  };
 
   // Replay the same scatter on every paint, including a theme switch.
-  let seed = 731;
-  const random = () => {
-    seed ^= seed << 13;
-    seed ^= seed >>> 17;
-    seed ^= seed << 5;
-    return (seed >>> 0) / 4294967296;
-  };
+  const random = scatter(731);
 
   // Natural Earth 1:50m physical land minus lakes (public domain), sampled offline
   // at four-unit row intervals. Each row is [latitude, west, east, west, east, ...].
@@ -60,19 +83,28 @@ function draw(canvas: HTMLCanvasElement, width: number, height: number, color: s
         // Slightly crisper North Sea coast, without a marker or a glow in the ocean.
         const coast = 1 - fade(20, 78, Math.hypot(u - ROTTERDAM.x, v - ROTTERDAM.y));
         const strength = (0.05 + random() * 0.35 + random() * 0.04) * (0.96 + drift * 0.14);
-        ctx.globalAlpha = (strength + coast * 0.095) * flank * polarFade * scrim;
+        const alpha = (strength + coast * 0.095) * flank * polarFade * scrim;
         const length = size * (random() < 0.08 ? 1.55 : 1);
-        ctx.fillRect(Math.round(x * ratio), Math.round(y * ratio), length, size);
+        const px = Math.round(x * ratio);
+        const py = Math.round(y * ratio);
+        ctx.globalAlpha = alpha;
+        ctx.fillRect(px, py, length, size);
+        if (patch && px + length > patch.left) {
+          patch.points.push({ x: px, y: py, width: length, alpha });
+        }
       }
     }
   }
   canvas.dataset.atlasReady = "";
+  return patch;
 }
 
 export function HeroAtlas() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const elapsed = useRef(0);
   const { resolvedTheme } = useTheme();
-  const { point, ocean, pole } = resolvedTheme === "dark" ? dark : light;
+  const palette = resolvedTheme === "dark" ? dark : light;
+  const { ocean, pole } = palette;
   const ground = `linear-gradient(var(--background), ${pole} 12%, ${ocean} 46%, ${ocean} 56%, ${pole} 88%, var(--background))`;
   // Keep the light page's original ground under its lower-contrast body text.
   const wash = "radial-gradient(ellipse 40rem 15rem at 50% 54%, var(--background) 63%, transparent)";
@@ -80,13 +112,72 @@ export function HeroAtlas() {
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    // The observer supplies the initial size too. No frame loop or WebGL at rest.
-    const observer = new ResizeObserver(([{ contentRect }]) => {
-      draw(canvas, contentRect.width, contentRect.height, point);
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    // Pin an exact frame in development, e.g. /?heroTime=3.25.
+    const seek = process.env.NODE_ENV === "development"
+      ? new URLSearchParams(location.search).get("heroTime")
+      : null;
+    let patch: AtlasPatch | null = null;
+    let paint: typeof drawRotterdam | undefined;
+    let requested = false;
+    let visible = false;
+    let frame = 0;
+    let last: number | undefined;
+
+    const tick = (now: number) => {
+      if (!patch || !paint) return;
+      if (last !== undefined) elapsed.current = (elapsed.current + (now - last) / 1000) % 10;
+      last = now;
+      paint(patch, elapsed.current);
+      frame = requestAnimationFrame(tick);
+    };
+
+    const loadMotion = async () => {
+      requested = true;
+      if (!supportsMotion()) return;
+      try {
+        paint = (await import("./rotterdam")).drawRotterdam;
+      } catch {
+        // Leave the already painted atlas intact if the optional chunk failed.
+        return;
+      }
+      sync();
+    };
+
+    const sync = () => {
+      cancelAnimationFrame(frame);
+      last = undefined;
+      if (!patch || !visible || document.hidden) return;
+      if (paint) {
+        paint(patch, seek === null ? elapsed.current : Math.max(0, Number(seek) % 10 || 0));
+        if (seek === null) frame = requestAnimationFrame(tick);
+      } else if (!requested) {
+        frame = requestAnimationFrame(loadMotion);
+      }
+    };
+
+    const redraw = () => {
+      patch = drawAtlas(canvas, palette, reduced.matches);
+      sync();
+    };
+    const resize = new ResizeObserver(redraw);
+    const intersection = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
     });
-    observer.observe(canvas);
-    return () => observer.disconnect();
-  }, [point]);
+    resize.observe(canvas);
+    intersection.observe(canvas);
+    reduced.addEventListener("change", redraw);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      patch = null;
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      intersection.disconnect();
+      reduced.removeEventListener("change", redraw);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [palette]);
 
   return (
     <canvas
