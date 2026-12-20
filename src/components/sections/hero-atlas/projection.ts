@@ -3,7 +3,8 @@ export const STUDY_W = 1440;
 export const STUDY_H = 810;
 export const SCENE = 10.5;
 export const IDLE = 2;
-export const CYCLE = SCENE + IDLE + SCENE + IDLE + SCENE + IDLE;
+export const PIZZA_SCENE = 14.5;
+export const CYCLE = SCENE + IDLE + SCENE + IDLE + SCENE + IDLE + PIZZA_SCENE + IDLE;
 
 const LON = [-180, -48, 4.48, 180];
 const X = [0, 503, 1060, 1460];
@@ -35,6 +36,7 @@ export function geo(lon: number, lat: number): [number, number] {
 export const ROTTERDAM = { x: geo(4.48, 51.92)[0], y: geo(4.48, 51.92)[1] };
 export const GUANTANAMO = { x: geo(-75.15, 19.93)[0], y: geo(-75.15, 19.93)[1] };
 export const MANDALAY = { x: geo(95.936, 22.011)[0], y: geo(95.936, 22.011)[1] };
+export const WASHINGTON = { x: geo(-77.055, 38.87)[0], y: geo(-77.055, 38.87)[1] };
 
 export const CUBA_OX = 244;
 export const CUBA_OY = 400;
@@ -267,4 +269,90 @@ export function fitMandalay(view: StudyView, copyRight: number): MandalayFit | n
 
 export function placeMandalay(fit: MandalayFit, x: number, y: number): [number, number] {
   return [fit.x + (x - fit.ox) * fit.scale, fit.y + (y - fit.oy) * fit.scale];
+}
+
+export type PizzaFit = PortFit & {
+  leftShift: number;
+  rightShift: number;
+  yShift: number;
+  copyLeft: number;
+  copyRight: number;
+};
+
+export type CopyRect = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+};
+
+const PIZZA_GUARD: [number, number][] = [
+  [108, 418],
+  [421, 418],
+  [421, 568],
+  [108, 568],
+  [69, 582],
+  [447, 670],
+  [48, 519],
+  [48, 742],
+  [200, 746],
+  [400, 744],
+  [613, 741],
+  [828, 738],
+  [925, 753],
+  [1022, 705],
+  [1146, 647],
+  [1173, 560],
+  [1032, 384],
+  [1316, 384],
+  [1316, 560],
+  [1221, 559],
+  [1298, 575],
+  [373, 462],
+  [383, 395],
+];
+
+const PIZZA_LEFT = 540;
+const PIZZA_RIGHT = 900;
+
+function shiftPizzaX(fit: PizzaFit, x: number) {
+  if (x <= PIZZA_LEFT) return x + fit.leftShift;
+  if (x >= PIZZA_RIGHT) return x + fit.rightShift;
+  const t = (x - PIZZA_LEFT) / (PIZZA_RIGHT - PIZZA_LEFT);
+  return x + fit.leftShift * (1 - t) + fit.rightShift * t;
+}
+
+// Keep the shops and Pentagon at study size. Slide each flank outward just
+// enough to clear the live copy, and lift the street onto the short hero canvas.
+// If the full-size shops still cannot clear the copy, skip the scene.
+export function fitPizza(view: StudyView, copy: CopyRect[]): PizzaFit | null {
+  if (view.width < 768) return null;
+  const visible = copy.filter((box) => box.right > 0 && box.left < view.width && box.bottom > 0 && box.top < view.height);
+  if (!visible.length) return null;
+  const copyLeft = Math.min(...visible.map((box) => box.left));
+  const copyRight = Math.max(...visible.map((box) => box.right));
+  const gap = 12;
+  const shopRight = 448;
+  const pentLeft = 1028;
+  const pentRight = 1320;
+  const leftLimit = (copyLeft - gap - view.left) / view.scale;
+  const rightLimit = (copyRight + gap - view.left) / view.scale;
+  const leftShift = Math.max(Math.min(0, leftLimit - shopRight), 2 - 48);
+  let rightShift = Math.max(0, rightLimit - pentLeft);
+  const maxRight = (view.width - 8 - view.left) / view.scale;
+  if (pentRight + rightShift > maxRight) rightShift = maxRight - pentRight;
+  if (pentLeft + rightShift < rightLimit - 0.5) return null;
+  const yShift = (view.height - 12 - view.top) / view.scale - 753;
+  const fit: PizzaFit = { scale: 1, ox: 0, oy: 0, x: 0, y: 0, leftShift, rightShift, yShift, copyLeft, copyRight };
+  for (const [x, y] of PIZZA_GUARD) {
+    const [sx, sy] = placePizza(fit, x, y);
+    const cx = view.left + sx * view.scale;
+    const cy = view.top + sy * view.scale;
+    if (cx < 2 || cx > view.width - 2 || cy < 2 || cy > view.height - 2) return null;
+  }
+  return fit;
+}
+
+export function placePizza(fit: PizzaFit, x: number, y: number): [number, number] {
+  return [shiftPizzaX(fit, x), y + fit.yShift];
 }
