@@ -3,8 +3,8 @@ import type { SocialRelatedMarket } from "@/components/socialSignals/RelatedMark
 
 export type RelatedMarketLookup = {
   asset?: FeedAsset | null;
-  polymarket?: { markets?: SocialRelatedMarket[] | null } | null;
-  kalshi?: { markets?: SocialRelatedMarket[] | null } | null;
+  polymarket?: { markets?: SocialRelatedMarket[] | null; status?: string | null } | null;
+  kalshi?: { markets?: SocialRelatedMarket[] | null; status?: string | null } | null;
 };
 
 export function marketTagLabels(tags: unknown): string[] {

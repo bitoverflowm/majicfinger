@@ -336,7 +336,7 @@ async function discoverPolymarket(asset) {
     picked = await resolvePolymarketConditionIds(picked);
     picked = await enrichPolymarketDisplay(picked);
     const value = { venue: "polymarket", status: "ok", markets: picked, error: null };
-    cacheSet(key, value);
+    if (picked.length) cacheSet(key, value);
     return value;
   } catch (err) {
     unavailable = true;
@@ -471,7 +471,7 @@ async function discoverKalshi(asset) {
     }
     picked = await enrichKalshiDisplay(picked);
     const value = { venue: "kalshi", status: "ok", markets: picked, error: null };
-    cacheSet(key, value);
+    if (picked.length) cacheSet(key, value);
     return value;
   } catch (err) {
     return {

@@ -121,16 +121,35 @@ export function SocialSignalPopup({
     const controller = new AbortController();
     setLookup(null);
     setLookupError(null);
-    void fetch("/api/social-signals/related-markets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ assets }),
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        const body = await response.json().catch(() => null);
+    const readLookup = async () => {
+      const response = await fetch("/api/social-signals/related-markets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ assets }),
+        signal: controller.signal,
+      });
+      const body = await response.json().catch(() => null);
+      const results = Array.isArray(body?.results) ? (body.results as RelatedMarketLookup[]) : [];
+      return { response, body, results };
+    };
+    const lookupIncomplete = (results: RelatedMarketLookup[]) => {
+      const next = flattenRelatedMarkets(results);
+      const unavailable = results.some(
+        (row) => row?.polymarket?.status === "unavailable" || row?.kalshi?.status === "unavailable",
+      );
+      const oneVenueOnly = next.polymarket.length > 0 !== next.kalshi.length > 0;
+      return unavailable || oneVenueOnly;
+    };
+    void (async () => {
+      try {
+        let lookupResult = await readLookup();
+        if (!controller.signal.aborted && lookupIncomplete(lookupResult.results)) {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          if (controller.signal.aborted) return;
+          lookupResult = await readLookup();
+        }
         if (controller.signal.aborted) return;
-        const results = Array.isArray(body?.results) ? (body.results as RelatedMarketLookup[]) : [];
+        const { response, body, results } = lookupResult;
         setLookup(results);
         const next = flattenRelatedMarkets(results);
         if (next.polymarket.length) setVenue("polymarket");
@@ -138,12 +157,12 @@ export function SocialSignalPopup({
         if (!response.ok && !results.length) {
           setLookupError(body?.error || "Related markets unavailable.");
         }
-      })
-      .catch((error) => {
+      } catch (error) {
         if (controller.signal.aborted) return;
         setLookup([]);
         setLookupError(error instanceof Error ? error.message : "Related markets unavailable.");
-      });
+      }
+    })();
     return () => controller.abort();
   }, [item]);
 
@@ -239,14 +258,14 @@ export function SocialSignalPopup({
             </button>
             {showToggle ? (
               <div
-                className="absolute left-1/2 top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#ddd4c8] bg-[#efe8df] p-0.5 dark:border-[#3a342e] dark:bg-[#1c1916]"
+                className="absolute left-1/2 top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#c4b8aa] bg-white p-0.5 shadow-sm dark:border-[#3a342e] dark:bg-[#1c1916] dark:shadow-none"
                 data-popup-venue-toggle=""
               >
                 <button
                   type="button"
                   className={cn(
                     "rounded-full px-3 py-1 text-[11px] font-medium",
-                    venue === "kalshi" ? "bg-[#d7efe4] text-[#146c4a] dark:bg-[#24382f] dark:text-[#9ee0c4]" : "text-[#6f675e] dark:text-[#9a9288]",
+                    venue === "kalshi" ? "bg-[#0f7a58] text-white dark:bg-[#24382f] dark:text-[#9ee0c4]" : "text-[#3f3832] dark:text-[#9a9288]",
                   )}
                   onClick={() => selectVenue("kalshi")}
                   data-popup-venue="kalshi"
@@ -257,7 +276,7 @@ export function SocialSignalPopup({
                   type="button"
                   className={cn(
                     "rounded-full px-3 py-1 text-[11px] font-medium",
-                    venue === "polymarket" ? "bg-[#dce4ff] text-[#243056] dark:bg-[#243056] dark:text-[#b7c7ff]" : "text-[#6f675e] dark:text-[#9a9288]",
+                    venue === "polymarket" ? "bg-[#1d4ed8] text-white dark:bg-[#243056] dark:text-[#b7c7ff]" : "text-[#3f3832] dark:text-[#9a9288]",
                   )}
                   onClick={() => selectVenue("polymarket")}
                   data-popup-venue="polymarket"
