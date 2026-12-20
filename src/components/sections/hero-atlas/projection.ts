@@ -1,78 +1,136 @@
-// Study coordinates, not window pixels. The stretched Atlantic leaves room for the copy.
-export const ATLAS_WIDTH = 1600;
-const CROP_TOP = 45;
-const CROP_HEIGHT = 704;
+// Study coordinates from the Crisis Red offline renderer, 1440×810.
+export const STUDY_W = 1440;
+export const STUDY_H = 810;
+export const CYCLE = 10.5;
 
-export function longitudeX(lon: number) {
-  if (lon < -48) return 18 + ((lon + 180) / 132) * (535 - 18);
-  if (lon < 4.48) return 535 + ((lon + 48) / 52.48) * (1167 - 535);
-  return 1167 + ((lon - 4.48) / 175.52) * (ATLAS_WIDTH - 1167);
+const LON = [-180, -48, 4.48, 180];
+const X = [0, 503, 1060, 1460];
+
+export function lerp(a: number, b: number, t: number) {
+  return a + (b - a) * t;
 }
-
-export function latitudeY(lat: number) {
-  return 125 + (79 - lat) * 3.65;
-}
-
-export const ROTTERDAM = { x: longitudeX(4.48), y: latitudeY(51.92) };
 
 export function smoothstep(from: number, to: number, value: number) {
   const t = Math.max(0, Math.min(1, (value - from) / (to - from)));
   return t * t * (3 - 2 * t);
 }
 
-export function scatter(seed: number) {
-  return () => {
-    seed ^= seed << 13;
-    seed ^= seed >>> 17;
-    seed ^= seed << 5;
-    return (seed >>> 0) / 4294967296;
-  };
+function interp(value: number, xs: number[], ys: number[]) {
+  if (value <= xs[0]) return ys[0];
+  for (let i = 1; i < xs.length; i++) {
+    if (value <= xs[i]) {
+      const t = (value - xs[i - 1]) / (xs[i] - xs[i - 1]);
+      return ys[i - 1] + (ys[i] - ys[i - 1]) * t;
+    }
+  }
+  return ys[ys.length - 1];
 }
 
-export function fitAtlas(width: number, height: number) {
-  const mobile = width < 768;
-  // Allow a small side crop on laptops: the real copy stays 40rem wide as the window narrows.
-  const fieldWidth = mobile ? width : Math.max(width, Math.min(ATLAS_WIDTH, width * 1.125));
-  const scaleX = fieldWidth / ATLAS_WIDTH;
-  const left = (width - fieldWidth) / 2;
-  // Below md the existing 72 + 144px of bottom padding can hold the entire field.
-  const band = mobile ? Math.min(216, height) : height;
-  const scaleY = Math.min((mobile ? Math.min(192, band) : band) / CROP_HEIGHT, scaleX * 1.15);
-  const top = height - (band + CROP_HEIGHT * scaleY) / 2;
-
-  return {
-    mobile,
-    scaleX,
-    scaleY,
-    x: (u: number) => left + u * scaleX,
-    y: (v: number) => top + (v - CROP_TOP) * scaleY,
-  };
+export function geo(lon: number, lat: number): [number, number] {
+  return [interp(lon, LON, X), 150 + (74 - lat) * 3.55];
 }
 
-export function fitPort(
-  view: ReturnType<typeof fitAtlas>,
-  width: number,
-  height: number,
-  copyWidth: number,
-) {
-  const pinX = view.x(ROTTERDAM.x);
-  const pinY = view.y(ROTTERDAM.y);
-  const copyRight = (width + copyWidth) / 2;
-  // Over the full turn the quay reaches 35 units left and 49 right of its origin.
-  // Keep real space between it and the copy; don't squeeze it into a miniature.
-  const scale = Math.min((width - copyRight - 20) / 84, height / 107, (width / ATLAS_WIDTH) * 5.53);
-  if (view.mobile || scale < 3.5 || pinX < copyRight + 8) return null;
+export const ROTTERDAM = { x: geo(4.48, 51.92)[0], y: geo(4.48, 51.92)[1] };
 
-  const leftLimit = copyRight + 18 + 35 * scale;
-  const rightLimit = width - 49 * scale - 1;
+const AZIMUTH = -0.49;
+const COS = Math.cos(AZIMUTH);
+const SIN = Math.sin(AZIMUTH);
+
+export function project(x: number, y: number, z: number): [number, number] {
+  return [
+    1206 + 4.75 * (COS * x - SIN * y),
+    422 + 4.75 * (-0.62 * (SIN * x + COS * y) - 0.9 * z),
+  ];
+}
+
+export type StudyView = {
+  scale: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
+// Keep the reference proportions. Prefer the full study width; if the hero is
+// shorter than the scaled study, crop equally so the port stays on the right.
+export function fitStudy(width: number, height: number, copyBottom = 0): StudyView {
+  const scale = width / STUDY_W;
+  const drawn = STUDY_H * scale;
+  // On a narrow hero the copy fills the middle, so park the static atlas below it.
+  const top = width < 768 ? Math.min(height - drawn, Math.max(copyBottom + 12, height - drawn - 8)) : (height - drawn) / 2;
   return {
-    pinX,
-    pinY,
-    copyRight,
     scale,
-    targetX: Math.max(leftLimit, Math.min((width / ATLAS_WIDTH) * 1332, rightLimit)),
-    targetY: height * 0.64,
+    left: 0,
+    top,
+    width,
+    height,
   };
 }
 
-export type PortLayout = NonNullable<ReturnType<typeof fitPort>>;
+export function toCanvas(view: StudyView, x: number, y: number): [number, number] {
+  return [view.left + x * view.scale, view.top + y * view.scale];
+}
+
+const PORT_CORNERS: [number, number, number][] = [
+  [-38, -30, 0],
+  [42, -30, 0],
+  [42, 32, 0],
+  [-38, 32, 0],
+  [30, 8, 24],
+  [-35, 0, 0],
+  [12, -16, 4],
+  [38, 0, 0],
+  [38, 23, 0],
+];
+
+export type PortFit = {
+  scale: number;
+  ox: number;
+  oy: number;
+  x: number;
+  y: number;
+};
+
+export function portBounds(view: StudyView, fit?: PortFit) {
+  const points = PORT_CORNERS.map(([x, y, z]) => {
+    const [px, py] = project(x, y, z);
+    const sx = fit ? fit.x + (px - fit.ox) * fit.scale : px;
+    const sy = fit ? fit.y + (py - fit.oy) * fit.scale : py;
+    return [view.left + sx * view.scale, view.top + sy * view.scale] as const;
+  });
+  return {
+    left: Math.min(...points.map((point) => point[0])),
+    right: Math.max(...points.map((point) => point[0])),
+    top: Math.min(...points.map((point) => point[1])),
+    bottom: Math.max(...points.map((point) => point[1])),
+  };
+}
+
+// The mockup foreground is narrower than the live headline. Keep the atlas pin
+// fixed and, only when needed, shrink and shift the port just enough to clear it.
+export function fitPort(view: StudyView, copyRight: number): PortFit | null {
+  if (view.width < 768) return null;
+  const raw = portBounds(view);
+  const gap = 18;
+  const rightLimit = view.width - 10;
+  const leftLimit = copyRight + gap;
+  const width = raw.right - raw.left;
+  const available = rightLimit - leftLimit;
+  if (available < 280 || width <= 0) return null;
+  const scale = Math.min(1, available / width);
+  if (scale < 0.74) return null;
+  const fittedWidth = width * scale;
+  let left = raw.left;
+  if (left < leftLimit) left = leftLimit;
+  if (left + fittedWidth > rightLimit) left = rightLimit - fittedWidth;
+  if (left < leftLimit - 0.5) return null;
+  const ox = 1206;
+  const oy = 422;
+  // `left` is a canvas x. Convert the shift back into study coordinates.
+  const shift = (left - raw.left) / view.scale;
+  return { scale, ox, oy, x: ox + shift, y: oy };
+}
+
+export function placePort(fit: PortFit, x: number, y: number): [number, number] {
+  return [fit.x + (x - fit.ox) * fit.scale, fit.y + (y - fit.oy) * fit.scale];
+}

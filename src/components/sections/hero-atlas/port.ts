@@ -1,148 +1,280 @@
-import { scatter } from "./projection";
+import { pythonRandom } from "./random";
 
-// Local illustration units: x along the quay, y inland, z up.
-type XYZ = [number, number, number];
-type Sample = { along: number; dx: number; dy: number; strength: number };
-type Edge = { a: XYZ; b: XYZ; samples: Sample[] };
-type Layer = {
+export type XYZ = [number, number, number];
+export type Role = "primary" | "secondary" | "guide";
+
+export type Edge = {
+  a: XYZ;
+  b: XYZ;
   phase: number;
+  color: number;
+  group: number;
   width: number;
-  opacity: number;
-  kind: "wire" | "quay" | "water" | "signal";
-  move?: "ship" | "cable" | "load";
-  edges: Edge[];
+  role: Role;
 };
 
-const random = scatter(5192);
-const variation = scatter(448);
-export const port: Layer[] = [];
+export type Sample = {
+  edge: number;
+  along: number;
+  driftX: number;
+  life: number;
+  driftY: number;
+  spark: number;
+};
 
-function layer(
-  phase: number,
-  width: number,
-  opacity: number,
-  kind: Layer["kind"] = "wire",
-  move?: Layer["move"],
-) {
-  const part: Layer = { phase, width, opacity, kind, move, edges: [] };
-  port.push(part);
-  return part;
+type Random = ReturnType<typeof pythonRandom>;
+
+function dist(a: XYZ, b: XYZ) {
+  return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 }
 
-// Sample each wire once. Interpolating its projected endpoints keeps the dust
-// attached to the same edge through the turn, including moving cargo.
-function path(part: Layer, ...vertices: XYZ[]) {
-  for (let i = 1; i < vertices.length; i++) {
-    const a = vertices[i - 1];
-    const b = vertices[i];
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    const count = Math.ceil(length / (length > 9 ? 0.96 : 1.8));
-    const samples = Array.from({ length: count }, (_, j) => ({
-      along: (j + random()) / count,
-      dx: random() - 0.5,
-      dy: random() - 0.5,
-      strength: random(),
-    }));
-    part.edges.push({ a, b, samples });
+// Geometry, group ids, phases, and colors follow the offline renderer.
+// Roles only mark which edges stay clearest after the brief's cleanup.
+export function buildPort(random: Random) {
+  const edges: Edge[] = [];
+
+  const seg = (
+    a: XYZ,
+    b: XYZ,
+    phase = 0.5,
+    color = 150,
+    group = 0,
+    width = 1,
+    role: Role = "secondary",
+  ) => {
+    edges.push({ a, b, phase, color, group, width, role });
+  };
+
+  const path = (
+    points: XYZ[],
+    phase = 0.5,
+    color = 150,
+    group = 0,
+    width = 1,
+    role: Role = "secondary",
+  ) => {
+    for (let i = 1; i < points.length; i++) seg(points[i - 1], points[i], phase, color, group, width, role);
+  };
+
+  const box = (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    d: number,
+    h: number,
+    phase: number,
+    color: number,
+    group = 0,
+    ribs = 0,
+    role: Role = "secondary",
+  ) => {
+    const base: XYZ[] = [
+      [x, y, z],
+      [x + w, y, z],
+      [x + w, y + d, z],
+      [x, y + d, z],
+    ];
+    const top: XYZ[] = base.map(([px, py]) => [px, py, z + h]);
+    path([...base, base[0]], phase, color, group, 1, role);
+    path([...top, top[0]], phase + 0.07, color, group, 1, role);
+    for (let i = 0; i < 4; i++) seg(base[i], top[i], phase + 0.02, color, group, 1, role);
+    for (let i = 0; i < ribs; i++) {
+      const u = x + (w * (i + 1)) / (ribs + 1);
+      path(
+        [
+          [u, y, z],
+          [u, y, z + h],
+          [u, y + d, z + h],
+          [u, y + d, z],
+        ],
+        phase + 0.13,
+        Math.trunc(color * 0.77),
+        group,
+        1,
+        "guide",
+      );
+    }
+  };
+
+  path(
+    [
+      [-35, 0, 0],
+      [38, 0, 0],
+      [38, 23, 0],
+      [29, 28, 0],
+      [-35, 28, 0],
+      [-35, 0, 0],
+    ],
+    0.04,
+    195,
+    0,
+    2,
+    "primary",
+  );
+  for (const y of [1.5, 3.5, 6.5, 14, 20, 25]) {
+    for (let x = -35; x < 36; x += 3) seg([x, y, 0], [x + 3, y, 0], 0.11, 60, 0, 1, "guide");
   }
+  for (const x of [-28, -16, -4, 9, 21, 34]) seg([x, 2, 0], [x, 24, 0], 0.13, 65, 0, 1, "guide");
+  for (const y of [-29, -24, -19, -14, -9, -5]) {
+    for (let x = -38; x < 38; x += 3) seg([x, y, 0], [x + 1.6, y, 0], 0.12, 44, 0, 1, "guide");
+  }
+  for (let i = 0; i < 21; i++) {
+    const x = -34 + (i % 7) * 9.7 + random.uniform(-0.5, 0.5);
+    const y = 15 + Math.floor(i / 7) * 4.05;
+    box(x, y, 0, random.uniform(4, 6.8), random.uniform(2.3, 3.5), random.uniform(1, 4.7), 0.26 + i * 0.006, 95, 0, 2);
+  }
+  for (let i = 0; i < 24; i++) {
+    const x = -32 + (i % 8) * 3;
+    const y = 3 + Math.floor(i / 8) * 2.3;
+    box(x, y, 0, 2.7, 1.95, 0.85, 0.36, 100, 0, 2);
+    if (i % 3) box(x, y, 0.86, 2.7, 1.95, 0.85, 0.49, 106, 0, 2);
+  }
+  for (const [i, x] of [-25, -9, 9].entries()) {
+    const phase = 0.29 + i * 0.044;
+    for (const dx of [0, 3.9]) {
+      const u = x + dx;
+      path(
+        [
+          [u, 4, 0],
+          [u + 0.6, 4, 8.2],
+          [u + 1, 3, 12.9],
+          [u + 1, 2, 16],
+        ],
+        phase,
+        225,
+        0,
+        2,
+        "primary",
+      );
+      path(
+        [
+          [u, 10, 0],
+          [u + 0.4, 9, 8.2],
+          [u + 1, 8.5, 12.9],
+          [u + 1, 2, 16],
+        ],
+        phase + 0.03,
+        190,
+        0,
+        1,
+        "primary",
+      );
+      path(
+        [
+          [u + 1, 9, 12.65],
+          [u + 1, -9, 12.65],
+          [u + 1, -9, 13.45],
+          [u + 1, 9, 13.45],
+        ],
+        phase + 0.14,
+        209,
+        0,
+        1,
+        "primary",
+      );
+      for (let j = -9; j < 8; j += 2) {
+        seg([u + 1, j, 12.65], [u + 1, j + 2, 13.45], phase + 0.21, 130, 0, 1, "guide");
+      }
+    }
+    seg([x + 1, 2, 16], [x + 4.9, 2, 16], phase + 0.11, 181, 0, 1, "primary");
+    if (i === 1) seg([x + 2.95, -4, 12.65], [x + 2.95, -4, 7.2], 0.58, 150, 4, 1, "primary");
+  }
+  for (const side of [-1.3, 1.3]) {
+    const x = 30 + side;
+    path(
+      [
+        [x, -26, 1],
+        [x, -24, 2.4],
+        [x, 14, 2.4],
+      ],
+      0.31,
+      203,
+      0,
+      2,
+      "primary",
+    );
+    path(
+      [
+        [x, 1, 0],
+        [x, 1, 8],
+        [x - 0.4 * side, 4, 17],
+        [x - 0.6 * side, 8.4, 22],
+      ],
+      0.43,
+      244,
+      0,
+      2,
+      "primary",
+    );
+    for (let i = 0; i < 9; i++) {
+      seg([x - 0.58 * side, 8.1 - i * 0.63, 21.6 - i * 0.95], [x, -23 + i * 2.85, 2.4], 0.56 + i * 0.019, 155, 0, 1, "primary");
+    }
+    for (let i = 0; i < 3; i++) {
+      seg([x - 0.55 * side, 8 - i * 0.8, 21 - i * 1.2], [x, 10 + i * 1.3, 2.4], 0.61 + i * 0.025, 152, 0, 1, "primary");
+    }
+  }
+  for (let y = -24; y < 14; y += 2) seg([28.7, y, 2.4], [31.3, y, 2.4], 0.48, 108, 0, 1, "guide");
+
+  for (const [group, scale, color] of [
+    [1, 1, 220],
+    [2, 0.62, 130],
+    [3, 0.52, 113],
+  ] as const) {
+    const phase = group === 1 ? 0.48 : 0.59;
+    const hull: [number, number][] = [
+      [-11, -2],
+      [-9, -2.8],
+      [8, -2.8],
+      [12, 0],
+      [8, 2.8],
+      [-9, 2.8],
+      [-11, 2],
+    ];
+    for (const [z, ring] of [
+      [0.25, 0.9],
+      [1.1, 1],
+      [1.85, 1],
+    ] as const) {
+      const loop: XYZ[] = [...hull, hull[0]].map(([x, y]) => [x * scale * ring, y * scale * ring, z * scale]);
+      path(loop, phase, color, group, group === 1 && z > 1.8 ? 2 : 1, group === 1 ? "primary" : "secondary");
+    }
+    for (const [x, y] of hull) {
+      seg([x * scale * 0.9, y * scale * 0.9, 0.25 * scale], [x * scale, y * scale, 1.85 * scale], phase + 0.1, color, group, 1, group === 1 ? "primary" : "secondary");
+    }
+    box(-8.9 * scale, -2 * scale, 1.85 * scale, 3.2 * scale, 4 * scale, 2.7 * scale, phase + 0.1, color, group, 2);
+    for (let i = 0; i < 6; i++) {
+      for (let j = 0; j < 2; j++) {
+        box((-4.9 + i * 1.94) * scale, (-2.3 + j * 2.35) * scale, 1.85 * scale, 1.75 * scale, 2.05 * scale, 1.05 * scale, phase + 0.11 + i * 0.005, Math.trunc(color * 0.8), group, 2);
+      }
+    }
+  }
+
+  box(-1.32, -0.85, 0, 2.64, 1.7, 0.88, 0.57, 255, 5, 3, "primary");
+  box(-1.28, -0.82, 0, 2.56, 1.64, 0.88, 0.62, 202, 6, 3, "primary");
+
+  const samples: Sample[] = [];
+  edges.forEach((edge, index) => {
+    const count = Math.max(1, Math.min(7, Math.trunc(dist(edge.a, edge.b) * 1.8)));
+    for (let i = 0; i < count; i++) {
+      samples.push({
+        edge: index,
+        along: random.random(),
+        driftX: random.random(),
+        life: random.random(),
+        driftY: random.random(),
+        spark: random.random(),
+      });
+    }
+  });
+
+  return { edges, samples };
 }
 
-function box(part: Layer, [x, y, z]: XYZ, w: number, d: number, h: number, ribs = 0) {
-  for (const level of [z, z + h]) {
-    path(part, [x, y, level], [x + w, y, level], [x + w, y + d, level],
-      [x, y + d, level], [x, y, level]);
-  }
-  for (const u of [x, x + w]) {
-    for (const v of [y, y + d]) path(part, [u, v, z], [u, v, z + h]);
-  }
-  for (let i = 1; i <= ribs; i++) {
-    const u = x + (i * w) / (ribs + 1);
-    path(part, [u, y, z + h], [u, y + d, z + h]);
-  }
+export function drop(t: number, start: number, height: number) {
+  const u = Math.max(0, t - start);
+  const hit = Math.sqrt(height / 19);
+  if (u < hit) return height - 19 * u * u;
+  const age = u - hit;
+  return 0.28 * Math.exp(-23 * age) * Math.max(0, Math.sin(age * 25));
 }
-
-const water = layer(0.13, 0.7, 0.23, "water");
-for (let y = -30; y <= -6; y += 4) path(water, [-38, y, 0], [39, y, 0]);
-const quay = layer(0.14, 1.5, 0.91, "quay");
-path(quay, [-37, -2, 0], [42, -2, 0], [42, 25, 0], [32, 31, 0],
-  [-38, 31, 0], [-38, 10, 0], [-37, -2, 0]);
-const tracks = layer(0.18, 0.68, 0.31);
-for (const y of [1, 2, 5, 15, 21, 28]) path(tracks, [-37, y, 0], [y === 28 ? 37 : 41, y, 0]);
-for (let x = -34; x <= 35; x += 10) path(tracks, [x, 0, 0], [x, 28, 0]);
-
-for (let i = 0; i < 24; i++) {
-  const warehouse = layer(0.38 + i * 0.003, 0.74, 0.52);
-  const x = -33 + (i % 8) * 9 + variation() * 1.2;
-  const y = 17 + Math.floor(i / 8) * 4.35 + variation() * 0.6;
-  box(warehouse, [x, y, 0], 4 + variation() * 2.5, 2 + variation() * 1.8, 1 + variation() * 4, 2);
-}
-
-const stacks = layer(0.46, 0.64, 0.58);
-for (const start of [-31, -19, -7]) {
-  for (let i = 0; i < 6; i++) {
-    const x = start + (i % 3) * 2.65;
-    const y = i < 3 ? 5 : 7.7;
-    box(stacks, [x, y, 0], 2.43, 2, 0.92, 2);
-    if (i % 2) box(stacks, [x, y, 0.92], 2.43, 2, 0.92, 2);
-  }
-}
-
-// Paired portal frames, stayed booms and transverse bracing.
-for (const [i, x] of [-26, -9, 10].entries()) {
-  const legs = layer(0.43 + i * 0.018, 1.28, 0.88);
-  const truss = layer(0.49 + i * 0.018, 0.82, 0.81);
-  for (const u of [x, x + 4.4]) {
-    path(legs, [u, 3, 0], [u + 1, 2.8, 12.6], [u + 1, 1.8, 16],
-      [u + 0.7, 8.5, 12.6], [u, 10, 0]);
-    path(truss, [u + 1, 9, 12.3], [u + 1, -10.5, 12.3],
-      [u + 1, -10.5, 13.1], [u + 1, 9, 13.1], [u + 1, 9, 12.3]);
-    path(truss, [u + 1, -9, 13.1], [u + 1, 1.8, 16], [u + 1, 8.5, 13.1]);
-    for (let y = -10.5; y < 7; y += 2) path(truss, [u + 1, y, 12.3], [u + 1, y + 2, 13.1]);
-  }
-  path(legs, [x + 1, 1.8, 16], [x + 5.4, 1.8, 16]);
-  for (const y of [-10.5, -5, 2.8, 9]) path(truss, [x + 1, y, 12.3], [x + 5.4, y, 12.3]);
-  if (i !== 1) path(truss, [x + 3.2, -10, 12.3], [x + 3.2, -10, 7.5]);
-}
-const cable = layer(0.55, 0.85, 0.92, "signal", "cable");
-path(cable, [-5.8, -7.1, 12.5], [-5.8, -7.1, 5]);
-box(layer(0.56, 1, 1, "signal", "load"), [-7.1, -8, 4], 2.6, 1.8, 1, 3);
-
-const hull = layer(0.49, 1.05, 0.94, "wire", "ship");
-const rim = [[-25, -17.2], [-23, -19.1], [1, -19.1], [7, -16.9], [1, -14.6], [-23, -14.6]];
-const keel: XYZ[] = rim.map(([x, y]) => [x, -16.9 + (y + 16.9) * 0.91, 0.3]);
-path(hull, ...keel, keel[0]);
-for (const z of [1.6, 2.35]) {
-  const ring: XYZ[] = rim.map(([x, y]) => [x, y, z]);
-  path(hull, ...ring, ring[0]);
-}
-rim.forEach(([x, y], i) => path(hull, keel[i], [x, y, 2.35]));
-const cabin = layer(0.54, 0.9, 0.87, "wire", "ship");
-box(cabin, [-22, -18.5, 2.35], 4.1, 3.3, 3.1, 1);
-box(cabin, [-21.4, -18.3, 5.45], 2.9, 2.9, 0.9);
-path(cabin, [-20, -17, 6.35], [-20, -17, 7.8]);
-const cargo = layer(0.545, 0.58, 0.61, "wire", "ship");
-for (let i = 0; i < 18; i++) {
-  const x = -17.2 + (i % 9) * 2.27;
-  const y = i < 9 ? -18.8 : -16.83;
-  box(cargo, [x, y, 2.35], 2.14, 1.8, 0.86, 2);
-  if (i % 2 === 0) box(cargo, [x, y, 3.21], 2.14, 1.8, 0.86, 2);
-}
-
-const deck = layer(0.42, 1.48, 0.88);
-const pylon = layer(0.55, 1.62, 0.94);
-const stays = layer(0.625, 0.88, 0.9);
-const ties = layer(0.5, 0.7, 0.52);
-for (const side of [-1, 1]) {
-  const x = 32 + side * 1.65;
-  const dx = side * 1.12;
-  path(deck, [x, -26, 0.7], [x, -25, 2.4], [x, 14, 2.4]);
-  path(pylon, [32 + dx, 1, 0], [32 + dx, 1, 7],
-    [32 + dx * 0.66, 3.2, 16], [32 + dx * 0.38, 8, 23]);
-  for (let i = 0; i < 8; i++) {
-    path(stays, [32 + dx * 0.38, 7.5 - i * 0.58, 22.7 - i * 0.88], [x, -23 + i * 2.8, 2.48]);
-  }
-  for (let i = 0; i < 3; i++) {
-    path(stays, [32 + dx * 0.38, 7.5 - i * 0.6, 22.7 - i], [x, 14 - i * 2, 2.48]);
-  }
-}
-for (let y = -24; y < 15; y += 2) path(ties, [30.35, y, 2.4], [33.65, y, 2.4]);
