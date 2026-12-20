@@ -23,11 +23,12 @@ export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
       <LandingDemoScrollManager />
       {/*
         Mobile: enough air that the first screen still ends on the explore tags + demo top.
-        Desktop keeps a taller hero, with extra black padding above the explore tabs.
+        Desktop keeps the original copy padding. The hero and atlas canvas grow together,
+        with clear space below the navbar and above the explore tabs.
       */}
-      <div className="relative isolate overflow-visible bg-white max-md:pb-36 dark:bg-black md:pb-14">
+      <div className="relative isolate overflow-visible bg-white max-md:pb-36 dark:bg-black md:flex md:min-h-[920px] md:items-center md:pb-14 md:pt-12 lg:min-h-[1004px]">
         <HeroBackground />
-        <div className="relative z-10 mx-auto flex w-full max-w-[min(100%,48rem)] flex-col items-center px-6 py-[4.5rem] text-center sm:px-8 sm:py-24 lg:py-[198px]">
+        <div className="relative z-10 mx-auto flex w-full max-w-[min(100%,48rem)] flex-col items-center px-6 py-[4.5rem] text-center sm:px-8 sm:py-20 lg:py-[150px]">
           <h1 className="text-balance text-[1.75rem] font-semibold leading-tight tracking-tight text-foreground sm:text-5xl sm:leading-none md:text-6xl">
             The Ultimate Intelligence Terminal for Predicting the Future
           </h1>
