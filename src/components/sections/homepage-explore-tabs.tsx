@@ -298,9 +298,28 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
   );
 
   const onCompareKalshi = useCallback((market: SocialRelatedMarket) => {
+    if (market.venue === "polymarket") {
+      const conditionId = String(market.conditionId || "").trim();
+      if (!conditionId) return;
+      setCompareSeed({
+        venue: "polymarket",
+        conditionId,
+        slug: market.slug || undefined,
+        ticker: market.slug || conditionId,
+        title: market.question,
+        eventTitle: market.eventTitle,
+        lastPriceDollars: market.yesPrice ?? null,
+        volume24h: market.volume ?? null,
+        closeTime: market.closeAt || null,
+        imageUrl: market.imageUrl || undefined,
+      });
+      setTab("kalshi-polymarket");
+      return;
+    }
     const ticker = String(market.ticker || "").trim();
     if (market.venue !== "kalshi" || !ticker) return;
     setCompareSeed({
+      venue: "kalshi",
       ticker,
       title: market.question,
       eventTitle: market.eventTitle,

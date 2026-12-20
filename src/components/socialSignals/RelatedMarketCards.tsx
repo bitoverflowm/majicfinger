@@ -29,6 +29,8 @@ export type SocialRelatedMarket = {
   imageUrl?: string | null;
   tokenId?: string | null;
   noTokenId?: string | null;
+  tags?: unknown;
+  eventTicker?: string | null;
 };
 
 type HistoryPoint = { t: number; p: number };

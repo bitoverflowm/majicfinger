@@ -386,7 +386,7 @@ async function kalshiOpenEvents(seriesTicker) {
         seriesTicker,
         closeAt: market.close_time || market.expected_expiration_time || event.strike_date || null,
         volume: Number(market.volume_24h ?? market.volume ?? 0) || 0,
-        tags: [],
+        tags: event.tags || market.tags || [],
         category: event.category || null,
       });
     }
@@ -501,6 +501,7 @@ async function enrichPolymarketDisplay(markets) {
     const event = Array.isArray(row?.events) ? row.events[0] : null;
     const prices = polymarketOutcomePrices(row);
     const volume = Number(row?.volume ?? row?.volumeNum ?? market.volume) || market.volume || 0;
+    const gammaTags = Array.isArray(row?.tags) && row.tags.length ? row.tags : event?.tags;
     out.push({
       ...market,
       yesPrice: prices.yesPrice,
@@ -510,6 +511,7 @@ async function enrichPolymarketDisplay(markets) {
       noTokenId: polymarketNoTokenId(row),
       closeAt: market.closeAt || row?.endDate || row?.end_date_iso || null,
       volume,
+      tags: Array.isArray(gammaTags) && gammaTags.length ? gammaTags : market.tags || [],
     });
   }
   return out;

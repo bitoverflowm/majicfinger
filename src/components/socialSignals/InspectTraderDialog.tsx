@@ -192,11 +192,13 @@ export function InspectTraderDialog({
   traderId,
   fallbackName,
   rankSnapshot,
+  elevated = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   traderId?: number | null;
   fallbackName?: string | null;
+  elevated?: boolean;
   rankSnapshot?: {
     rank?: number | null;
     scoredPositionsCount?: number | null;
@@ -377,7 +379,12 @@ export function InspectTraderDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[90vh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto border-zinc-800 bg-zinc-950 p-5 text-zinc-50 [&>button]:text-zinc-300 [&>button]:opacity-100"
+        overlayClassName={elevated ? "z-[70]" : undefined}
+        className={
+          elevated
+            ? "z-[70] max-h-[90vh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto border-zinc-800 bg-zinc-950 p-5 text-zinc-50 [&>button]:text-zinc-300 [&>button]:opacity-100"
+            : "max-h-[90vh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto border-zinc-800 bg-zinc-950 p-5 text-zinc-50 [&>button]:text-zinc-300 [&>button]:opacity-100"
+        }
         data-inspect-trader-modal=""
       >
         <DialogHeader className="sr-only">

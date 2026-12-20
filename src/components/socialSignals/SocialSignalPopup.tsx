@@ -1,0 +1,489 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+
+import { sourceText } from "@/lib/centaur/sourceText";
+import {
+  collectSignalAssets,
+  flattenRelatedMarkets,
+  marketIdentity,
+  marketTagLabels,
+  marketTickerLabel,
+  similarMarketToRelated,
+  type RelatedMarketLookup,
+} from "@/lib/socialSignals/popupMarkets";
+import { cn } from "@/lib/utils";
+import { RelatedMarketCard, type SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
+import { SignalMarketLiveChart } from "@/components/socialSignals/SignalMarketLiveChart";
+import type { FeedItem, SignalEnrichment } from "@/components/socialSignals/SocialSignalCard";
+import { InspectTraderDialog } from "@/components/socialSignals/InspectTraderDialog";
+import { fetchRelatedMarketsForVenue } from "@/lib/relatedMarkets";
+
+type Venue = "polymarket" | "kalshi";
+
+function formatPrice(value?: number | null) {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return `${(value * 100).toFixed(1)}¢`;
+}
+
+function formatVolume(value?: number | null) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return "—";
+  if (n === 0) return "$0";
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}k`;
+  return `$${n.toFixed(0)}`;
+}
+
+function formatClose(value?: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+export function SocialSignalPopup({
+  item,
+  enrichment,
+  onClose,
+  onExploreMarket,
+  onResearchHolder,
+  onCompare,
+}: {
+  item: FeedItem;
+  enrichment: SignalEnrichment | null;
+  onClose: () => void;
+  onExploreMarket?: (market: SocialRelatedMarket) => void;
+  onResearchHolder?: (market: SocialRelatedMarket) => void;
+  onCompare?: (market: SocialRelatedMarket) => void;
+}) {
+  const identity = item.source?.identity;
+  const traderName = item.trader?.name || identity?.displayName || identity?.handle || "Trader";
+  const handle = identity?.handle ? `@${String(identity.handle).replace(/^@/, "")}` : null;
+  const avatar = item.trader?.avatarUrl || identity?.avatarUrl || null;
+  const text = sourceText(item.source?.text) || "Source text is unavailable.";
+  const postUrl = String(item.source?.url || "").trim();
+  const traderId = Number(item.trader?.id);
+  const stats =
+    enrichment?.traders && Number.isSafeInteger(traderId) && traderId > 0
+      ? enrichment.traders[traderId] || enrichment.traders[String(traderId)] || null
+      : null;
+
+  const [lookup, setLookup] = useState<RelatedMarketLookup[] | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [venue, setVenue] = useState<Venue>("polymarket");
+  const [indexByVenue, setIndexByVenue] = useState<Record<Venue, number>>({ polymarket: 0, kalshi: 0 });
+  const [overrideMarket, setOverrideMarket] = useState<SocialRelatedMarket | null>(null);
+  const [liveYes, setLiveYes] = useState<number | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [similar, setSimilar] = useState<SocialRelatedMarket[]>([]);
+  const [similarLoading, setSimilarLoading] = useState(false);
+  const [similarError, setSimilarError] = useState<string | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  const grouped = useMemo(() => flattenRelatedMarkets(lookup), [lookup]);
+  const venueMarkets = venue === "polymarket" ? grouped.polymarket : grouped.kalshi;
+  const hasPoly = grouped.polymarket.length > 0;
+  const hasKalshi = grouped.kalshi.length > 0;
+  const showToggle = hasPoly && hasKalshi;
+  const currentIndex = Math.min(indexByVenue[venue] || 0, Math.max(0, venueMarkets.length - 1));
+  const listedMarket = venueMarkets[currentIndex] || null;
+  const market = overrideMarket || listedMarket;
+  const tags = marketTagLabels(market?.tags).slice(0, 6);
+  const ticker = marketTickerLabel(market);
+
+  useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (aboutOpen || document.querySelector("[data-inspect-trader-modal]")) return;
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [aboutOpen, onClose]);
+
+  useEffect(() => {
+    const assets = collectSignalAssets(item);
+    if (!assets.length) {
+      setLookup([]);
+      return undefined;
+    }
+    const controller = new AbortController();
+    setLookup(null);
+    setLookupError(null);
+    void fetch("/api/social-signals/related-markets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ assets }),
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const body = await response.json().catch(() => null);
+        if (controller.signal.aborted) return;
+        const results = Array.isArray(body?.results) ? (body.results as RelatedMarketLookup[]) : [];
+        setLookup(results);
+        const next = flattenRelatedMarkets(results);
+        if (next.polymarket.length) setVenue("polymarket");
+        else if (next.kalshi.length) setVenue("kalshi");
+        if (!response.ok && !results.length) {
+          setLookupError(body?.error || "Related markets unavailable.");
+        }
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setLookup([]);
+        setLookupError(error instanceof Error ? error.message : "Related markets unavailable.");
+      });
+    return () => controller.abort();
+  }, [item]);
+
+  useEffect(() => {
+    setLiveYes(market?.yesPrice ?? null);
+  }, [market]);
+
+  const loadSimilar = async (seed: SocialRelatedMarket) => {
+    setSimilarLoading(true);
+    setSimilarError(null);
+    try {
+      const fetched = await fetchRelatedMarketsForVenue(
+        seed.venue === "kalshi"
+          ? { venue: "kalshi", kalshiTicker: seed.ticker || undefined, seriesTicker: seed.seriesTicker || undefined }
+          : {
+              venue: "polymarket",
+              conditionId: seed.conditionId || undefined,
+              slug: seed.slug || undefined,
+              token: seed.tokenId || undefined,
+            },
+      );
+      const rows = [...(fetched.sameOccurrence || []), ...(fetched.broader || [])]
+        .map((row) => similarMarketToRelated(row as Record<string, unknown>))
+        .filter((row): row is SocialRelatedMarket => Boolean(row));
+      const currentId = marketIdentity(seed);
+      setSimilar(rows.filter((row) => marketIdentity(row) !== currentId).slice(0, 24));
+    } catch (error) {
+      setSimilar([]);
+      setSimilarError(error instanceof Error ? error.message : "Could not load similar markets.");
+    } finally {
+      setSimilarLoading(false);
+    }
+  };
+
+  const onMoreLikeThis = () => {
+    setMoreOpen(true);
+    if (market) void loadSimilar(market);
+  };
+
+  const stepMarket = (delta: number) => {
+    if (venueMarkets.length < 2) return;
+    setOverrideMarket(null);
+    setIndexByVenue((prev) => {
+      const next = (currentIndex + delta + venueMarkets.length) % venueMarkets.length;
+      return { ...prev, [venue]: next };
+    });
+  };
+
+  const selectVenue = (next: Venue) => {
+    if (next === "polymarket" && !hasPoly) return;
+    if (next === "kalshi" && !hasKalshi) return;
+    setOverrideMarket(null);
+    setVenue(next);
+  };
+
+  const loadSimilarIntoPopup = (next: SocialRelatedMarket) => {
+    setOverrideMarket(next);
+    setVenue(next.venue);
+    const list = next.venue === "polymarket" ? grouped.polymarket : grouped.kalshi;
+    const found = list.findIndex((row) => marketIdentity(row) === marketIdentity(next));
+    if (found >= 0) {
+      setIndexByVenue((prev) => ({ ...prev, [next.venue]: found }));
+      setOverrideMarket(null);
+    }
+    setMoreOpen(false);
+  };
+
+  if (!mounted) return null;
+
+  const yesPrice = liveYes ?? market?.yesPrice ?? null;
+  const noPrice =
+    yesPrice != null && Number.isFinite(yesPrice) ? Math.max(0, 1 - yesPrice) : market?.noPrice ?? null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[60] overflow-y-auto bg-black/70 px-3 py-6 sm:px-6"
+      data-signal-popup=""
+      onClick={onClose}
+    >
+      <div className="mx-auto flex w-full max-w-3xl flex-col items-center" onClick={(event) => event.stopPropagation()}>
+        <div className="w-full rounded-[22px] border border-[#2c2824] bg-[#161310] p-4 text-[#f4efe8] shadow-2xl sm:p-5">
+          <div className="relative flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-8 items-center rounded-full border border-[#3a342e] bg-[#221e1a] px-3 text-[12px] font-medium text-[#f4efe8] hover:bg-[#2a2520]"
+              data-popup-back=""
+            >
+              Back
+            </button>
+            {showToggle ? (
+              <div
+                className="absolute left-1/2 top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#3a342e] bg-[#1c1916] p-0.5"
+                data-popup-venue-toggle=""
+              >
+                <button
+                  type="button"
+                  className={cn(
+                    "rounded-full px-3 py-1 text-[11px] font-medium",
+                    venue === "kalshi" ? "bg-[#24382f] text-[#9ee0c4]" : "text-[#9a9288]",
+                  )}
+                  onClick={() => selectVenue("kalshi")}
+                  data-popup-venue="kalshi"
+                >
+                  Kalshi
+                </button>
+                <button
+                  type="button"
+                  className={cn(
+                    "rounded-full px-3 py-1 text-[11px] font-medium",
+                    venue === "polymarket" ? "bg-[#243056] text-[#b7c7ff]" : "text-[#9a9288]",
+                  )}
+                  onClick={() => selectVenue("polymarket")}
+                  data-popup-venue="polymarket"
+                >
+                  Polymarket
+                </button>
+              </div>
+            ) : (
+              <div className="flex-1" />
+            )}
+            {postUrl ? (
+              <a
+                href={postUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-8 items-center gap-1 text-[12px] font-medium text-[#f4efe8] hover:underline"
+                data-popup-view-thesis=""
+              >
+                View thesis
+                <ArrowUpRight className="size-3.5" aria-hidden />
+              </a>
+            ) : (
+              <span className="inline-flex h-8 w-[5.5rem]" />
+            )}
+          </div>
+
+          <p className="mt-4 text-[13px] leading-5 text-[#d8d0c6]" data-popup-signal="">
+            {text}
+          </p>
+
+          {lookup == null ? (
+            <p className="mt-4 text-[12px] text-[#9a9288]" data-popup-markets-loading="">
+              Looking up related markets…
+            </p>
+          ) : null}
+
+          {market ? (
+            <div className="mt-4" data-popup-market="" data-venue={market.venue}>
+              <p className="mb-2 line-clamp-2 text-[14px] font-medium text-[#f4efe8]">{market.question}</p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-[#3a342e] bg-[#221e1a] text-[#f4efe8] disabled:opacity-30"
+                  onClick={() => stepMarket(-1)}
+                  disabled={venueMarkets.length < 2}
+                  aria-label="Previous market"
+                  data-popup-carousel-prev=""
+                >
+                  <ChevronLeft className="size-4" />
+                </button>
+                <div className="min-w-0 flex-1">
+                  <SignalMarketLiveChart market={market} onLivePrice={setLiveYes} />
+                </div>
+                <button
+                  type="button"
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-[#3a342e] bg-[#221e1a] text-[#f4efe8] disabled:opacity-30"
+                  onClick={() => stepMarket(1)}
+                  disabled={venueMarkets.length < 2}
+                  aria-label="Next market"
+                  data-popup-carousel-next=""
+                >
+                  <ChevronRight className="size-4" />
+                </button>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2" data-popup-stats="">
+                <div className="rounded-lg bg-[#1c1916] px-3 py-2">
+                  <p className="text-[10px] uppercase tracking-wide text-[#9a9288]">Yes / No</p>
+                  <p className="mt-0.5 text-[13px] font-medium tabular-nums">
+                    {formatPrice(yesPrice)} / {formatPrice(noPrice)}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-[#1c1916] px-3 py-2">
+                  <p className="text-[10px] uppercase tracking-wide text-[#9a9288]">Volume</p>
+                  <p className="mt-0.5 text-[13px] font-medium tabular-nums">{formatVolume(market.volume)}</p>
+                </div>
+                <div className="rounded-lg bg-[#1c1916] px-3 py-2">
+                  <p className="text-[10px] uppercase tracking-wide text-[#9a9288]">Closes</p>
+                  <p className="mt-0.5 text-[13px] font-medium">{formatClose(market.closeAt)}</p>
+                </div>
+              </div>
+            </div>
+          ) : lookup != null ? (
+            <p className="mt-4 text-[12px] text-[#9a9288]" data-popup-no-market="">
+              {lookupError || "No related market for this signal."}
+            </p>
+          ) : null}
+
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#2c2824] pt-3">
+            <div className="flex min-w-0 items-center gap-2" data-popup-trader="">
+              <div className="size-8 shrink-0 overflow-hidden rounded-full bg-[#2a2622]">
+                {avatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={avatar} alt="" className="size-full object-cover" />
+                ) : (
+                  <span className="flex size-full items-center justify-center text-[10px] font-semibold uppercase text-[#b7b0a6]">
+                    {String(traderName).slice(0, 2)}
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-semibold">{traderName}</p>
+                <div className="flex min-w-0 items-center gap-2">
+                  {handle ? <p className="truncate text-[12px] text-[#9a9288]">{handle}</p> : null}
+                  {item.trader?.id ? (
+                    <button
+                      type="button"
+                      className="shrink-0 text-[11px] font-medium text-[#c8c0b6] underline-offset-2 hover:underline"
+                      onClick={() => setAboutOpen(true)}
+                      data-about-trader=""
+                    >
+                      About trader
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+            {ticker ? (
+              <span
+                className="inline-flex h-6 items-center rounded-full border border-[#34302b] bg-[#24201c] px-2 font-mono text-[10px] text-[#c8c0b6]"
+                data-popup-ticker=""
+              >
+                {ticker}
+              </span>
+            ) : null}
+            {tags.map((tag) => (
+              <span
+                key={tag}
+                className="inline-flex h-6 items-center rounded-full border border-[#34302b] bg-[#1c1916] px-2 text-[10px] text-[#c8c0b6]"
+                data-popup-market-tag=""
+              >
+                {tag}
+              </span>
+            ))}
+            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+              {market ? (
+                <>
+                  <button
+                    type="button"
+                    className="inline-flex h-7 items-center rounded-full bg-[#f4efe8] px-2.5 text-[11px] font-medium text-[#161310]"
+                    data-popup-action="explore-market"
+                    onClick={() => onExploreMarket?.(market)}
+                  >
+                    Explore market
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex h-7 items-center rounded-full border border-[#3a342e] px-2.5 text-[11px] font-medium text-[#f4efe8] disabled:opacity-40"
+                    data-popup-action="research-holders"
+                    disabled={market.venue !== "polymarket" || !market.conditionId}
+                    onClick={() => onResearchHolder?.(market)}
+                  >
+                    Research holders
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex h-7 items-center rounded-full border border-[#3a342e] px-2.5 text-[11px] font-medium text-[#f4efe8]"
+                    data-popup-action="compare"
+                    onClick={() => onCompare?.(market)}
+                  >
+                    Compare
+                  </button>
+                </>
+              ) : null}
+              <button
+                type="button"
+                className="inline-flex size-7 items-center justify-center rounded-full border border-[#3a342e] text-[#c8c0b6]"
+                aria-label="More"
+                data-popup-more-menu=""
+              >
+                <MoreHorizontal className="size-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="mt-5 inline-flex flex-col items-center gap-1 text-[13px] font-medium text-[#f4efe8]"
+          onClick={onMoreLikeThis}
+          data-more-like-this=""
+        >
+          More like this
+          <ChevronDown className="size-4 animate-bounce" aria-hidden />
+        </button>
+
+        {moreOpen ? (
+          <div className="mt-4 w-full" data-similar-market-grid="">
+            {similarLoading ? <p className="text-center text-[12px] text-[#c8c0b6]">Loading similar markets…</p> : null}
+            {similarError ? <p className="text-center text-[12px] text-[#d7a0a0]">{similarError}</p> : null}
+            {!similarLoading && !similar.length && !similarError ? (
+              <p className="text-center text-[12px] text-[#c8c0b6]">
+                {market ? "No similar markets found." : "Open a related market to see similar markets."}
+              </p>
+            ) : null}
+            {similar.length ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {similar.map((row) => (
+                  <div
+                    key={marketIdentity(row) || row.question}
+                    role="button"
+                    tabIndex={0}
+                    className="min-w-0 cursor-pointer text-left"
+                    onClick={() => loadSimilarIntoPopup(row)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        loadSimilarIntoPopup(row);
+                      }
+                    }}
+                    data-similar-market-card=""
+                  >
+                    <RelatedMarketCard market={row} compact />
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      <InspectTraderDialog
+        open={aboutOpen}
+        onOpenChange={setAboutOpen}
+        traderId={item.trader?.id}
+        fallbackName={traderName}
+        rankSnapshot={stats}
+        elevated
+      />
+    </div>,
+    document.body,
+  );
+}

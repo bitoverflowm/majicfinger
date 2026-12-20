@@ -24,6 +24,7 @@ import {
   type SignalEnrichment,
 } from "@/components/socialSignals/SocialSignalCard";
 import { type SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
+import { SocialSignalPopup } from "@/components/socialSignals/SocialSignalPopup";
 import {
   Command,
   CommandEmpty,
@@ -399,6 +400,9 @@ function AssetPicker({
  */
 export function SocialSignalsDemo({
   className,
+  onOpenRelatedMarket,
+  onResearchHolder,
+  onCompareKalshi,
 }: {
   className?: string;
   onOpenRelatedMarket?: (market: SocialRelatedMarket) => void;
@@ -415,6 +419,7 @@ export function SocialSignalsDemo({
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [enrichment, setEnrichment] = useState<SignalEnrichment | null>(null);
   const [enriching, setEnriching] = useState(false);
+  const [popupItem, setPopupItem] = useState<FeedItem | null>(null);
   const feedSeq = useRef(0);
   const enrichSeq = useRef(0);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -636,6 +641,7 @@ export function SocialSignalsDemo({
             enriching={enriching}
             onBeforeInspect={beforeInspect}
             onAfterInspect={afterInspect}
+            onOpenPopup={() => setPopupItem(item)}
           />
         ))}
         {nextFeedCursor ? (
@@ -766,6 +772,16 @@ export function SocialSignalsDemo({
           {feedLoading ? <FeedSkeletons /> : revealed}
         </SkeletonReveal>
       </div>
+      {popupItem ? (
+        <SocialSignalPopup
+          item={popupItem}
+          enrichment={enrichment}
+          onClose={() => setPopupItem(null)}
+          onExploreMarket={onOpenRelatedMarket}
+          onResearchHolder={onResearchHolder}
+          onCompare={onCompareKalshi}
+        />
+      ) : null}
     </div>
   );
 }

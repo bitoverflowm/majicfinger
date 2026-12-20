@@ -495,6 +495,7 @@ export function SocialSignalCard({
   animateNumbers = true,
   onBeforeInspect,
   onAfterInspect,
+  onOpenPopup,
 }: {
   item: FeedItem;
   enrichment: SignalEnrichment | null;
@@ -502,6 +503,7 @@ export function SocialSignalCard({
   animateNumbers?: boolean;
   onBeforeInspect: (opener: HTMLElement) => void;
   onAfterInspect: () => void;
+  onOpenPopup?: () => void;
 }) {
   const identity = item.source?.identity;
   const traderName = item.trader?.name || identity?.displayName || identity?.handle || "Trader";
@@ -551,6 +553,13 @@ export function SocialSignalCard({
   }, [text, lineClamp]);
 
   const openDetail = () => setDetailOpen(true);
+  const openFromCard = () => {
+    if (onOpenPopup) {
+      onOpenPopup();
+      return;
+    }
+    openDetail();
+  };
 
   return (
     <div
@@ -564,8 +573,17 @@ export function SocialSignalCard({
       data-has-rank={traderRank != null ? "true" : "false"}
     >
       <article
-        className="flex min-h-[22.5rem] flex-1 flex-col rounded-[18px] border border-[#2c2824] bg-[#1c1916] px-4 pb-3.5 pt-3.5"
+        className="flex min-h-[22.5rem] flex-1 cursor-pointer flex-col rounded-[18px] border border-[#2c2824] bg-[#1c1916] px-4 pb-3.5 pt-3.5"
         data-signal-tile=""
+        onClick={openFromCard}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openFromCard();
+          }
+        }}
+        role="button"
+        tabIndex={0}
       >
         <div className="flex items-center gap-1.5" data-signal-top-row="">
           <div className="flex shrink-0 items-center gap-1.5">
@@ -588,7 +606,12 @@ export function SocialSignalCard({
               {kind === "x" ? <span className="sr-only">X</span> : designation}
             </span>
           </div>
-          <SignalTopPills chips={chips} onMore={openDetail} />
+          <SignalTopPills
+            chips={chips}
+            onMore={() => {
+              openFromCard();
+            }}
+          />
         </div>
 
         <div ref={textBoxRef} className="flex min-h-0 flex-1 items-center py-5" data-signal-text="">
@@ -621,12 +644,28 @@ export function SocialSignalCard({
           )}
           <div className="mt-0.5 flex h-5 items-center gap-3 text-[11px] text-[#9a9288]">
             {clamped ? (
-              <button type="button" className="hover:text-[#f4efe8]" onClick={openDetail} data-read-more="">
+              <button
+                type="button"
+                className="hover:text-[#f4efe8]"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openFromCard();
+                }}
+                data-read-more=""
+              >
                 Read more
               </button>
             ) : null}
             {extraCount > 0 ? (
-              <button type="button" className="hover:text-[#f4efe8]" onClick={openDetail} data-more-events="">
+              <button
+                type="button"
+                className="hover:text-[#f4efe8]"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openFromCard();
+                }}
+                data-more-events=""
+              >
                 {`+${extraCount} more`}
               </button>
             ) : null}
@@ -639,6 +678,7 @@ export function SocialSignalCard({
           type="button"
           className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
           onClick={(event) => {
+            event.stopPropagation();
             if (!item.trader?.id) return;
             onBeforeInspect(event.currentTarget);
             setInspectOpen(true);
