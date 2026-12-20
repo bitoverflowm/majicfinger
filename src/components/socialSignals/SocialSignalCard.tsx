@@ -505,6 +505,7 @@ export function SocialSignalCard({
 }) {
   const identity = item.source?.identity;
   const traderName = item.trader?.name || identity?.displayName || identity?.handle || "Trader";
+  const handle = identity?.handle ? `@${String(identity.handle).replace(/^@/, "")}` : null;
   const text = sourceText(item.source?.text) || "Source text is unavailable.";
   const age = formatAge(item.writtenAt);
   const events = useMemo(() => (Array.isArray(item.events) ? item.events : []), [item.events]);
@@ -654,16 +655,19 @@ export function SocialSignalCard({
               </span>
             )}
           </div>
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-            <p className="truncate text-[13px] font-bold text-[#f4efe8]">{traderName}</p>
-            {traderRank != null ? (
-              <>
-                <span className="shrink-0 text-[12px] font-normal text-[#9a9288]">Centaur trader rank</span>
-                <span className="shrink-0 text-[13px] font-bold tabular-nums text-[#f4efe8]" data-trader-rank="">
-                  {`#${traderRank}`}
-                </span>
-              </>
-            ) : null}
+          <div className="min-w-0">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+              <p className="truncate text-[13px] font-bold text-[#f4efe8]">{traderName}</p>
+              {traderRank != null ? (
+                <>
+                  <span className="shrink-0 text-[12px] font-normal text-[#9a9288]">Centaur trader rank</span>
+                  <span className="shrink-0 text-[13px] font-bold tabular-nums text-[#f4efe8]" data-trader-rank="">
+                    {`#${traderRank}`}
+                  </span>
+                </>
+              ) : null}
+            </div>
+            {handle ? <p className="mt-0.5 truncate text-[12px] text-[#9a9288]">{handle}</p> : null}
           </div>
         </button>
       </div>
