@@ -40,11 +40,11 @@ export const CLASS_FILTER_TAG_UNSELECTED =
 /**
  * Shared selected look for Social Signals class filter tags.
  * Sampled from the Hero pill in each reference.
- * Light: #F3F2F1 fill, #0F0F0F border and label.
+ * Light: #FFFFFF fill, #0F0F0F border and label.
  * Dark: #201E1D fill, #F5F5F4 border and label.
  */
 export const CLASS_FILTER_TAG_SELECTED =
-  "border-2 border-[#0F0F0F] bg-[#F3F2F1] text-[#0F0F0F] hover:bg-[#F3F2F1] dark:border-2 dark:border-[#F5F5F4] dark:bg-[#201E1D] dark:text-[#F5F5F4] dark:hover:bg-[#201E1D]";
+  "border-2 border-[#0F0F0F] bg-white text-[#0F0F0F] hover:bg-white dark:border-2 dark:border-[#F5F5F4] dark:bg-[#201E1D] dark:text-[#F5F5F4] dark:hover:bg-[#201E1D]";
 
 /**
  * @param {string | null | undefined} className
