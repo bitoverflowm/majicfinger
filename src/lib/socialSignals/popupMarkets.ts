@@ -1,10 +1,28 @@
 import type { FeedAsset, FeedItem } from "@/components/socialSignals/SocialSignalCard";
 import type { SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
 
+export type RelatedEventGroup = {
+  venue: "polymarket" | "kalshi";
+  eventId: string;
+  title: string;
+  seriesTitle?: string | null;
+  window?: string | null;
+  matchReason?: string | null;
+  markets: SocialRelatedMarket[];
+};
+
 export type RelatedMarketLookup = {
   asset?: FeedAsset | null;
-  polymarket?: { markets?: SocialRelatedMarket[] | null; status?: string | null } | null;
-  kalshi?: { markets?: SocialRelatedMarket[] | null; status?: string | null } | null;
+  polymarket?: {
+    markets?: SocialRelatedMarket[] | null;
+    events?: RelatedEventGroup[] | null;
+    status?: string | null;
+  } | null;
+  kalshi?: {
+    markets?: SocialRelatedMarket[] | null;
+    events?: RelatedEventGroup[] | null;
+    status?: string | null;
+  } | null;
 };
 
 export function marketTagLabels(tags: unknown): string[] {
@@ -58,10 +76,54 @@ export function collectSignalAssets(item: FeedItem): FeedAsset[] {
   return assets;
 }
 
+function eventKey(venue: "polymarket" | "kalshi", group: RelatedEventGroup) {
+  return `${venue}:${String(group.eventId || group.title || "").trim()}`;
+}
+
+export function groupRelatedEvents(results: RelatedMarketLookup[] | null | undefined): {
+  polymarket: RelatedEventGroup[];
+  kalshi: RelatedEventGroup[];
+} {
+  const polymarket: RelatedEventGroup[] = [];
+  const kalshi: RelatedEventGroup[] = [];
+  const seen = new Set<string>();
+  const take = (venue: "polymarket" | "kalshi", groups: RelatedEventGroup[] | null | undefined, bucket: RelatedEventGroup[]) => {
+    for (const group of Array.isArray(groups) ? groups : []) {
+      const markets = Array.isArray(group?.markets) ? group.markets.filter(Boolean) : [];
+      const id = String(group?.eventId || "").trim();
+      if (!id || !markets.length) continue;
+      const key = eventKey(venue, group);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      bucket.push({
+        venue,
+        eventId: id,
+        title: String(group.title || "").trim() || markets[0]?.eventTitle || markets[0]?.question || id,
+        seriesTitle: group.seriesTitle || null,
+        window: group.window || null,
+        matchReason: group.matchReason || null,
+        markets: markets.map((market) => ({ ...market, venue })),
+      });
+    }
+  };
+  for (const row of Array.isArray(results) ? results : []) {
+    take("polymarket", row?.polymarket?.events, polymarket);
+    take("kalshi", row?.kalshi?.events, kalshi);
+  }
+  return { polymarket, kalshi };
+}
+
 export function flattenRelatedMarkets(results: RelatedMarketLookup[] | null | undefined): {
   polymarket: SocialRelatedMarket[];
   kalshi: SocialRelatedMarket[];
 } {
+  const grouped = groupRelatedEvents(results);
+  if (grouped.polymarket.length || grouped.kalshi.length) {
+    return {
+      polymarket: grouped.polymarket.flatMap((group) => group.markets),
+      kalshi: grouped.kalshi.flatMap((group) => group.markets),
+    };
+  }
   const polymarket: SocialRelatedMarket[] = [];
   const kalshi: SocialRelatedMarket[] = [];
   const seen = new Set<string>();

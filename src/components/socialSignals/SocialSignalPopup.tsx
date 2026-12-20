@@ -5,9 +5,10 @@ import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUpRight, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 
 import { sourceText } from "@/lib/centaur/sourceText";
+import { shouldRetryRelatedLookup } from "@/lib/socialSignals/eventGroups";
 import {
   collectSignalAssets,
-  flattenRelatedMarkets,
+  groupRelatedEvents,
   marketIdentity,
   marketTagLabels,
   marketTickerLabel,
@@ -48,9 +49,15 @@ function PopupCardSkeleton({ text }: { text: string }) {
       <div className="mt-4 flex min-h-0 flex-1 flex-col">
         <div className="relative mb-2">
           <p className="invisible truncate text-[14px] font-medium" aria-hidden>
-            Market title
+            Event title
           </p>
-          <Skeleton className={cn("absolute left-0 top-1/2 h-4 w-3/4 -translate-y-1/2", SKELETON_TONE)} />
+          <p className="invisible truncate text-[12px]" aria-hidden>
+            Contract label
+          </p>
+          <div className="absolute inset-0 flex flex-col justify-center gap-1">
+            <Skeleton className={cn("h-4 w-3/4", SKELETON_TONE)} />
+            <Skeleton className={cn("h-3 w-1/2", SKELETON_TONE)} />
+          </div>
         </div>
         <div className="flex min-h-[22rem] flex-1 items-stretch gap-2">
           <Skeleton className={cn("size-8 shrink-0 self-center rounded-full", SKELETON_TONE)} />
@@ -167,6 +174,7 @@ export function SocialSignalPopup({
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [venue, setVenue] = useState<Venue>("polymarket");
   const [indexByVenue, setIndexByVenue] = useState<Record<Venue, number>>({ polymarket: 0, kalshi: 0 });
+  const [eventIdByVenue, setEventIdByVenue] = useState<Record<Venue, string>>({ polymarket: "", kalshi: "" });
   const [overrideMarket, setOverrideMarket] = useState<SocialRelatedMarket | null>(null);
   const [liveYes, setLiveYes] = useState<number | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -176,14 +184,19 @@ export function SocialSignalPopup({
   const [aboutOpen, setAboutOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
-  const grouped = useMemo(() => flattenRelatedMarkets(lookup), [lookup]);
-  const venueMarkets = venue === "polymarket" ? grouped.polymarket : grouped.kalshi;
-  const hasPoly = grouped.polymarket.length > 0;
-  const hasKalshi = grouped.kalshi.length > 0;
+  const groupedEvents = useMemo(() => groupRelatedEvents(lookup), [lookup]);
+  const venueEvents = venue === "polymarket" ? groupedEvents.polymarket : groupedEvents.kalshi;
+  const selectedEvent =
+    venueEvents.find((group) => group.eventId === eventIdByVenue[venue]) || venueEvents[0] || null;
+  const venueMarkets = selectedEvent?.markets || [];
+  const hasPoly = groupedEvents.polymarket.some((group) => group.markets.length > 0);
+  const hasKalshi = groupedEvents.kalshi.some((group) => group.markets.length > 0);
   const showToggle = hasPoly && hasKalshi;
   const currentIndex = Math.min(indexByVenue[venue] || 0, Math.max(0, venueMarkets.length - 1));
   const listedMarket = venueMarkets[currentIndex] || null;
   const market = overrideMarket || listedMarket;
+  const eventTitle = overrideMarket?.eventTitle || selectedEvent?.title || market?.eventTitle || "";
+  const contractLabel = String(market?.contractLabel || market?.question || "").trim();
   const tags = marketTagLabels(market?.tags).slice(0, 6);
   const ticker = marketTickerLabel(market);
 
@@ -217,25 +230,17 @@ export function SocialSignalPopup({
       const response = await fetch("/api/social-signals/related-markets", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ assets }),
+        body: JSON.stringify({ assets, context: { text: text.slice(0, 800) } }),
         signal: controller.signal,
       });
       const body = await response.json().catch(() => null);
       const results = Array.isArray(body?.results) ? (body.results as RelatedMarketLookup[]) : [];
       return { response, body, results };
     };
-    const lookupIncomplete = (results: RelatedMarketLookup[]) => {
-      const next = flattenRelatedMarkets(results);
-      const unavailable = results.some(
-        (row) => row?.polymarket?.status === "unavailable" || row?.kalshi?.status === "unavailable",
-      );
-      const oneVenueOnly = next.polymarket.length > 0 !== next.kalshi.length > 0;
-      return unavailable || oneVenueOnly;
-    };
     void (async () => {
       try {
         let lookupResult = await readLookup();
-        if (!controller.signal.aborted && lookupIncomplete(lookupResult.results)) {
+        if (!controller.signal.aborted && shouldRetryRelatedLookup(lookupResult.results)) {
           await new Promise((resolve) => setTimeout(resolve, 350));
           if (controller.signal.aborted) return;
           lookupResult = await readLookup();
@@ -243,7 +248,12 @@ export function SocialSignalPopup({
         if (controller.signal.aborted) return;
         const { response, body, results } = lookupResult;
         setLookup(results);
-        const next = flattenRelatedMarkets(results);
+        const next = groupRelatedEvents(results);
+        setEventIdByVenue({
+          polymarket: next.polymarket[0]?.eventId || "",
+          kalshi: next.kalshi[0]?.eventId || "",
+        });
+        setIndexByVenue({ polymarket: 0, kalshi: 0 });
         if (next.polymarket.length) setVenue("polymarket");
         else if (next.kalshi.length) setVenue("kalshi");
         if (!response.ok && !results.length) {
@@ -256,7 +266,7 @@ export function SocialSignalPopup({
       }
     })();
     return () => controller.abort();
-  }, [item]);
+  }, [item, text]);
 
   useEffect(() => {
     setLiveYes(market?.yesPrice ?? null);
@@ -310,14 +320,24 @@ export function SocialSignalPopup({
     setVenue(next);
   };
 
+  const selectEvent = (eventId: string) => {
+    setOverrideMarket(null);
+    setEventIdByVenue((prev) => ({ ...prev, [venue]: eventId }));
+    setIndexByVenue((prev) => ({ ...prev, [venue]: 0 }));
+  };
+
   const loadSimilarIntoPopup = (next: SocialRelatedMarket) => {
     setOverrideMarket(next);
     setVenue(next.venue);
-    const list = next.venue === "polymarket" ? grouped.polymarket : grouped.kalshi;
-    const found = list.findIndex((row) => marketIdentity(row) === marketIdentity(next));
-    if (found >= 0) {
-      setIndexByVenue((prev) => ({ ...prev, [next.venue]: found }));
-      setOverrideMarket(null);
+    const groups = next.venue === "polymarket" ? groupedEvents.polymarket : groupedEvents.kalshi;
+    for (const group of groups) {
+      const found = group.markets.findIndex((row) => marketIdentity(row) === marketIdentity(next));
+      if (found >= 0) {
+        setEventIdByVenue((prev) => ({ ...prev, [next.venue]: group.eventId }));
+        setIndexByVenue((prev) => ({ ...prev, [next.venue]: found }));
+        setOverrideMarket(null);
+        break;
+      }
     }
     setMoreOpen(false);
   };
@@ -404,8 +424,41 @@ export function SocialSignalPopup({
           </p>
 
           {market ? (
-            <div className="mt-4 flex min-h-0 flex-1 flex-col" data-popup-market="" data-venue={market.venue}>
-              <p className="mb-2 line-clamp-2 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]">{market.question}</p>
+            <div
+              className="mt-4 flex min-h-0 flex-1 flex-col"
+              data-popup-market=""
+              data-venue={market.venue}
+              data-popup-event-id={selectedEvent?.eventId || market.eventId || ""}
+              data-popup-contract={market.venue === "kalshi" ? market.ticker || "" : market.conditionId || ""}
+            >
+              {venueEvents.length > 1 && !overrideMarket ? (
+                <label className="mb-2 flex items-center gap-2 text-[11px] text-[#6f675e] dark:text-[#9a9288]">
+                  <span className="shrink-0">Event</span>
+                  <select
+                    className="min-w-0 flex-1 truncate rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 py-1 text-[12px] text-[#1c1916] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8]"
+                    value={selectedEvent?.eventId || ""}
+                    onChange={(event) => selectEvent(event.target.value)}
+                    data-popup-event-picker=""
+                  >
+                    {venueEvents.map((group) => (
+                      <option key={group.eventId} value={group.eventId}>
+                        {group.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <p className="line-clamp-2 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
+                {eventTitle || market.question}
+              </p>
+              <p className="mb-2 flex items-baseline justify-between gap-3 text-[12px] text-[#5c554c] dark:text-[#c8c0b6]">
+                <span className="min-w-0 truncate" data-popup-contract-label="">
+                  {contractLabel}
+                </span>
+                <span className="shrink-0 tabular-nums" data-popup-slide-count="">
+                  {currentIndex + 1} / {venueMarkets.length}
+                </span>
+              </p>
               <div className="flex min-h-[22rem] flex-1 items-stretch gap-2">
                 <button
                   type="button"
@@ -418,7 +471,7 @@ export function SocialSignalPopup({
                   <ChevronLeft className="size-4" />
                 </button>
                 <div className="relative min-h-[22rem] min-w-0 flex-1 self-stretch">
-                  <SignalMarketLiveChart market={market} onLivePrice={setLiveYes} />
+                  <SignalMarketLiveChart key={marketIdentity(market)} market={market} onLivePrice={setLiveYes} />
                 </div>
                 <button
                   type="button"

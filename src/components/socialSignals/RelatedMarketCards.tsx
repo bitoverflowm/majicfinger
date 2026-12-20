@@ -18,6 +18,8 @@ export type SocialRelatedMarket = {
   venue: "polymarket" | "kalshi";
   question: string;
   eventTitle?: string;
+  contractLabel?: string | null;
+  eventId?: string | null;
   closeAt?: string | null;
   conditionId?: string | null;
   slug?: string | null;

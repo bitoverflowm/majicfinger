@@ -4,7 +4,7 @@ import { relatedMarketsForAssets } from "@/lib/socialSignals/relatedMarkets";
 
 /**
  * POST /api/social-signals/related-markets
- * Body: { assets: [{ id, name, symbol, slug, assetClass?, resolvedAssetClass? }] }
+ * Body: { assets: [{ id, name, symbol, slug, assetClass?, resolvedAssetClass? }], context?: { text?: string } }
  *
  * Server-side venue discovery with process cache. Does not call Centaur feed.
  */
@@ -34,8 +34,10 @@ export default async function handler(req, res) {
     return res.status(200).json({ results: [] });
   }
 
+  const contextText = typeof req.body?.context?.text === "string" ? req.body.context.text.slice(0, 800) : "";
+
   try {
-    const results = await relatedMarketsForAssets(assets);
+    const results = await relatedMarketsForAssets(assets, contextText);
     res.setHeader("Cache-Control", "private, max-age=30");
     return res.status(200).json({ results });
   } catch (error) {
