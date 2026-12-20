@@ -6,6 +6,8 @@ import {
   orderEventChildren,
   polymarketContractLabel,
   preferContextDates,
+  eventSubjectFitsPost,
+  eventWindowFitsPost,
   scoreEventChild,
   scoreEventGroup,
   shouldRetryRelatedLookup,
@@ -89,6 +91,75 @@ const generic = scoreEventGroup(
   context,
 );
 assert.equal(generic.ok, true);
+
+const tony = extractPostContext(
+  "$BTC - Update\n\nMy two scenarios i am looking for, both downside, but whether we get that leg up first as manipulation is a possibility.\n\nI am in no position for now.",
+);
+assert.equal(tony.dates.length, 0);
+const priceEvent = { title: "What price will Bitcoin hit in 2026?", window: "2027-01-01T05:00:00Z", seriesTitle: "" };
+const upDown = {
+  title: "Bitcoin Up or Down - August 5, 10:55AM-11:00AM ET",
+  window: "2026-08-05T15:00:00Z",
+  seriesTitle: "",
+};
+const dominance = { title: "Will Bitcoin Dominance hit 70% before 2027?", window: "2027-01-01T05:00:00Z", seriesTitle: "" };
+const daily = { title: "BTC price on Dec 21, 2026 at 5pm EST?", window: "On Dec 21, 2026 at 5pm EST", seriesTitle: "BTC" };
+const yearHigh = {
+  title: "How high will Bitcoin get in 2026?",
+  window: "Before Dec 31, 2026 at 11:59 PM ET",
+  seriesTitle: "BTC",
+};
+assert.equal(eventSubjectFitsPost(btc, priceEvent, [{ question: "Will Bitcoin reach $95,000 by December 31, 2026?" }], tony), true);
+assert.equal(eventWindowFitsPost(priceEvent, [], tony), true);
+assert.equal(eventSubjectFitsPost(btc, upDown, [{ question: upDown.title }], tony), false);
+assert.equal(eventWindowFitsPost(upDown, [], tony), false);
+assert.equal(eventSubjectFitsPost(btc, dominance, [{ question: dominance.title }], tony), false);
+assert.equal(
+  eventSubjectFitsPost(btc, { title: "Which companies announce bankruptcy before 2027?" }, [{ question: "Will a Bitcoin miner go bankrupt?" }], tony),
+  false,
+);
+assert.equal(eventSubjectFitsPost(btc, { title: "Bitcoin best month in 2026?" }, [{ question: "Bitcoin best month in 2026?" }], tony), false);
+assert.equal(eventWindowFitsPost(daily, [], tony), false);
+assert.equal(eventWindowFitsPost(yearHigh, [], tony), true);
+assert.equal(
+  scoreEventGroup(btc, upDown, [{ question: upDown.title, volume: 10 }], tony).ok,
+  false,
+);
+assert.equal(
+  scoreEventGroup(btc, dominance, [{ question: dominance.title, volume: 10 }], tony).ok,
+  false,
+);
+assert.equal(
+  scoreEventGroup(
+    btc,
+    dominance,
+    [{ question: dominance.title, volume: 10 }],
+    extractPostContext("Bitcoin dominance is the subject of this note."),
+  ).ok,
+  true,
+);
+assert.equal(
+  scoreEventGroup(btc, priceEvent, [{ question: "Will Bitcoin reach $95,000 by December 31, 2026?", volume: 10 }], tony).ok,
+  true,
+);
+assert.equal(
+  scoreEventGroup(
+    btc,
+    { title: "Will Bitcoin kimchi premium hit 8% in 2026?", window: "2027-01-01T05:00:00Z" },
+    [{ question: "Will Bitcoin kimchi premium hit 8% in 2026?", volume: 10 }],
+    tony,
+  ).ok,
+  false,
+);
+assert.equal(
+  scoreEventGroup(
+    btc,
+    { title: "What will the Bitcoin Volatility Index hit in 2026?", window: "2027-01-01T05:00:00Z" },
+    [{ question: "What will the Bitcoin Volatility Index hit in 2026?", volume: 10 }],
+    tony,
+  ).ok,
+  false,
+);
 
 const polyEvent = {
   venue: "polymarket",

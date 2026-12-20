@@ -346,7 +346,7 @@ function buildPolyGroup(asset, event, context) {
 
 async function discoverPolymarket(asset, context) {
   const scope = venueScopeForClass(asset.className)?.polymarketSlugs?.join(",") || "search";
-  const key = `polymarket|events2|${relatedAssetCacheKey(asset)}|${scope}|${contextCacheKey(context)}`;
+  const key = `polymarket|events5|${relatedAssetCacheKey(asset)}|${scope}|${contextCacheKey(context)}`;
   const cached = cacheGet(key);
   if (cached) return cached;
 
@@ -572,7 +572,7 @@ async function buildKalshiGroup(asset, event, context, seriesMeta) {
 async function discoverKalshi(asset, context) {
   const scope = venueScopeForClass(asset.className);
   const scopeKey = scope ? `${scope.kalshiCategory || "none"}` : "search";
-  const key = `kalshi|events1|${relatedAssetCacheKey(asset)}|${scopeKey}|${contextCacheKey(context)}`;
+  const key = `kalshi|events5|${relatedAssetCacheKey(asset)}|${scopeKey}|${contextCacheKey(context)}`;
   const cached = cacheGet(key);
   if (cached) return cached;
 

@@ -320,6 +320,91 @@ function subjectHits(text, context) {
   return hits;
 }
 
+const SPECIAL_SUBJECTS = [
+  { id: "dominance", re: /\bdominance\b/i },
+  { id: "up-or-down", re: /\bup or down\b/i },
+  { id: "satoshi", re: /\bsatoshi\b/i },
+  { id: "hash", re: /\b(sha-?256|hashrate|hash rate)\b/i },
+  { id: "premium", re: /\b(kimchi|premium)\b/i },
+  { id: "volatility", re: /\b(volatility|vol index|bviv|dvol)\b/i },
+  { id: "etf", re: /\betfs?\b/i },
+  { id: "reserve", re: /\breserve\b/i },
+];
+
+const MONTH_DAY =
+  /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?\b|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+const CLOCK = /\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b|\b\d{1,2}:\d{2}\b/i;
+const YEAR_END = /\b(dec(?:ember)?\.?\s+31|end of (?:the )?(?:year|20\d{2})|year[- ]end|eoy|in 20\d{2}|before 20\d{2})\b/i;
+
+function eventSubjectText(event, children) {
+  const childText = (Array.isArray(children) ? children : [])
+    .slice(0, 8)
+    .map((child) => blobOf([child?.question, child?.contractLabel, child?.yesSubTitle, child?.groupItemTitle]))
+    .join(" ");
+  return blobOf([event?.title, event?.seriesTitle, childText]);
+}
+
+function humanEventWindow(event) {
+  const window = clean(event?.window || event?.subTitle || event?.strikeDate);
+  if (/^\d{4}-\d{2}-\d{2}/.test(window)) return clean(event?.title);
+  return blobOf([event?.title, window, event?.seriesTitle]);
+}
+
+function hasNonYearEndDay(text) {
+  const matches = String(text || "").match(new RegExp(MONTH_DAY.source, "gi")) || [];
+  return matches.some((token) => !/\b(?:dec(?:ember)?\.?\s+31|31\s+dec(?:ember)?)\b/i.test(token));
+}
+
+/**
+ * A shared asset tag is not enough. Specialized subjects stay only when the post names them.
+ * @param {Record<string, unknown>} event
+ * @param {Array<Record<string, unknown>>} children
+ * @param {ReturnType<typeof extractPostContext>} context
+ */
+export function eventSubjectFitsPost(asset, event, children, context) {
+  const eventText = eventSubjectText(event, children);
+  const post = String(context?.text || "");
+  for (const topic of SPECIAL_SUBJECTS) {
+    if (topic.re.test(eventText) && !topic.re.test(post)) return false;
+  }
+  const titleVerdict = verifyRelatedMarketMatch(asset, {
+    question: clean(event?.title),
+    eventTitle: clean(event?.title),
+    seriesTitle: clean(event?.seriesTitle),
+  });
+  if (!titleVerdict.ok) return false;
+  const postNamesSpecial = SPECIAL_SUBJECTS.some((topic) => topic.re.test(post) && topic.re.test(eventText));
+  if (postNamesSpecial) return true;
+  const title = clean(event?.title);
+  return /\b(price|hit|above|below|high|low|range|ath|exceed|fall|cross|reach|dip)\b/i.test(title) || /\ball[- ]time high\b/i.test(title);
+}
+
+/**
+ * Keep an event only when its window fits the post.
+ * A post with no date can still match a broad year or open window, but not a short clock window or another calendar day.
+ * @param {Record<string, unknown>} event
+ * @param {Array<Record<string, unknown>>} children
+ * @param {ReturnType<typeof extractPostContext>} context
+ */
+export function eventWindowFitsPost(event, children, context) {
+  const text = humanEventWindow(event);
+  const specificDay = hasNonYearEndDay(text) || /\b20\d{2}-\d{2}-\d{2}\b/.test(text);
+  const clock = CLOCK.test(text);
+  const yearEnd = YEAR_END.test(text) && !hasNonYearEndDay(text);
+  const shortHorizon = (context?.horizons || []).some((horizon) => horizon === "today" || horizon === "tomorrow" || horizon === "this-week");
+
+  if (context?.dates?.length) {
+    if (eventMatchesContextDate({ ...event, title: blobOf([event?.title, text]), markets: children }, context)) return true;
+    if (!specificDay && !clock) return true;
+    if (yearEnd && context.dates.some((iso) => String(iso).endsWith("-12-31"))) return true;
+    return false;
+  }
+
+  if ((specificDay || (clock && !yearEnd)) && !shortHorizon) return false;
+  if (clock && /\bup or down\b/i.test(text) && !/\bup or down\b/i.test(context?.text || "")) return false;
+  return true;
+}
+
 /**
  * Rank a Kalshi series before any event fetch. A series hit is only a candidate.
  * @param {object} asset
@@ -376,6 +461,9 @@ export function scoreEventGroup(asset, event, children, context) {
     category: event?.category,
   });
   if (!verdict.ok) return { ok: false, score: 0, reason: verdict.reason, priceLike: false };
+  if (!eventSubjectFitsPost(asset, event, children, context) || !eventWindowFitsPost(event, children, context)) {
+    return { ok: false, score: 0, reason: "subject-or-window", priceLike: false };
+  }
 
   let score = 10;
   if (verdict.priceLike) score += 10;
