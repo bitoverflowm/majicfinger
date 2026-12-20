@@ -108,8 +108,8 @@ export function buildRoutes(mask: Uint8ClampedArray) {
   return routes;
 }
 
-export function nearPin(points: AtlasPoint[], ax: number, ay: number) {
-  return points.filter((point) => Math.hypot(point.x - ax, point.y - ay) < 75);
+export function nearPin(points: AtlasPoint[], ax: number, ay: number, radius = 75) {
+  return points.filter((point) => Math.hypot(point.x - ax, point.y - ay) < radius);
 }
 
 export function drawAtlas(

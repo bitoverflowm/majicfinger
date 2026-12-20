@@ -1,7 +1,9 @@
 // Study coordinates from the Crisis Red offline renderer, 1440×810.
 export const STUDY_W = 1440;
 export const STUDY_H = 810;
-export const CYCLE = 10.5;
+export const SCENE = 10.5;
+export const IDLE = 2;
+export const CYCLE = SCENE + IDLE + SCENE + IDLE;
 
 const LON = [-180, -48, 4.48, 180];
 const X = [0, 503, 1060, 1460];
@@ -31,6 +33,14 @@ export function geo(lon: number, lat: number): [number, number] {
 }
 
 export const ROTTERDAM = { x: geo(4.48, 51.92)[0], y: geo(4.48, 51.92)[1] };
+export const GUANTANAMO = { x: geo(-75.15, 19.93)[0], y: geo(-75.15, 19.93)[1] };
+
+export const CUBA_OX = 244;
+export const CUBA_OY = 400;
+
+export function projectCuba(x: number, y: number, z: number): [number, number] {
+  return [CUBA_OX + 4.17 * (x + 0.34 * y), CUBA_OY - 3.38 * (0.31 * x + 0.65 * y + z)];
+}
 
 const AZIMUTH = -0.49;
 const COS = Math.cos(AZIMUTH);
@@ -132,5 +142,63 @@ export function fitPort(view: StudyView, copyRight: number): PortFit | null {
 }
 
 export function placePort(fit: PortFit, x: number, y: number): [number, number] {
+  return [fit.x + (x - fit.ox) * fit.scale, fit.y + (y - fit.oy) * fit.scale];
+}
+
+export type CubaFit = PortFit;
+
+const CUBA_CORNERS: [number, number][] = [
+  [120, 358],
+  [412, 358],
+  [412, 430],
+  [120, 430],
+  [146, 360],
+  [202, 336],
+  [358, 386],
+  [76, 551],
+  [280, 573],
+];
+
+export function cubaBounds(view: StudyView, fit?: CubaFit) {
+  const points = CUBA_CORNERS.map(([x, y]) => {
+    const sx = fit ? fit.x + (x - fit.ox) * fit.scale : x;
+    const sy = fit ? fit.y + (y - fit.oy) * fit.scale : y;
+    return [view.left + sx * view.scale, view.top + sy * view.scale] as const;
+  });
+  return {
+    left: Math.min(...points.map((point) => point[0])),
+    right: Math.max(...points.map((point) => point[0])),
+    top: Math.min(...points.map((point) => point[1])),
+    bottom: Math.max(...points.map((point) => point[1])),
+  };
+}
+
+// Keep the Guantánamo pin fixed. If the live headline is wider than the study,
+// shrink and shift the island left just enough to clear the copy.
+export function fitCuba(view: StudyView, copyLeft: number): CubaFit | null {
+  if (view.width < 768) return null;
+  const raw = cubaBounds(view);
+  const gap = 18;
+  const leftLimit = 10;
+  const rightLimit = copyLeft - gap;
+  const width = raw.right - raw.left;
+  const available = rightLimit - leftLimit;
+  if (available < 220 || width <= 0) return null;
+  const scale = Math.min(1, available / width);
+  if (scale < 0.62) return null;
+  const fittedWidth = width * scale;
+  let right = raw.right;
+  if (right > rightLimit) right = rightLimit;
+  let left = right - fittedWidth;
+  if (left < leftLimit) {
+    left = leftLimit;
+    right = left + fittedWidth;
+  }
+  if (right > rightLimit + 0.5) return null;
+  const shift = (left - raw.left) / view.scale;
+  return { scale, ox: CUBA_OX, oy: CUBA_OY, x: CUBA_OX + shift, y: CUBA_OY };
+}
+
+export function placeCuba(fit: CubaFit, x: number, y: number): [number, number] {
   return [fit.x + (x - fit.ox) * fit.scale, fit.y + (y - fit.oy) * fit.scale];
 }
