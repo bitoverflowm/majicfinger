@@ -161,11 +161,68 @@ export function kalshiContractLabel(market) {
   return clean(market?.question || market?.title);
 }
 
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /**
+ * Copy a unit the venue already attached to the same number.
+ * A missing unit is not invented.
+ * @param {string} label
+ * @param {string} source
+ */
+function restoreVenueUnits(label, source) {
+  let next = label;
+  if (!next || !source) return next;
+  for (const match of source.matchAll(/([$€£¥])\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/g)) {
+    const unit = match[1];
+    const amount = match[2];
+    const bare = new RegExp(`(?<![${unit}\\d.,])${escapeRegExp(amount)}(?![\\d])`);
+    if (!next.includes(`${unit}${amount}`) && bare.test(next)) next = next.replace(bare, `${unit}${amount}`);
+  }
+  for (const match of source.matchAll(/(\d+(?:\.\d+)?)\s*%/g)) {
+    const amount = match[1];
+    const bare = new RegExp(`(?<![\\d.])${escapeRegExp(amount)}(?![\\d%])`);
+    if (!next.includes(`${amount}%`) && bare.test(next)) next = next.replace(bare, `${amount}%`);
+  }
+  return next;
+}
+
+/**
+ * Threshold words sitting immediately before a unitized amount in the question.
+ * @param {string} question
+ * @param {string} amount
+ */
+function thresholdWording(question, amount) {
+  if (!question || !amount) return "";
+  const index = question.indexOf(amount);
+  if (index < 0) return "";
+  const before = question.slice(Math.max(0, index - 28), index);
+  const match = before.match(
+    /\b(reach|dip to|hit|above|below|over|under|at least|at most|more than|less than|or above|or below)\s+$/i,
+  );
+  return match ? match[1] : "";
+}
+
+/**
+ * Polymarket contract label. Prefer groupItemTitle, then restore units and
+ * threshold wording already present on the child question.
  * @param {Record<string, unknown> | null | undefined} market
  */
 export function polymarketContractLabel(market) {
-  return clean(market?.groupItemTitle || market?.contractLabel) || clean(market?.question || market?.title);
+  const group = clean(market?.groupItemTitle);
+  const question = clean(market?.question || market?.title);
+  if (!group) return question || clean(market?.contractLabel);
+  let label = restoreVenueUnits(group, question);
+  const unitized = label.match(/[$€£¥]\d[\d,]*(?:\.\d+)?|\d+(?:\.\d+)?%/);
+  if (unitized) {
+    const wording = thresholdWording(question, unitized[0]);
+    if (wording && !new RegExp(`\\b${escapeRegExp(wording)}\\b`, "i").test(label)) {
+      const arrow = label.match(/^([↑↓]\s*)/);
+      label = arrow ? `${arrow[1]}${wording} ${label.slice(arrow[1].length)}` : `${wording} ${label}`;
+    }
+  }
+  return label;
 }
 
 /** @param {Record<string, unknown> | null | undefined} market */

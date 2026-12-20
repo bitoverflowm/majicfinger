@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUpRight, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 
 import { sourceText } from "@/lib/centaur/sourceText";
-import { shouldRetryRelatedLookup } from "@/lib/socialSignals/eventGroups";
+import { kalshiContractLabel, polymarketContractLabel, shouldRetryRelatedLookup } from "@/lib/socialSignals/eventGroups";
 import {
   collectSignalAssets,
   groupRelatedEvents,
@@ -182,6 +182,7 @@ export function SocialSignalPopup({
   const [similarLoading, setSimilarLoading] = useState(false);
   const [similarError, setSimilarError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   const groupedEvents = useMemo(() => groupRelatedEvents(lookup), [lookup]);
@@ -196,7 +197,14 @@ export function SocialSignalPopup({
   const listedMarket = venueMarkets[currentIndex] || null;
   const market = overrideMarket || listedMarket;
   const eventTitle = overrideMarket?.eventTitle || selectedEvent?.title || market?.eventTitle || "";
-  const contractLabel = String(market?.contractLabel || market?.question || "").trim();
+  const contractLabel = String(
+    (market?.venue === "kalshi"
+      ? kalshiContractLabel(market as SocialRelatedMarket & Record<string, unknown>)
+      : polymarketContractLabel(market as SocialRelatedMarket & Record<string, unknown>)) ||
+      market?.contractLabel ||
+      market?.question ||
+      "",
+  ).trim();
   const tags = marketTagLabels(market?.tags).slice(0, 6);
   const ticker = marketTickerLabel(market);
 
@@ -307,6 +315,7 @@ export function SocialSignalPopup({
   const stepMarket = (delta: number) => {
     if (venueMarkets.length < 2) return;
     setOverrideMarket(null);
+    setPickerOpen(false);
     setIndexByVenue((prev) => {
       const next = (currentIndex + delta + venueMarkets.length) % venueMarkets.length;
       return { ...prev, [venue]: next };
@@ -317,11 +326,13 @@ export function SocialSignalPopup({
     if (next === "polymarket" && !hasPoly) return;
     if (next === "kalshi" && !hasKalshi) return;
     setOverrideMarket(null);
+    setPickerOpen(false);
     setVenue(next);
   };
 
   const selectEvent = (eventId: string) => {
     setOverrideMarket(null);
+    setPickerOpen(false);
     setEventIdByVenue((prev) => ({ ...prev, [venue]: eventId }));
     setIndexByVenue((prev) => ({ ...prev, [venue]: 0 }));
   };
@@ -432,27 +443,56 @@ export function SocialSignalPopup({
               data-popup-contract={market.venue === "kalshi" ? market.ticker || "" : market.conditionId || ""}
             >
               {venueEvents.length > 1 && !overrideMarket ? (
-                <label className="mb-2 flex items-center gap-2 text-[11px] text-[#6f675e] dark:text-[#9a9288]">
-                  <span className="shrink-0">Event</span>
-                  <select
-                    className="min-w-0 flex-1 truncate rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 py-1 text-[12px] text-[#1c1916] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8]"
-                    value={selectedEvent?.eventId || ""}
-                    onChange={(event) => selectEvent(event.target.value)}
-                    data-popup-event-picker=""
-                  >
-                    {venueEvents.map((group) => (
-                      <option key={group.eventId} value={group.eventId}>
-                        {group.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="relative mb-2" data-popup-event-picker="" data-popup-event-picker-open={pickerOpen ? "true" : "false"}>
+                  <div className="flex items-center gap-2 text-[11px] text-[#6f675e] dark:text-[#9a9288]">
+                    <span className="shrink-0">Event</span>
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 items-center justify-between gap-2 truncate rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 py-1 text-left text-[12px] text-[#1c1916] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8]"
+                      onClick={() => setPickerOpen((open) => !open)}
+                      aria-expanded={pickerOpen}
+                      aria-haspopup="listbox"
+                      data-popup-event-picker-toggle=""
+                    >
+                      <span className="min-w-0 truncate">{selectedEvent?.title || "Choose event"}</span>
+                      <span aria-hidden className="shrink-0 text-[10px]">{pickerOpen ? "▴" : "▾"}</span>
+                    </button>
+                  </div>
+                  {pickerOpen ? (
+                    <ul
+                      role="listbox"
+                      className="absolute left-8 right-0 z-20 mt-1 max-h-44 overflow-y-auto rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] py-1 shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916]"
+                      data-popup-event-picker-list=""
+                    >
+                      {venueEvents.map((group) => {
+                        const active = group.eventId === selectedEvent?.eventId;
+                        return (
+                          <li key={group.eventId} role="option" aria-selected={active}>
+                            <button
+                              type="button"
+                              className={cn(
+                                "flex w-full truncate px-3 py-1.5 text-left text-[12px]",
+                                active
+                                  ? "bg-[#efe8df] font-medium text-[#1c1916] dark:bg-[#2a2520] dark:text-[#f4efe8]"
+                                  : "text-[#3f3832] hover:bg-[#efe8df] dark:text-[#d8d0c6] dark:hover:bg-[#221e1a]",
+                              )}
+                              onClick={() => selectEvent(group.eventId)}
+                              data-popup-event-option={group.eventId}
+                            >
+                              {group.title}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </div>
               ) : null}
               <p className="line-clamp-2 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
                 {eventTitle || market.question}
               </p>
               <p className="mb-2 flex items-baseline justify-between gap-3 text-[12px] text-[#5c554c] dark:text-[#c8c0b6]">
-                <span className="min-w-0 truncate" data-popup-contract-label="">
+                <span className="min-w-0 truncate" data-popup-contract-label="" key={marketIdentity(market)}>
                   {contractLabel}
                 </span>
                 <span className="shrink-0 tabular-nums" data-popup-slide-count="">

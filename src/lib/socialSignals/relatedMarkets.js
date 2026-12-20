@@ -346,7 +346,7 @@ function buildPolyGroup(asset, event, context) {
 
 async function discoverPolymarket(asset, context) {
   const scope = venueScopeForClass(asset.className)?.polymarketSlugs?.join(",") || "search";
-  const key = `polymarket|events1|${relatedAssetCacheKey(asset)}|${scope}|${contextCacheKey(context)}`;
+  const key = `polymarket|events2|${relatedAssetCacheKey(asset)}|${scope}|${contextCacheKey(context)}`;
   const cached = cacheGet(key);
   if (cached) return cached;
 

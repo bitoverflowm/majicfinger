@@ -23,7 +23,26 @@ assert.equal(kalshiContractLabel({ yes_sub_title: "$100,000 or above" }), "$100,
 assert.equal(kalshiContractLabel({ strike_type: "greater", floor_strike: 100000 }), "Above 100000");
 assert.equal(kalshiContractLabel({ strike_type: "between", floor_strike: 90000, cap_strike: 95000 }), "90000 to 95000");
 assert.equal(kalshiContractLabel({ strike_type: "greater", question: "Bitcoin price on Dec 31?" }), "Bitcoin price on Dec 31?");
-assert.equal(polymarketContractLabel({ groupItemTitle: "↑ 1,000,000", question: "Will Bitcoin reach $1,000,000?" }), "↑ 1,000,000");
+assert.equal(
+  polymarketContractLabel({ groupItemTitle: "↑ 1,000,000", question: "Will Bitcoin reach $1,000,000?" }),
+  "↑ reach $1,000,000",
+);
+assert.equal(
+  polymarketContractLabel({ groupItemTitle: "↑ 95,000", question: "Will Bitcoin reach $95,000 by December 31, 2026?" }),
+  "↑ reach $95,000",
+);
+assert.equal(
+  polymarketContractLabel({ groupItemTitle: "↓ 5,000", question: "Will Bitcoin dip to $5,000 by December 31, 2026?" }),
+  "↓ dip to $5,000",
+);
+assert.equal(
+  polymarketContractLabel({ groupItemTitle: "↑ 95,000", question: "Will Bitcoin reach 95,000 by December 31, 2026?" }),
+  "↑ 95,000",
+);
+assert.equal(
+  polymarketContractLabel({ groupItemTitle: "December 31, 2026", question: "Bitcoin all time high by December 31, 2026?" }),
+  "December 31, 2026",
+);
 assert.equal(polymarketContractLabel({ question: "Will the Fed cut rates?" }), "Will the Fed cut rates?");
 
 const ladder = [
