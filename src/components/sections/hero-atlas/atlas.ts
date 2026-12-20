@@ -23,6 +23,21 @@ function polygons(geometry: LandFile["features"][number]["geometry"]) {
     : (geometry.coordinates as Ring[][]);
 }
 
+function maxLatitude(coordinates: unknown): number {
+  if (!Array.isArray(coordinates) || coordinates.length === 0) return -Infinity;
+  if (typeof coordinates[0] === "number") return (coordinates as number[])[1];
+  let max = -Infinity;
+  for (const part of coordinates) max = Math.max(max, maxLatitude(part));
+  return max;
+}
+
+// Homepage atlas only. Natural Earth land here has no country names, so drop
+// polygons that lie entirely south of 60°S: Antarctica and its islands. Tierra
+// del Fuego, Tasmania, and New Zealand all reach north of that and stay.
+function antarcticaLand(geometry: LandFile["features"][number]["geometry"]) {
+  return maxLatitude(geometry.coordinates) < -60;
+}
+
 // Rasterize the same Natural Earth land the offline renderer sampled.
 export function landMask() {
   const canvas = document.createElement("canvas");
@@ -33,6 +48,7 @@ export function landMask() {
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, STUDY_W, STUDY_H);
   for (const feature of coast.features) {
+    if (antarcticaLand(feature.geometry)) continue;
     for (const rings of polygons(feature.geometry)) {
       rings.forEach((ring, index) => {
         ctx.beginPath();
