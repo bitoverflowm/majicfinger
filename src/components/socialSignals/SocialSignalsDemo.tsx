@@ -130,9 +130,9 @@ function SignalSkeleton() {
       </div>
       <div className="mt-2.5 flex min-h-[2.75rem] items-center gap-2.5 px-0.5">
         <Skeleton className="size-8 rounded-full bg-[#2a2622]" />
-        <div className="space-y-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           <Skeleton className="h-3 w-24 bg-[#2a2622]" />
-          <Skeleton className="h-3 w-16 bg-[#2a2622]" />
+          <Skeleton className="h-3 w-28 bg-[#2a2622]" />
         </div>
       </div>
     </div>
