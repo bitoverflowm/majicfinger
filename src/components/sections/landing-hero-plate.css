@@ -10,6 +10,9 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  /* Decorative quieting only. Wings keep their outer contrast. */
+  -webkit-mask-image: radial-gradient(ellipse 34rem 18rem at 50% 48%, rgb(0 0 0 / 0.16) 0%, rgb(0 0 0 / 0.34) 48%, #000 78%);
+  mask-image: radial-gradient(ellipse 34rem 18rem at 50% 48%, rgb(0 0 0 / 0.16) 0%, rgb(0 0 0 / 0.34) 48%, #000 78%);
 }
 
 /* Fixed wings. No zoom, no world transform. The center stays empty for the copy. */
@@ -23,15 +26,15 @@
 .hero-wing[data-wing="left"] {
   left: 0;
   width: 38%;
-  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 76%, transparent 100%);
-  mask-image: linear-gradient(to right, #000 0%, #000 76%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 68%, rgb(0 0 0 / 0.45) 86%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 68%, rgb(0 0 0 / 0.45) 86%, transparent 100%);
 }
 
 .hero-wing[data-wing="right"] {
   right: 0;
   width: 44%;
-  -webkit-mask-image: linear-gradient(to left, #000 0%, #000 78%, transparent 100%);
-  mask-image: linear-gradient(to left, #000 0%, #000 78%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to left, #000 0%, #000 52%, rgb(0 0 0 / 0.42) 74%, rgb(0 0 0 / 0.16) 90%, transparent 100%);
+  mask-image: linear-gradient(to left, #000 0%, #000 52%, rgb(0 0 0 / 0.42) 74%, rgb(0 0 0 / 0.16) 90%, transparent 100%);
 }
 
 .hero-wing-world {

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { LandingHeroAtlasDither } from "./landing-hero-atlas-dither";
 import { LandingHeroAnchors } from "./landing-hero-anchors";
+import { LandingHeroScenes } from "./landing-hero-scenes";
 import "./landing-hero-plate.css";
 
 /**
@@ -50,7 +51,7 @@ export function LandingHeroPlate() {
         <Wing side="left" motion={motion} />
         <Wing side="right" motion={motion} />
       </div>
-      {anchors ? <LandingHeroAnchors /> : null}
+      {anchors ? <LandingHeroAnchors /> : <LandingHeroScenes />}
     </div>
   );
 }
