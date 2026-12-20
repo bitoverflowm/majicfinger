@@ -219,31 +219,34 @@ export function SocialSignalPopup({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] overflow-y-auto bg-black/70 px-3 py-6 sm:px-6"
+      className="fixed inset-0 z-[60] overflow-y-auto bg-black/70 px-[3vw] py-[3vh]"
       data-signal-popup=""
       onClick={onClose}
     >
-      <div className="mx-auto flex w-full max-w-3xl flex-col items-center" onClick={(event) => event.stopPropagation()}>
-        <div className="w-full rounded-[22px] border border-[#2c2824] bg-[#161310] p-4 text-[#f4efe8] shadow-2xl sm:p-5">
+      <div className="mx-auto flex w-[94vw] max-w-none flex-col items-center" onClick={(event) => event.stopPropagation()}>
+        <div
+          className="flex min-h-[80vh] w-full flex-col rounded-[22px] border border-[#e4ddd4] bg-[#f7f4ef] p-4 text-[#1c1916] shadow-2xl dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8] sm:p-5"
+          data-popup-card=""
+        >
           <div className="relative flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex h-8 items-center rounded-full border border-[#3a342e] bg-[#221e1a] px-3 text-[12px] font-medium text-[#f4efe8] hover:bg-[#2a2520]"
+              className="inline-flex h-8 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-3 text-[12px] font-medium text-[#1c1916] hover:bg-[#e7dfd4] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8] dark:hover:bg-[#2a2520]"
               data-popup-back=""
             >
               Back
             </button>
             {showToggle ? (
               <div
-                className="absolute left-1/2 top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#3a342e] bg-[#1c1916] p-0.5"
+                className="absolute left-1/2 top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#ddd4c8] bg-[#efe8df] p-0.5 dark:border-[#3a342e] dark:bg-[#1c1916]"
                 data-popup-venue-toggle=""
               >
                 <button
                   type="button"
                   className={cn(
                     "rounded-full px-3 py-1 text-[11px] font-medium",
-                    venue === "kalshi" ? "bg-[#24382f] text-[#9ee0c4]" : "text-[#9a9288]",
+                    venue === "kalshi" ? "bg-[#d7efe4] text-[#146c4a] dark:bg-[#24382f] dark:text-[#9ee0c4]" : "text-[#6f675e] dark:text-[#9a9288]",
                   )}
                   onClick={() => selectVenue("kalshi")}
                   data-popup-venue="kalshi"
@@ -254,7 +257,7 @@ export function SocialSignalPopup({
                   type="button"
                   className={cn(
                     "rounded-full px-3 py-1 text-[11px] font-medium",
-                    venue === "polymarket" ? "bg-[#243056] text-[#b7c7ff]" : "text-[#9a9288]",
+                    venue === "polymarket" ? "bg-[#dce4ff] text-[#243056] dark:bg-[#243056] dark:text-[#b7c7ff]" : "text-[#6f675e] dark:text-[#9a9288]",
                   )}
                   onClick={() => selectVenue("polymarket")}
                   data-popup-venue="polymarket"
@@ -270,7 +273,7 @@ export function SocialSignalPopup({
                 href={postUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-8 items-center gap-1 text-[12px] font-medium text-[#f4efe8] hover:underline"
+                className="inline-flex h-8 items-center gap-1 text-[12px] font-medium text-[#1c1916] hover:underline dark:text-[#f4efe8]"
                 data-popup-view-thesis=""
               >
                 View thesis
@@ -281,23 +284,23 @@ export function SocialSignalPopup({
             )}
           </div>
 
-          <p className="mt-4 text-[13px] leading-5 text-[#d8d0c6]" data-popup-signal="">
+          <p className="mt-4 text-[13px] leading-5 text-[#3f3832] dark:text-[#d8d0c6]" data-popup-signal="">
             {text}
           </p>
 
           {lookup == null ? (
-            <p className="mt-4 text-[12px] text-[#9a9288]" data-popup-markets-loading="">
+            <p className="mt-4 text-[12px] text-[#6f675e] dark:text-[#9a9288]" data-popup-markets-loading="">
               Looking up related markets…
             </p>
           ) : null}
 
           {market ? (
-            <div className="mt-4" data-popup-market="" data-venue={market.venue}>
-              <p className="mb-2 line-clamp-2 text-[14px] font-medium text-[#f4efe8]">{market.question}</p>
-              <div className="flex items-center gap-2">
+            <div className="mt-4 flex min-h-0 flex-1 flex-col" data-popup-market="" data-venue={market.venue}>
+              <p className="mb-2 line-clamp-2 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]">{market.question}</p>
+              <div className="flex min-h-[22rem] flex-1 items-stretch gap-2">
                 <button
                   type="button"
-                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-[#3a342e] bg-[#221e1a] text-[#f4efe8] disabled:opacity-30"
+                  className="inline-flex size-8 shrink-0 items-center justify-center self-center rounded-full border border-[#ddd4c8] bg-[#efe8df] text-[#1c1916] disabled:opacity-30 dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8]"
                   onClick={() => stepMarket(-1)}
                   disabled={venueMarkets.length < 2}
                   aria-label="Previous market"
@@ -305,12 +308,12 @@ export function SocialSignalPopup({
                 >
                   <ChevronLeft className="size-4" />
                 </button>
-                <div className="min-w-0 flex-1">
+                <div className="relative min-h-[22rem] min-w-0 flex-1 self-stretch">
                   <SignalMarketLiveChart market={market} onLivePrice={setLiveYes} />
                 </div>
                 <button
                   type="button"
-                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-[#3a342e] bg-[#221e1a] text-[#f4efe8] disabled:opacity-30"
+                  className="inline-flex size-8 shrink-0 items-center justify-center self-center rounded-full border border-[#ddd4c8] bg-[#efe8df] text-[#1c1916] disabled:opacity-30 dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8]"
                   onClick={() => stepMarket(1)}
                   disabled={venueMarkets.length < 2}
                   aria-label="Next market"
@@ -320,36 +323,36 @@ export function SocialSignalPopup({
                 </button>
               </div>
               <div className="mt-3 grid grid-cols-3 gap-2" data-popup-stats="">
-                <div className="rounded-lg bg-[#1c1916] px-3 py-2">
-                  <p className="text-[10px] uppercase tracking-wide text-[#9a9288]">Yes / No</p>
+                <div className="rounded-lg bg-[#efe8df] px-3 py-2 dark:bg-[#1c1916]">
+                  <p className="text-[10px] uppercase tracking-wide text-[#6f675e] dark:text-[#9a9288]">Yes / No</p>
                   <p className="mt-0.5 text-[13px] font-medium tabular-nums">
                     {formatPrice(yesPrice)} / {formatPrice(noPrice)}
                   </p>
                 </div>
-                <div className="rounded-lg bg-[#1c1916] px-3 py-2">
-                  <p className="text-[10px] uppercase tracking-wide text-[#9a9288]">Volume</p>
+                <div className="rounded-lg bg-[#efe8df] px-3 py-2 dark:bg-[#1c1916]">
+                  <p className="text-[10px] uppercase tracking-wide text-[#6f675e] dark:text-[#9a9288]">Volume</p>
                   <p className="mt-0.5 text-[13px] font-medium tabular-nums">{formatVolume(market.volume)}</p>
                 </div>
-                <div className="rounded-lg bg-[#1c1916] px-3 py-2">
-                  <p className="text-[10px] uppercase tracking-wide text-[#9a9288]">Closes</p>
+                <div className="rounded-lg bg-[#efe8df] px-3 py-2 dark:bg-[#1c1916]">
+                  <p className="text-[10px] uppercase tracking-wide text-[#6f675e] dark:text-[#9a9288]">Closes</p>
                   <p className="mt-0.5 text-[13px] font-medium">{formatClose(market.closeAt)}</p>
                 </div>
               </div>
             </div>
           ) : lookup != null ? (
-            <p className="mt-4 text-[12px] text-[#9a9288]" data-popup-no-market="">
+            <p className="mt-4 text-[12px] text-[#6f675e] dark:text-[#9a9288]" data-popup-no-market="">
               {lookupError || "No related market for this signal."}
             </p>
           ) : null}
 
-          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#2c2824] pt-3">
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#e4ddd4] pt-3 dark:border-[#2c2824]">
             <div className="flex min-w-0 items-center gap-2" data-popup-trader="">
-              <div className="size-8 shrink-0 overflow-hidden rounded-full bg-[#2a2622]">
+              <div className="size-8 shrink-0 overflow-hidden rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]">
                 {avatar ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={avatar} alt="" className="size-full object-cover" />
                 ) : (
-                  <span className="flex size-full items-center justify-center text-[10px] font-semibold uppercase text-[#b7b0a6]">
+                  <span className="flex size-full items-center justify-center text-[10px] font-semibold uppercase text-[#6f675e] dark:text-[#b7b0a6]">
                     {String(traderName).slice(0, 2)}
                   </span>
                 )}
@@ -357,11 +360,11 @@ export function SocialSignalPopup({
               <div className="min-w-0">
                 <p className="truncate text-[13px] font-semibold">{traderName}</p>
                 <div className="flex min-w-0 items-center gap-2">
-                  {handle ? <p className="truncate text-[12px] text-[#9a9288]">{handle}</p> : null}
+                  {handle ? <p className="truncate text-[12px] text-[#6f675e] dark:text-[#9a9288]">{handle}</p> : null}
                   {item.trader?.id ? (
                     <button
                       type="button"
-                      className="shrink-0 text-[11px] font-medium text-[#c8c0b6] underline-offset-2 hover:underline"
+                      className="shrink-0 text-[11px] font-medium text-[#5c554c] underline-offset-2 hover:underline dark:text-[#c8c0b6]"
                       onClick={() => setAboutOpen(true)}
                       data-about-trader=""
                     >
@@ -373,7 +376,7 @@ export function SocialSignalPopup({
             </div>
             {ticker ? (
               <span
-                className="inline-flex h-6 items-center rounded-full border border-[#34302b] bg-[#24201c] px-2 font-mono text-[10px] text-[#c8c0b6]"
+                className="inline-flex h-6 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 font-mono text-[10px] text-[#5c554c] dark:border-[#34302b] dark:bg-[#24201c] dark:text-[#c8c0b6]"
                 data-popup-ticker=""
               >
                 {ticker}
@@ -382,7 +385,7 @@ export function SocialSignalPopup({
             {tags.map((tag) => (
               <span
                 key={tag}
-                className="inline-flex h-6 items-center rounded-full border border-[#34302b] bg-[#1c1916] px-2 text-[10px] text-[#c8c0b6]"
+                className="inline-flex h-6 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 text-[10px] text-[#5c554c] dark:border-[#34302b] dark:bg-[#1c1916] dark:text-[#c8c0b6]"
                 data-popup-market-tag=""
               >
                 {tag}
@@ -393,7 +396,7 @@ export function SocialSignalPopup({
                 <>
                   <button
                     type="button"
-                    className="inline-flex h-7 items-center rounded-full bg-[#f4efe8] px-2.5 text-[11px] font-medium text-[#161310]"
+                    className="inline-flex h-7 items-center rounded-full bg-[#1c1916] px-2.5 text-[11px] font-medium text-[#f7f4ef] dark:bg-[#f4efe8] dark:text-[#161310]"
                     data-popup-action="explore-market"
                     onClick={() => onExploreMarket?.(market)}
                   >
@@ -401,7 +404,7 @@ export function SocialSignalPopup({
                   </button>
                   <button
                     type="button"
-                    className="inline-flex h-7 items-center rounded-full border border-[#3a342e] px-2.5 text-[11px] font-medium text-[#f4efe8] disabled:opacity-40"
+                    className="inline-flex h-7 items-center rounded-full border border-[#ddd4c8] px-2.5 text-[11px] font-medium text-[#1c1916] disabled:opacity-40 dark:border-[#3a342e] dark:text-[#f4efe8]"
                     data-popup-action="research-holders"
                     disabled={market.venue !== "polymarket" || !market.conditionId}
                     onClick={() => onResearchHolder?.(market)}
@@ -410,7 +413,7 @@ export function SocialSignalPopup({
                   </button>
                   <button
                     type="button"
-                    className="inline-flex h-7 items-center rounded-full border border-[#3a342e] px-2.5 text-[11px] font-medium text-[#f4efe8]"
+                    className="inline-flex h-7 items-center rounded-full border border-[#ddd4c8] px-2.5 text-[11px] font-medium text-[#1c1916] dark:border-[#3a342e] dark:text-[#f4efe8]"
                     data-popup-action="compare"
                     onClick={() => onCompare?.(market)}
                   >
@@ -420,7 +423,7 @@ export function SocialSignalPopup({
               ) : null}
               <button
                 type="button"
-                className="inline-flex size-7 items-center justify-center rounded-full border border-[#3a342e] text-[#c8c0b6]"
+                className="inline-flex size-7 items-center justify-center rounded-full border border-[#ddd4c8] text-[#5c554c] dark:border-[#3a342e] dark:text-[#c8c0b6]"
                 aria-label="More"
                 data-popup-more-menu=""
               >
@@ -440,17 +443,17 @@ export function SocialSignalPopup({
         `}</style>
         <button
           type="button"
-          className="mt-5 inline-flex h-9 items-center gap-2 rounded-full border border-[#3a342e] bg-[#221e1a] py-1 pl-3.5 pr-1 text-[13px] font-medium text-[#f4efe8] hover:bg-[#2a2520]"
+          className="mt-5 inline-flex h-9 items-center gap-2 rounded-full border border-[#ddd4c8] bg-[#efe8df] py-1 pl-3.5 pr-1 text-[13px] font-medium text-[#1c1916] hover:bg-[#e7dfd4] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8] dark:hover:bg-[#2a2520]"
           onClick={onMoreLikeThis}
           data-more-like-this=""
         >
           More like this
           <span
-            className="inline-flex size-7 items-center justify-center overflow-hidden rounded-full bg-[#322c27]"
+            className="inline-flex size-7 items-center justify-center overflow-hidden rounded-full bg-[#e4ddd4] dark:bg-[#322c27]"
             data-more-like-this-chip=""
           >
             <ArrowDown
-              className="size-3.5 text-[#f4efe8]"
+              className="size-3.5 text-[#1c1916] dark:text-[#f4efe8]"
               style={{ animation: "more-like-this-arrow 1.35s ease-in-out infinite" }}
               aria-hidden
             />
@@ -459,10 +462,10 @@ export function SocialSignalPopup({
 
         {moreOpen ? (
           <div className="mt-4 w-full" data-similar-market-grid="">
-            {similarLoading ? <p className="text-center text-[12px] text-[#c8c0b6]">Loading similar markets…</p> : null}
+            {similarLoading ? <p className="text-center text-[12px] text-[#5c554c] dark:text-[#c8c0b6]">Loading similar markets…</p> : null}
             {similarError ? <p className="text-center text-[12px] text-[#d7a0a0]">{similarError}</p> : null}
             {!similarLoading && !similar.length && !similarError ? (
-              <p className="text-center text-[12px] text-[#c8c0b6]">
+              <p className="text-center text-[12px] text-[#5c554c] dark:text-[#c8c0b6]">
                 {market ? "No similar markets found." : "Open a related market to see similar markets."}
               </p>
             ) : null}

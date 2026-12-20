@@ -4,8 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Liveline } from "liveline";
 
 import type { SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
+import { useHtmlDarkClass } from "@/hooks/use-html-dark-class";
 import { openPolymarketMarketFeed } from "@/lib/polymarketLive/openPolymarketMarketSocket";
-import { cn } from "@/lib/utils";
+
+/** Same surfaces as the Social Signals popup card. */
+export const POPUP_CARD_SURFACE = {
+  light: "#f7f4ef",
+  dark: "#161310",
+} as const;
 
 type LivePoint = { time: number; value: number };
 
@@ -269,22 +275,25 @@ export function SignalMarketLiveChart({
     return () => abort.abort();
   }, [market.venue, market.yesPrice, ticker, tokenId]);
 
+  const dark = useHtmlDarkClass();
   const chartData = useMemo(() => points, [points]);
   const value = livePrice ?? chartData[chartData.length - 1]?.value ?? 0;
   const viewWindow = windowForData(chartData);
-  const color = market.venue === "kalshi" ? KALSHI_STROKE : YES_STROKE;
+  const color = market.venue === "kalshi" ? (dark ? KALSHI_STROKE : "#0f8f68") : dark ? YES_STROKE : "#2563eb";
+  const surface = dark ? POPUP_CARD_SURFACE.dark : POPUP_CARD_SURFACE.light;
 
   return (
     <div
-      className={cn("relative h-[16.5rem] w-full overflow-hidden rounded-xl border border-[#2c2824] bg-[#120f0d]")}
+      className="absolute inset-0 overflow-hidden bg-[#f7f4ef] dark:bg-[#161310]"
       data-popup-chart=""
       data-chart-venue={market.venue}
       data-chart-live={chartData.length ? "true" : "false"}
+      data-chart-surface={surface}
     >
       <Liveline
         data={chartData}
         value={value}
-        theme="dark"
+        theme={dark ? "dark" : "light"}
         color={color}
         momentum
         window={viewWindow}
@@ -297,7 +306,7 @@ export function SignalMarketLiveChart({
         formatTime={(t) => formatAxisTime(t, viewWindow)}
         padding={{ top: 20, right: 48, bottom: 28, left: 10 }}
         className="h-full min-h-0 w-full"
-        style={{ backgroundColor: "transparent", height: "100%", width: "100%" }}
+        style={{ backgroundColor: surface, height: "100%", width: "100%" }}
       />
     </div>
   );
