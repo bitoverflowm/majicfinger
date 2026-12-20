@@ -1,5 +1,5 @@
 import land from "./land.json";
-import { STUDY_H, STUDY_W, geo } from "./projection";
+import { STUDY_H, STUDY_W, geo, type StudyView } from "./projection";
 import { pythonRandom } from "./random";
 
 export type AtlasPoint = { x: number; y: number; alpha: number; twin: boolean };
@@ -112,9 +112,29 @@ export function nearPin(points: AtlasPoint[], ax: number, ay: number, radius = 7
   return points.filter((point) => Math.hypot(point.x - ax, point.y - ay) < radius);
 }
 
+function smooth(t: number) {
+  const x = Math.max(0, Math.min(1, t));
+  return x * x * (3 - 2 * x);
+}
+
+// Soften only the atlas rim so the same ink dissolves into the hero background.
+function rimFade(view: StudyView, x: number, y: number) {
+  const px = view.left + x * view.scale;
+  const py = view.top + y * view.scale;
+  const band = Math.max(28, Math.min(view.width, view.height) * 0.07);
+  const edge = Math.min(px, py, view.width - px, view.height - py);
+  const edgeFade = smooth(edge / band);
+  const cx = view.left + (STUDY_W / 2) * view.scale;
+  const cy = view.top + (STUDY_H / 2) * view.scale;
+  const nx = (px - cx) / (STUDY_W * 0.54 * view.scale);
+  const ny = (py - cy) / (STUDY_H * 0.62 * view.scale);
+  const limbFade = smooth((1.06 - Math.hypot(nx, ny)) / 0.2);
+  return Math.min(edgeFade, limbFade);
+}
+
 export function drawAtlas(
   ctx: CanvasRenderingContext2D,
-  view: { scale: number; left: number; top: number },
+  view: StudyView,
   dark: boolean,
   points: AtlasPoint[],
   routes: RoutePoint[],
@@ -129,10 +149,11 @@ export function drawAtlas(
   const dot = mobile ? Math.max(1, 0.9 / view.scale) : 1;
   const gain = mobile ? 1.85 : 1;
   for (const point of points) {
-    ctx.globalAlpha = Math.min(1, (point.alpha * gain) / 255);
+    const fade = rimFade(view, point.x, point.y);
+    ctx.globalAlpha = Math.min(1, (point.alpha * gain * fade) / 255);
     ctx.fillRect(point.x, point.y, dot, dot);
     if (point.twin) {
-      ctx.globalAlpha = Math.min(1, (point.alpha * 0.53 * gain) / 255);
+      ctx.globalAlpha = Math.min(1, (point.alpha * 0.53 * gain * fade) / 255);
       ctx.fillRect(point.x + dot, point.y, dot, dot);
     }
   }
@@ -140,10 +161,11 @@ export function drawAtlas(
     const pulse = t === null ? 0 : Math.max(0, Math.sin(t * 0.87 - route.off * 0.85)) ** 6;
     const flank = Math.min(1, Math.abs(route.x - 720) / 320);
     const alpha = flank * (39 + 141 * pulse);
-    ctx.globalAlpha = Math.min(1, (alpha * gain) / 255);
+    const fade = rimFade(view, route.x, route.y);
+    ctx.globalAlpha = Math.min(1, (alpha * gain * fade) / 255);
     ctx.fillRect(route.x, route.y, dot, dot);
     if (pulse > 0.55) {
-      ctx.globalAlpha = (alpha * 0.4) / 255;
+      ctx.globalAlpha = (alpha * 0.4 * fade) / 255;
       ctx.fillRect(route.x + dot, route.y, dot, dot);
     }
   }
