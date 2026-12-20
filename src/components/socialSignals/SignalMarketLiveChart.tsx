@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Liveline } from "liveline";
 
 import type { SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useHtmlDarkClass } from "@/hooks/use-html-dark-class";
 import { openPolymarketMarketFeed } from "@/lib/polymarketLive/openPolymarketMarketSocket";
 
@@ -288,26 +289,34 @@ export function SignalMarketLiveChart({
       data-popup-chart=""
       data-chart-venue={market.venue}
       data-chart-live={chartData.length ? "true" : "false"}
+      data-chart-loading={loading && !chartData.length ? "true" : "false"}
       data-chart-surface={surface}
     >
-      <Liveline
-        data={chartData}
-        value={value}
-        theme={dark ? "dark" : "light"}
-        color={color}
-        momentum
-        window={viewWindow}
-        scrub
-        badge
-        badgeVariant="default"
-        loading={loading && !chartData.length}
-        emptyText={loading ? "Loading price history…" : "Price history unavailable"}
-        formatValue={formatProb}
-        formatTime={(t) => formatAxisTime(t, viewWindow)}
-        padding={{ top: 20, right: 48, bottom: 28, left: 10 }}
-        className="h-full min-h-0 w-full"
-        style={{ backgroundColor: surface, height: "100%", width: "100%" }}
-      />
+      {loading && !chartData.length ? (
+        <Skeleton
+          className="absolute inset-0 rounded-none bg-[#e4ddd4] dark:bg-[#2a2622]"
+          data-popup-chart-skeleton=""
+        />
+      ) : (
+        <Liveline
+          data={chartData}
+          value={value}
+          theme={dark ? "dark" : "light"}
+          color={color}
+          momentum
+          window={viewWindow}
+          scrub
+          badge
+          badgeVariant="default"
+          loading={false}
+          emptyText="Price history unavailable"
+          formatValue={formatProb}
+          formatTime={(t) => formatAxisTime(t, viewWindow)}
+          padding={{ top: 20, right: 48, bottom: 28, left: 10 }}
+          className="h-full min-h-0 w-full"
+          style={{ backgroundColor: surface, height: "100%", width: "100%" }}
+        />
+      )}
     </div>
   );
 }

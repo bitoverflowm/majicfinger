@@ -17,11 +17,103 @@ import {
 import { cn } from "@/lib/utils";
 import { RelatedMarketCard, type SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
 import { SignalMarketLiveChart } from "@/components/socialSignals/SignalMarketLiveChart";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { FeedItem, SignalEnrichment } from "@/components/socialSignals/SocialSignalCard";
 import { InspectTraderDialog } from "@/components/socialSignals/InspectTraderDialog";
 import { fetchRelatedMarketsForVenue } from "@/lib/relatedMarkets";
 
 type Venue = "polymarket" | "kalshi";
+
+const SKELETON_TONE = "bg-[#e4ddd4] dark:bg-[#2a2622]";
+
+function PopupCardSkeleton({ text }: { text: string }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-popup-skeleton="" aria-busy="true" aria-live="polite">
+      <div className="relative flex h-8 items-center justify-between gap-3">
+        <Skeleton className={cn("h-8 w-[4.25rem] rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("absolute left-1/2 top-1/2 h-[1.875rem] w-[9.25rem] -translate-x-1/2 -translate-y-1/2 rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("h-8 w-[5.5rem] rounded-full", SKELETON_TONE)} />
+      </div>
+
+      <div className="relative mt-4">
+        <p className="invisible text-[13px] leading-5" aria-hidden>
+          {text}
+        </p>
+        <div className="absolute inset-0 flex flex-col justify-center gap-1.5">
+          <Skeleton className={cn("h-3 w-full", SKELETON_TONE)} />
+          <Skeleton className={cn("h-3 w-4/5", SKELETON_TONE)} />
+        </div>
+      </div>
+
+      <div className="mt-4 flex min-h-0 flex-1 flex-col">
+        <div className="relative mb-2">
+          <p className="invisible truncate text-[14px] font-medium" aria-hidden>
+            Market title
+          </p>
+          <Skeleton className={cn("absolute left-0 top-1/2 h-4 w-3/4 -translate-y-1/2", SKELETON_TONE)} />
+        </div>
+        <div className="flex min-h-[22rem] flex-1 items-stretch gap-2">
+          <Skeleton className={cn("size-8 shrink-0 self-center rounded-full", SKELETON_TONE)} />
+          <div className="relative min-h-[22rem] min-w-0 flex-1 self-stretch overflow-hidden bg-[#f7f4ef] dark:bg-[#161310]">
+            <Skeleton
+              className={cn("absolute inset-0 rounded-none", SKELETON_TONE)}
+              data-popup-chart-skeleton=""
+            />
+          </div>
+          <Skeleton className={cn("size-8 shrink-0 self-center rounded-full", SKELETON_TONE)} />
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {["Yes / No", "Volume", "Closes"].map((label) => (
+            <div key={label} className="rounded-lg bg-[#efe8df] px-3 py-2 dark:bg-[#1c1916]">
+              <p className="invisible text-[10px] uppercase tracking-wide" aria-hidden>
+                {label}
+              </p>
+              <div className="relative mt-0.5">
+                <p className="invisible text-[13px] font-medium" aria-hidden>
+                  0.0¢
+                </p>
+                <Skeleton className={cn("absolute left-0 top-1/2 h-3.5 w-2/3 -translate-y-1/2", SKELETON_TONE)} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#e4ddd4] pt-3 dark:border-[#2c2824]">
+        <div className="flex min-w-0 items-center gap-2">
+          <Skeleton className={cn("size-8 shrink-0 rounded-full", SKELETON_TONE)} />
+          <div className="min-w-0">
+            <div className="relative">
+              <p className="invisible text-[13px] font-semibold" aria-hidden>
+                Trader name
+              </p>
+              <Skeleton className={cn("absolute left-0 top-1/2 h-3 w-24 -translate-y-1/2", SKELETON_TONE)} />
+            </div>
+            <div className="relative">
+              <p className="invisible text-[12px]" aria-hidden>
+                @handle About trader
+              </p>
+              <Skeleton className={cn("absolute left-0 top-1/2 h-3 w-28 -translate-y-1/2", SKELETON_TONE)} />
+            </div>
+          </div>
+        </div>
+        <Skeleton className={cn("h-6 w-[min(100%,22rem)] rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("h-6 w-16 rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("h-6 w-14 rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("h-6 w-16 rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("h-6 w-16 rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("h-6 w-14 rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("h-6 w-16 rounded-full", SKELETON_TONE)} />
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <Skeleton className={cn("h-7 w-[6.75rem] rounded-full", SKELETON_TONE)} />
+          <Skeleton className={cn("h-7 w-[7.5rem] rounded-full", SKELETON_TONE)} />
+          <Skeleton className={cn("h-7 w-[4.75rem] rounded-full", SKELETON_TONE)} />
+          <Skeleton className={cn("size-7 rounded-full", SKELETON_TONE)} />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function formatPrice(value?: number | null) {
   if (value == null || !Number.isFinite(value)) return "—";
@@ -247,6 +339,10 @@ export function SocialSignalPopup({
           className="flex min-h-[80vh] w-full flex-col rounded-[22px] border border-[#e4ddd4] bg-[#f7f4ef] p-4 text-[#1c1916] shadow-2xl dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8] sm:p-5"
           data-popup-card=""
         >
+          {lookup == null ? (
+            <PopupCardSkeleton text={text} />
+          ) : (
+          <>
           <div className="relative flex items-center justify-between gap-3">
             <button
               type="button"
@@ -306,12 +402,6 @@ export function SocialSignalPopup({
           <p className="mt-4 text-[13px] leading-5 text-[#3f3832] dark:text-[#d8d0c6]" data-popup-signal="">
             {text}
           </p>
-
-          {lookup == null ? (
-            <p className="mt-4 text-[12px] text-[#6f675e] dark:text-[#9a9288]" data-popup-markets-loading="">
-              Looking up related markets…
-            </p>
-          ) : null}
 
           {market ? (
             <div className="mt-4 flex min-h-0 flex-1 flex-col" data-popup-market="" data-venue={market.venue}>
@@ -450,6 +540,8 @@ export function SocialSignalPopup({
               </button>
             </div>
           </div>
+          </>
+          )}
         </div>
 
         <style>{`
