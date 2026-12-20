@@ -70,7 +70,7 @@ function ClassTagIcon({ assetClass }: { assetClass: string }) {
   return (
     <span
       className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center rounded-[4px]",
+        "inline-flex size-4 shrink-0 items-center justify-center rounded-full",
         tileClassName,
       )}
       aria-hidden
@@ -727,7 +727,7 @@ export function SocialSignalsDemo({
                       aria-label={`Remove ${filter.label}`}
                       data-class-remove={filter.id}
                       onClick={() => onRemoveClass(filter.id)}
-                      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full bg-[#1A1A1A] text-white dark:bg-[#F2F2F2] dark:text-[#1A1A1A]"
                     >
                       <X className="size-2.5" strokeWidth={2.6} />
                     </button>

@@ -1,8 +1,7 @@
 /**
  * Distinct shadcn Badge colors per Centaur asset class.
  * Used on Social Signals class badges and feed asset chips.
- * Filter tags follow the site theme for fill, border, and label color.
- * Color stays on the icons.
+ * Filter tags use neutral gray fills, not slate. Color stays on the icons.
  */
 
 const CLASS_BADGE = {
@@ -31,17 +30,19 @@ const CLASS_BADGE_SELECTED = {
 
 /**
  * Shared unselected look for Social Signals class filter tags.
- * Light: light gray pill, dark label. Dark: dark gray pill, light label.
+ * Light: #E6E6E6 fill, #1A1A1A label, no heavy border.
+ * Dark: #2A2A2A fill, #F2F2F2 label.
  */
 export const CLASS_FILTER_TAG_UNSELECTED =
-  "border-slate-400 bg-slate-300 text-slate-900 hover:bg-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-50 dark:hover:bg-slate-800";
+  "border-transparent bg-[#E6E6E6] text-[#1A1A1A] hover:bg-[#E6E6E6] dark:border-transparent dark:bg-[#2A2A2A] dark:text-[#F2F2F2] dark:hover:bg-[#2A2A2A]";
 
 /**
  * Shared selected look for Social Signals class filter tags.
- * Light: white pill, dark border, dark label. Dark: black pill, white border, light label.
+ * Light: white fill, #1A1A1A border and label.
+ * Dark: black fill, white border, #F2F2F2 label.
  */
 export const CLASS_FILTER_TAG_SELECTED =
-  "border-2 border-black bg-white text-slate-900 hover:bg-white dark:border dark:border-slate-100 dark:bg-black dark:text-slate-50 dark:hover:bg-black";
+  "border-2 border-[#1A1A1A] bg-white text-[#1A1A1A] hover:bg-white dark:border dark:border-white dark:bg-black dark:text-[#F2F2F2] dark:hover:bg-black";
 
 /**
  * @param {string | null | undefined} className
