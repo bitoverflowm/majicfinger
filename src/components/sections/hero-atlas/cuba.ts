@@ -2,6 +2,7 @@ import type { AtlasPoint, RoutePoint } from "./atlas";
 import { drawAtlas, nearPin } from "./atlas";
 import { buildCuba, type CubaEdge, type CubaSample, type LandPoint } from "./cuba-island";
 import {
+  CUBA_GAP,
   GUANTANAMO,
   cubaBounds,
   lerp,
@@ -24,6 +25,7 @@ export type CubaScene = {
   havana: [number, number];
   bay: [number, number];
   fit: CubaFit;
+  copyLeft: number;
 };
 
 const CAPTION = "GTMO / REPORTED U.S. DEPLOYMENT PLAN";
@@ -39,6 +41,7 @@ export function finishCuba(
   points: AtlasPoint[],
   routes: RoutePoint[],
   fit: CubaFit,
+  copyLeft: number,
 ): CubaScene {
   const built = buildCuba();
   return {
@@ -53,7 +56,22 @@ export function finishCuba(
     havana: projectCuba(...built.havana),
     bay: projectCuba(...built.bay),
     fit,
+    copyLeft,
   };
+}
+
+// The Guantánamo pin stays on the atlas. On the live headline the pin can sit
+// under the title, so stop the leader before it crosses the copy.
+function clipLeader(
+  a: [number, number],
+  b: [number, number],
+  limit: number,
+): [[number, number], [number, number]] | null {
+  if (a[0] <= limit && b[0] <= limit) return [a, b];
+  if (a[0] > limit && b[0] > limit) return null;
+  const t = (limit - a[0]) / (b[0] - a[0]);
+  const mid: [number, number] = [limit, lerp(a[1], b[1], t)];
+  return a[0] > limit ? [mid, b] : [a, mid];
 }
 
 function stroke(
@@ -161,7 +179,7 @@ function drone(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, a
 }
 
 export function drawCuba(ctx: CanvasRenderingContext2D, scene: CubaScene, t: number, ratio = 1) {
-  const { view, dark, points, near, routes, edges, samples, land, havana, bay, fit } = scene;
+  const { view, dark, points, near, routes, edges, samples, land, havana, bay, fit, copyLeft } = scene;
   const at = (x: number, y: number, z: number) => placeCuba(fit, ...projectCuba(x, y, z));
   const place = (x: number, y: number) => placeCuba(fit, x, y);
   const rgb = ink(dark);
@@ -207,6 +225,7 @@ export function drawCuba(ctx: CanvasRenderingContext2D, scene: CubaScene, t: num
     [fittedBay[0] + 23, fittedBay[1] - 27],
     fittedBay,
   ];
+  const leaderLimit = (copyLeft - CUBA_GAP - view.left) / view.scale;
   let left = lead * route.slice(1).reduce((sum, point, i) => sum + Math.hypot(point[0] - route[i][0], point[1] - route[i][1]), 0);
   for (let i = 1; i < route.length; i++) {
     const a = route[i - 1];
@@ -214,7 +233,8 @@ export function drawCuba(ctx: CanvasRenderingContext2D, scene: CubaScene, t: num
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const portion = Math.min(1, left / length);
     if (portion <= 0) break;
-    stroke(ctx, a, [lerp(a[0], b[0], portion), lerp(a[1], b[1], portion)], gray, ((portion < 1 ? 208 : 113) * (1 - exit)) / 255, 1);
+    const drawn = clipLeader(a, [lerp(a[0], b[0], portion), lerp(a[1], b[1], portion)], leaderLimit);
+    if (drawn) stroke(ctx, drawn[0], drawn[1], gray, ((portion < 1 ? 208 : 113) * (1 - exit)) / 255, 1);
     left -= length;
   }
 

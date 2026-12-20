@@ -147,10 +147,13 @@ export function placePort(fit: PortFit, x: number, y: number): [number, number] 
 
 export type CubaFit = PortFit;
 
+// Canvas pixels between the Cuba scene and the live headline.
+export const CUBA_GAP = 92;
+
 const CUBA_CORNERS: [number, number][] = [
   [120, 358],
-  [412, 358],
-  [412, 430],
+  [418, 358],
+  [418, 430],
   [120, 430],
   [146, 360],
   [202, 336],
@@ -178,7 +181,9 @@ export function cubaBounds(view: StudyView, fit?: CubaFit) {
 export function fitCuba(view: StudyView, copyLeft: number): CubaFit | null {
   if (view.width < 768) return null;
   const raw = cubaBounds(view);
-  const gap = 18;
+  // Live headline starts further left than the study title. Keep a visible gap
+  // like the reference, measured in canvas pixels.
+  const gap = CUBA_GAP;
   const leftLimit = 10;
   const rightLimit = copyLeft - gap;
   const width = raw.right - raw.left;

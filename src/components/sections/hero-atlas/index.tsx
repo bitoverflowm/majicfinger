@@ -70,6 +70,7 @@ type AtlasState = {
   random: ReturnType<typeof pythonRandom>;
   fit: PortFit | null;
   cubaFit: CubaFit | null;
+  copyLeft: number;
 };
 
 function prepare(canvas: HTMLCanvasElement, dark: boolean, still: boolean): AtlasState | null {
@@ -99,11 +100,12 @@ function prepare(canvas: HTMLCanvasElement, dark: boolean, still: boolean): Atla
   })();
   const view = fitStudy(width, height, copyBottom);
   const fit = still ? null : foregroundFit(canvas, view);
+  const copyLeft = copyBox(canvas).left;
   const cubaFit = still || !fit ? null : islandFit(canvas, view);
   drawAtlas(ctx, view, dark, points, routes, fit ? 0 : null, ratio);
   canvas.dataset.atlasReady = "";
   canvas.dataset.atlasMotion = fit ? "on" : "off";
-  return { view, points, near: nearPin(points, ROTTERDAM.x, ROTTERDAM.y), routes, random, fit, cubaFit };
+  return { view, points, near: nearPin(points, ROTTERDAM.x, ROTTERDAM.y), routes, random, fit, cubaFit, copyLeft };
 }
 
 export function HeroAtlas() {
@@ -189,7 +191,7 @@ export function HeroAtlas() {
       }
       if (state?.fit && complete) scene = complete(state.random, state.view, dark, state.points, state.near, state.routes, state.fit);
       if (state?.cubaFit && completeCuba) {
-        cuba = completeCuba(state.view, dark, state.points, state.routes, state.cubaFit);
+        cuba = completeCuba(state.view, dark, state.points, state.routes, state.cubaFit, state.copyLeft);
       }
       sync();
     };
@@ -215,7 +217,9 @@ export function HeroAtlas() {
       }
     };
 
+    let cancelled = false;
     const redraw = () => {
+      if (cancelled) return;
       state = prepare(canvas, dark, reduced.matches || !supportsMotion());
       scene = null;
       cuba = null;
@@ -224,6 +228,8 @@ export function HeroAtlas() {
       paintCuba = undefined;
       sync();
     };
+    // Headline width settles after webfonts load; refit so the island keeps its gap.
+    document.fonts?.ready.then(() => redraw());
     const resize = new ResizeObserver(redraw);
     const intersection = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
@@ -234,6 +240,7 @@ export function HeroAtlas() {
     reduced.addEventListener("change", redraw);
     document.addEventListener("visibilitychange", sync);
     return () => {
+      cancelled = true;
       state = null;
       scene = null;
       cuba = null;
