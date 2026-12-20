@@ -519,6 +519,7 @@ export function SocialSignalCard({
     enrichment?.traders && Number.isSafeInteger(traderId) && traderId > 0
       ? enrichment.traders[traderId] || enrichment.traders[String(traderId)] || null
       : null;
+  const traderRank = stats?.rank != null && Number.isFinite(Number(stats.rank)) ? Math.round(Number(stats.rank)) : null;
   const messageId = String(item.id || `${item.writtenAt || ""}-${traderId || ""}`);
   const leadEvent = events[0] || null;
   const extraCount = Math.max(0, chips.length - 1);
@@ -560,7 +561,7 @@ export function SocialSignalCard({
       data-trader-name={traderName}
       data-post-length={text.length > 180 ? "long" : "short"}
       data-event-count={events.length}
-      data-has-rank={stats?.rank != null ? "true" : "false"}
+      data-has-rank={traderRank != null ? "true" : "false"}
     >
       <article
         className="flex min-h-[22.5rem] flex-1 flex-col rounded-[18px] border border-[#2c2824] bg-[#1c1916] px-4 pb-3.5 pt-3.5"
@@ -655,20 +656,18 @@ export function SocialSignalCard({
             )}
           </div>
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-medium text-[#f4efe8]">{traderName}</p>
-            <div className="mt-0.5 flex min-w-0 items-center gap-2">
-              {handle ? <p className="truncate text-[12px] text-[#9a9288]">{handle}</p> : null}
-              <span className="inline-flex h-5 min-w-[7.5rem] items-center" data-rank-slot="">
-                {stats?.rank != null ? (
-                  <span
-                    className="inline-flex items-center rounded-full border border-[#34302b] px-1.5 text-[10px] font-medium text-[#c8c0b6]"
-                    data-trader-rank=""
-                  >
-                    {`Current Centaur #${Math.round(stats.rank)}`}
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+              <p className="truncate text-[13px] font-bold text-[#f4efe8]">{traderName}</p>
+              {traderRank != null ? (
+                <>
+                  <span className="shrink-0 text-[12px] font-normal text-[#9a9288]">Centaur trader rank</span>
+                  <span className="shrink-0 text-[13px] font-bold tabular-nums text-[#f4efe8]" data-trader-rank="">
+                    {`#${traderRank}`}
                   </span>
-                ) : null}
-              </span>
+                </>
+              ) : null}
             </div>
+            {handle ? <p className="mt-0.5 truncate text-[12px] text-[#9a9288]">{handle}</p> : null}
           </div>
         </button>
       </div>
