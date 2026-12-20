@@ -24,9 +24,9 @@ export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
       {/*
         Mobile: enough air that the first screen still ends on the explore tags + demo top.
         Desktop keeps the original copy padding. The hero and atlas canvas grow together,
-        with clear space below the navbar and above the explore tabs.
+        with clear space below the navbar and a wider gap above the explore tabs.
       */}
-      <div className="relative isolate overflow-visible bg-white max-md:pb-36 dark:bg-black md:left-1/2 md:flex md:min-h-[920px] md:w-screen md:max-w-[100vw] md:-translate-x-1/2 md:items-center md:pb-14 md:pt-12 lg:min-h-[1004px]">
+      <div className="relative isolate overflow-visible bg-white max-md:pb-36 dark:bg-black md:left-1/2 md:flex md:min-h-[960px] md:w-screen md:max-w-[100vw] md:-translate-x-1/2 md:items-center md:pb-24 md:pt-12 lg:min-h-[1044px]">
         <HeroBackground />
         <div className="relative z-10 mx-auto flex w-full max-w-[min(100%,48rem)] flex-col items-center px-6 py-[4.5rem] text-center sm:px-8 sm:py-20 lg:py-[150px]">
           <h1 className="text-balance text-[1.75rem] font-semibold leading-tight tracking-tight text-foreground sm:text-5xl sm:leading-none md:text-6xl">

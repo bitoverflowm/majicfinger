@@ -353,7 +353,7 @@ export function HeroAtlas() {
     <canvas
       ref={ref}
       aria-hidden="true"
-      className="pointer-events-none absolute top-0 left-1/2 h-full w-screen max-w-[100vw] -translate-x-1/2 md:left-0 md:top-12 md:h-[calc(100%-6.5rem)] md:w-full md:max-w-none md:translate-x-0"
+      className="pointer-events-none absolute top-0 left-1/2 h-full w-screen max-w-[100vw] -translate-x-1/2 md:left-0 md:top-12 md:h-[calc(100%-9rem)] md:w-full md:max-w-none md:translate-x-0"
       style={{ background: dark ? "#000000" : "#FFFFFF" }}
     />
   );
