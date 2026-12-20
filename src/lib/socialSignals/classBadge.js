@@ -1,7 +1,8 @@
 /**
  * Distinct shadcn Badge colors per Centaur asset class.
  * Used on Social Signals class badges and feed asset chips.
- * Filter tags use a shared monochrome unselected fill; selected fills stay as below.
+ * Filter tags sit on the always-dark Social Signals panel: one monochrome unselected
+ * fill, and the same white selected fill as All classes. Color stays on the icons.
  */
 
 const CLASS_BADGE = {
@@ -28,9 +29,19 @@ const CLASS_BADGE_SELECTED = {
   all: "border-slate-900 bg-slate-900 text-white hover:bg-slate-900 dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900",
 };
 
-/** Shared unselected look for Social Signals class filter tags. */
+/**
+ * Shared unselected look for Social Signals class filter tags.
+ * Uses the dark-panel treatment in both site themes.
+ */
 export const CLASS_FILTER_TAG_UNSELECTED =
-  "border-slate-300 bg-slate-100 text-slate-900 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-50";
+  "border-slate-600 bg-slate-800 text-slate-50 hover:bg-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-50 dark:hover:bg-slate-800";
+
+/**
+ * Shared selected look for Social Signals class filter tags.
+ * White fill, matching selected All classes on the dark panel.
+ */
+export const CLASS_FILTER_TAG_SELECTED =
+  "border-slate-100 bg-slate-100 text-slate-900 hover:bg-slate-100 dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-100";
 
 /**
  * @param {string | null | undefined} className
@@ -45,14 +56,10 @@ export function classBadgeClassName(className, selected = false) {
 }
 
 /**
- * Filter-tag classes: monochrome when idle, existing selected fill when on.
- * @param {string | null | undefined} className
+ * Filter-tag classes: monochrome when idle, white selected fill when on.
+ * @param {string | null | undefined} _className
  * @param {boolean} [selected]
  */
-export function classFilterTagClassName(className, selected = false) {
-  if (!selected) return CLASS_FILTER_TAG_UNSELECTED;
-  const key = String(className || "all")
-    .trim()
-    .toLowerCase();
-  return CLASS_BADGE_SELECTED[key] || CLASS_BADGE_SELECTED.all;
+export function classFilterTagClassName(_className, selected = false) {
+  return selected ? CLASS_FILTER_TAG_SELECTED : CLASS_FILTER_TAG_UNSELECTED;
 }
