@@ -114,6 +114,65 @@ export async function fetchCentaurPartnerFeed(opts = {}) {
   };
 }
 
+/**
+ * GET /v2/events — server-side only. Requires the current key's events.read scope.
+ * Filters stay on the exact asset id. The query is not widened to a ticker.
+ * @param {{
+ *   assetId: number,
+ *   startTime: string,
+ *   endTime: string,
+ *   limit?: number,
+ *   cursor?: string | null,
+ *   signal?: AbortSignal,
+ * }} opts
+ */
+export async function fetchCentaurEvents(opts) {
+  const assetId = Number(opts?.assetId);
+  if (!Number.isSafeInteger(assetId) || assetId <= 0) {
+    throw new CentaurApiError(400, "INVALID_ASSET", "An exact Centaur asset id is required.");
+  }
+  const startTime = String(opts?.startTime || "").trim();
+  const endTime = String(opts?.endTime || "").trim();
+  if (!startTime || !endTime) {
+    throw new CentaurApiError(400, "INVALID_RANGE", "Event history needs an explicit start and end.");
+  }
+  const params = new URLSearchParams();
+  params.set("assetIds", String(assetId));
+  params.set("startTime", startTime);
+  params.set("endTime", endTime);
+  const limit = Number.isFinite(opts?.limit) ? Math.min(200, Math.max(1, Math.floor(opts.limit))) : 200;
+  params.set("limit", String(limit));
+  const cursor = String(opts?.cursor || "").trim();
+  if (cursor) params.set("cursor", cursor);
+  const body = await centaurGet("/v2/events", params, opts?.signal);
+  return {
+    results: Array.isArray(body?.data?.results) ? body.data.results : [],
+    meta: body?.data?.meta || {},
+    requestId: body?.requestId || null,
+  };
+}
+
+/**
+ * GET /v2/messages?ids= — hydrate one source message. Requires messages.read.
+ * @param {{ messageId: string, signal?: AbortSignal }} opts
+ */
+export async function fetchCentaurMessage(opts) {
+  const messageId = String(opts?.messageId || "").trim();
+  if (!messageId) {
+    throw new CentaurApiError(400, "INVALID_MESSAGE", "A source message id is required.");
+  }
+  const params = new URLSearchParams();
+  params.set("ids", messageId);
+  params.set("limit", "1");
+  const body = await centaurGet("/v2/messages", params, opts?.signal);
+  const results = Array.isArray(body?.data?.results) ? body.data.results : [];
+  return {
+    message: results.find((row) => String(row?.id || "") === messageId) || results[0] || null,
+    meta: body?.data?.meta || {},
+    requestId: body?.requestId || null,
+  };
+}
+
 const ASSET_CACHE_TTL_MS = 60_000;
 /** @type {Map<string, { at: number, value: { results: object[], meta: object, requestId: string | null } }>} */
 const assetListCache = new Map();

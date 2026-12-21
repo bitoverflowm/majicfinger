@@ -10,7 +10,7 @@ import {
   overlayResultKey,
   overlayWindowKey,
   plannedOverlayRequests,
-  seedCentaurTrades,
+  signalPostedMarker,
   whaleRequestAllowed,
 } from "@/lib/socialSignals/chartOverlays";
 
@@ -44,6 +44,8 @@ type LayerState = {
   markers: OverlayMarker[];
   loaded: number;
   total: number | null;
+  partial?: boolean;
+  nextCursor?: string | null;
 };
 
 const EMPTY: LayerState = { key: "", status: "idle", note: null, markers: [], loaded: 0, total: null };
@@ -224,9 +226,11 @@ export function useChartOverlays({
                 key,
                 status: String(event.status || "ok"),
                 note: (event.note || event.error || null) as string | null,
-                markers: markers.length ? markers : current.markers,
+                markers: layer === "centaur" ? mergeMarkers(current.markers, markers) : markers.length ? markers : current.markers,
                 loaded: current.total ?? current.loaded,
                 total: current.total,
+                partial: event.partial === true,
+                nextCursor: typeof event.nextCursor === "string" ? event.nextCursor : null,
               }));
             }
           }),
@@ -257,9 +261,67 @@ export function useChartOverlays({
   }, [market, windowMs, eventTitle, contractLabel, assetId, enabled.news, enabled.centaur, whalesOn, activeKeys]);
 
   const seed = useMemo(() => {
-    if (!enabled.centaur || !windowMs || !assetId) return [];
-    return seedCentaurTrades(item, assetId, windowMs.startMs / 1000, windowMs.endMs / 1000) as OverlayMarker[];
-  }, [enabled.centaur, item, assetId, windowMs]);
+    if (!enabled.centaur || !windowMs) return [];
+    const posted = signalPostedMarker(item) as OverlayMarker | null;
+    if (!posted) return [];
+    const start = windowMs.startMs / 1000;
+    const end = windowMs.endMs / 1000;
+    if (posted.time < start || posted.time > end + 60) return [];
+    return [posted];
+  }, [enabled.centaur, item, windowMs]);
+
+  const loadMoreCentaur = () => {
+    const key = activeKeys.centaur;
+    const cursor = layers.centaur.nextCursor;
+    if (!enabled.centaur || !market || !windowMs || !key || !cursor) return;
+    const controller = new AbortController();
+    void fetch("/api/social-signals/chart-overlays", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/x-ndjson, application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        layer: "centaur",
+        venue: market.venue,
+        conditionId: market.conditionId || "",
+        ticker: market.ticker || "",
+        question: market.question || "",
+        eventTitle,
+        contractLabel,
+        assetId,
+        startMs: windowMs.startMs,
+        endMs: windowMs.endMs,
+        cursor,
+      }),
+    }).then((response) =>
+      readOverlayEvents(response, (event) => {
+        const type = String(event.type || "");
+        if (type === "markers") {
+          const incoming = Array.isArray(event.markers) ? (event.markers as OverlayMarker[]) : [];
+          setLayers((prev) => {
+            if (prev.centaur.key !== key) return prev;
+            return { ...prev, centaur: { ...prev.centaur, markers: mergeMarkers(prev.centaur.markers, incoming) } };
+          });
+        }
+        if (type === "done" || event.status) {
+          const markers = Array.isArray(event.markers) ? (event.markers as OverlayMarker[]) : [];
+          setLayers((prev) => {
+            if (prev.centaur.key !== key) return prev;
+            return {
+              ...prev,
+              centaur: {
+                ...prev.centaur,
+                status: String(event.status || "ok"),
+                note: (event.note || event.error || prev.centaur.note) as string | null,
+                markers: mergeMarkers(prev.centaur.markers, markers),
+                partial: event.partial === true,
+                nextCursor: typeof event.nextCursor === "string" ? event.nextCursor : null,
+              },
+            };
+          });
+        }
+      }),
+    );
+  };
 
   const markers = useMemo(() => {
     const out: OverlayMarker[] = [];
@@ -289,5 +351,7 @@ export function useChartOverlays({
     })
     .map((layer) => ({ layer, loaded: layers[layer].loaded, total: layers[layer].total }));
 
-  return { markers, notes, layers, activeKeys, loading };
+  const centaurMore = Boolean(enabled.centaur && layers.centaur.key === activeKeys.centaur && layers.centaur.partial && layers.centaur.nextCursor);
+
+  return { markers, notes, layers, activeKeys, loading, centaurMore, loadMoreCentaur };
 }

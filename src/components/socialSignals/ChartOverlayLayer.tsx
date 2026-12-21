@@ -45,6 +45,96 @@ function formatWhen(detail: Record<string, unknown> | undefined) {
   return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+function CentaurDetail({
+  marker,
+  onInspectTrader,
+}: {
+  marker: OverlayMarker;
+  onInspectTrader?: (traderId: number, name: string) => void;
+}) {
+  const detail = marker.detail || {};
+  const price = detail.price == null ? null : Number(detail.price);
+  const messageId = String(detail.messageId || "").trim();
+  const [source, setSource] = useState<{ status: string; text?: string; url?: string; writtenAt?: string; error?: string } | null>(null);
+
+  useEffect(() => {
+    if (!messageId) return undefined;
+    const controller = new AbortController();
+    setSource({ status: "loading" });
+    void fetch("/api/social-signals/centaur-message", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ messageId }),
+      signal: controller.signal,
+    })
+      .then((response) => response.json())
+      .then((body) => {
+        if (controller.signal.aborted) return;
+        if (body?.status === "ok" && body.message) {
+          setSource({
+            status: "ok",
+            text: String(body.message.text || ""),
+            url: String(body.message.url || ""),
+            writtenAt: String(body.message.writtenAt || ""),
+          });
+          return;
+        }
+        setSource({
+          status: String(body?.status || "unavailable"),
+          error: String(body?.error || (body?.status === "denied" ? "Centaur source access was denied." : "Source message unavailable.")),
+        });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSource({ status: "unavailable", error: "Source message unavailable." });
+      });
+    return () => controller.abort();
+  }, [messageId]);
+
+  const reportLabels = Array.isArray(detail.reportLabels) ? detail.reportLabels.map((label) => String(label)) : [];
+  return (
+    <div className="space-y-1" data-centaur-detail="">
+      <p className="text-[12px] font-medium">{String(detail.traderName || marker.label || "Trader")}</p>
+      <p className="text-[11px]">
+        {[detail.action, detail.direction].filter(Boolean).join(" · ") || "Underlying action"}
+        {reportLabels.length ? ` · ${reportLabels.join(" · ")}` : ""}
+      </p>
+      {price != null && Number.isFinite(price) ? (
+        <p className="text-[11px] tabular-nums" data-centaur-underlying-price="">
+          {String(detail.priceKind || "Price")} {formatUnderlyingPrice(price)}
+          {detail.quoteSymbol ? ` ${detail.quoteSymbol}` : ""}
+          {detail.priceStatus && detail.priceStatus !== "final" ? ` · ${detail.priceStatus}` : ""}
+        </p>
+      ) : null}
+      <p className="text-[11px] text-[#5c554c] dark:text-[#c8c0b6]">
+        Event time {formatWhen(detail)}
+      </p>
+      {source?.writtenAt ? (
+        <p className="text-[11px] text-[#5c554c] dark:text-[#c8c0b6]" data-centaur-posted="">
+          Posted {new Date(source.writtenAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+        </p>
+      ) : null}
+      <p className="text-[10px] leading-4 text-[#6f675e] dark:text-[#9a9288]">{String(detail.venueNote || "")}</p>
+      {source?.status === "loading" ? <p className="text-[11px]">Loading source…</p> : null}
+      {source?.text ? <p className="text-[11px] leading-4" data-centaur-source-text="">{source.text}</p> : null}
+      {source?.error ? <p className="text-[11px] text-[#6f675e] dark:text-[#9a9288]">{source.error}</p> : null}
+      {/^https?:\/\//i.test(String(source?.url || detail.sourceUrl || "")) ? (
+        <a href={String(source?.url || detail.sourceUrl)} target="_blank" rel="noreferrer" className="block truncate text-[11px] underline">
+          {String(source?.url || detail.sourceUrl)}
+        </a>
+      ) : null}
+      {marker.traderId ? (
+        <button
+          type="button"
+          className="text-[11px] font-medium underline"
+          onClick={() => onInspectTrader?.(marker.traderId as number, String(detail.traderName || marker.label || "Trader"))}
+        >
+          Trader profile
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function DetailBody({
   marker,
   onInspectTrader,
@@ -70,41 +160,23 @@ function DetailBody({
       </div>
     );
   }
-  if (detail.kind === "centaur") {
-    const price = detail.price == null ? null : Number(detail.price);
+  if (detail.kind === "signal") {
     return (
       <div className="space-y-1">
-        <p className="text-[12px] font-medium">{String(detail.traderName || marker.label || "Trader")}</p>
-        <p className="text-[11px]">
-          {[detail.action, detail.direction].filter(Boolean).join(" · ") || "Underlying action"}
-        </p>
-        {price != null && Number.isFinite(price) ? (
-          <p className="text-[11px] tabular-nums">
-            {String(detail.priceKind || "Price")} {formatUnderlyingPrice(price)}
-            {detail.quoteSymbol ? ` ${detail.quoteSymbol}` : ""}
-            {detail.priceStatus && detail.priceStatus !== "final" ? ` · ${detail.priceStatus}` : ""}
-          </p>
-        ) : null}
+        <p className="text-[12px] font-medium">Signal posted</p>
         <p className="text-[11px] text-[#5c554c] dark:text-[#c8c0b6]">
-          {String(detail.timeLabel || "Posted")} {formatWhen(detail)}
+          {String(detail.traderName || "Trader")} · {formatWhen(detail)}
         </p>
-        <p className="text-[10px] leading-4 text-[#6f675e] dark:text-[#9a9288]">{String(detail.venueNote || "")}</p>
         {/^https?:\/\//i.test(String(detail.sourceUrl || "")) ? (
           <a href={String(detail.sourceUrl)} target="_blank" rel="noreferrer" className="block truncate text-[11px] underline">
             {String(detail.sourceUrl)}
           </a>
         ) : null}
-        {marker.traderId ? (
-          <button
-            type="button"
-            className="text-[11px] font-medium underline"
-            onClick={() => onInspectTrader?.(marker.traderId as number, String(detail.traderName || marker.label || "Trader"))}
-          >
-            Trader profile
-          </button>
-        ) : null}
       </div>
     );
+  }
+  if (detail.kind === "centaur") {
+    return <CentaurDetail marker={marker} onInspectTrader={onInspectTrader} />;
   }
   if (detail.kind === "whale") {
     return (

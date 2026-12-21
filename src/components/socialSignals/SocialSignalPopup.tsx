@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowRight, ArrowUp, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, MoreHorizontal } from "lucide-react";
 
 import { sourceText } from "@/lib/centaur/sourceText";
 import {
@@ -72,19 +72,18 @@ function PopupStrikeMark({
   );
 }
 
-function PopupTitleText({ title, strike }: { title: string; strike: PopupStrike }) {
-  if (!strike.amount || !title.includes("__")) return <>{title}</>;
-  const parts = title.split("__");
-  return (
-    <>
-      {parts.map((part, index) => (
-        <span key={`${index}-${part}`}>
-          {part}
-          {index < parts.length - 1 ? <PopupStrikeMark strike={strike} /> : null}
-        </span>
-      ))}
-    </>
-  );
+function marketMenuLabel(market: SocialRelatedMarket) {
+  const strike = popupTitleStrike(market as SocialRelatedMarket & Record<string, unknown>) as PopupStrike;
+  if (strike.amount) return strike;
+  const label = String(
+    (market.venue === "kalshi"
+      ? kalshiContractLabel(market as SocialRelatedMarket & Record<string, unknown>)
+      : polymarketContractLabel(market as SocialRelatedMarket & Record<string, unknown>)) ||
+      market.contractLabel ||
+      market.question ||
+      "",
+  ).trim();
+  return { direction: null, amount: label } as PopupStrike;
 }
 
 function PopupCardSkeleton({ text }: { text: string }) {
@@ -121,14 +120,12 @@ function PopupCardSkeleton({ text }: { text: string }) {
           </div>
         </div>
         <div className="flex min-h-0 flex-1 items-stretch gap-2">
-          <Skeleton className={cn("size-8 shrink-0 self-center rounded-full", SKELETON_TONE)} />
           <div className="relative min-h-[12rem] min-w-0 flex-1 self-stretch overflow-hidden bg-[#f7f4ef] dark:bg-[#161310]">
             <Skeleton
               className={cn("absolute inset-0 rounded-none", SKELETON_TONE)}
               data-popup-chart-skeleton=""
             />
           </div>
-          <Skeleton className={cn("size-8 shrink-0 self-center rounded-full", SKELETON_TONE)} />
         </div>
         <div className="mt-3 grid shrink-0 grid-cols-3 gap-2">
           {["Yes / No", "Volume", "Closes"].map((label) => (
@@ -240,7 +237,8 @@ export function SocialSignalPopup({
   const [similarError, setSimilarError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [overlayTrader, setOverlayTrader] = useState<{ id: number; name: string } | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [eventMenuOpen, setEventMenuOpen] = useState(false);
+  const [marketMenuOpen, setMarketMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [overlayOn, setOverlayOn] = useState<OverlayToggles>({ news: false, centaur: false, whales: false });
   const [chartWindow, setChartWindow] = useState<{ startMs: number; endMs: number } | null>(null);
@@ -251,6 +249,7 @@ export function SocialSignalPopup({
   const thesisButtonRef = useRef<HTMLButtonElement | null>(null);
   const popupRootRef = useRef<HTMLDivElement | null>(null);
   const similarGridRef = useRef<HTMLDivElement | null>(null);
+  const titleMenuRef = useRef<HTMLDivElement | null>(null);
   const chartInstanceRef = useRef({ key: "", id: 0 });
 
   const groupedEvents = useMemo(() => groupRelatedEvents(lookup), [lookup]);
@@ -269,9 +268,8 @@ export function SocialSignalPopup({
   const titleFilled = Boolean(titleStrike.amount && sourceTitle.includes("__"));
   const displayTitle = titleFilled ? sourceTitle : fillEventTitlePlaceholder(sourceTitle, titleStrike.amount);
   const showTitleStrike = Boolean(titleStrike.amount && !titleFilled && !sourceTitle.includes(titleStrike.amount));
-  const eventSourceTitle = selectedEvent?.title || "Choose event";
-  const eventTitleFilled = Boolean(titleStrike.amount && eventSourceTitle.includes("__"));
-  const displayEventLabel = eventTitleFilled ? eventSourceTitle : fillEventTitlePlaceholder(eventSourceTitle, titleStrike.amount);
+  const canPickEvent = venueEvents.length > 1 && !overrideMarket;
+  const canPickMarket = venueMarkets.length > 1 && !overrideMarket;
   const closeCountdown = marketCloseCountdown(market?.closeAt, nowMs, market?.closed === true);
   const contractLabel = String(
     (market?.venue === "kalshi"
@@ -293,11 +291,6 @@ export function SocialSignalPopup({
           if (Number.isSafeInteger(id) && id > 0) return id;
         }
       }
-    }
-    const assets = collectSignalAssets(item);
-    if (assets.length === 1) {
-      const id = Number(assets[0]?.id);
-      return Number.isSafeInteger(id) && id > 0 ? id : null;
     }
     return null;
   }, [lookup, market, item]);
@@ -387,6 +380,12 @@ export function SocialSignalPopup({
       }
       if (event.key !== "Escape") return;
       if (aboutOpen || overlayTrader || document.querySelector("[data-inspect-trader-modal]") || document.querySelector("[data-overlay-card]")) return;
+      if (eventMenuOpen || marketMenuOpen) {
+        event.preventDefault();
+        setEventMenuOpen(false);
+        setMarketMenuOpen(false);
+        return;
+      }
       if (thesisOpen) {
         event.preventDefault();
         closeThesis();
@@ -401,7 +400,18 @@ export function SocialSignalPopup({
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
     };
-  }, [aboutOpen, overlayTrader, onClose, thesisBeside, thesisOpen]);
+  }, [aboutOpen, eventMenuOpen, marketMenuOpen, overlayTrader, onClose, thesisBeside, thesisOpen]);
+
+  useEffect(() => {
+    if (!eventMenuOpen && !marketMenuOpen) return undefined;
+    const onPointer = (event: PointerEvent) => {
+      if (titleMenuRef.current?.contains(event.target as Node)) return;
+      setEventMenuOpen(false);
+      setMarketMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointer);
+    return () => window.removeEventListener("pointerdown", onPointer);
+  }, [eventMenuOpen, marketMenuOpen]);
 
   useEffect(() => {
     const assets = collectSignalAssets(item);
@@ -496,27 +506,27 @@ export function SocialSignalPopup({
     if (market) void loadSimilar(market);
   };
 
-  const stepMarket = (delta: number) => {
-    if (venueMarkets.length < 2) return;
+  const selectMarket = (index: number) => {
+    if (index < 0 || index >= venueMarkets.length) return;
     setOverrideMarket(null);
-    setPickerOpen(false);
-    setIndexByVenue((prev) => {
-      const next = (currentIndex + delta + venueMarkets.length) % venueMarkets.length;
-      return { ...prev, [venue]: next };
-    });
+    setEventMenuOpen(false);
+    setMarketMenuOpen(false);
+    setIndexByVenue((prev) => ({ ...prev, [venue]: index }));
   };
 
   const selectVenue = (next: Venue) => {
     if (next === "polymarket" && !hasPoly) return;
     if (next === "kalshi" && !hasKalshi) return;
     setOverrideMarket(null);
-    setPickerOpen(false);
+    setEventMenuOpen(false);
+    setMarketMenuOpen(false);
     setVenue(next);
   };
 
   const selectEvent = (eventId: string) => {
     setOverrideMarket(null);
-    setPickerOpen(false);
+    setEventMenuOpen(false);
+    setMarketMenuOpen(false);
     setEventIdByVenue((prev) => ({ ...prev, [venue]: eventId }));
     setIndexByVenue((prev) => ({ ...prev, [venue]: 0 }));
   };
@@ -651,28 +661,75 @@ export function SocialSignalPopup({
               data-popup-event-id={selectedEvent?.eventId || market.eventId || ""}
               data-popup-contract={market.venue === "kalshi" ? market.ticker || "" : market.conditionId || ""}
             >
-              {venueEvents.length > 1 && !overrideMarket ? (
-                <div className="relative mb-2" data-popup-event-picker="" data-popup-event-picker-open={pickerOpen ? "true" : "false"}>
-                  <div className="flex items-center gap-2 text-[11px] text-[#6f675e] dark:text-[#9a9288]">
-                    <span className="shrink-0">Event</span>
+              <div className="relative flex items-center gap-2" ref={titleMenuRef}>
+                <div className="relative min-w-0">
+                  {canPickEvent && !titleFilled ? (
                     <button
                       type="button"
-                      className="flex min-w-0 flex-1 items-center justify-between gap-2 truncate rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 py-1 text-left text-[12px] text-[#1c1916] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8]"
-                      onClick={() => setPickerOpen((open) => !open)}
-                      aria-expanded={pickerOpen}
+                      className="line-clamp-2 min-w-0 rounded-md px-1 py-0.5 text-left text-[14px] font-medium text-[#1c1916] hover:bg-[#e4d3bf] hover:underline dark:text-[#f4efe8] dark:hover:bg-[#322c27]"
+                      aria-expanded={eventMenuOpen}
                       aria-haspopup="listbox"
-                      data-popup-event-picker-toggle=""
+                      data-popup-event-title=""
+                      data-popup-event-title-toggle=""
+                      onClick={() => {
+                        setMarketMenuOpen(false);
+                        setEventMenuOpen((open) => !open);
+                      }}
                     >
-                      <span className="min-w-0 truncate">
-                        <PopupTitleText title={displayEventLabel} strike={titleStrike} />
-                      </span>
-                      <span aria-hidden className="shrink-0 text-[10px]">{pickerOpen ? "▴" : "▾"}</span>
+                      {displayTitle}
                     </button>
-                  </div>
-                  {pickerOpen ? (
+                  ) : titleFilled ? (
+                    <div className="line-clamp-2 min-w-0 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
+                      {displayTitle.split("__").map((part, index, parts) => (
+                        <span key={`${index}-${part}`}>
+                          {canPickEvent ? (
+                            <button
+                              type="button"
+                              className="rounded-md px-0.5 text-left hover:bg-[#e4d3bf] hover:underline dark:hover:bg-[#322c27]"
+                              aria-expanded={eventMenuOpen}
+                              aria-haspopup="listbox"
+                              data-popup-event-title-toggle=""
+                              onClick={() => {
+                                setMarketMenuOpen(false);
+                                setEventMenuOpen((open) => !open);
+                              }}
+                            >
+                              {part}
+                            </button>
+                          ) : (
+                            part
+                          )}
+                          {index < parts.length - 1 ? (
+                            canPickMarket ? (
+                              <button
+                                type="button"
+                                className="inline-flex rounded-md px-0.5 hover:bg-[#e4d3bf] dark:hover:bg-[#322c27]"
+                                aria-expanded={marketMenuOpen}
+                                aria-haspopup="listbox"
+                                data-popup-strike-toggle=""
+                                onClick={() => {
+                                  setEventMenuOpen(false);
+                                  setMarketMenuOpen((open) => !open);
+                                }}
+                              >
+                                <PopupStrikeMark strike={titleStrike} />
+                              </button>
+                            ) : (
+                              <PopupStrikeMark strike={titleStrike} />
+                            )
+                          ) : null}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="line-clamp-2 min-w-0 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
+                      {displayTitle}
+                    </p>
+                  )}
+                  {eventMenuOpen ? (
                     <ul
                       role="listbox"
-                      className="absolute left-8 right-0 z-20 mt-1 max-h-44 overflow-y-auto rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] py-1 shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916]"
+                      className="absolute left-0 z-20 mt-1 max-h-44 w-[min(28rem,70vw)] overflow-y-auto rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] py-1 shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916]"
                       data-popup-event-picker-list=""
                     >
                       {venueEvents.map((group) => {
@@ -698,12 +755,58 @@ export function SocialSignalPopup({
                     </ul>
                   ) : null}
                 </div>
-              ) : null}
-              <div className="flex items-center gap-2">
-                <p className="line-clamp-2 min-w-0 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
-                  <PopupTitleText title={displayTitle} strike={titleStrike} />
-                </p>
-                {showTitleStrike ? <PopupStrikeMark strike={titleStrike} beside /> : null}
+                {showTitleStrike ? (
+                  canPickMarket ? (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-md px-1 py-0.5 hover:bg-[#e4d3bf] dark:hover:bg-[#322c27]"
+                      aria-expanded={marketMenuOpen}
+                      aria-haspopup="listbox"
+                      data-popup-strike-toggle=""
+                      onClick={() => {
+                        setEventMenuOpen(false);
+                        setMarketMenuOpen((open) => !open);
+                      }}
+                    >
+                      <PopupStrikeMark strike={titleStrike} beside />
+                    </button>
+                  ) : (
+                    <PopupStrikeMark strike={titleStrike} beside />
+                  )
+                ) : null}
+                {marketMenuOpen ? (
+                  <ul
+                    role="listbox"
+                    className="absolute left-0 top-full z-20 mt-1 max-h-52 w-44 overflow-y-auto rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] py-1 shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916]"
+                    data-popup-market-picker-list=""
+                  >
+                    {venueMarkets.map((row, index) => {
+                      const active = index === currentIndex;
+                      const optionStrike = marketMenuLabel(row);
+                      return (
+                        <li key={marketIdentity(row) || String(index)} role="option" aria-selected={active}>
+                          <button
+                            type="button"
+                            className={cn(
+                              "flex w-full items-center px-3 py-1.5 text-left text-[12px]",
+                              active
+                                ? "bg-[#efe8df] font-medium text-[#1c1916] dark:bg-[#2a2520] dark:text-[#f4efe8]"
+                                : "text-[#3f3832] hover:bg-[#efe8df] dark:text-[#d8d0c6] dark:hover:bg-[#221e1a]",
+                            )}
+                            onClick={() => selectMarket(index)}
+                            data-popup-market-option={String(index)}
+                          >
+                            {optionStrike.amount && (optionStrike.direction || /\d/.test(optionStrike.amount)) ? (
+                              <PopupStrikeMark strike={optionStrike} />
+                            ) : (
+                              <span className="truncate">{optionStrike.amount || row.question}</span>
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
                 <div className="ml-auto flex shrink-0 items-center gap-1.5" data-popup-outcome-switch="">
                   <span className={cn("text-[12px] font-medium", chartOutcome === "yes" ? "text-[#1c1916] dark:text-[#f4efe8]" : "text-[#6f675e] dark:text-[#9a9288]")}>
                     Yes
@@ -797,17 +900,17 @@ export function SocialSignalPopup({
                   ))}
                 </div>
               ) : null}
-              <div className="flex min-h-0 flex-1 items-stretch gap-2">
+              {overlays.centaurMore ? (
                 <button
                   type="button"
-                  className="inline-flex size-8 shrink-0 items-center justify-center self-center rounded-full border border-[#ddd4c8] bg-[#efe8df] text-[#1c1916] disabled:opacity-30 dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8]"
-                  onClick={() => stepMarket(-1)}
-                  disabled={venueMarkets.length < 2}
-                  aria-label="Previous market"
-                  data-popup-carousel-prev=""
+                  className="mb-2 text-left text-[11px] font-medium text-[#1c1916] underline dark:text-[#f4efe8]"
+                  data-centaur-load-more=""
+                  onClick={() => overlays.loadMoreCentaur()}
                 >
-                  <ChevronLeft className="size-4" />
+                  Load more Centaur trades
                 </button>
+              ) : null}
+              <div className="flex min-h-0 flex-1 items-stretch gap-2">
                 <div
                   className="relative min-h-[12rem] min-w-0 flex-1 self-stretch"
                   data-popup-chart-host=""
@@ -835,16 +938,6 @@ export function SocialSignalPopup({
                     onResearchHolder={market.venue === "polymarket" && market.conditionId ? () => onResearchHolder?.(market) : undefined}
                   />
                 </div>
-                <button
-                  type="button"
-                  className="inline-flex size-8 shrink-0 items-center justify-center self-center rounded-full border border-[#ddd4c8] bg-[#efe8df] text-[#1c1916] disabled:opacity-30 dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8]"
-                  onClick={() => stepMarket(1)}
-                  disabled={venueMarkets.length < 2}
-                  aria-label="Next market"
-                  data-popup-carousel-next=""
-                >
-                  <ChevronRight className="size-4" />
-                </button>
               </div>
               <div className="mt-3 grid shrink-0 grid-cols-3 gap-2" data-popup-stats="">
                 <div className="rounded-lg bg-[#efe8df] px-3 py-2 dark:bg-[#1c1916]">

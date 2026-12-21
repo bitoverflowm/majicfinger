@@ -5,13 +5,15 @@
  */
 
 import { archiveConfigured, fromArchive } from "@/lib/newsArchive";
-import { fetchCentaurPartnerFeed } from "@/lib/centaur/client";
+import { CentaurApiError, fetchCentaurEvents } from "@/lib/centaur/client";
 import {
-  CENTAUR_FEED_LIMIT,
-  CENTAUR_FEED_PAGES,
+  CENTAUR_EVENT_BATCH_PAGES,
+  CENTAUR_EVENT_LIMIT,
   HOLDER_LOOKUP_CONCURRENCY,
   HOLDER_SAMPLE_PER_OUTCOME,
   centaurCoverage,
+  centaurHistoryCacheKey,
+  centaurRangeNarrowed,
   collectCentaurTrades,
   contractNewsPlan,
   isProtocolOrBurnWallet,
@@ -159,82 +161,117 @@ export async function loadNewsOverlay(input, signal, onEvent) {
   };
 }
 
+function centaurAccessDenied(error) {
+  const status = Number(error?.status);
+  const code = String(error?.code || "");
+  return status === 401 || status === 403 || /UNAUTHORIZED|FORBIDDEN|ACCESS_DENIED/i.test(code);
+}
+
 export async function loadCentaurOverlay(input, signal, onEvent) {
   const assetId = Number(input.assetId);
+  const requestedStart = new Date(input.startMs).toISOString();
+  const requestedEnd = new Date(input.endMs).toISOString();
   if (!Number.isSafeInteger(assetId) || assetId <= 0) {
     return {
       status: "ok",
       markers: [],
       note: "No Centaur asset is linked to this market.",
       partial: false,
+      exhausted: true,
+      requestedStart,
+      requestedEnd,
+      appliedStart: null,
+      appliedEnd: null,
       delivery: "batch",
     };
   }
+  const historyKey = centaurHistoryCacheKey(assetId, input.startMs, input.endMs);
+  const prior = input.cursor ? cached(historyKey) : null;
   const groups = [];
-  const emitted = new Set();
-  let cursor = null;
+  const seen = new Set(Array.isArray(prior?.markers) ? prior.markers.map((marker) => marker.id) : []);
+  const kept = Array.isArray(prior?.markers) ? prior.markers.slice() : [];
+  let cursor = String(input.cursor || prior?.nextCursor || "").trim() || null;
   let pages = 0;
   let hasMore = false;
-  let oldestWrittenAtMs = null;
-  const startIso = new Date(Math.max(input.startMs, Date.now() - 7 * 24 * 60 * 60_000)).toISOString();
-  const endIso = new Date(input.endMs).toISOString();
+  let applied = prior?.applied || null;
   const startSec = input.startMs / 1000;
   const endSec = input.endMs / 1000;
-  emitOverlay(onEvent, { type: "progress", loaded: 0, total: CENTAUR_FEED_PAGES, delivery: "stream" });
+  emitOverlay(onEvent, { type: "progress", loaded: 0, total: null, delivery: "stream" });
+  if (kept.length) emitOverlay(onEvent, { type: "markers", markers: kept, delivery: "stream" });
   try {
-    while (pages < CENTAUR_FEED_PAGES) {
-      const page = await fetchCentaurPartnerFeed({
-        kinds: "trade",
-        assetIds: [assetId],
-        limit: CENTAUR_FEED_LIMIT,
+    while (pages < CENTAUR_EVENT_BATCH_PAGES) {
+      const page = await fetchCentaurEvents({
+        assetId,
+        startTime: requestedStart,
+        endTime: requestedEnd,
+        limit: CENTAUR_EVENT_LIMIT,
         cursor,
-        startTime: startIso,
-        endTime: endIso,
         signal,
       });
       pages += 1;
-      for (const group of page.results || []) {
-        groups.push(group);
-        const written = Date.parse(String(group?.writtenAt || ""));
-        if (Number.isFinite(written) && (oldestWrittenAtMs == null || written < oldestWrittenAtMs)) oldestWrittenAtMs = written;
-      }
-      const pageMarkers = collectCentaurTrades(groups, assetId, startSec, endSec).filter((marker) => {
-        if (emitted.has(marker.id)) return false;
-        emitted.add(marker.id);
+      if (page.meta?.appliedTimeRange) applied = page.meta.appliedTimeRange;
+      const pageGroups = [{ events: page.results || [] }];
+      groups.push(...pageGroups);
+      const pageMarkers = collectCentaurTrades(pageGroups, assetId, startSec, endSec).filter((marker) => {
+        if (seen.has(marker.id)) return false;
+        seen.add(marker.id);
+        kept.push(marker);
         return true;
       });
       if (pageMarkers.length) emitOverlay(onEvent, { type: "markers", markers: pageMarkers, delivery: "stream" });
-      emitOverlay(onEvent, { type: "progress", loaded: pages, total: CENTAUR_FEED_PAGES, delivery: "stream" });
+      emitOverlay(onEvent, { type: "progress", loaded: pages, total: null, delivery: "stream" });
       hasMore = Boolean(page.meta?.hasMore && page.meta?.nextCursor);
       cursor = hasMore ? String(page.meta.nextCursor) : null;
       if (!cursor) break;
-      if (oldestWrittenAtMs != null && oldestWrittenAtMs <= input.startMs) break;
     }
   } catch (error) {
     if (signal?.aborted) throw error;
+    const denied = error instanceof CentaurApiError && centaurAccessDenied(error);
     return {
-      status: "unavailable",
-      markers: [],
-      note: error instanceof Error ? error.message : "Centaur trades unavailable.",
-      partial: false,
+      status: denied ? "denied" : "unavailable",
+      markers: kept,
+      note: denied
+        ? "Centaur trade events access was denied."
+        : error instanceof Error
+          ? error.message
+          : "Centaur trades unavailable.",
+      partial: kept.length > 0,
+      exhausted: false,
+      nextCursor: cursor,
+      requestedStart,
+      requestedEnd,
+      appliedStart: applied?.startTime || null,
+      appliedEnd: applied?.endTime || null,
       delivery: "stream",
     };
   }
-  const markers = collectCentaurTrades(groups, assetId, startSec, endSec);
+  const rangeNarrowed = centaurRangeNarrowed(input.startMs, input.endMs, applied);
   const coverage = centaurCoverage({
-    windowStartMs: input.startMs,
-    oldestWrittenAtMs,
     hasMore,
     pages,
-    pageCap: CENTAUR_FEED_PAGES,
+    pageCap: CENTAUR_EVENT_BATCH_PAGES,
+    rangeNarrowed,
   });
-  return {
+  const times = kept.map((marker) => marker.time).filter((time) => Number.isFinite(time));
+  const note = coverage.note || (kept.length ? null : "No Centaur trade events in this window.");
+  const value = {
     status: "ok",
-    markers,
+    markers: kept.sort((a, b) => a.time - b.time),
     partial: coverage.partial,
-    note: coverage.note,
+    exhausted: !hasMore,
+    nextCursor: hasMore ? cursor : null,
+    note,
+    requestedStart,
+    requestedEnd,
+    appliedStart: applied?.startTime || null,
+    appliedEnd: applied?.endTime || null,
+    oldestEventTime: times.length ? new Date(Math.min(...times) * 1000).toISOString() : null,
+    newestEventTime: times.length ? new Date(Math.max(...times) * 1000).toISOString() : null,
+    applied,
     delivery: "stream",
   };
+  remember(historyKey, value);
+  return value;
 }
 
 function holderWallet(row) {
@@ -413,6 +450,6 @@ export async function loadChartOverlay(input, signal, onEvent) {
   else if (input.layer === "centaur") value = await loadCentaurOverlay(input, signal, onEvent);
   else if (input.layer === "whales") value = await loadWhaleOverlay(input, signal, onEvent);
   else value = { status: "rejected", markers: [], note: "Unknown overlay layer.", delivery: "batch" };
-  if (key && value.status === "ok") remember(key, value);
+  if (key && value.status === "ok" && input.layer !== "centaur") remember(key, value);
   return value;
 }

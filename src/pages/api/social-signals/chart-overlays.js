@@ -1,6 +1,7 @@
 import { rejectIfAnonymousRateLimited } from "@/lib/kalshiLive/anonymousIpRateLimit";
 import { loadChartOverlay } from "@/lib/socialSignals/chartOverlayLoad";
 import {
+  centaurHistoryCacheKey,
   overlayContractKey,
   overlayResultKey,
   overlayWindowKey,
@@ -60,12 +61,15 @@ export default async function handler(req, res) {
     String(req.body?.eventTitle || "").slice(0, 120),
     String(req.body?.assetId || ""),
   ].join("~");
-  const cacheKey = overlayResultKey({
-    contract,
-    layer,
-    context,
-    window: overlayWindowKey(startMs, endMs),
-  });
+  const cacheKey =
+    layer === "centaur"
+      ? centaurHistoryCacheKey(Number(req.body?.assetId) || 0, startMs, endMs)
+      : overlayResultKey({
+          contract,
+          layer,
+          context,
+          window: overlayWindowKey(startMs, endMs),
+        });
 
   const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").trim();
   const proto = String(req.headers["x-forwarded-proto"] || "http").split(",")[0].trim() || "http";
@@ -107,7 +111,8 @@ export default async function handler(req, res) {
         noTokenId: String(req.body?.noTokenId || "").trim(),
         startMs,
         endMs,
-        cacheKey,
+        cursor: String(req.body?.cursor || "").trim() || null,
+        cacheKey: layer === "centaur" && req.body?.cursor ? "" : cacheKey,
         origin,
       },
       controller.signal,
