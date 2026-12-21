@@ -664,23 +664,25 @@ export function SocialSignalCard({
 
         <div
           ref={textBoxRef}
-          className="flex min-h-0 flex-1 flex-col justify-start overflow-x-hidden overflow-y-auto overscroll-contain pt-3 pb-2"
+          className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain pt-3 pb-2"
           data-signal-text=""
           onWheel={(event) => {
             if (event.currentTarget.scrollHeight > event.currentTarget.clientHeight + 1) event.stopPropagation();
           }}
         >
-          <PostContext
-            source={item.source}
-            variant="grid"
-            textRef={textRef}
-            textClassName="w-full overflow-hidden text-left text-[12px] leading-[18px] text-[#1c1916] dark:text-[#f7f3ee]"
-            textStyle={{
-              display: "-webkit-box",
-              WebkitBoxOrient: "vertical",
-              WebkitLineClamp: lineClamp,
-            }}
-          />
+          <div className="my-auto w-full shrink-0" data-signal-text-center="">
+            <PostContext
+              source={item.source}
+              variant="grid"
+              textRef={textRef}
+              textClassName="w-full overflow-hidden text-left text-[12px] leading-[18px] text-[#1c1916] dark:text-[#f7f3ee]"
+              textStyle={{
+                display: "-webkit-box",
+                WebkitBoxOrient: "vertical",
+                WebkitLineClamp: lineClamp,
+              }}
+            />
+          </div>
         </div>
 
         <div className="mt-auto min-h-[3.25rem]" data-signal-trade-slot="">
