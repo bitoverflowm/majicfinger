@@ -18,7 +18,11 @@ import {
   recordedUsdVolume,
   seedCentaurTrades,
   selectContractNews,
+  spreadWhaleMarkers,
+  whaleOddsForChart,
+  whaleProfileImage,
   whaleRequestAllowed,
+  whaleTraderName,
 } from "./chartOverlays.js";
 import { livelineLineLayout } from "./livelineProjection.js";
 
@@ -238,9 +242,52 @@ const noBuy = mapWhaleBuy(
 );
 assert.equal(noBuy.detail.outcome, "NO");
 assert.equal(noBuy.detail.outcomeLabel, "NO bought");
-assert.equal(noBuy.odds, null);
-assert.equal(noBuy.rail, true);
+assert.equal(noBuy.odds, 0.39);
+assert.equal(noBuy.rail, false);
+
+const picturedBuy = mapWhaleBuy(
+  {
+    proxy_wallet: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    condition_id: "0xcond",
+    asset: "yes-token",
+    side: "BUY",
+    outcome: "Yes",
+    size: 10,
+    price: 0.2,
+    timestamp: 1_700_000_200,
+    transaction_hash: "0xhash2",
+    name: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-1",
+    pseudonym: "Quiet-Harbor",
+    profile_image: "https://example.com/trader.png",
+  },
+  {
+    wallet: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    conditionId: "0xcond",
+    yesTokenId: "yes-token",
+    noTokenId: "no-token",
+  },
+);
+assert.equal(picturedBuy.avatarUrl, "https://example.com/trader.png");
+assert.equal(picturedBuy.label, "Quiet-Harbor");
+assert.equal(picturedBuy.detail.traderName, "Quiet-Harbor");
+assert.equal(whaleProfileImage({ profile_image: "https://example.com/a.png" }), "https://example.com/a.png");
+assert.equal(whaleTraderName({ name: "0xabc123ffffff", pseudonym: "Soft-Pine" }), "Soft-Pine");
+assert.equal(whaleOddsForChart(noBuy, "yes"), 0.39);
+assert.equal(whaleOddsForChart(noBuy, "no"), 0.61);
+assert.equal(whaleOddsForChart(yesBuy, "no"), 0.58);
 assert.notEqual(noBuy.id, yesBuy.id);
+
+const spread = spreadWhaleMarkers(
+  [
+    { id: "w1", x: 40, y: 80 },
+    { id: "w2", x: 42, y: 81 },
+    { id: "w3", x: 41, y: 79 },
+  ],
+  22,
+);
+assert.equal(spread.length, 3);
+assert.equal(spread.every((cluster) => cluster.markers.length === 1), true);
+assert.equal(new Set(spread.map((cluster) => cluster.x)).size, 3);
 
 assert.equal(whaleRequestAllowed("kalshi", "0xcond"), false);
 assert.equal(whaleRequestAllowed("polymarket", "0xcond"), true);

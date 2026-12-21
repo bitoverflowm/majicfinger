@@ -420,6 +420,25 @@ export function whaleFillKey(trade, wallet, outcome) {
   return [wallet, outcome || "", side, time, size, price, hash].join("|");
 }
 
+/** Uploaded Polymarket profile photo, when the holder or trade row includes one. */
+export function whaleProfileImage(row) {
+  const image = String(
+    row?.profile_image_optimized || row?.profile_image || row?.profileImage || row?.avatarUrl || "",
+  ).trim();
+  return /^https?:\/\//i.test(image) ? image : null;
+}
+
+/** Public trader name. Wallet-shaped Polymarket names fall through to the pseudonym. */
+export function whaleTraderName(row) {
+  const candidates = [row?.traderName, row?.name, row?.user_name, row?.userName, row?.username, row?.pseudonym];
+  for (const candidate of candidates) {
+    const name = String(candidate || "").trim();
+    if (!name || /^0x[a-fA-F0-9]{6,}/i.test(name)) continue;
+    return name;
+  }
+  return null;
+}
+
 export function mapWhaleBuy(trade, context) {
   const wallet = tradeWallet(trade);
   if (!wallet || (context.wallet && wallet !== context.wallet)) return null;
@@ -439,17 +458,20 @@ export function mapWhaleBuy(trade, context) {
   const price = Number(trade?.price);
   const notional =
     Number.isFinite(shares) && Number.isFinite(price) ? Math.round(shares * price * 100) / 100 : null;
-  const yesPrice = outcome === "YES" && Number.isFinite(price) && price >= 0 && price <= 1 ? price : null;
+  const fillPrice = Number.isFinite(price) && price >= 0 && price <= 1 ? price : null;
+  const yesPrice = fillPrice == null ? null : Math.round((outcome === "NO" ? 1 - fillPrice : fillPrice) * 10000) / 10000;
   const role = String(trade?.trader_side || trade?.traderSide || trade?.role || "").toLowerCase();
+  const avatarUrl = whaleProfileImage({ avatarUrl: context.avatarUrl }) || whaleProfileImage(trade);
+  const traderName = whaleTraderName({ traderName: context.traderName }) || whaleTraderName(trade) || "";
   return {
     id: `whale:${whaleFillKey(trade, wallet, outcome)}`,
     layer: "whales",
     time,
-    rail: outcome !== "YES" || yesPrice == null,
+    rail: false,
     odds: yesPrice,
-    label: `${wallet.slice(0, 6)}…`,
-    avatarUrl: null,
-    initials: wallet.slice(2, 4).toUpperCase(),
+    label: traderName || `${wallet.slice(0, 6)}…`,
+    avatarUrl,
+    initials: (traderName || wallet.slice(2, 4)).slice(0, 2).toUpperCase(),
     detail: {
       kind: "whale",
       wallet,
@@ -460,9 +482,40 @@ export function mapWhaleBuy(trade, context) {
       notional,
       timeSec: time,
       role: role === "maker" || role === "taker" ? role : null,
-      holderNote: "Buys by qualifying current top holders.",
+      traderName: traderName || null,
     },
   };
+}
+
+/** YES-chart odds for a whale fill, flipped when the popup chart is showing NO. */
+export function whaleOddsForChart(marker, chartOutcome) {
+  const odds = Number(marker?.odds);
+  if (!Number.isFinite(odds)) return null;
+  const shown = chartOutcome === "no" ? 1 - odds : odds;
+  return Math.round(shown * 10000) / 10000;
+}
+
+/** Keep simultaneous whale buys as separate avatars instead of a count badge. */
+export function spreadWhaleMarkers(placed, gap = 22) {
+  const groups = [];
+  for (const marker of placed) {
+    const group = groups.find((rows) => Math.hypot(rows[0].x - marker.x, rows[0].y - marker.y) <= 16);
+    if (group) group.push(marker);
+    else groups.push([marker]);
+  }
+  const spread = [];
+  for (const group of groups) {
+    group.forEach((marker, index) => {
+      const offset = (index - (group.length - 1) / 2) * gap;
+      spread.push({
+        id: marker.id,
+        x: marker.x + offset,
+        y: marker.y,
+        markers: [marker],
+      });
+    });
+  }
+  return spread;
 }
 
 export function tradeCoverageNote(trades) {

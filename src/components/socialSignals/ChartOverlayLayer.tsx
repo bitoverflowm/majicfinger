@@ -3,7 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { OverlayMarker } from "@/components/socialSignals/useChartOverlays";
-import { clusterMarkers, placeOverlayCard } from "@/lib/socialSignals/chartOverlays";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { clusterMarkers, placeOverlayCard, spreadWhaleMarkers, whaleOddsForChart } from "@/lib/socialSignals/chartOverlays";
 import { LIVELINE_PAD, livelineLineLayout } from "@/lib/socialSignals/livelineProjection";
 import { cn } from "@/lib/utils";
 
@@ -181,6 +182,7 @@ function DetailBody({
   if (detail.kind === "whale") {
     return (
       <div className="space-y-1">
+        {detail.traderName ? <p className="text-[12px] font-medium">{String(detail.traderName)}</p> : null}
         <p className="break-all font-mono text-[11px]">{String(detail.wallet || "")}</p>
         <p className="text-[12px] font-medium">{String(detail.outcomeLabel || "")}</p>
         <p className="text-[11px] tabular-nums">
@@ -189,7 +191,6 @@ function DetailBody({
           {detail.notional != null ? ` · $${formatFillNumber(Number(detail.notional), 2)}` : ""}
         </p>
         <p className="text-[11px] text-[#5c554c] dark:text-[#c8c0b6]">{formatWhen(detail)}</p>
-        <p className="text-[10px] leading-4 text-[#6f675e] dark:text-[#9a9288]">{String(detail.holderNote || "")}</p>
         {onResearchHolder ? (
           <button type="button" className="text-[11px] font-medium underline" onClick={onResearchHolder}>
             Holder research
@@ -206,6 +207,7 @@ export function ChartOverlayLayer({
   points,
   windowSecs,
   currentValue,
+  chartOutcome = "yes",
   onInspectTrader,
   onResearchHolder,
 }: {
@@ -213,6 +215,7 @@ export function ChartOverlayLayer({
   points: { time: number; value: number }[];
   windowSecs: number;
   currentValue: number;
+  chartOutcome?: "yes" | "no";
   onInspectTrader?: (traderId: number, name: string) => void;
   onResearchHolder?: () => void;
 }) {
@@ -296,16 +299,23 @@ export function ChartOverlayLayer({
   const clusters = useMemo(() => {
     if (!layout) return [];
     const placed: Array<OverlayMarker & { x: number; y: number }> = [];
+    const whales: Array<OverlayMarker & { x: number; y: number }> = [];
     for (const marker of markers) {
       if (!layout.inWindow(marker.time)) continue;
       const x = layout.toX(marker.time);
+      if (x < layout.pad.left - 8 || x > layout.pad.left + layout.chartW + 8) continue;
+      if (marker.layer === "whales") {
+        const odds = whaleOddsForChart(marker, chartOutcome);
+        if (odds == null || !Number.isFinite(odds)) continue;
+        whales.push({ ...marker, x, y: layout.toY(odds) });
+        continue;
+      }
       const useRail = marker.rail || marker.odds == null || !Number.isFinite(marker.odds);
       const y = useRail ? layout.railY() : layout.toY(Number(marker.odds));
-      if (x < layout.pad.left - 8 || x > layout.pad.left + layout.chartW + 8) continue;
       placed.push({ ...marker, x, y });
     }
-    return clusterMarkers(placed, 16);
-  }, [layout, markers]);
+    return [...clusterMarkers(placed, 16), ...spreadWhaleMarkers(whales, 22)];
+  }, [layout, markers, chartOutcome]);
 
   const openId = pinnedId || previewId;
   const openCluster = clusters.find((cluster) => cluster.id === openId || cluster.markers.some((marker) => marker.id === openId));
@@ -373,6 +383,15 @@ export function ChartOverlayLayer({
           >
             {count > 1 ? (
               <span>{count}</span>
+            ) : lead.layer === "whales" ? (
+              <UserAvatar
+                src={lead.avatarUrl}
+                handle={String(lead.detail?.wallet || lead.id)}
+                name={lead.label}
+                size={24}
+                className="size-full"
+                data-overlay-avatar={lead.avatarUrl ? "photo" : "generated"}
+              />
             ) : lead.avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={lead.avatarUrl} alt="" className="size-full object-cover" />

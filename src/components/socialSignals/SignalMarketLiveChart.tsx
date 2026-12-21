@@ -381,6 +381,7 @@ export function SignalMarketLiveChart({
           points={chartData}
           windowSecs={viewWindow}
           currentValue={value}
+          chartOutcome={outcome}
           onInspectTrader={onInspectTrader}
           onResearchHolder={onResearchHolder}
         />

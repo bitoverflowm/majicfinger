@@ -1733,7 +1733,7 @@ export function SocialSignalPopup({
             className="mt-3 flex min-w-0 flex-col lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:grid lg:grid-cols-[clamp(260px,19%,340px)_minmax(0,1fr)]"
             data-popup-body=""
           >
-          <div className="mb-3 min-w-0 lg:hidden" data-popup-pin-narrow="">
+          <div className="mb-3 max-h-[40vh] min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain lg:hidden" data-popup-pin-narrow="" data-popup-pin-scroll="">
             <PinnedSignalCard
               item={item}
               assetId={railAsset?.id ?? null}
@@ -1746,7 +1746,7 @@ export function SocialSignalPopup({
             style={{ backgroundColor: railDark ? "#171E27" : "#EDF1F5" }}
             data-popup-rail=""
           >
-            <div className="shrink-0">
+            <div className="min-h-0 max-h-[58%] shrink overflow-y-auto overflow-x-hidden overscroll-contain" data-popup-pin-scroll="">
               <PinnedSignalCard
                 item={item}
                 assetId={railAsset?.id ?? null}

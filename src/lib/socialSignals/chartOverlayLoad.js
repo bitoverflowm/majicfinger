@@ -23,8 +23,9 @@ import {
   qualifyWhaleVolume,
   recordedUsdVolume,
   selectContractNews,
-  tradeCoverageNote,
+  whaleProfileImage,
   whaleRequestAllowed,
+  whaleTraderName,
   whaleVolumeThresholdUsd,
 } from "@/lib/socialSignals/chartOverlays";
 
@@ -278,6 +279,21 @@ function holderWallet(row) {
   return normalizeWallet(row?.proxy_wallet || row?.proxyWallet || row?.wallet || row?.user || row?.address);
 }
 
+function holderProfile(row) {
+  return {
+    avatarUrl: whaleProfileImage(row),
+    traderName: whaleTraderName(row),
+  };
+}
+
+function leaderboardRow(board) {
+  const data = board?.data;
+  if (Array.isArray(data)) return data[0] || null;
+  if (data && typeof data === "object") return data;
+  if (Array.isArray(board)) return board[0] || null;
+  return board;
+}
+
 function sampleHolders(body, yesTokenId, noTokenId) {
   const groups = Array.isArray(body?.data) ? body.data : Array.isArray(body) ? body : [];
   const wallets = [];
@@ -291,7 +307,7 @@ function sampleHolders(body, yesTokenId, noTokenId) {
       const wallet = holderWallet(holder);
       if (!wallet || isProtocolOrBurnWallet(wallet) || seen.has(wallet)) continue;
       seen.add(wallet);
-      wallets.push({ wallet, token });
+      wallets.push({ wallet, token, ...holderProfile(holder) });
       taken += 1;
     }
     void yesTokenId;
@@ -315,7 +331,8 @@ async function walletUsdVolume(wallet, signal) {
   const volume = volumeResult.status === "fulfilled" ? volumeResult.value : null;
   const board = boardResult.status === "fulfilled" ? boardResult.value : null;
   const usd = recordedUsdVolume(volume);
-  return { usd, board };
+  const boardRow = leaderboardRow(board);
+  return { usd, board, ...holderProfile(boardRow) };
 }
 
 async function walletBuys(wallet, conditionId, startSec, endSec, signal) {
@@ -365,17 +382,21 @@ export async function loadWhaleOverlay(input, signal, onEvent) {
   const sample = sampleHolders(holdersBody, input.yesTokenId, input.noTokenId);
   const threshold = whaleVolumeThresholdUsd();
   const qualified = [];
-  let unknownVolume = 0;
   let checked = 0;
   emitOverlay(onEvent, { type: "progress", loaded: 0, total: sample.length || 1, delivery: "stream" });
   await mapPool(sample, HOLDER_LOOKUP_CONCURRENCY, async (row) => {
     try {
       const volume = await walletUsdVolume(row.wallet, signal);
       const verdict = qualifyWhaleVolume(volume.usd, threshold);
-      if (verdict.status === "unknown") unknownVolume += 1;
-      if (verdict.qualifies) qualified.push(row.wallet);
+      if (verdict.qualifies) {
+        qualified.push({
+          wallet: row.wallet,
+          avatarUrl: row.avatarUrl || volume.avatarUrl || null,
+          traderName: row.traderName || volume.traderName || null,
+        });
+      }
     } catch {
-      unknownVolume += 1;
+      /* unknown volume stays unqualified */
     }
     checked += 1;
     emitOverlay(onEvent, { type: "progress", loaded: checked, total: sample.length || 1, delivery: "stream" });
@@ -383,22 +404,23 @@ export async function loadWhaleOverlay(input, signal, onEvent) {
 
   const startSec = input.startMs / 1000;
   const endSec = input.endMs / 1000;
-  const rawTrades = [];
   const markers = [];
   const seen = new Set();
   let walletsDone = 0;
   emitOverlay(onEvent, { type: "progress", loaded: 0, total: qualified.length || 1, delivery: "stream" });
-  await mapPool(qualified, HOLDER_LOOKUP_CONCURRENCY, async (wallet) => {
+  await mapPool(qualified, HOLDER_LOOKUP_CONCURRENCY, async (profile) => {
+    const wallet = profile.wallet;
     const fresh = [];
     try {
       const trades = await walletBuys(wallet, conditionId, startSec, endSec, signal);
-      rawTrades.push(...trades);
       for (const trade of trades) {
         const marker = mapWhaleBuy(trade, {
           wallet,
           conditionId,
           yesTokenId: input.yesTokenId,
           noTokenId: input.noTokenId,
+          avatarUrl: profile.avatarUrl,
+          traderName: profile.traderName,
         });
         if (!marker || seen.has(marker.id)) continue;
         seen.add(marker.id);
@@ -413,14 +435,6 @@ export async function loadWhaleOverlay(input, signal, onEvent) {
     emitOverlay(onEvent, { type: "progress", loaded: walletsDone, total: qualified.length || 1, delivery: "stream" });
   });
 
-  const coverage = tradeCoverageNote(rawTrades);
-  const notes = [
-    "Buys by qualifying current top holders.",
-    `Holder snapshot ${new Date(snapshotMs).toISOString()}.`,
-    unknownVolume ? `${unknownVolume} sampled wallet${unknownVolume === 1 ? "" : "s"} had unknown volume and were not treated as whales.` : null,
-    coverage,
-  ].filter(Boolean);
-
   markers.sort((a, b) => a.time - b.time);
   return {
     status: "ok",
@@ -429,7 +443,7 @@ export async function loadWhaleOverlay(input, signal, onEvent) {
     thresholdUsd: threshold,
     sampled: sample.length,
     qualified: qualified.length,
-    note: notes.join(" "),
+    note: null,
     delivery: "stream",
   };
 }
