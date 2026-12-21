@@ -1788,8 +1788,8 @@ export function SocialSignalPopup({
               data-popup-event-id={selectedEvent?.eventId || market.eventId || ""}
               data-popup-contract={market.venue === "kalshi" ? market.ticker || "" : market.conditionId || ""}
             >
-              <div className="relative flex items-center gap-2" ref={titleMenuRef}>
-                <div className="relative min-w-0" ref={titleBlockRef}>
+              <div className="relative flex flex-wrap items-center gap-x-2 gap-y-1.5" ref={titleMenuRef}>
+                <div className="relative min-w-0 flex-1" ref={titleBlockRef}>
                   {canPickEvent && !titleFilled ? (
                     <button
                       type="button"
@@ -1980,20 +1980,52 @@ export function SocialSignalPopup({
                     <PopupStrikeMark strike={titleStrike} beside />
                   )
                 ) : null}
-                <div className="ml-auto flex shrink-0 items-center gap-1.5" data-popup-outcome-switch="">
-                  <span className={cn("text-[12px] font-medium", chartOutcome === "yes" ? "text-[#1c1916] dark:text-[#f4efe8]" : "text-[#6f675e] dark:text-[#9a9288]")}>
-                    {outcomeLabels.yes}
-                  </span>
-                  <Switch
-                    checked={chartOutcome === "no"}
-                    onCheckedChange={(checked) => setChartOutcome(checked ? "no" : "yes")}
-                    aria-label={chartOutcome === "no" ? `Showing ${outcomeLabels.no}` : `Showing ${outcomeLabels.yes}`}
-                    className="h-5 w-9 border-0 data-[state=checked]:bg-[#1c1916] data-[state=unchecked]:bg-[#ddd4c8] dark:data-[state=checked]:bg-[#f4efe8] dark:data-[state=unchecked]:bg-[#3a342e] [&>span]:size-4 [&>span]:bg-white [&>span]:data-[state=checked]:translate-x-4 dark:[&>span]:bg-[#161310]"
-                    data-popup-outcome={chartOutcome}
-                  />
-                  <span className={cn("text-[12px] font-medium", chartOutcome === "no" ? "text-[#1c1916] dark:text-[#f4efe8]" : "text-[#6f675e] dark:text-[#9a9288]")}>
-                    {outcomeLabels.no}
-                  </span>
+                <div className="ml-auto flex shrink-0 items-center gap-2" data-popup-title-controls="">
+                  <div className="flex items-center gap-1.5" data-popup-overlay-chips="">
+                    {(
+                      [
+                        ["news", "News"],
+                        ["centaur", "Centaur Trades"],
+                        ["whales", "Whale Buys"],
+                      ] as const
+                    )
+                      .filter(([id]) => id !== "whales" || whaleRequestAllowed(market.venue, market.conditionId))
+                      .map(([id, label]) => {
+                        const on = overlayOn[id];
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-pressed={on}
+                            data-overlay-chip={id}
+                            className={cn(
+                              "inline-flex h-7 items-center rounded-full border px-2.5 text-[11px] font-medium",
+                              on
+                                ? "border-[#1c1916] bg-[#1c1916] text-[#f7f4ef] dark:border-[#f4efe8] dark:bg-[#f4efe8] dark:text-[#161310]"
+                                : "border-[#ddd4c8] bg-[#efe8df] text-[#3f3832] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#d8d0c6]",
+                            )}
+                            onClick={() => setOverlayOn((prev) => ({ ...prev, [id]: !prev[id] }))}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5" data-popup-outcome-switch="">
+                    <span className={cn("text-[12px] font-medium", chartOutcome === "yes" ? "text-[#1c1916] dark:text-[#f4efe8]" : "text-[#6f675e] dark:text-[#9a9288]")}>
+                      {outcomeLabels.yes}
+                    </span>
+                    <Switch
+                      checked={chartOutcome === "no"}
+                      onCheckedChange={(checked) => setChartOutcome(checked ? "no" : "yes")}
+                      aria-label={chartOutcome === "no" ? `Showing ${outcomeLabels.no}` : `Showing ${outcomeLabels.yes}`}
+                      className="h-5 w-9 border-0 data-[state=checked]:bg-[#1c1916] data-[state=unchecked]:bg-[#ddd4c8] dark:data-[state=checked]:bg-[#f4efe8] dark:data-[state=unchecked]:bg-[#3a342e] [&>span]:size-4 [&>span]:bg-white [&>span]:data-[state=checked]:translate-x-4 dark:[&>span]:bg-[#161310]"
+                      data-popup-outcome={chartOutcome}
+                    />
+                    <span className={cn("text-[12px] font-medium", chartOutcome === "no" ? "text-[#1c1916] dark:text-[#f4efe8]" : "text-[#6f675e] dark:text-[#9a9288]")}>
+                      {outcomeLabels.no}
+                    </span>
+                  </div>
                 </div>
               </div>
               {marketEnded && !keptResearch ? (
@@ -2080,36 +2112,6 @@ export function SocialSignalPopup({
                   {currentIndex + 1} / {venueMarkets.length}
                 </span>
               </p>
-              <div className="mb-2 flex flex-wrap items-center gap-1.5" data-popup-overlay-chips="">
-                {(
-                  [
-                    ["news", "News"],
-                    ["centaur", "Centaur Trades"],
-                    ["whales", "Whale Buys"],
-                  ] as const
-                )
-                  .filter(([id]) => id !== "whales" || whaleRequestAllowed(market.venue, market.conditionId))
-                  .map(([id, label]) => {
-                    const on = overlayOn[id];
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-pressed={on}
-                        data-overlay-chip={id}
-                        className={cn(
-                          "inline-flex h-7 items-center rounded-full border px-2.5 text-[11px] font-medium",
-                          on
-                            ? "border-[#1c1916] bg-[#1c1916] text-[#f7f4ef] dark:border-[#f4efe8] dark:bg-[#f4efe8] dark:text-[#161310]"
-                            : "border-[#ddd4c8] bg-[#efe8df] text-[#3f3832] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#d8d0c6]",
-                        )}
-                        onClick={() => setOverlayOn((prev) => ({ ...prev, [id]: !prev[id] }))}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-              </div>
               {overlays.loading.length ? (
                 <div className="mb-2 space-y-1.5" data-overlay-progress="">
                   {overlays.loading.map((row) => {
