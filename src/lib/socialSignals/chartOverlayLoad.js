@@ -1,18 +1,11 @@
 /**
  * Server reads for Social Signals chart overlays.
- * News uses the same archive-backed GDELT path as GET /api/news?source=gdelt.
+ * News reads the GDELT archive path only. Overlay lookups do not call live GDELT.
  * Holders and trades use the same Data API v2 reads as getHoldersByMarket and getTradesByMarket.
  */
 
 import { archiveConfigured, fromArchive } from "@/lib/newsArchive";
 import { fetchCentaurPartnerFeed } from "@/lib/centaur/client";
-import {
-  GDELT_REACH_MS,
-  gdeltArticles,
-  gdeltUrl,
-  readGdelt,
-  withinWindow,
-} from "@/lib/newsSources";
 import {
   CENTAUR_FEED_LIMIT,
   CENTAUR_FEED_PAGES,
@@ -84,10 +77,18 @@ async function mapPool(items, concurrency, worker) {
   return out;
 }
 
+function emitOverlay(onEvent, event) {
+  if (typeof onEvent === "function") onEvent(event);
+}
+
 async function loadGdeltNews(terms, startMs, endMs, origin) {
+  if (!archiveConfigured()) {
+    return { status: "unavailable", message: "The news archive is not available." };
+  }
   if (origin) {
-    // Snap to the same minute buckets as the overlay cache. Millisecond windows
-    // otherwise miss the news-route cache and each popup open hits GDELT again.
+    // Snap to the same minute buckets as the overlay cache. The news route reads
+    // the archive when it is configured and does not fall back to live GDELT
+    // after a configured archive error.
     const start = Math.floor(Number(startMs) / 60_000) * 60_000;
     const end = Math.ceil(Number(endMs) / 60_000) * 60_000;
     const params = new URLSearchParams({
@@ -99,7 +100,6 @@ async function loadGdeltNews(terms, startMs, endMs, origin) {
     try {
       const response = await fetch(`${origin}/api/news?${params.toString()}`, {
         headers: { Accept: "application/json" },
-        // News route may wait out GDELT's one-minute cooldown before fetching.
         signal: AbortSignal.timeout(100_000),
       });
       const body = await response.json().catch(() => null);
@@ -112,71 +112,75 @@ async function loadGdeltNews(terms, startMs, endMs, origin) {
       };
     }
   }
-  if (archiveConfigured()) {
-    try {
-      return await fromArchive("gdelt", terms, startMs, endMs);
-    } catch (error) {
-      if (error?.code !== "CONFIG") {
-        return { status: "unavailable", message: "The news archive didn't answer; trying again shortly." };
-      }
-    }
-  }
-  const reach = Date.now() - GDELT_REACH_MS;
-  if (endMs < reach) return { status: "out_of_range", message: "GDELT only searches the last three months." };
-  const from = Math.max(startMs, reach);
   try {
-    const response = await fetch(gdeltUrl("artlist", terms, from, endMs), {
-      headers: { "User-Agent": "Lychee news lookup" },
-      signal: AbortSignal.timeout(30_000),
-    });
-    const read = readGdelt(await response.text());
-    if (read.limited) return { status: "limited", message: "GDELT asked us to slow down; trying again shortly." };
-    if (read.message) return { status: "unavailable", message: read.message };
-    return { status: "ok", articles: withinWindow(gdeltArticles(read.json), startMs, endMs) };
+    return await fromArchive("gdelt", terms, startMs, endMs);
   } catch (error) {
-    return { status: "unavailable", message: error instanceof Error ? error.message : "Couldn't reach GDELT." };
+    if (error?.code === "CONFIG") return { status: "unavailable", message: "The news archive is not available." };
+    return { status: "unavailable", message: "The news archive didn't answer; trying again shortly." };
   }
 }
 
-export async function loadNewsOverlay(input, signal) {
+export async function loadNewsOverlay(input, signal, onEvent) {
   const plan = contractNewsPlan(input.question, input.eventTitle, input.contractLabel);
+  emitOverlay(onEvent, { type: "progress", loaded: 0, total: null, delivery: "batch" });
   if (!plan.searchable) {
     return {
       status: "ok",
       markers: [],
       note: "This contract does not name both an entity and a subject, so news was not searched.",
       plan,
+      delivery: "batch",
     };
   }
   const result = await loadGdeltNews(plan.searchTerms, input.startMs, input.endMs, input.origin);
   if (signal?.aborted) throw new Error("aborted");
   if (result.status !== "ok" && result.status !== "out_of_range") {
-    return { status: result.status || "unavailable", markers: [], note: result.message || "News unavailable.", plan };
+    return {
+      status: result.status || "unavailable",
+      markers: [],
+      note: result.message || "News unavailable.",
+      plan,
+      delivery: "batch",
+    };
   }
   const articles = selectContractNews(result.articles || [], plan);
   const notes = [];
   if (result.message) notes.push(result.message);
   if (!articles.length) notes.push("No headlines matched this contract and window.");
+  const markers = articles.map(mapNewsMarker).filter(Boolean);
+  if (markers.length) emitOverlay(onEvent, { type: "markers", markers, delivery: "batch" });
+  emitOverlay(onEvent, { type: "progress", loaded: 1, total: 1, delivery: "batch" });
   return {
     status: "ok",
-    markers: articles.map(mapNewsMarker).filter(Boolean),
+    markers,
     note: notes.join(" ") || null,
     plan,
+    delivery: "batch",
   };
 }
 
-export async function loadCentaurOverlay(input, signal) {
+export async function loadCentaurOverlay(input, signal, onEvent) {
   const assetId = Number(input.assetId);
   if (!Number.isSafeInteger(assetId) || assetId <= 0) {
-    return { status: "ok", markers: [], note: "No Centaur asset is linked to this market.", partial: false };
+    return {
+      status: "ok",
+      markers: [],
+      note: "No Centaur asset is linked to this market.",
+      partial: false,
+      delivery: "batch",
+    };
   }
   const groups = [];
+  const emitted = new Set();
   let cursor = null;
   let pages = 0;
   let hasMore = false;
   let oldestWrittenAtMs = null;
   const startIso = new Date(Math.max(input.startMs, Date.now() - 7 * 24 * 60 * 60_000)).toISOString();
   const endIso = new Date(input.endMs).toISOString();
+  const startSec = input.startMs / 1000;
+  const endSec = input.endMs / 1000;
+  emitOverlay(onEvent, { type: "progress", loaded: 0, total: CENTAUR_FEED_PAGES, delivery: "stream" });
   try {
     while (pages < CENTAUR_FEED_PAGES) {
       const page = await fetchCentaurPartnerFeed({
@@ -194,6 +198,13 @@ export async function loadCentaurOverlay(input, signal) {
         const written = Date.parse(String(group?.writtenAt || ""));
         if (Number.isFinite(written) && (oldestWrittenAtMs == null || written < oldestWrittenAtMs)) oldestWrittenAtMs = written;
       }
+      const pageMarkers = collectCentaurTrades(groups, assetId, startSec, endSec).filter((marker) => {
+        if (emitted.has(marker.id)) return false;
+        emitted.add(marker.id);
+        return true;
+      });
+      if (pageMarkers.length) emitOverlay(onEvent, { type: "markers", markers: pageMarkers, delivery: "stream" });
+      emitOverlay(onEvent, { type: "progress", loaded: pages, total: CENTAUR_FEED_PAGES, delivery: "stream" });
       hasMore = Boolean(page.meta?.hasMore && page.meta?.nextCursor);
       cursor = hasMore ? String(page.meta.nextCursor) : null;
       if (!cursor) break;
@@ -206,10 +217,9 @@ export async function loadCentaurOverlay(input, signal) {
       markers: [],
       note: error instanceof Error ? error.message : "Centaur trades unavailable.",
       partial: false,
+      delivery: "stream",
     };
   }
-  const startSec = input.startMs / 1000;
-  const endSec = input.endMs / 1000;
   const markers = collectCentaurTrades(groups, assetId, startSec, endSec);
   const coverage = centaurCoverage({
     windowStartMs: input.startMs,
@@ -223,6 +233,7 @@ export async function loadCentaurOverlay(input, signal) {
     markers,
     partial: coverage.partial,
     note: coverage.note,
+    delivery: "stream",
   };
 }
 
@@ -292,10 +303,11 @@ async function walletBuys(wallet, conditionId, startSec, endSec, signal) {
   return rows;
 }
 
-export async function loadWhaleOverlay(input, signal) {
+export async function loadWhaleOverlay(input, signal, onEvent) {
   if (!whaleRequestAllowed(input.venue, input.conditionId)) {
-    return { status: "rejected", markers: [], note: "Whale Buys is available on Polymarket only." };
+    return { status: "rejected", markers: [], note: "Whale Buys is available on Polymarket only.", delivery: "batch" };
   }
+  emitOverlay(onEvent, { type: "progress", loaded: 0, total: null, delivery: "stream" });
   const conditionId = String(input.conditionId).trim();
   const snapshotMs = Date.now();
   const holderParams = new URLSearchParams({
@@ -310,12 +322,15 @@ export async function loadWhaleOverlay(input, signal) {
       status: "unavailable",
       markers: [],
       note: error instanceof Error ? error.message : "Holder sample unavailable.",
+      delivery: "stream",
     };
   }
   const sample = sampleHolders(holdersBody, input.yesTokenId, input.noTokenId);
   const threshold = whaleVolumeThresholdUsd();
   const qualified = [];
   let unknownVolume = 0;
+  let checked = 0;
+  emitOverlay(onEvent, { type: "progress", loaded: 0, total: sample.length || 1, delivery: "stream" });
   await mapPool(sample, HOLDER_LOOKUP_CONCURRENCY, async (row) => {
     try {
       const volume = await walletUsdVolume(row.wallet, signal);
@@ -325,6 +340,8 @@ export async function loadWhaleOverlay(input, signal) {
     } catch {
       unknownVolume += 1;
     }
+    checked += 1;
+    emitOverlay(onEvent, { type: "progress", loaded: checked, total: sample.length || 1, delivery: "stream" });
   });
 
   const startSec = input.startMs / 1000;
@@ -332,7 +349,10 @@ export async function loadWhaleOverlay(input, signal) {
   const rawTrades = [];
   const markers = [];
   const seen = new Set();
+  let walletsDone = 0;
+  emitOverlay(onEvent, { type: "progress", loaded: 0, total: qualified.length || 1, delivery: "stream" });
   await mapPool(qualified, HOLDER_LOOKUP_CONCURRENCY, async (wallet) => {
+    const fresh = [];
     try {
       const trades = await walletBuys(wallet, conditionId, startSec, endSec, signal);
       rawTrades.push(...trades);
@@ -346,10 +366,14 @@ export async function loadWhaleOverlay(input, signal) {
         if (!marker || seen.has(marker.id)) continue;
         seen.add(marker.id);
         markers.push(marker);
+        fresh.push(marker);
       }
     } catch {
       /* keep other wallets */
     }
+    if (fresh.length) emitOverlay(onEvent, { type: "markers", markers: fresh, delivery: "stream" });
+    walletsDone += 1;
+    emitOverlay(onEvent, { type: "progress", loaded: walletsDone, total: qualified.length || 1, delivery: "stream" });
   });
 
   const coverage = tradeCoverageNote(rawTrades);
@@ -369,18 +393,26 @@ export async function loadWhaleOverlay(input, signal) {
     sampled: sample.length,
     qualified: qualified.length,
     note: notes.join(" "),
+    delivery: "stream",
   };
 }
 
-export async function loadChartOverlay(input, signal) {
+export async function loadChartOverlay(input, signal, onEvent) {
   const key = input.cacheKey;
   const hit = key ? cached(key) : null;
-  if (hit) return hit;
+  if (hit) {
+    emitOverlay(onEvent, { type: "progress", loaded: 0, total: 1, delivery: hit.delivery || "batch" });
+    if (Array.isArray(hit.markers) && hit.markers.length) {
+      emitOverlay(onEvent, { type: "markers", markers: hit.markers, delivery: hit.delivery || "batch" });
+    }
+    emitOverlay(onEvent, { type: "progress", loaded: 1, total: 1, delivery: hit.delivery || "batch" });
+    return hit;
+  }
   let value;
-  if (input.layer === "news") value = await loadNewsOverlay(input, signal);
-  else if (input.layer === "centaur") value = await loadCentaurOverlay(input, signal);
-  else if (input.layer === "whales") value = await loadWhaleOverlay(input, signal);
-  else value = { status: "rejected", markers: [], note: "Unknown overlay layer." };
+  if (input.layer === "news") value = await loadNewsOverlay(input, signal, onEvent);
+  else if (input.layer === "centaur") value = await loadCentaurOverlay(input, signal, onEvent);
+  else if (input.layer === "whales") value = await loadWhaleOverlay(input, signal, onEvent);
+  else value = { status: "rejected", markers: [], note: "Unknown overlay layer.", delivery: "batch" };
   if (key && value.status === "ok") remember(key, value);
   return value;
 }

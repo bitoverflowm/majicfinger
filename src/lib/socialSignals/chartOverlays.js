@@ -234,7 +234,6 @@ export function mapNewsMarker(article) {
       url: article.url || "",
       timeMs: t > 1e12 ? t : t * 1000,
       timeLabel: newsTimeLabel(article),
-      contextNote: "Context only. This headline is not evidence that it moved the market.",
     },
   };
 }

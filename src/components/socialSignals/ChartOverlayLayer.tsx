@@ -67,7 +67,6 @@ function DetailBody({
             Original article
           </a>
         ) : null}
-        <p className="text-[10px] leading-4 text-[#6f675e] dark:text-[#9a9288]">{String(detail.contextNote || "")}</p>
       </div>
     );
   }

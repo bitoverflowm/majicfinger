@@ -10,6 +10,7 @@ import {
 /**
  * POST /api/social-signals/chart-overlays
  * Body: one enabled layer for the active slide and visible chart window.
+ * Streams newline-delimited progress and markers, then a final done event.
  */
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -70,7 +71,28 @@ export default async function handler(req, res) {
   const proto = String(req.headers["x-forwarded-proto"] || "http").split(",")[0].trim() || "http";
   const origin = host ? `${proto}://${host}` : "";
 
+  const controller = new AbortController();
+  const onClose = () => {
+    if (!res.writableEnded) controller.abort();
+  };
+  res.on("close", onClose);
+
+  res.writeHead(200, {
+    "Content-Type": "application/x-ndjson; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  if (typeof res.flushHeaders === "function") res.flushHeaders();
+
+  const emit = (event) => {
+    if (res.writableEnded || controller.signal.aborted) return;
+    res.write(`${JSON.stringify(event)}\n`);
+    if (typeof res.flush === "function") res.flush();
+  };
+
   try {
+    emit({ type: "progress", layer, loaded: 0, total: null });
     const result = await loadChartOverlay(
       {
         layer,
@@ -88,16 +110,25 @@ export default async function handler(req, res) {
         cacheKey,
         origin,
       },
-      undefined,
+      controller.signal,
+      emit,
     );
-    res.setHeader("Cache-Control", "private, max-age=30");
-    return res.status(200).json({ ...result, key: cacheKey });
+    emit({ type: "done", ...result, key: cacheKey, layer });
+    res.end();
   } catch (error) {
-    console.error("[social-signals/chart-overlays]", error);
-    return res.status(502).json({
-      status: "unavailable",
-      error: error instanceof Error ? error.message : "Overlay lookup failed",
-      markers: [],
-    });
+    if (!controller.signal.aborted) {
+      console.error("[social-signals/chart-overlays]", error);
+      emit({
+        type: "done",
+        status: "unavailable",
+        error: error instanceof Error ? error.message : "Overlay lookup failed",
+        note: error instanceof Error ? error.message : "Overlay lookup failed",
+        markers: [],
+        layer,
+      });
+    }
+    if (!res.writableEnded) res.end();
+  } finally {
+    res.off("close", onClose);
   }
 }

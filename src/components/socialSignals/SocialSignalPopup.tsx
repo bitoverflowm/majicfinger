@@ -41,6 +41,7 @@ function PopupCardSkeleton({ text }: { text: string }) {
         <Skeleton className={cn("h-8 w-[5.5rem] rounded-full", SKELETON_TONE)} />
       </div>
 
+      <div className="flex min-h-0 flex-1 flex-col px-12" data-popup-central="">
       <div className="relative mt-4">
         <p className="invisible text-[13px] leading-5" aria-hidden>
           {text}
@@ -89,6 +90,7 @@ function PopupCardSkeleton({ text }: { text: string }) {
             </div>
           ))}
         </div>
+      </div>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#e4ddd4] pt-3 dark:border-[#2c2824]">
@@ -550,6 +552,7 @@ export function SocialSignalPopup({
             </button>
           </div>
 
+          <div className="flex min-h-0 flex-1 flex-col px-12" data-popup-central="">
           <p className="mt-4 text-[13px] leading-5 text-[#3f3832] dark:text-[#d8d0c6]" data-popup-signal="">
             {text}
           </p>
@@ -649,6 +652,36 @@ export function SocialSignalPopup({
                     );
                   })}
               </div>
+              {overlays.loading.length ? (
+                <div className="mb-2 space-y-1.5" data-overlay-progress="">
+                  {overlays.loading.map((row) => {
+                    const label = row.layer === "news" ? "News" : row.layer === "centaur" ? "Centaur Trades" : "Whale Buys";
+                    const determinate = row.total != null && row.total > 0;
+                    const width = determinate ? Math.max(8, Math.min(100, Math.round((row.loaded / Number(row.total)) * 100))) : 36;
+                    return (
+                      <div key={row.layer} data-overlay-progress-layer={row.layer}>
+                        <p className="mb-1 text-[11px] leading-4 text-[#6f675e] dark:text-[#9a9288]">{`Adding ${label} stamps`}</p>
+                        <div
+                          className="h-1 overflow-hidden rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]"
+                          role="progressbar"
+                          aria-label={`Adding ${label} stamps`}
+                          aria-valuemin={0}
+                          aria-valuemax={determinate ? Number(row.total) : undefined}
+                          aria-valuenow={determinate ? row.loaded : undefined}
+                        >
+                          <div
+                            className={cn(
+                              "h-full rounded-full bg-[#1c1916] dark:bg-[#f4efe8]",
+                              determinate ? "" : "animate-pulse",
+                            )}
+                            style={{ width: `${width}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
               {overlays.notes.length ? (
                 <div className="mb-2 space-y-0.5" data-popup-overlay-note="">
                   {overlays.notes.map((note) => (
@@ -728,6 +761,7 @@ export function SocialSignalPopup({
               {lookupError || "No related market for this signal."}
             </p>
           ) : null}
+          </div>
 
           <div className="mt-4 flex shrink-0 flex-wrap items-center gap-2 border-t border-[#e4ddd4] pt-3 dark:border-[#2c2824]">
             <div className="flex min-w-0 items-center gap-2" data-popup-trader="">

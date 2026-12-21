@@ -31,14 +31,73 @@ export type OverlayMarker = {
 
 export type OverlayToggles = { news: boolean; centaur: boolean; whales: boolean };
 
+export type OverlayLoadProgress = {
+  layer: OverlayLayer;
+  loaded: number;
+  total: number | null;
+};
+
 type LayerState = {
   key: string;
   status: string;
   note: string | null;
   markers: OverlayMarker[];
+  loaded: number;
+  total: number | null;
 };
 
-const EMPTY: LayerState = { key: "", status: "idle", note: null, markers: [] };
+const EMPTY: LayerState = { key: "", status: "idle", note: null, markers: [], loaded: 0, total: null };
+
+function mergeMarkers(current: OverlayMarker[], incoming: OverlayMarker[]) {
+  if (!incoming.length) return current;
+  const seen = new Set(current.map((marker) => marker.id));
+  const next = current.slice();
+  for (const marker of incoming) {
+    if (!marker?.id || seen.has(marker.id)) continue;
+    seen.add(marker.id);
+    next.push(marker);
+  }
+  return next;
+}
+
+async function readOverlayEvents(response: Response, onEvent: (event: Record<string, unknown>) => void) {
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("ndjson") || !response.body) {
+    const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+    onEvent({ type: "done", ...(body || {}), status: body?.status || (response.ok ? "ok" : "unavailable") });
+    return;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const flush = (chunk: string, done: boolean) => {
+    buffer += chunk;
+    const lines = buffer.split("\n");
+    buffer = done ? "" : lines.pop() || "";
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        onEvent(JSON.parse(trimmed) as Record<string, unknown>);
+      } catch {
+        /* skip a broken line and keep the stamps already shown */
+      }
+    }
+    if (done && buffer.trim()) {
+      try {
+        onEvent(JSON.parse(buffer.trim()) as Record<string, unknown>);
+      } catch {
+        /* ignore a trailing partial line */
+      }
+      buffer = "";
+    }
+  };
+  while (true) {
+    const { value, done } = await reader.read();
+    flush(value ? decoder.decode(value, { stream: !done }) : "", done);
+    if (done) break;
+  }
+}
 
 export function useChartOverlays({
   market,
@@ -93,7 +152,9 @@ export function useChartOverlays({
       const next = { ...prev };
       for (const layer of ["news", "centaur", "whales"] as OverlayLayer[]) {
         if (!activeKeys[layer]) next[layer] = EMPTY;
-        else if (prev[layer].key !== activeKeys[layer]) next[layer] = { key: activeKeys[layer], status: "loading", note: null, markers: [] };
+        else if (prev[layer].key !== activeKeys[layer]) {
+          next[layer] = { key: activeKeys[layer], status: "loading", note: null, markers: [], loaded: 0, total: null };
+        }
       }
       return next;
     });
@@ -101,64 +162,95 @@ export function useChartOverlays({
     for (const layer of requests) {
       const key = activeKeys[layer as OverlayLayer];
       if (!key) continue;
-      const load = (attempt: number) => {
-        void fetch("/api/social-signals/chart-overlays", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            layer,
-            venue: market.venue,
-            conditionId: market.conditionId || "",
-            ticker: market.ticker || "",
-            question: market.question || "",
-            eventTitle,
-            contractLabel,
-            assetId,
-            yesTokenId: market.tokenId || "",
-            noTokenId: market.noTokenId || "",
-            startMs: windowMs.startMs,
-            endMs: windowMs.endMs,
-          }),
-        })
-          .then((response) => response.json().catch(() => null))
-          .then((body) => {
-            if (controller.signal.aborted) return;
-            const status = String(body?.status || "ok");
-            const retryable = layer === "news" && ["limited", "busy", "unavailable"].includes(status) && attempt < 2;
-            if (retryable) {
-              // GDELT cools down for a minute after it asks us to slow down.
-              window.setTimeout(() => {
-                if (!controller.signal.aborted) load(attempt + 1);
-              }, 65_000);
-            }
-            setLayers((prev) => {
-              if (!acceptOverlayResponse(activeKeys[layer as OverlayLayer], key)) return prev;
-              if (prev[layer as OverlayLayer].key && prev[layer as OverlayLayer].key !== key) return prev;
-              const markers = Array.isArray(body?.markers) ? (body.markers as OverlayMarker[]) : [];
-              return {
-                ...prev,
-                [layer]: {
-                  key,
-                  status,
-                  note: body?.note || body?.error || null,
-                  markers,
-                },
-              };
-            });
-          })
-          .catch((error: unknown) => {
-            if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
-            setLayers((prev) => {
-              if (prev[layer as OverlayLayer].key !== key) return prev;
-              return {
-                ...prev,
-                [layer]: { key, status: "unavailable", note: "Overlay lookup failed.", markers: [] },
-              };
-            });
-          });
+      const apply = (patch: (current: LayerState) => LayerState) => {
+        setLayers((prev) => {
+          if (!acceptOverlayResponse(activeKeys[layer as OverlayLayer], key)) return prev;
+          const current = prev[layer as OverlayLayer];
+          if (current.key && current.key !== key) return prev;
+          return { ...prev, [layer]: patch(current.key === key ? current : { ...EMPTY, key, status: "loading" }) };
+        });
       };
-      load(0);
+
+      let finished = false;
+      void fetch("/api/social-signals/chart-overlays", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/x-ndjson, application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          layer,
+          venue: market.venue,
+          conditionId: market.conditionId || "",
+          ticker: market.ticker || "",
+          question: market.question || "",
+          eventTitle,
+          contractLabel,
+          assetId,
+          yesTokenId: market.tokenId || "",
+          noTokenId: market.noTokenId || "",
+          startMs: windowMs.startMs,
+          endMs: windowMs.endMs,
+        }),
+      })
+        .then((response) =>
+          readOverlayEvents(response, (event) => {
+            if (controller.signal.aborted) return;
+            const type = String(event.type || "");
+            if (type === "progress") {
+              const loaded = Number(event.loaded);
+              const total = event.total == null ? null : Number(event.total);
+              apply((current) => ({
+                ...current,
+                key,
+                status: "loading",
+                loaded: Number.isFinite(loaded) ? loaded : current.loaded,
+                total: total != null && Number.isFinite(total) ? total : null,
+              }));
+              return;
+            }
+            if (type === "markers") {
+              const incoming = Array.isArray(event.markers) ? (event.markers as OverlayMarker[]) : [];
+              apply((current) => ({
+                ...current,
+                key,
+                status: "loading",
+                markers: mergeMarkers(current.markers, incoming),
+              }));
+              return;
+            }
+            if (type === "done" || event.status) {
+              finished = true;
+              const markers = Array.isArray(event.markers) ? (event.markers as OverlayMarker[]) : [];
+              apply((current) => ({
+                key,
+                status: String(event.status || "ok"),
+                note: (event.note || event.error || null) as string | null,
+                markers: markers.length ? markers : current.markers,
+                loaded: current.total ?? current.loaded,
+                total: current.total,
+              }));
+            }
+          }),
+        )
+        .then(() => {
+          if (finished || controller.signal.aborted) return;
+          apply((current) => ({
+            ...current,
+            key,
+            status: current.markers.length ? "ok" : "unavailable",
+            note: current.note || (current.markers.length ? null : "Overlay lookup failed."),
+          }));
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
+          apply((current) => ({
+            key,
+            status: "unavailable",
+            note: "Overlay lookup failed.",
+            markers: current.markers,
+            loaded: current.loaded,
+            total: current.total,
+          }));
+        });
     }
 
     return () => controller.abort();
@@ -190,5 +282,12 @@ export function useChartOverlays({
     Boolean,
   ) as string[];
 
-  return { markers, notes, layers, activeKeys };
+  const loading = (["news", "centaur", "whales"] as OverlayLayer[])
+    .filter((layer) => {
+      const on = layer === "whales" ? whalesOn : enabled[layer];
+      return on && layers[layer].key === activeKeys[layer] && layers[layer].status === "loading";
+    })
+    .map((layer) => ({ layer, loaded: layers[layer].loaded, total: layers[layer].total }));
+
+  return { markers, notes, layers, activeKeys, loading };
 }
