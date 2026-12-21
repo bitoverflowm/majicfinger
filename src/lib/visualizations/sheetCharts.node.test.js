@@ -344,9 +344,9 @@ const tradeRecords = Array.from({ length: 12 }, (_, index) => ({
 }));
 const tradeColumns = ["observed_at", "outcome", "side", "price", "size", "title"].map((id) => ({ id }));
 const polymarketTrades = chartSpecsForSheet({ type: "sheet", title: "Trade History", table: "getTradesByMarket", columns: tradeColumns, records: tradeRecords });
-assert.deepEqual(polymarketTrades.map((chart) => chart.chartView), ["trade-price"]);
-assert.equal(polymarketTrades[0].w, priceHistory[0].w);
-assert.equal(polymarketTrades[0].h, priceHistory[0].h);
+assert.deepEqual(polymarketTrades.map((chart) => chart.chartView), ["trade-line"]);
+assert.equal(polymarketTrades[0].w, 820);
+assert.equal(polymarketTrades[0].h, 460);
 
 const oneMarketBothTokens = chartSpecsForSheet({
   type: "sheet",
@@ -356,7 +356,7 @@ const oneMarketBothTokens = chartSpecsForSheet({
   columns: [...tradeColumns, { id: "condition_id" }, { id: "token_id" }],
   records: tradeRecords.map((row, index) => ({ ...row, condition_id: "0xabc", token_id: index % 2 ? "222" : "111" })),
 });
-assert.deepEqual(oneMarketBothTokens.map((chart) => chart.chartView), ["trade-price"]);
+assert.deepEqual(oneMarketBothTokens.map((chart) => chart.chartView), ["trade-line"]);
 
 const twoMarkets = chartSpecsForSheet({
   type: "sheet",
@@ -378,8 +378,9 @@ const lakeFills = {
   records: tradeRecords.map((row, index) => ({ timestamp: 1790812800 + index, outcome: row.outcome, side: "BUY", price: 0.5, size: 10, usdc_amount: 5 })),
 };
 const lakeTradeCharts = chartSpecsForSheet(lakeFills);
-assert.deepEqual(lakeTradeCharts.map((chart) => chart.chartView), ["trade-price"]);
-assert.equal(lakeTradeCharts[0].w, priceHistory[0].w);
+assert.deepEqual(lakeTradeCharts.map((chart) => chart.chartView), ["trade-line"]);
+assert.equal(lakeTradeCharts[0].w, 820);
+assert.equal(lakeTradeCharts[0].h, 460);
 
 const lakeMarkets = {
   type: "sheet",
@@ -529,7 +530,7 @@ const kalshiLakeTrades = {
 const kalshiTradeDataset = describeSheet(kalshiLakeTrades);
 assert.equal(kalshiTradeDataset.fields.size, "count");
 const kalshiTradeCharts = chartSpecsForSheet(kalshiLakeTrades);
-assert.deepEqual(kalshiTradeCharts.map((chart) => chart.chartView), ["trade-price"]);
+assert.deepEqual(kalshiTradeCharts.map((chart) => chart.chartView), ["trade-line"]);
 assert.equal(kalshiTradeCharts[0].w, lakeTradeCharts[0].w);
 assert.equal(volumeLabel(seriesDataset), "24h volume");
 
@@ -548,7 +549,7 @@ const kalshiLiveDataset = describeSheet(kalshiLiveTrades);
 assert.equal(kalshiLiveDataset.fields.price, "yes_price_dollars");
 assert.equal(kalshiLiveDataset.fields.size, "count_fp");
 const kalshiLiveTradeCharts = chartSpecsForSheet(kalshiLiveTrades);
-assert.deepEqual(kalshiLiveTradeCharts.map((chart) => chart.chartView), ["trade-price"]);
+assert.deepEqual(kalshiLiveTradeCharts.map((chart) => chart.chartView), ["trade-line"]);
 assert.equal(kalshiLiveTradeCharts[0].w, lakeTradeCharts[0].w);
 assert.equal(kalshiLiveTradeCharts[0].h, lakeTradeCharts[0].h);
 const staleLiveTrades = {
@@ -556,6 +557,6 @@ const staleLiveTrades = {
   dataset: { ...kalshiLiveDataset, fields: { ...kalshiLiveDataset.fields, price: "yes_price", size: "count" } },
 };
 assert.equal(describeSheet(staleLiveTrades).fields.price, "yes_price_dollars");
-assert.deepEqual(chartSpecsForSheet(staleLiveTrades).map((chart) => chart.chartView), ["trade-price"]);
+assert.deepEqual(chartSpecsForSheet(staleLiveTrades).map((chart) => chart.chartView), ["trade-line"]);
 
 console.log("sheet charts ok");

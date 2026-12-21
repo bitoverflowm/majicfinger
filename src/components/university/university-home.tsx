@@ -23,6 +23,20 @@ function formatDate(dateStr: string) {
   });
 }
 
+function clusterLabelFallback(cluster: string) {
+  const clean = cluster.trim();
+  if (!clean) return "General";
+  return clean
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function lessonClusterText(lesson: UniversityLesson) {
+  return (lesson.clusterLabels.length ? lesson.clusterLabels : [lesson.clusterLabel]).join(" · ");
+}
+
 function readingLabel(readingTime?: string) {
   if (!readingTime) return "";
   return /read/i.test(readingTime) ? readingTime : `${readingTime} read`;
@@ -77,7 +91,7 @@ function FeaturedCard({ lesson }: { lesson: UniversityLesson }) {
       <div className="flex flex-1 flex-col p-5 sm:p-6">
         <p className="text-sm text-muted-foreground">
           <time dateTime={lesson.publishedAt}>{formatDate(lesson.publishedAt)}</time>
-          <span> · {lesson.clusterLabel}</span>
+          <span> · {lessonClusterText(lesson)}</span>
           <span> · Lesson {lesson.lesson}</span>
         </p>
         <h2 className="mt-2 text-balance text-2xl font-semibold tracking-tight text-foreground group-hover:text-secondary sm:text-[1.75rem]">
@@ -109,7 +123,7 @@ function SideLessonCard({ lesson }: { lesson: UniversityLesson }) {
       <div className="flex flex-1 flex-col p-4">
         <p className="text-xs text-muted-foreground">
           <time dateTime={lesson.publishedAt}>{formatDate(lesson.publishedAt)}</time>
-          <span> · {lesson.clusterLabel}</span>
+          <span> · {lessonClusterText(lesson)}</span>
           <span> · Lesson {lesson.lesson}</span>
         </p>
         <h2 className="mt-1 text-base font-semibold leading-snug tracking-tight text-foreground group-hover:text-secondary">
@@ -170,7 +184,12 @@ export function UniversityHome({ lessons }: { lessons: UniversityLesson[] }) {
   const { map, ready } = useUniversityProgress();
   const clusters = useMemo(() => {
     const seen = new Map<string, string>();
-    for (const lesson of lessons) seen.set(lesson.cluster, lesson.clusterLabel);
+    for (const lesson of lessons) {
+      for (let i = 0; i < lesson.clusters.length; i += 1) {
+        const id = lesson.clusters[i]!;
+        seen.set(id, lesson.clusterLabels[i] || clusterLabelFallback(id));
+      }
+    }
     return [...seen.entries()].map(([id, label]) => ({ id, label }));
   }, [lessons]);
   const [cluster, setCluster] = useState("all");
@@ -183,12 +202,12 @@ export function UniversityHome({ lessons }: { lessons: UniversityLesson[] }) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return lessons.filter((lesson) => {
-      if (cluster !== "all" && lesson.cluster !== cluster) return false;
+      if (cluster !== "all" && !lesson.clusters.includes(cluster)) return false;
       if (!q) return true;
       return (
         lesson.title.toLowerCase().includes(q) ||
         lesson.description.toLowerCase().includes(q) ||
-        lesson.clusterLabel.toLowerCase().includes(q) ||
+        lesson.clusterLabels.some((label) => label.toLowerCase().includes(q)) ||
         lesson.author.toLowerCase().includes(q) ||
         `lesson ${lesson.lesson}`.includes(q)
       );
@@ -279,7 +298,7 @@ export function UniversityHome({ lessons }: { lessons: UniversityLesson[] }) {
                   <div className="min-w-0">
                     <p className="text-xs text-muted-foreground sm:text-sm">
                       <time dateTime={lesson.publishedAt}>{formatDate(lesson.publishedAt)}</time>
-                      <span> · {lesson.clusterLabel}</span>
+                      <span> · {lessonClusterText(lesson)}</span>
                       <span> · Lesson {lesson.lesson}</span>
                     </p>
                     <h2 className="mt-1 text-base font-semibold leading-snug tracking-tight text-foreground group-hover:text-secondary">

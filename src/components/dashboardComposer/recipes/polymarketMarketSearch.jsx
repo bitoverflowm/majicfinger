@@ -107,7 +107,7 @@ function MarketAvatar({ icon, title }) {
   );
 }
 
-export function MarketStatsCard({ meta, compact = false, bare = false }) {
+export function MarketStatsCard({ meta, compact = false, bare = false, headerOnly = false }) {
   const ended = meta.closed || (meta.closeMs && meta.closeMs < Date.now());
   const [first = "Yes", second = "No"] = meta.outcomes;
   const [firstPrice = null, secondPrice = null] = meta.prices;
@@ -118,7 +118,12 @@ export function MarketStatsCard({ meta, compact = false, bare = false }) {
         bare ? "" : "overflow-hidden rounded-xl border border-border/70 shadow-sm slide-in-from-bottom-2",
       )}
     >
-      <header className="flex items-start gap-3 border-b border-border/50 px-4 py-3">
+      <header
+        className={cn(
+          "flex items-start gap-3 px-4 py-3",
+          headerOnly ? "" : "border-b border-border/50",
+        )}
+      >
         <MarketAvatar key={meta.icon} icon={meta.icon} title={meta.title} />
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2">
@@ -132,25 +137,27 @@ export function MarketStatsCard({ meta, compact = false, bare = false }) {
           <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground">{meta.slug || meta.conditionId}</p>
         </div>
       </header>
-      <dl className="grid grid-cols-2 gap-2 p-3">
-        <Stat
-          label={meta.winner ? "Resolved" : first}
-          value={meta.winner || formatCents(firstPrice)}
-          detail={meta.winner ? `Last traded ${formatCents(meta.lastPrice)}` : `${second} ${formatCents(secondPrice)}`}
-        />
-        {compact ? (
-          <Stat label="Volume" value={formatUsd(meta.volume)} detail={meta.volume24h ? `${formatUsd(meta.volume24h)} in 24h` : "USDC"} />
-        ) : (
-          <>
-            <Stat label="Bid / ask" value={`${formatCents(meta.bestBid)} / ${formatCents(meta.bestAsk)}`} detail={first} />
-            <Stat label="Total volume" value={formatUsd(meta.volume)} detail="USDC traded since it opened" />
-            <Stat label="24h volume" value={formatUsd(meta.volume24h ?? 0)} detail="USDC traded in the last day" />
-            <Stat label="Liquidity" value={formatUsd(meta.liquidity)} detail="USDC on the book" className="col-span-2" />
-            <Stat label="Opened" value={formatDay(meta.openMs) || "—"} detail={formatTime(meta.openMs)} />
-            <Stat label={ended ? "Closed" : "Closes"} value={formatDay(meta.closeMs) || "—"} detail={formatTime(meta.closeMs)} />
-          </>
-        )}
-      </dl>
+      {headerOnly ? null : (
+        <dl className="grid grid-cols-2 gap-2 p-3">
+          <Stat
+            label={meta.winner ? "Resolved" : first}
+            value={meta.winner || formatCents(firstPrice)}
+            detail={meta.winner ? `Last traded ${formatCents(meta.lastPrice)}` : `${second} ${formatCents(secondPrice)}`}
+          />
+          {compact ? (
+            <Stat label="Volume" value={formatUsd(meta.volume)} detail={meta.volume24h ? `${formatUsd(meta.volume24h)} in 24h` : "USDC"} />
+          ) : (
+            <>
+              <Stat label="Bid / ask" value={`${formatCents(meta.bestBid)} / ${formatCents(meta.bestAsk)}`} detail={first} />
+              <Stat label="Total volume" value={formatUsd(meta.volume)} detail="USDC traded since it opened" />
+              <Stat label="24h volume" value={formatUsd(meta.volume24h ?? 0)} detail="USDC traded in the last day" />
+              <Stat label="Liquidity" value={formatUsd(meta.liquidity)} detail="USDC on the book" className="col-span-2" />
+              <Stat label="Opened" value={formatDay(meta.openMs) || "—"} detail={formatTime(meta.openMs)} />
+              <Stat label={ended ? "Closed" : "Closes"} value={formatDay(meta.closeMs) || "—"} detail={formatTime(meta.closeMs)} />
+            </>
+          )}
+        </dl>
+      )}
     </article>
   );
 }

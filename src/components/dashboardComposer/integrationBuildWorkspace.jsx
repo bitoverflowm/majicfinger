@@ -60,6 +60,7 @@ import {
   loadBuildPreview,
   loadBuildUniverseCount,
   KALSHI_LIVE_MARKET_JOINS,
+  buildKalshiLiveMarketPreview,
   loadKalshiLiveDirect,
   loadKalshiLiveMarketByTicker,
   loadKalshiLiveMarketJoin,
@@ -110,6 +111,13 @@ import {
   polymarketRowsForMarket,
 } from "@/components/dashboardComposer/polymarketLiveBuild";
 import { PolymarketLiveBuildSearch } from "@/components/dashboardComposer/polymarketLiveBuildSearch";
+import { RelatedMarketStatsPane } from "@/components/dashboardComposer/relatedMarketStatsPane";
+import { buildRelatedMarketSummarySheet } from "@/components/dashboardComposer/relatedMarketSummarySheet";
+import {
+  armRelatedConnectSeed,
+  peekRelatedConnectSeed,
+  takeRelatedConnectSeed,
+} from "@/lib/relatedMarkets/pendingRelatedConnectSeed";
 import {
   POLYMARKET_MARKET_SCAN_CAP,
   formatPolymarketMatchEstimate,
@@ -1292,6 +1300,7 @@ function EnrichStep({
   kalshiVsPolymarketJoinWindows = {},
   onKalshiVsPolymarketJoinWindow,
   kalshiVsPolymarketJoinLife = null,
+  relatedFlow = false,
 }) {
   const headerRef = useRef(null);
   const saveRunRef = useRef(null);
@@ -1394,18 +1403,28 @@ function EnrichStep({
   const sheetLimitLine = demoSheetLimit
     ? `The demo allows ${demoSheetLimit.toLocaleString()} sheets per pull.`
     : `Your plan allows ${marketCap.toLocaleString()} sheet pulls at once.`;
+  const enrichOptions = relatedFlow
+    ? ENRICH_OPTIONS.filter((option) => option.id === "join" || option.id === "function").map((option) =>
+        option.id === "join" ? { ...option, title: "Datasets" } : option,
+      )
+    : ENRICH_OPTIONS;
+
   return (
     <>
       <div ref={headerRef} className="px-4 pb-3 pt-4 pr-12">
-        <h2 className="text-[15px] font-semibold text-foreground">Enrich your data</h2>
+        <h2 className="text-[15px] font-semibold text-foreground">
+          {relatedFlow ? "Choose datasets to pull" : "Enrich your data"}
+        </h2>
         <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-          Add steps on top of this pull. You can combine them. The preview stays on the rows you queried.
+          {relatedFlow
+            ? "Pick trades, orderbook, price history, and other pulls for this market. Then Save and run to place sheets and charts."
+            : "Add steps on top of this pull. You can combine them. The preview stays on the rows you queried."}
         </p>
       </div>
-      <EnrichmentsFeatureTip anchorRef={headerRef} />
+      {relatedFlow ? null : <EnrichmentsFeatureTip anchorRef={headerRef} />}
       <fieldset className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-4">
-        <legend className="sr-only">Enrichment</legend>
-        {ENRICH_OPTIONS.map((option) => {
+        <legend className="sr-only">{relatedFlow ? "Datasets" : "Enrichment"}</legend>
+        {enrichOptions.map((option) => {
           const selected = chosen.has(option.id);
           const isJoin = option.id === "join";
           const isFunction = option.id === "function";
@@ -2694,6 +2713,15 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   const [saved, setSaved] = useState([]);
   const [pulls, setPulls] = useState([]);
   const [step, setStep] = useState("query");
+  /** Related panel click: skip Connect search; stats → joins → Same/New tab. */
+  const [relatedMarketFlow, setRelatedMarketFlow] = useState(false);
+  /** Social Signals Explore Market: open Kalshi Live Markets with the exact ticker seeded (no auto-place). */
+  const [placeDashboard, setPlaceDashboard] = useState(() => {
+    const seed = peekRelatedConnectSeed();
+    return seed?.placeDashboard === true && seed.integrationId === integrationId;
+  });
+  const [placeDashboardFailed, setPlaceDashboardFailed] = useState(false);
+  const onSaveAndRunRef = useRef(null);
   const [lockedQuery, setLockedQuery] = useState(null);
   const [justSaved, setJustSaved] = useState(false);
   const restoreRef = useRef(null);
@@ -2791,6 +2819,14 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   const [functionHelp, setFunctionHelp] = useState(false);
   const [visibleCount, setVisibleCount] = useState(0);
   const [livePicks, setLivePicks] = useState([]);
+  // Fall back to the durable module seed when livePicks was wiped — stats pane must
+  // still receive a pick so CrossVenueMarketSummaryCard can render.
+  const relatedSeedPick = peekRelatedConnectSeed();
+  const relatedStatsPick =
+    livePicks.find((item) => item?.kind === "market") ||
+    livePicks[0] ||
+    (relatedSeedPick?.integrationId === integrationId ? relatedSeedPick.pick : null) ||
+    null;
   const [seriesCategoryState, setSeriesCategoryState] = useState({ status: "idle", categories: [] });
   const [directQuery, setDirectQuery] = useState(() => defaultKalshiLiveDirectQuery("trades"));
   const [directPreview, setDirectPreview] = useState({ status: "idle", rows: [], error: "", ticker: "" });
@@ -3199,7 +3235,22 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     );
     setSortKeys([]);
     setRowLimit("");
-    setLivePicks([]);
+    // Related click arms a durable seed. Wiping picks here after take() used to leave
+    // RelatedMarketStatsPane on an empty skeleton even when markets/get returned 200
+    // (Strict Mode / table-load re-run). Keep Related picks + fetch gate when the
+    // active seed still matches this markets table; the seed effect below re-applies
+    // if picks are still empty.
+    const relatedSeed = peekRelatedConnectSeed();
+    const relatedMarketsTable =
+      relatedSeed &&
+      relatedSeed.integrationId === integrationId &&
+      relatedSeed.pick &&
+      ((integrationId === "kalshiLive" && tableId === "markets") ||
+        (integrationId === "polymarket" && tableId === (source?.defaultTable || "getMarkets")));
+    if (!relatedMarketsTable) {
+      setLivePicks([]);
+      liveFetchRef.current = new Set();
+    }
     setDirectQuery(defaultKalshiLiveDirectQuery(tableId));
     setDirectPreview({ status: "idle", rows: [], error: "", ticker: "", events: [] });
     setPolymarketDirected({ status: "idle", rows: [], error: "" });
@@ -3209,7 +3260,6 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     setEventCandleMarkets({});
     eventCandleLoadsRef.current = new Set();
     setLiveScan({ status: "idle", rows: [], error: "", exhausted: true, truncated: false });
-    liveFetchRef.current = new Set();
     setPreviewRefreshing(false);
     usingFilteredSample.current = false;
     setUniverse(null);
@@ -3223,6 +3273,31 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       tableId === "candlesticks" ||
       tableId === "trades" ||
       tableId === "orderbook";
+    // Social Signals Kalshi Explore Market: skip the broad markets discovery preview.
+    // The exact ticker comes from /markets/get via addLivePick; ordinary browsing is unchanged.
+    const exactPlaceTicker =
+      placeDashboard &&
+      relatedSeed?.placeDashboard === true &&
+      relatedSeed.integrationId === integrationId &&
+      integrationId === "kalshiLive" &&
+      tableId === "markets" &&
+      relatedSeed.pick?.kind === "market" &&
+      String(relatedSeed.pick?.ticker || "").trim();
+    if (exactPlaceTicker) {
+      const preview = buildKalshiLiveMarketPreview(null);
+      setProgress(100);
+      baseRowsRef.current = [];
+      setPull(preview);
+      setRevealKey((key) => key + 1);
+      setHidden(new Set(preview.columns.filter((column) => column.defaultOn === false).map((column) => column.id)));
+      setFilterColumn(preview.columns[0]?.id || "");
+      window.clearInterval(timer);
+      setLoading(false);
+      return () => {
+        cancel = true;
+        window.clearInterval(timer);
+      };
+    }
     loadBuildPreview(
       integrationId,
       tableId,
@@ -3273,7 +3348,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       cancel = true;
       window.clearInterval(timer);
     };
-  }, [integrationId, tableId]);
+  }, [integrationId, tableId, placeDashboard]);
 
   useEffect(() => {
     if (!polymarketLive) return undefined;
@@ -4001,9 +4076,17 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   }, [liveMarketSearch, liveNarrowing, previewRefreshNonce, integrationId, tableId]);
 
   function addLivePick(pick) {
-    if (!pick?.id || liveFetchRef.current.has(pick.id)) return;
+    if (!pick?.id) return;
+    // Always re-insert the pick into state before the fetch gate. Related flow can
+    // lose the row while liveFetchRef still holds the id (table-load Strict Mode /
+    // wipe races) — gating first left RelatedMarketStatsPane on a null-pick skeleton.
+    setLivePicks((prev) =>
+      prev.some((item) => item.id === pick.id)
+        ? prev
+        : [...prev, { ...pick, status: "loading", rows: [], error: "" }],
+    );
+    if (liveFetchRef.current.has(pick.id)) return;
     liveFetchRef.current.add(pick.id);
-    setLivePicks((prev) => (prev.some((item) => item.id === pick.id) ? prev : [...prev, { ...pick, status: "loading", rows: [], error: "" }]));
     const load =
       pick.kind === "market"
         ? loadKalshiLiveMarketByTicker(pick.ticker).then((row) => (row ? [row] : []))
@@ -4014,27 +4097,30 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     load
       .then((rows) => {
         const ready = Array.isArray(rows) ? rows : [];
-        setLivePicks((list) =>
-          list.map((item) =>
-            item.id === pick.id
-              ? {
-                  ...item,
-                  status: ready.length ? "ready" : "error",
-                  rows: ready,
-                  error: ready.length ? "" : "No markets returned",
-                }
-              : item,
-          ),
-        );
+        setLivePicks((list) => {
+          const found = list.some((item) => item.id === pick.id);
+          const nextItem = {
+            ...pick,
+            status: ready.length ? "ready" : "error",
+            rows: ready,
+            error: ready.length ? "" : "No markets returned",
+          };
+          if (!found) return [...list, nextItem];
+          return list.map((item) => (item.id === pick.id ? { ...item, ...nextItem } : item));
+        });
       })
       .catch((err) => {
-        setLivePicks((list) =>
-          list.map((item) =>
-            item.id === pick.id
-              ? { ...item, status: "error", rows: [], error: err instanceof Error ? err.message : "Market request failed" }
-              : item,
-          ),
-        );
+        setLivePicks((list) => {
+          const found = list.some((item) => item.id === pick.id);
+          const nextItem = {
+            ...pick,
+            status: "error",
+            rows: [],
+            error: err instanceof Error ? err.message : "Market request failed",
+          };
+          if (!found) return [...list, nextItem];
+          return list.map((item) => (item.id === pick.id ? { ...item, ...nextItem } : item));
+        });
       });
   }
 
@@ -4048,6 +4134,49 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     if (!pick) return;
     setLivePicks((prev) => (prev.some((item) => item.id === pick.id) ? prev : [...prev, pick]));
   }
+
+  // Related markets panel → single-venue Connect: apply armed live pick after table reset.
+  // Declared after the table-load effect so it re-runs in the same commit and restores
+  // picks after `setLivePicks([])` (including React Strict Mode's double invoke).
+  // `takeRelatedConnectSeed` keeps an `active` copy until dialog clear — taking once
+  // must not leave RelatedMarketStatsPane on a permanent empty skeleton.
+  // Also re-run when livePicks is emptied so a wipe cannot stick the stats pane on null pick.
+  useEffect(() => {
+    const seed = takeRelatedConnectSeed();
+    if (!seed || seed.integrationId !== integrationId || !seed.pick) return;
+    const marketTable =
+      (integrationId === "kalshiLive" && tableId === "markets") ||
+      (integrationId === "polymarket" && tableId === (source?.defaultTable || "getMarkets"));
+    if (!marketTable) return;
+    if (seed.placeDashboard) {
+      setPlaceDashboard(true);
+      setRelatedMarketFlow(false);
+    } else if (seed.relatedFlow !== false) setRelatedMarketFlow(true);
+    if (integrationId === "kalshiLive") {
+      addLivePick(seed.pick);
+      return;
+    }
+    if (integrationId === "polymarket") {
+      setLivePicks((prev) =>
+        prev.some((item) => item.id === seed.pick.id) ? prev : [...prev, seed.pick],
+      );
+    }
+  }, [integrationId, tableId, source?.defaultTable, livePicks.length]);
+
+  // Place-dashboard path: once /markets/get returns, swap the empty column skeleton
+  // for the normal Kalshi Markets columns plus that one normalized row.
+  useEffect(() => {
+    if (!placeDashboard || !liveMarketSearch) return;
+    const pick = livePicks.find(
+      (item) => item && item.kind === "market" && String(item.ticker || "").trim(),
+    );
+    if (!pick || pick.status !== "ready" || !pick.rows?.length) return;
+    const preview = buildKalshiLiveMarketPreview(pick.rows[0]);
+    baseRowsRef.current = preview.rows;
+    setPull(preview);
+    setLoading(false);
+    setError("");
+  }, [placeDashboard, liveMarketSearch, livePicks]);
 
   function addDirectPick(pick) {
     const forecastPick = tableId === "event_forecast" && (pick?.kind === "event" || pick?.kind === "series");
@@ -4870,7 +4999,8 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   function onNext() {
     dismissFeatureTip(BUILD_TIP_IDS.continueStep);
     setLockedQuery({ ...querySnapshot(), lockedAt: Date.now() });
-    setEnrichPicks(new Set());
+    // Related flow: land on dataset multi-select (Join) — skip empty enrich menu.
+    setEnrichPicks(relatedMarketFlow ? new Set(["join"]) : new Set());
     setPreviewSheet("source");
     setFormulaOwner("");
     setHoverJoin(false);
@@ -5245,7 +5375,17 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     return Math.max(ratio, 8);
   })();
 
-  const canProceed = Boolean(pull) && !loading && !error && shownColumns.length > 0;
+  const relatedPickReady =
+    !relatedMarketFlow ||
+    livePicks.some(
+      (item) =>
+        item &&
+        (item.kind === "market" || item.ticker || item.conditionId || item.slug) &&
+        item.status !== "loading" &&
+        item.status !== "error",
+    );
+  const canProceed =
+    Boolean(pull) && !loading && !error && shownColumns.length > 0 && relatedPickReady;
   const joinOn = step === "enrich" && enrichPicks.has("join");
   const traderJoinKinds = traderJoinChoiceList.map((kind) => kind.id).filter((kind) => traderJoinIds.has(kind));
   const traderJoinOn = liveTraderList && joinOn && traderJoinKinds.length > 0;
@@ -8190,7 +8330,12 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
               rowCount: fullRows.length,
               span: pulled.length > 1 ? "half" : "full",
               table: tableId,
-              pull: { ticker: item.market.ticker, table: tableId, ...lifePull(item.market) },
+              pull: {
+                ticker: item.market.ticker,
+                table: tableId,
+                ...lifePull(item.market),
+                ...(tableId === "trades" ? { chartView: "trade-line" } : {}),
+              },
               summary: `Kalshi Live · ${label} · ${item.market.ticker}`,
               sourceRows: fullRows,
             };
@@ -8634,55 +8779,83 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
           summary: `${streamProvider} · ${streamFeed?.label || tableId} · ${streamPairTitle(symbol)}`,
         });
       }
-    } else if (runMarkets.columns.length && keepParentDataset) {
-      const marketsVenue = liveMarketSearch ? "kalshi" : polymarketLive && (tableId === "getMarkets" || tableId === "getSamplingMarkets") ? "polymarket" : "";
-      const namedMarket =
-        marketsVenue && isGenericMarketsSheetTitle(sheetTitle)
-          ? liveMarketsTitleFromRows(marketsVenue, runMarkets.rows, livePicks[0] || null)
-          : null;
-      const usefulMarketsTitle = namedMarket
-        ? liveMarketsSheetTitle({
-            integrationName: venueLabel,
-            marketTitle: namedMarket.marketTitle,
-            outcome: namedMarket.outcome,
-          })
-        : "";
-      const activityTitle = activitySheetTitle(livePicks[0], runMarkets.rows);
-      const marketsSheetTitle = activityTitle || usefulMarketsTitle || sheetTitle;
-      const singlePickPull =
-        livePicks.length === 1
-          ? {
-              table: tableId || "markets",
-              ticker: livePicks[0].ticker || livePicks[0].slug || "",
-              tokens: livePicks[0].tokenIds || [],
-              ...lifePull(livePicks[0]),
-              ...(namedMarket?.marketTitle ? { marketTitle: namedMarket.marketTitle } : {}),
-              ...(namedMarket?.outcome ? { side: namedMarket.outcome } : {}),
-            }
-          : namedMarket?.marketTitle
+    } else if (
+      keepParentDataset &&
+      (runMarkets.columns.length ||
+        (relatedMarketFlow &&
+          relatedStatsPick &&
+          (liveMarketSearch ||
+            (polymarketLive && (tableId === "getMarkets" || tableId === "getSamplingMarkets")))))
+    ) {
+      // Related / similar-markets: place Markets Terminal stats card, not a Glide markets sheet.
+      let placedRelatedSummary = false;
+      if (
+        relatedMarketFlow &&
+        relatedStatsPick &&
+        (liveMarketSearch ||
+          (polymarketLive && (tableId === "getMarkets" || tableId === "getSamplingMarkets")))
+      ) {
+        const relatedVenue = liveMarketSearch ? "kalshi" : "polymarket";
+        const summarySheet = await buildRelatedMarketSummarySheet({
+          venue: relatedVenue,
+          pick: relatedStatsPick,
+          integrationId,
+        });
+        if (summarySheet) {
+          await stageSheet(summarySheet);
+          placedRelatedSummary = true;
+        }
+      }
+      if (!placedRelatedSummary && runMarkets.columns.length) {
+        const marketsVenue = liveMarketSearch ? "kalshi" : polymarketLive && (tableId === "getMarkets" || tableId === "getSamplingMarkets") ? "polymarket" : "";
+        const namedMarket =
+          marketsVenue && isGenericMarketsSheetTitle(sheetTitle)
+            ? liveMarketsTitleFromRows(marketsVenue, runMarkets.rows, livePicks[0] || null)
+            : null;
+        const usefulMarketsTitle = namedMarket
+          ? liveMarketsSheetTitle({
+              integrationName: venueLabel,
+              marketTitle: namedMarket.marketTitle,
+              outcome: namedMarket.outcome,
+            })
+          : "";
+        const activityTitle = activitySheetTitle(livePicks[0], runMarkets.rows);
+        const marketsSheetTitle = activityTitle || usefulMarketsTitle || sheetTitle;
+        const singlePickPull =
+          livePicks.length === 1
             ? {
                 table: tableId || "markets",
-                marketTitle: namedMarket.marketTitle,
-                ...(namedMarket.outcome ? { side: namedMarket.outcome } : {}),
+                ticker: livePicks[0].ticker || livePicks[0].slug || "",
+                tokens: livePicks[0].tokenIds || [],
+                ...lifePull(livePicks[0]),
+                ...(namedMarket?.marketTitle ? { marketTitle: namedMarket.marketTitle } : {}),
+                ...(namedMarket?.outcome ? { side: namedMarket.outcome } : {}),
               }
-            : undefined;
-      await stageSheet({
-        id: tableId === "trades" ? "run-trades" : tableId && tableId !== "markets" ? `run-${tableId}` : "run-markets",
-        title: marketsSheetTitle,
-        columns: runMarkets.columns,
-        rows: runMarkets.rows,
-        span: "full",
-        table: tableId || "markets",
-        pull: singlePickPull,
-        summary: lockedQuery?.label || describeSearch(),
-        composeRequest: marketsRequest,
-        keepAllRows: true,
-        attributeLines: (liveMarketSearch ? liveAttributeColumns : pull?.columns || []).flatMap((column) => {
-          const summary = attributeSummary(column, attributeFilters);
-          return summary ? [`${column.title} ${summary}`] : [];
-        }),
-        sortLine: sortSummary(liveMarketSearch ? liveAttributeColumns : pull?.columns || [], sortKeys),
-      });
+            : namedMarket?.marketTitle
+              ? {
+                  table: tableId || "markets",
+                  marketTitle: namedMarket.marketTitle,
+                  ...(namedMarket.outcome ? { side: namedMarket.outcome } : {}),
+                }
+              : undefined;
+        await stageSheet({
+          id: tableId === "trades" ? "run-trades" : tableId && tableId !== "markets" ? `run-${tableId}` : "run-markets",
+          title: marketsSheetTitle,
+          columns: runMarkets.columns,
+          rows: runMarkets.rows,
+          span: "full",
+          table: tableId || "markets",
+          pull: singlePickPull,
+          summary: lockedQuery?.label || describeSearch(),
+          composeRequest: marketsRequest,
+          keepAllRows: true,
+          attributeLines: (liveMarketSearch ? liveAttributeColumns : pull?.columns || []).flatMap((column) => {
+            const summary = attributeSummary(column, attributeFilters);
+            return summary ? [`${column.title} ${summary}`] : [];
+          }),
+          sortLine: sortSummary(liveMarketSearch ? liveAttributeColumns : pull?.columns || [], sortKeys),
+        });
+      }
     }
     if (!liveDirect && sampling) {
       const sampledGrid = applyFunctionColumns(
@@ -8927,6 +9100,10 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             if (rows.length > PREVIEW_ROW_CAP) {
               rememberTradeSheet(id, item.market.ticker, item.columns, displayMatrix(item.columns, rows), sheetCap, accountId);
             }
+            const tradeLineChart =
+              item.target.id === "trades" || item.target.id === "getTradesByMarket"
+                ? { chartView: "trade-line" }
+                : {};
             await stageSheet({
               id,
               title: `${item.target.title} · ${item.market.label || item.market.ticker}`,
@@ -8936,7 +9113,13 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
               span: "half",
               table: item.target.id,
               ...(result.query ? { query: result.query } : {}),
-              pull: { ticker: item.market.ticker, table: item.target.id, tokens: item.market.pick?.tokenIds || [], ...lifePull(item.market.pick || item.market) },
+              pull: {
+                ticker: item.market.ticker,
+                table: item.target.id,
+                tokens: item.market.pick?.tokenIds || [],
+                ...lifePull(item.market.pick || item.market),
+                ...tradeLineChart,
+              },
               summary: `${polymarketJoinActive ? "Polymarket Live" : "Kalshi Live"} · ${item.target.title} · ${item.market.label || item.market.ticker}`,
             });
           }
@@ -9799,7 +9982,14 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
           if (!shaped.columns.length) return;
           const id = `run-trades-${String(item.ticker).replace(/[^A-Za-z0-9]+/g, "-")}`;
           const fullRows = shaped.rows || [];
-          const pull = { lake: lakeId, table: "trades", ticker: item.ticker, tokens: item.tokens, limit: sheetCap };
+          const pull = {
+            lake: lakeId,
+            table: "trades",
+            ticker: item.ticker,
+            tokens: item.tokens,
+            limit: sheetCap,
+            chartView: "trade-line",
+          };
           if (fullRows.length > 50) {
             rememberTradeSheet(id, item.ticker, shaped.columns, displayMatrix(shaped.columns, fullRows), sheetCap, accountId);
           }
@@ -9917,6 +10107,24 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       append: placement.append !== false,
       rewriteId: claimRunSheetId,
     });
+    // Related / markets-pull Place: ask Realtime vs Static for feeds that support live pulls.
+    // Defer one frame so connect.close() + revealRunSheets finish before the dialog arms.
+    if (relatedMarketFlow && typeof canvas?.promptRealtimePlace === "function") {
+      const pageId = placement.pageId || undefined;
+      const sheetsForPrompt = placedSheets;
+      const prompt = () =>
+        canvas.promptRealtimePlace({
+          pageId,
+          sheets: sheetsForPrompt,
+        });
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(prompt);
+        });
+      } else {
+        prompt();
+      }
+    }
     const joinRecord = joinCommitted
       ? {
           target: joinTradesTarget,
@@ -10615,6 +10823,62 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     }, 260);
   }
 
+  onSaveAndRunRef.current = onSaveAndRun;
+
+  function retryPlaceDashboard() {
+    const seed = peekRelatedConnectSeed();
+    const pick =
+      livePicks.find((item) => item && item.kind === "market" && String(item.ticker || "").trim()) ||
+      (seed?.placeDashboard && seed.integrationId === integrationId ? seed.pick : null);
+    if (!pick?.ticker && !pick?.id) return;
+    setPlaceDashboardFailed(false);
+    setPlaceDashboard(true);
+    setStep("query");
+    setLockedQuery(null);
+    setError("");
+    liveFetchRef.current.delete(pick.id);
+    armRelatedConnectSeed({
+      integrationId: "kalshiLive",
+      pick,
+      relatedFlow: false,
+      placeDashboard: true,
+    });
+    const preview = buildKalshiLiveMarketPreview(null);
+    baseRowsRef.current = [];
+    setPull(preview);
+    // Empty picks so the seed effect re-applies addLivePick for /markets/get.
+    setLivePicks([]);
+  }
+
+  // Exact-ticker Explore Market: surface a retryable error if /markets/get fails.
+  // Success stays on the Markets query step so the user can add attributes or markets.
+  useEffect(() => {
+    if (!placeDashboard || !liveMarketSearch) return undefined;
+    const pick = livePicks.find((item) => item && (item.kind === "market" || item.ticker));
+    if (pick?.status === "error") {
+      setPlaceDashboardFailed(true);
+      return undefined;
+    }
+    if (pick?.status === "ready" && pick.rows?.length) setPlaceDashboardFailed(false);
+    return undefined;
+  }, [placeDashboard, liveMarketSearch, livePicks]);
+
+  if (placeDashboard && placeDashboardFailed) {
+    const failedPick = livePicks.find((item) => item?.status === "error");
+    const message = failedPick?.error || "Could not open that market.";
+    return (
+      <div
+        className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-background px-6 text-center"
+        data-present-kalshi-opening-failed=""
+      >
+        <p className="max-w-sm text-[14px] text-muted-foreground">{message}</p>
+        <Button type="button" onClick={retryPlaceDashboard} data-present-kalshi-retry="">
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="relative flex min-h-0 flex-1 bg-background">
       {functionHelp ? (
@@ -11138,7 +11402,65 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
                   ? lifeOfMarket(kalshiVsPolymarketMatch.pick)
                   : null
             }
+            relatedFlow={relatedMarketFlow}
           />
+        ) : relatedMarketFlow ? (
+        <>
+        <div className="px-4 pb-3 pt-4 pr-12">
+          <button
+            type="button"
+            onClick={() => {
+              setRelatedMarketFlow(false);
+              onBack();
+            }}
+            className="mb-2 inline-flex size-8 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-muted"
+            aria-label="Back to integrations"
+          >
+            <ArrowLeft className="size-4" />
+          </button>
+          <h2 className="text-[15px] font-semibold text-foreground">Related market</h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+            Market is already selected — no search. Review stats on the right, then Next to multi-select pulls (trades, orderbook, price history).
+          </p>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4">
+          {(() => {
+            const pick = livePicks.find((item) => item?.kind === "market") || livePicks[0];
+            const title = String(pick?.title || pick?.label || pick?.ticker || pick?.slug || "Selected market").trim();
+            const sub = liveMarketSearch
+              ? String(pick?.ticker || "").trim()
+              : String(pick?.slug || pick?.conditionId || pick?.entityId || "").trim();
+            return (
+              <div className="rounded-xl border border-border/70 bg-background px-3 py-2.5">
+                <p
+                  className="text-[10px] font-semibold uppercase tracking-wide"
+                  style={{ color: liveMarketSearch ? "#28CC95" : "#2E5CFF" }}
+                >
+                  {liveMarketSearch ? "Kalshi" : "Polymarket"}
+                </p>
+                <p className="mt-1 text-[13px] font-semibold leading-snug text-foreground">{title}</p>
+                {sub ? <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">{sub}</p> : null}
+              </div>
+            );
+          })()}
+          {livePicks.some((item) => item?.status === "loading") ? (
+            <p className="text-[12px] text-muted-foreground">Loading market for placement…</p>
+          ) : livePicks.some((item) => item?.status === "error") ? (
+            <p className="text-[12px] text-amber-700 dark:text-amber-400">
+              {livePicks.find((item) => item?.status === "error")?.error || "Could not load this market."}
+            </p>
+          ) : (
+            <p className="text-[12px] leading-relaxed text-muted-foreground">
+              After Next, choose datasets, then Same tab or New tab. Sheets and charts use the existing Connect blueprints.
+            </p>
+          )}
+        </div>
+        <div className="flex items-center justify-end gap-2 border-t border-border/70 px-4 py-3">
+          <Button ref={continueButtonRef} type="button" onClick={onNext} disabled={!canProceed}>
+            Next
+          </Button>
+        </div>
+        </>
         ) : (
         <>
         <div className="px-4 pb-3 pt-4 pr-12">
@@ -11310,7 +11632,20 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
           </div>
 
           {liveMarketSearch ? (
-            <KalshiLiveMarketPicker picks={livePicks} onAdd={addLivePick} onRemove={removeLivePick} />
+            <div
+              data-present-kalshi-markets-step=""
+              data-present-kalshi-seeded-ticker={
+                placeDashboard
+                  ? String(
+                      livePicks.find((item) => item?.kind === "market")?.ticker ||
+                        peekRelatedConnectSeed()?.pick?.ticker ||
+                        "",
+                    ).trim() || undefined
+                  : undefined
+              }
+            >
+              <KalshiLiveMarketPicker picks={livePicks} onAdd={addLivePick} onRemove={removeLivePick} />
+            </div>
           ) : null}
           {liveDirect && !centerSearch ? (
             <KalshiLiveDirectQuery
@@ -11598,8 +11933,14 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#e6edf3] dark:bg-[#1c232b]">
         <div className="flex items-start justify-between gap-3 px-5 pb-2 pr-12 pt-5">
           <div className="min-w-0 pt-0.5">
-            <h2 className="text-[15px] font-semibold text-foreground">Preview</h2>
-            {pairStreamOn ? (
+            <h2 className="text-[15px] font-semibold text-foreground">
+              {relatedMarketFlow && step === "query" ? "Market stats" : "Preview"}
+            </h2>
+            {relatedMarketFlow && step === "query" ? (
+              <p className="mt-1 max-w-md text-[12px] leading-relaxed text-muted-foreground">
+                Same market card as Kalshi vs Polymarket match. Next chooses which datasets to pull for this market.
+              </p>
+            ) : pairStreamOn ? (
               <p className="mt-1 max-w-md text-[12px] leading-relaxed text-muted-foreground">
                 This preview streams live. After you run it, start realtime from the sheet on the dashboard to keep each pair streaming.
               </p>
@@ -11610,8 +11951,11 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             ) : null}
           </div>
           <div className="flex min-w-0 flex-col items-end">
+            {relatedMarketFlow && step === "query" ? null : (
             <p className="text-right text-[12px] text-muted-foreground">{paneLine}</p>
+            )}
             {typeof planLimit === "number" &&
+            !(relatedMarketFlow && step === "query") &&
             !(showJoinSheets && joinTab !== "markets") &&
             !showSummarizeExplainer &&
             !showFunctionExplainer &&
@@ -11688,7 +12032,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
           />
         </div>
         <SheetTabsReportContext.Provider value={setSheetTabs}>
-        {showSummarizeExplainer ? (
+        {relatedMarketFlow && step === "query" ? null : showSummarizeExplainer ? (
           <SummarizeExplainerTabs sheetTitle={sheetTitle} />
         ) : showBucketExplainer ? (
           <BucketExplainerTabs sheetTitle={sheetTitle} />
@@ -11742,7 +12086,14 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         )}
         </SheetTabsReportContext.Provider>
         <div className="min-h-0 flex-1 p-4">
-          {showSummarizeExplainer ? (
+          {relatedMarketFlow && step === "query" ? (
+            <div className="mx-auto flex h-full max-w-xl flex-col justify-start pt-2">
+              <RelatedMarketStatsPane
+                venue={liveMarketSearch ? "kalshi" : "polymarket"}
+                pick={relatedStatsPick}
+              />
+            </div>
+          ) : showSummarizeExplainer ? (
             <SummarizeExplainer measure={summaryMeasure} />
           ) : showBucketExplainer ? (
             <BucketExplainer measure={summaryMeasure} />

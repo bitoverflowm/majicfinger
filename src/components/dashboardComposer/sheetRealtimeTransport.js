@@ -27,6 +27,13 @@ import {
   sheetField,
   sheetMarketTicker,
 } from "@/lib/realtime/sheetRealtime";
+import {
+  buildLiveTradeDatasetId,
+  liveTradeDatasetSourceForBlock,
+  liveTradeDatasetStore,
+  resolveLiveTradeDatasetId,
+  usesSharedLiveTradeDataset,
+} from "@/lib/realtime/liveTradeDatasetStore";
 
 const POLL_MS = {
   trades: 4000,
@@ -41,7 +48,14 @@ const POLL_MS = {
  *
  * @param {object} block
  * @param {import("@/lib/realtime/endpointRegistry").RealtimeEndpointDef} def
- * @param {{ onCells: (cells: Record<string, string>) => void, onStatus: (status: string) => void, onFatal: (status: string) => void }} handlers
+ * @param {{
+ *   onCells: (cells: Record<string, string>) => void,
+ *   onStatus: (status: string) => void,
+ *   onFatal: (status: string) => void,
+ *   onRecords?: (records: object[], options?: { commit?: boolean }) => void,
+ *   onDataset?: (event: { datasetId: string, revision: number, changed: boolean, added?: number, reordered?: boolean }) => void,
+ *   ownerScope?: string,
+ * }} handlers
  * @returns {{ stop: () => void }}
  */
 export function startSheetRealtimeTransport(block, def, handlers) {
@@ -300,6 +314,27 @@ function startKalshiPoll(block, def, handlers) {
   let stopped = false;
   let timer = 0;
   const abort = new AbortController();
+  const ownerScope = String(handlers.ownerScope || "local");
+  const sharedTrades = def.endpoint === "trades" && usesSharedLiveTradeDataset(block);
+  const bindSource =
+    sharedTrades
+      ? liveTradeDatasetSourceForBlock(block, ownerScope) || {
+          venue: "kalshi",
+          ticker: String(ticker || "").toUpperCase(),
+          feedKind: "trades",
+          query: {},
+        }
+      : null;
+  const datasetId = sharedTrades
+    ? resolveLiveTradeDatasetId(block, ownerScope) ||
+      buildLiveTradeDatasetId({
+        ownerScope,
+        venue: bindSource.venue,
+        ticker: bindSource.ticker,
+        feedKind: bindSource.feedKind,
+        query: bindSource.query,
+      })
+    : "";
   // Trades poll must extend the sheet's history. Replacing with the latest limit=80
   // window reshapes the chart the moment play starts.
   let tradeHistory =
@@ -307,11 +342,63 @@ function startKalshiPoll(block, def, handlers) {
       ? block.records.map((row) => ({ ...row }))
       : null;
   let tradeHydrated = false;
+
+  if (sharedTrades && datasetId && bindSource) {
+    liveTradeDatasetStore.ensureDataset(datasetId, bindSource, tradeHistory || []);
+    liveTradeDatasetStore.setStatus(datasetId, { connection: "pulling", freshness: "stale" });
+    handlers.onDataset?.({
+      datasetId,
+      revision: liveTradeDatasetStore.getRevision(datasetId),
+      changed: false,
+      seeded: true,
+    });
+  }
+
   const stop = () => {
     if (stopped) return;
     stopped = true;
     window.clearTimeout(timer);
     abort.abort();
+    // Stopping the feed must not blank either view — keep rows, mark connection idle.
+    if (sharedTrades && datasetId) {
+      liveTradeDatasetStore.setStatus(datasetId, { connection: "stopped", freshness: "held" });
+    }
+  };
+
+  const publishSharedTrades = (incoming, { hydrate = false } = {}) => {
+    const applied = liveTradeDatasetStore.applyBatch(datasetId, incoming);
+    liveTradeDatasetStore.setStatus(datasetId, {
+      connection: "live",
+      freshness: hydrate ? "hydrated" : applied.changed ? "fresh" : "unchanged",
+    });
+    // Ordinary polls: do not flatten the whole store. Only hydrate / reorder take a full read.
+    if (hydrate || applied.reordered) {
+      tradeHistory = liveTradeDatasetStore.getRows(datasetId) || [];
+    } else if (applied.changed && Array.isArray(applied.deltaRows) && applied.deltaRows.length) {
+      // Cheap head marker for truncation checks — not a full tape copy.
+      tradeHistory = applied.deltaRows;
+    }
+    // Duplicate batches: status may update, but do not notify row/UI subscribers again.
+    if (applied.changed || hydrate) {
+      handlers.onDataset?.({
+        datasetId,
+        revision: applied.revision,
+        changed: applied.changed,
+        added: applied.added,
+        reordered: applied.reordered,
+        addedIds: applied.addedIds,
+        deltaRows: applied.deltaRows || [],
+        seeded: hydrate,
+      });
+      // Live ticks commit metadata only (null records). Hydrate persists a full snapshot.
+      handlers.onRecords?.(hydrate ? liveTradeDatasetStore.getRows(datasetId) : null, {
+        commit: true,
+        datasetId,
+        revision: applied.revision,
+        persistHistory: Boolean(hydrate),
+      });
+    }
+    // Do not call cellsFromRecords(entireTape) on this path — grid formats the visible band on demand.
   };
 
   const tick = async () => {
@@ -325,19 +412,27 @@ function startKalshiPoll(block, def, handlers) {
           });
           if (stopped) return;
           const incoming = liveRecordsFromRows(block.columns, lifetime);
-          tradeHistory = mergeTradeRecordsById(tradeHistory || [], incoming);
           tradeHydrated = true;
-          handlers.onRecords?.(tradeHistory, { commit: true });
-          handlers.onCells(cellsFromRecords(block.columns, tradeHistory));
+          if (sharedTrades && datasetId) {
+            publishSharedTrades(incoming, { hydrate: true });
+          } else {
+            tradeHistory = mergeTradeRecordsById(tradeHistory || [], incoming);
+            handlers.onRecords?.(tradeHistory, { commit: true });
+            handlers.onCells(cellsFromRecords(block.columns, tradeHistory));
+          }
           handlers.onStatus("Receiving data");
         } else {
           tradeHydrated = true;
           const rows = await fetchKalshiRows(def, { ticker, series, eventTicker }, abort.signal);
           if (stopped) return;
           const incoming = liveRecordsFromRows(block.columns, rows);
-          tradeHistory = mergeTradeRecordsById(tradeHistory || [], incoming);
-          handlers.onRecords?.(tradeHistory, { commit: true });
-          handlers.onCells(cellsFromRecords(block.columns, tradeHistory));
+          if (sharedTrades && datasetId) {
+            publishSharedTrades(incoming);
+          } else {
+            tradeHistory = mergeTradeRecordsById(tradeHistory || [], incoming);
+            handlers.onRecords?.(tradeHistory, { commit: true });
+            handlers.onCells(cellsFromRecords(block.columns, tradeHistory));
+          }
           handlers.onStatus("Receiving data");
         }
       } else {
@@ -350,6 +445,9 @@ function startKalshiPoll(block, def, handlers) {
     } catch (err) {
       if (stopped || err?.name === "AbortError") return;
       handlers.onStatus(err instanceof Error ? err.message : "The live pull failed");
+      if (sharedTrades && datasetId) {
+        liveTradeDatasetStore.setStatus(datasetId, { connection: "error", freshness: "stale" });
+      }
     }
     if (!stopped) timer = window.setTimeout(tick, POLL_MS[def.endpoint] || 8000);
   };
@@ -640,17 +738,26 @@ function polymarketRecords(endpoint, msg, block, rows) {
     const assetId = String(msg.asset_id || "").trim();
     const ms = polymarketTradeTimestampMs(msg);
     const seconds = Math.floor(ms / 1000);
+    const side = String(msg.side || "").trim().toUpperCase();
+    const price = msg.price;
+    const size = msg.size;
+    // CLOB last_trade_price has no settlement hash — stamp a stable synthetic id so
+    // alerts / tape dedupe match Kalshi trade_id path after liveRecordsFromRows.
+    const rawHash = String(msg.transaction_hash || msg.transactionHash || "").trim();
+    const transaction_hash =
+      rawHash || `ws:${assetId}:${ms}:${price ?? ""}:${size ?? ""}:${side}`;
     return [
       {
         asset_id: assetId,
         token_id: assetId,
-        price: msg.price,
-        size: msg.size,
-        side: msg.side,
+        price,
+        size,
+        side,
         timestamp: String(seconds),
         observed_at: new Date(ms).toISOString(),
         outcome: polymarketOutcomeForAsset(block, assetId, rows),
         time,
+        transaction_hash,
       },
     ];
   }

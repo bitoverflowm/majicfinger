@@ -36,7 +36,7 @@ import { cn } from "@/lib/utils";
 export { normalizeCrossVenueMatch, normalizePolymarketManualSuggestion } from "@/components/dashboardComposer/crossVenueMatchNormalize";
 export { matchCandidateDisplayParts } from "@/components/dashboardComposer/matchCandidateDisplay";
 
-const DISCLAIMER = "Our engine can make mistakes, please check resolution rules";
+const DISCLAIMER = "Jarvis can make mistakes. Always check resolution rules before trading";
 const SEARCH_HINT = "If none of these look right, just search here";
 
 function formatMatchScore(score) {

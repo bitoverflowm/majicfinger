@@ -53,7 +53,8 @@ export function chartSpecsForSheet(sheet, forcedView) {
   if ((!requested && isPriceStreamSheet(sheet)) || requested === "liveline") {
     return [{ chartView: "liveline", title: `${base} chart`, w: 680, h: 440 }];
   }
-  if (requested === "trade-line") {
+  // Default single-market trades → shadcn trade-line (Kalshi↔Poly / Related Place), not Spectrum trade-price.
+  if (requested === "trade-line" || (!requested && resolved?.view === "trade-line")) {
     // Prefer a tall trade-line so Place charts-first rows read as the rich primary view.
     return [{ chartView: "trade-line", title: `${base} chart`, w: 820, h: 460 }];
   }

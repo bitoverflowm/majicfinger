@@ -25,8 +25,9 @@ function lastTradeClock(ms) {
 /**
  * Markets Terminal market-summary card (Live/last trade + MarketStatsCard).
  * Same visual language as holder `MarketStatsPanel` — do not invent a parallel layout.
+ * `headerOnly` keeps title / venue / slug and hides price-volume stats (e.g. until an outcome is picked).
  */
-export function CrossVenueMarketSummaryCard({ market, live = false, className, bare = true }) {
+export function CrossVenueMarketSummaryCard({ market, live = false, className, bare = true, headerOnly = false }) {
   const meta = marketStatsMetaFromSummary(market);
   if (!meta) return null;
   const lastTradeMs = meta.lastTradeSec ? meta.lastTradeSec * 1000 : null;
@@ -38,11 +39,11 @@ export function CrossVenueMarketSummaryCard({ market, live = false, className, b
           on={live && !meta.closed}
           label={meta.closed ? "Market closed" : live ? "Live" : "Snapshot"}
         />
-        {lastTradeMs ? (
+        {!headerOnly && lastTradeMs ? (
           <span className="text-[11px] text-muted-foreground">Last trade {lastTradeClock(lastTradeMs)}</span>
         ) : null}
       </div>
-      <MarketStatsCard meta={meta} bare={bare} />
+      <MarketStatsCard meta={meta} bare={bare} headerOnly={headerOnly} />
     </div>
   );
 }

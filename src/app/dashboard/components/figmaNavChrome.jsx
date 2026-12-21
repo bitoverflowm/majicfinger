@@ -1,30 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import * as SliderPrimitive from "@radix-ui/react-slider";
-import { toast } from "sonner";
-import { ArrowLeft, BarChart3, Check, ChevronDown, ChevronRight, Database, Eye, Loader2, Play, Radio, RotateCcw, RotateCw, Save, SlidersHorizontal, Square, Table2, Type } from "lucide-react";
+import { ArrowLeft, BarChart3, Check, ChevronDown, ChevronRight, Database, GitBranch, Loader2, Play, Radio, RotateCcw, RotateCw, Save, SlidersHorizontal, Square, Table2, Type } from "lucide-react";
 import { ProvenanceMapButton } from "@/components/dashboardComposer/provenanceMap";
-import { PROJECTS_PATH, previewUrlForProject, useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
+import { RelatedMarketsPanel } from "@/components/dashboardComposer/relatedMarketsPanel";
+import { PROJECTS_PATH, useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
 import { captureProjectThumbnail } from "@/lib/projectThumbnail";
-import { retryImport } from "@/lib/retryImport";
-
-const DashboardShareDialog = dynamic(() =>
-  retryImport(() => import("@/components/dashboardComposer/DashboardShareDialog")).then((m) => m.DashboardShareDialog),
-);
-
-function ShareFailed() {
-  useEffect(() => {
-    toast.error("Sharing couldn't open. Reload the page and try again.");
-  }, []);
-  return null;
-}
 
 import { Button } from "@/components/ui/button";
-import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
@@ -459,9 +445,11 @@ function TabPropertiesPanel() {
   );
 }
 
+/** short = always-visible chrome strip label; label = tooltip / aria (full name). */
 const SIDE_PANELS = [
-  { id: "realtime", label: "Realtime", icon: Radio },
-  { id: "tab", label: "Tab properties", icon: SlidersHorizontal },
+  { id: "realtime", short: "Realtime", label: "Realtime", icon: Radio },
+  { id: "relatedMarkets", short: "Related", label: "Related markets", icon: GitBranch },
+  { id: "tab", short: "Tab", label: "Tab properties", icon: SlidersHorizontal },
 ];
 
 function feedToneDotClass(tone) {
@@ -482,8 +470,12 @@ function RightSidePanel({ panel, onPanelChange }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="tablist" aria-label="Side panel" className="flex h-9 shrink-0 items-center gap-0.5 border-b border-black/[0.06] px-2 dark:border-white/10">
-        {SIDE_PANELS.map(({ id, label, icon: Icon }) => {
+      <div
+        role="tablist"
+        aria-label="Side panel"
+        className="grid h-9 shrink-0 grid-cols-3 gap-0.5 border-b border-black/[0.06] px-1.5 dark:border-white/10"
+      >
+        {SIDE_PANELS.map(({ id, short, label, icon: Icon }) => {
           const active = panel === id;
           return (
             <button
@@ -491,22 +483,32 @@ function RightSidePanel({ panel, onPanelChange }) {
               type="button"
               role="tab"
               aria-selected={active}
+              aria-label={label}
+              title={label}
               onClick={() => onPanelChange?.(id)}
               className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors",
+                "inline-flex h-7 min-w-0 items-center justify-center gap-1 self-center rounded-md px-1 text-[11px] font-medium transition-colors",
                 active
                   ? "bg-[#e5f4ff] text-[#0d99ff] dark:bg-[#0d99ff]/20 dark:text-[#8ecaff]"
                   : "text-neutral-600 hover:bg-black/[0.04] hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100",
               )}
             >
-              <Icon className="size-3.5" aria-hidden />
-              {label}
-              {id === "realtime" && liveCount ? <span className="tabular-nums">{liveCount}</span> : null}
+              <Icon className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{short}</span>
+              {id === "realtime" && liveCount ? (
+                <span className="shrink-0 tabular-nums">{liveCount}</span>
+              ) : null}
             </button>
           );
         })}
       </div>
-      {panel === "tab" ? <TabPropertiesPanel /> : <RealtimeSidePanel feeds={feeds} />}
+      {panel === "tab" ? (
+        <TabPropertiesPanel />
+      ) : panel === "relatedMarkets" ? (
+        <RelatedMarketsPanel embedded className="min-h-0 flex-1" />
+      ) : (
+        <RealtimeSidePanel feeds={feeds} />
+      )}
     </div>
   );
 }
@@ -646,41 +648,6 @@ function SaveDashboardButton({ onLocked }) {
       className="inline-flex size-7 items-center justify-center rounded-md text-neutral-700 hover:bg-black/[0.05] disabled:opacity-60 dark:text-neutral-200 dark:hover:bg-white/10"
     >
       {saved ? <Check className="size-4" aria-hidden /> : <Save className="size-4" aria-hidden />}
-    </button>
-    </ChromeTip>
-  );
-}
-
-function PreviewDashboardButton({ onLocked }) {
-  const canvas = useWorkspaceCanvas();
-  const project = useWorkspaceProject();
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-
-  const onClick = async () => {
-    if (onLocked) return onLocked();
-    if (busy) return;
-    setBusy(true);
-    try {
-      await canvas?.saveNow?.();
-      router.push(previewUrlForProject(project?.id));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <ChromeTip label="Preview this dashboard">
-    <button
-      type="button"
-      aria-label="Preview dashboard"
-      disabled={busy}
-      onClick={() => {
-        void onClick();
-      }}
-      className="inline-flex size-7 items-center justify-center rounded-md text-neutral-700 hover:bg-black/[0.05] disabled:opacity-60 dark:text-neutral-200 dark:hover:bg-white/10"
-    >
-      <Eye className="size-4" aria-hidden />
     </button>
     </ChromeTip>
   );
@@ -827,16 +794,8 @@ function RightChromeControls({ onLogout, expanded, onOpenRealtimeFeeds }) {
   const user = useUser();
   const router = useRouter();
   const landingDemo = !!useMyStateV2()?.landingDemo;
-  const [shareOpen, setShareOpen] = useState(false);
-  const [shareMounted, setShareMounted] = useState(false);
-  const [shareTries, setShareTries] = useState(0);
   const [membersOnly, setMembersOnly] = useState("");
   const [saveTipForced, setSaveTipForced] = useState(false);
-  const openShare = () => {
-    setShareMounted(true);
-    setShareTries((count) => count + 1);
-    setShareOpen(true);
-  };
   const lockedAs = (feature) => (landingDemo ? () => setMembersOnly(feature) : undefined);
 
   return (
@@ -885,22 +844,6 @@ function RightChromeControls({ onLogout, expanded, onOpenRealtimeFeeds }) {
         <AnimatedThemeToggler className="inline-flex size-7 items-center justify-center rounded-md text-neutral-700 hover:bg-black/[0.05] dark:text-neutral-200 dark:hover:bg-white/10 [&_svg]:size-4" />
       </ChromeTip>
       <LiveTransportControls />
-      <PreviewDashboardButton onLocked={lockedAs("Dashboard preview")} />
-      <ChromeTip label="Share this dashboard">
-      <button
-        type="button"
-        aria-label="Share this dashboard"
-        onClick={() => (landingDemo ? setMembersOnly("Sharing dashboards") : openShare())}
-        className="ml-1 inline-flex h-7 items-center rounded-md bg-[#0d99ff] px-3 text-[13px] font-medium text-white hover:bg-[#0b87e0]"
-      >
-        Share
-      </button>
-      </ChromeTip>
-      {shareMounted && (
-        <ErrorBoundary name="DashboardShareDialog" resetKey={shareTries} fallback={ShareFailed}>
-          <DashboardShareDialog open={shareOpen} onOpenChange={setShareOpen} />
-        </ErrorBoundary>
-      )}
       <LandingDemoMembersOnlyPortal open={!!membersOnly} feature={membersOnly} onClose={() => setMembersOnly("")} />
     </div>
     </TooltipProvider>

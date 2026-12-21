@@ -29,6 +29,7 @@ import { useMyStateV2 } from "@/context/stateContextV2";
 import { useUser } from "@/lib/hooks";
 import { launchShellProduct } from "@/lib/projectsShellLaunch";
 import { SHELL_PRODUCT_TABS } from "@/components/projects/projectsShellProducts";
+import { useDashboardShareDialog } from "@/components/dashboardComposer/dashboardShareDialogHost";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { openKalshiVsPolymarketFastTrackOnBlankCanvas } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
@@ -75,12 +76,13 @@ const TOOLS = [
   { id: "chart", label: "Add chart", icon: BarChart3, action: "add", comingSoon: true },
   { id: "text", label: "Add text", icon: Type, action: "add", comingSoon: true },
   { id: "function", label: "Function", icon: FunctionSquare, action: "add" },
-  { id: "export", label: "Export", icon: Upload, action: "export" },
+  { id: "export", label: "Export and share", icon: Upload, action: "export" },
 ];
 
 export function WorkspaceDock() {
   const ctx = useMyStateV2();
   const canvas = useWorkspaceCanvas();
+  const dashboardShare = useDashboardShareDialog();
   const connect = useIntegrationConnect();
   const user = useUser();
   const userId = user?.userId || "";
@@ -195,6 +197,8 @@ export function WorkspaceDock() {
                             ctx?.setRightPanelTab?.("equations");
                             ctx?.setRightPanelOpen?.(true);
                           }
+                        } else if (item.action === "export") {
+                          dashboardShare?.openDashboardShare?.();
                         } else canvas?.setTool?.("select");
                       }}
                       className={cn(

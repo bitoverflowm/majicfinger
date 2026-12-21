@@ -121,6 +121,18 @@ const kalshiTrades = describeSheet({ type: "sheet", integrationId: "kalshi-live"
 const polyTrades = describeSheet({ type: "sheet", integrationId: "polymarket", table: "getTradesByMarket" });
 assert.equal(kalshiTrades.datasetType, "trades");
 assert.equal(polyTrades.datasetType, "trades");
+assert.equal(
+  resolveVisualization(
+    {
+      datasetType: "trades",
+      seriesCount: 1,
+      fields: { price: "yes_price_dollars", time: "created_time", size: "count_fp" },
+    },
+    { observations: 4, columnIds: ["yes_price_dollars", "created_time", "count_fp"] },
+  ).view,
+  "trade-line",
+  "single-market trades default to shadcn trade-line",
+);
 assert.equal(describeSheet({ type: "sheet", integrationId: "kalshiHistorical", table: "candlesticks" }).delivery, "historical");
 assert.equal(describeSheet({ type: "sheet", table: "not-a-real-endpoint" }), null);
 

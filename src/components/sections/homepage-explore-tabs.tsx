@@ -6,11 +6,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { WarRoomNavigateRequest } from "@/components/warRoom/WarRoomView";
 import { useWarRoomResearchDemo } from "@/components/warRoom/useWarRoomResearchDemo";
+import { armRelatedConnectSeed } from "@/lib/relatedMarkets/pendingRelatedConnectSeed";
+import { relatedMarketToConnectPick } from "@/lib/relatedMarkets/relatedMarketToConnectPick";
 import { DashboardDemoSectionLazy } from "@/components/sections/dashboard-demo-section-lazy";
+import {
+  KalshiPolymarketCompareDemo,
+  type KalshiCompareSeed,
+} from "@/components/socialSignals/KalshiPolymarketCompareDemo";
+import { SocialSignalsDemo, type SocialRelatedMarket } from "@/components/socialSignals/SocialSignalsDemo";
 import { useLandingExploreScrollHandoff } from "@/hooks/useLandingExploreScrollHandoff";
 import { retryImport } from "@/lib/retryImport";
 import { cn } from "@/lib/utils";
-import { WAR_ROOM_MARKET_PICK_EVENT, WAR_ROOM_NEWS_PICK_EVENT } from "@/lib/warRoom/pickMarket";
+import {
+  WAR_ROOM_MARKET_PICK_EVENT,
+  WAR_ROOM_NEWS_PICK_EVENT,
+} from "@/lib/warRoom/pickMarket";
 
 const TABS = [
   { id: "war-room", label: "War Room" },
@@ -18,9 +28,56 @@ const TABS = [
   { id: "present", label: "The Present" },
   { id: "markets", label: "Markets" },
   { id: "holders", label: "Holders" },
+  { id: "kalshi-polymarket", label: "Kalshi vs Polymarket" },
+  { id: "social-signals", label: "Social Signals" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
+
+/**
+ * After a Social Signals tab switch, animate the page so the demo section top
+ * sits at the top of the screen. The Signals feed is taller than the next demo,
+ * and leaving the old scroll position makes that shorter view look fully scrolled.
+ */
+function scrollDemoTopToScreen() {
+  if (typeof window === "undefined") return;
+  const demo = document.getElementById("demo");
+  if (!demo) return;
+
+  const headerOffset = () => {
+    const header = document.querySelector("header");
+    if (!(header instanceof HTMLElement)) return 0;
+    const style = window.getComputedStyle(header);
+    if (style.position !== "sticky" && style.position !== "fixed") return 0;
+    return Math.round(header.getBoundingClientRect().height);
+  };
+  const targetTop = () =>
+    Math.max(0, Math.round(window.scrollY + demo.getBoundingClientRect().top - headerOffset()));
+  let cancelled = false;
+  const cancel = () => {
+    cancelled = true;
+  };
+  window.addEventListener("wheel", cancel, { passive: true, once: true });
+  window.addEventListener("touchstart", cancel, { passive: true, once: true });
+
+  const align = () => {
+    if (cancelled) return;
+    const top = targetTop();
+    const demoTop = demo.getBoundingClientRect().top;
+    if (Math.abs(demoTop - headerOffset()) <= 1 && Math.abs(window.scrollY - top) <= 1) return;
+    window.scrollTo({ top, behavior: "smooth" });
+  };
+
+  align();
+  window.requestAnimationFrame(() => window.requestAnimationFrame(align));
+  const settle = window.setTimeout(align, 450);
+  window.setTimeout(() => {
+    window.clearTimeout(settle);
+    align();
+    window.removeEventListener("wheel", cancel);
+    window.removeEventListener("touchstart", cancel);
+  }, 1400);
+}
 
 /** Floor for every explore stage (War Room stays fixed at this size). */
 const DEMO_STAGE_FLOOR =
@@ -81,8 +138,17 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
   const [market, setMarket] = useState("");
   const [pickNonce, setPickNonce] = useState(0);
   const [mountWarRoom, setMountWarRoom] = useState(false);
+  const [compareSeed, setCompareSeed] = useState<KalshiCompareSeed | null>(null);
+  const [presentExploreKey, setPresentExploreKey] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
+  const previousTabRef = useRef<TabId>(tab);
   useLandingExploreScrollHandoff(stageRef);
+
+  useEffect(() => {
+    const previous = previousTabRef.current;
+    previousTabRef.current = tab;
+    if (previous === "social-signals" && tab !== "social-signals") scrollDemoTopToScreen();
+  }, [tab]);
   const {
     marketSubject,
     holdersSubject,
@@ -164,6 +230,38 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
     setMarket(id || "");
   }, []);
 
+  const onOpenRelatedMarket = useCallback(
+    (market: SocialRelatedMarket) => {
+      if (market.venue === "polymarket" && market.conditionId) {
+        const next = applyResearchNavigate({
+          type: "markets",
+          marketId: `polymarket:${market.conditionId}`,
+          title: market.question,
+          slug: market.slug,
+          venue: "polymarket",
+          conditionId: market.conditionId,
+        });
+        if (next) setTab(next);
+        return;
+      }
+      const ticker = String(market.ticker || "").trim();
+      if (market.venue === "kalshi" && ticker) {
+        void relatedMarketToConnectPick(market).then((seed) => {
+          if (!seed?.pick) return;
+          armRelatedConnectSeed({
+            integrationId: seed.integrationId,
+            pick: seed.pick,
+            relatedFlow: false,
+            placeDashboard: true,
+          });
+          setPresentExploreKey((n) => n + 1);
+          setTab("present");
+        });
+      }
+    },
+    [applyResearchNavigate],
+  );
+
   const onSelectExploreTab = useCallback(
     (id: TabId) => {
       if (id === "war-room") setMountWarRoom(true);
@@ -177,15 +275,69 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
         setTab("holders");
         return;
       }
+      if (id === "kalshi-polymarket") setCompareSeed(null);
       setTab(id);
     },
     [holdersSubject, marketSubject, openHoldersTab, openMarketsTab],
   );
 
+  const onResearchHolder = useCallback(
+    (market: SocialRelatedMarket) => {
+      if (market.venue !== "polymarket" || !market.conditionId) return;
+      const next = applyResearchNavigate({
+        type: "holders",
+        marketId: `polymarket:${market.conditionId}`,
+        title: market.question,
+        slug: market.slug,
+        venue: "polymarket",
+        conditionId: market.conditionId,
+      });
+      if (next) setTab(next);
+    },
+    [applyResearchNavigate],
+  );
+
+  const onCompareKalshi = useCallback((market: SocialRelatedMarket) => {
+    if (market.venue === "polymarket") {
+      const conditionId = String(market.conditionId || "").trim();
+      if (!conditionId) return;
+      setCompareSeed({
+        venue: "polymarket",
+        conditionId,
+        slug: market.slug || undefined,
+        ticker: market.slug || conditionId,
+        title: market.question,
+        eventTitle: market.eventTitle,
+        lastPriceDollars: market.yesPrice ?? null,
+        volume24h: market.volume ?? null,
+        closeTime: market.closeAt || null,
+        imageUrl: market.imageUrl || undefined,
+      });
+      setTab("kalshi-polymarket");
+      return;
+    }
+    const ticker = String(market.ticker || "").trim();
+    if (market.venue !== "kalshi" || !ticker) return;
+    setCompareSeed({
+      venue: "kalshi",
+      ticker,
+      title: market.question,
+      eventTitle: market.eventTitle,
+      seriesTicker: market.seriesTicker || undefined,
+      lastPriceDollars: market.yesPrice ?? null,
+      volume24h: market.volume ?? null,
+      closeTime: market.closeAt || null,
+      imageUrl: market.imageUrl || undefined,
+    });
+    setTab("kalshi-polymarket");
+  }, []);
+
   const showPast = tab === "past";
   const showPresent = tab === "present";
   const showMarkets = tab === "markets" && marketsStart;
   const showHolders = tab === "holders" && holdersStart;
+  const showSocialSignals = tab === "social-signals";
+  const showCompare = tab === "kalshi-polymarket";
   const holdersKey =
     holdersSubject?.kind === "market"
       ? holdersSubject.conditionId
@@ -195,24 +347,29 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
 
   return (
     <section id="demo" className="w-full pb-16">
-      <div className="mx-auto w-full max-w-[min(100%,72rem)] px-4 sm:px-6 lg:px-10">
+      <div className="relative left-1/2 w-screen max-w-[100vw] -translate-x-1/2 bg-background px-3 pt-7 pb-1.5 sm:px-4 sm:pt-8 sm:pb-2">
         {/*
           Mobile: swipeable explore pills only (hero already has See plans).
-          Desktop (lg+): pills wrap with Get full access on the right.
+          Desktop (lg+): every tab stays on one line, and Get full access sits at the right margin.
         */}
         <div
           role="tablist"
           aria-label="Explore Lychee"
           className={cn(
-            "flex min-w-0 items-center gap-2",
+            "flex w-full min-w-0 items-center gap-2",
             "flex-nowrap overflow-x-auto overscroll-x-contain pb-0.5",
             "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-            "lg:flex-wrap lg:overflow-visible lg:pb-0",
+            "lg:overflow-visible lg:pb-0",
           )}
         >
           {TABS.map((item) => {
             const selected = tab === item.id;
-            const showAlpha = selected && item.id === "war-room";
+            const badge =
+              item.id === "war-room"
+                ? "Alpha"
+                : item.id === "kalshi-polymarket" || item.id === "social-signals"
+                  ? "New"
+                  : null;
             return (
               <button
                 key={item.id}
@@ -222,19 +379,24 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
                 aria-controls="demo"
                 onClick={() => onSelectExploreTab(item.id)}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition",
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-medium transition",
                   selected
                     ? "bg-foreground text-background"
                     : "bg-muted text-muted-foreground hover:text-foreground",
                 )}
               >
                 {item.label}
-                {showAlpha ? (
+                {badge ? (
                   <span
-                    className="inline-flex h-[18px] items-center rounded-full border border-background/30 px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em] text-background/85"
-                    aria-label="Alpha"
+                    className={cn(
+                      "inline-flex h-[18px] items-center rounded-full border px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em]",
+                      selected
+                        ? "border-background/30 text-background/85"
+                        : "border-foreground/25 text-foreground/70",
+                    )}
+                    aria-label={badge}
                   >
-                    Alpha
+                    {badge}
                   </span>
                 ) : null}
               </button>
@@ -242,7 +404,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
           })}
           <Link
             href="/#pricing"
-            className="ml-auto hidden shrink-0 items-center rounded-full bg-foreground px-4 py-1.5 text-sm font-medium text-background transition hover:bg-foreground/90 lg:inline-flex"
+            className="ml-auto hidden shrink-0 items-center rounded-full bg-foreground px-4 py-2.5 text-sm font-medium text-background transition hover:bg-foreground/90 lg:inline-flex"
           >
             Get full access
           </Link>
@@ -285,7 +447,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
         {showPresent ? (
           <div className={TERMINAL_DEMO_STAGE_CLASS} data-landing-explore="">
             <DashboardDemoSectionLazy
-              key="terminal-demo-present"
+              key={`terminal-demo-present-${presentExploreKey}`}
               force
               bare
               sectionId="explore-demo"
@@ -321,6 +483,23 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
               landingDemoSurface="holders"
               workspaceStartTabs={holdersStart.workspaceStartTabs}
               activeWorkspaceStartTabId={holdersStart.activeWorkspaceStartTabId}
+            />
+          </div>
+        ) : null}
+
+        {showCompare ? (
+          <div className={TERMINAL_DEMO_STAGE_CLASS} data-landing-explore="">
+            <KalshiPolymarketCompareDemo seed={compareSeed} />
+          </div>
+        ) : null}
+
+        {showSocialSignals ? (
+          <div className={TERMINAL_DEMO_STAGE_CLASS} data-landing-explore="">
+            <SocialSignalsDemo
+              className="min-h-[max(32rem,min(88svh,58rem))]"
+              onOpenRelatedMarket={onOpenRelatedMarket}
+              onResearchHolder={onResearchHolder}
+              onCompareKalshi={onCompareKalshi}
             />
           </div>
         ) : null}

@@ -58,7 +58,7 @@ export function compareResolutionRulesHeuristic(left, right) {
     return {
       similarities,
       differences,
-      note: "Our engine can make mistakes — confirm settlement on each venue before trading.",
+      note: "Jarvis can make mistakes. Always check resolution rules before trading",
       source: "heuristic",
     };
   }
@@ -97,7 +97,7 @@ export function compareResolutionRulesHeuristic(left, right) {
   return {
     similarities,
     differences,
-    note: "Heuristic skim only — our engine can make mistakes. Confirm resolution rules on each venue.",
+    note: "Jarvis can make mistakes. Always check resolution rules before trading",
     source: "heuristic",
   };
 }

@@ -29,6 +29,8 @@ export const SHELL_PRODUCTS = [
 
 const BROWSE_MODE_KEY = "lychee:holderTerminal:browseMode";
 const COMPARE_BOOT_KEY = "lychee:shellStartKalshiVsPolymarket";
+/** Remount-safe boot for Historical / Present curated Connect (survives Strict Mode + ProjectMount). */
+const CURATED_CONNECT_BOOT_KEY = "lychee:shellCuratedConnectBoot";
 
 export function preferHolderBrowseMode(mode) {
   if (mode !== "markets" && mode !== "holders") return;
@@ -57,6 +59,41 @@ export function consumeShellKalshiCompareBoot() {
   } catch {
     return false;
   }
+}
+
+/**
+ * Arm Historical / Present Connect open across remounts.
+ * Keep until Connect closes — do not consume on first effect tick (Strict Mode).
+ * @param {"historical" | "present"} surface
+ */
+export function markShellCuratedConnectBoot(surface) {
+  if (surface !== "historical" && surface !== "present") return;
+  try {
+    window.sessionStorage.setItem(CURATED_CONNECT_BOOT_KEY, surface);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** @returns {"historical" | "present" | null} */
+export function peekShellCuratedConnectBoot() {
+  try {
+    const value = String(window.sessionStorage.getItem(CURATED_CONNECT_BOOT_KEY) || "").trim();
+    return value === "historical" || value === "present" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Clear curated Connect boot after the dialog has been dismissed. */
+export function consumeShellCuratedConnectBoot() {
+  const value = peekShellCuratedConnectBoot();
+  try {
+    window.sessionStorage.removeItem(CURATED_CONNECT_BOOT_KEY);
+  } catch {
+    /* storage blocked */
+  }
+  return value;
 }
 
 function withSurface(url, surface) {
@@ -103,6 +140,8 @@ export async function launchShellProduct({ id, userId }) {
     const created = await createWorkspaceProject({ name, kind: "dashboard" });
     if (!created.ok) return { ok: false, status: created.status, message: created.message };
     rememberWorkspaceProject(userId, { id: created.data.id, scope: created.data.localScope });
+    // Durable across Strict Mode / ProjectMount remounts (URL surface alone is one-shot fragile).
+    markShellCuratedConnectBoot(id);
     return {
       ok: true,
       href: withSurface(dashboardUrlForProject(created.data.id), SHELL_SURFACES[id]),

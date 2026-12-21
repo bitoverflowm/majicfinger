@@ -53,10 +53,13 @@ import { clearGuestDemoDashboardStorage, scopedLocalOwner, workspaceProjectScope
 import { useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
 import { DashboardSheetGrid } from "@/components/dashboardComposer/dashboardSheetGrid";
 import { ActivityRichTableView } from "@/components/dashboardComposer/activityRichTableView";
+import { AlertsRichTableView } from "@/components/dashboardComposer/alertsRichTableView";
 import { CatalogRichTableView } from "@/components/dashboardComposer/catalogRichTableView";
 import { VisualTableView } from "@/components/dashboardComposer/visualTableView";
 import { CrossVenueMarketSummarySheetBody } from "@/components/dashboardComposer/crossVenueMarketSummaryCard";
 import { Switch } from "@/components/ui/switch";
+import { RealtimePlaceDialog } from "@/components/dashboardComposer/RealtimePlaceDialog";
+import { buildRealtimePlaceFeeds } from "@/components/dashboardComposer/realtimePlaceFeeds";
 import { defaultOrderBookCharts, isOrderBookSheet } from "@/components/dashboardComposer/orderBookLadder";
 import { columnKey, describeSheet } from "@/lib/visualizations/datasetDescriptor";
 import { chartSpecsForSheet, isMarketCardSheet, presentationForRunSheet } from "@/lib/visualizations/sheetCharts";
@@ -77,6 +80,7 @@ import {
   snapMove,
   snapResizeEdges,
   subscribeLayoutGuide,
+  heightForRows,
   widthForSpan,
   spanOf,
 } from "@/components/dashboardComposer/clipLayout";
@@ -121,6 +125,9 @@ import {
   tuckCalculationSheetsBelow,
 } from "@/lib/workspaceTabDuplicate";
 import {
+  SAVE_REQUEST_MAX_BYTES,
+  capSaveRequestBody,
+  commitSheetRecords,
   estimateBlocksBytes,
   forgetOwnerSheetRecords,
   forgetSheetRecords,
@@ -128,9 +135,15 @@ import {
   restoreSheetRecords,
   savedBlocksByPage,
   savedTables,
+  utf8JsonBytes,
 } from "@/components/dashboardComposer/sheetRecordCache";
 import { useSheetRealtime } from "@/components/dashboardComposer/sheetRealtimeSession";
 import { realtimeSessionKey, realtimeSheetForBlock, realtimeTargetForBlock, sheetAssetIds } from "@/lib/realtime/sheetRealtime";
+import {
+  hydrateLiveTradeDatasetFromSaved,
+  liveTradeDatasetStore,
+} from "@/lib/realtime/liveTradeDatasetStore";
+import { resolveLiveSheetRecords } from "@/lib/realtime/liveSheetPersist";
 import { peekKalshiVsPolymarketDuplicateRerun } from "@/lib/kalshiVsPolymarketDuplicateRerun";
 import { isPriceStreamSheet } from "@/lib/priceStreams";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -156,8 +169,17 @@ import {
 import {
   SheetTradeAlertsToggle,
   isSheetTradeAlertSource,
+  isTradeAlertsSheet,
   useSheetTradeAlerts,
 } from "@/components/dashboardComposer/sheetTradeAlerts";
+import {
+  TRADE_ALERTS_COL_SPAN,
+  TRADE_ALERTS_ROW_SPAN,
+  createTradeAlertsSheetFields,
+  findTradeAlertsSheet,
+  mergeTradeAlertRecords,
+  tradeToAlertRecord,
+} from "@/components/dashboardComposer/sheetTradeAlertsLogic";
 import { cn } from "@/lib/utils";
 
 // Charts pull in recharts, liveline and the spectrum chart engine; an empty canvas doesn't need them.
@@ -373,7 +395,8 @@ function metaFromLive(live) {
 
 /** The whole dashboard, for a first create and the local backup. Tabs still loading keep their last local copy. */
 function draftFromLive(live) {
-  const saved = savedBlocksByPage(settledBlocksByPage(live.blocksByPage));
+  const settled = settledBlocksByPage(live.blocksByPage);
+  const saved = savedBlocksByPage(settled);
   const blocks = blocksForDocument(saved.blocksByPage);
   if (live.pendingTabs?.length) {
     const previous = readLocalDashboard(live.store);
@@ -381,7 +404,12 @@ function draftFromLive(live) {
       if (previous?.blocks?.[tabId]) blocks[tabId] = previous.blocks[tabId];
     }
   }
-  return { ...metaFromLive(live), blocks, tables: savedTables(live.tables, live.blocksByPage), charts: [] };
+  const draft = { ...metaFromLive(live), blocks, tables: savedTables(live.tables, live.blocksByPage), charts: [] };
+  // Complete serialized create body must stay under SAVE_REQUEST_MAX_BYTES.
+  return capSaveRequestBody(draft, {
+    maxBytes: SAVE_REQUEST_MAX_BYTES,
+    originalBlocks: blocksForDocument(settled),
+  }).body;
 }
 
 /** Server blocks for freshly loaded tabs. Blocks added to a tab while it was loading stay on it. */
@@ -517,6 +545,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const removedTabsRef = useRef(new Set());
   const savingRef = useRef(null);
   const resaveRef = useRef(false);
+  /** Fingerprint of a Save body that already 413'd / was refused as too large — never retry it. */
+  const saveRejectSigRef = useRef("");
   const [saveNonce, setSaveNonce] = useState(0);
   const pendingSelectRef = useRef("");
   const pendingRevealRef = useRef("");
@@ -525,24 +555,71 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   ctxRef.current = ctx;
   const blocksByPageRef = useRef(blocksByPage);
   blocksByPageRef.current = blocksByPage;
-  const commitLiveCells = useCallback((targetPageId, sheetId, cells, records) => {
-    if (!targetPageId || !sheetId || !cells) return;
+  const commitLiveCells = useCallback((targetPageId, sheetId, cells, records, meta = {}) => {
+    if (!targetPageId || !sheetId) return;
     const kept = Array.isArray(records) ? records : null;
-    const rowCount = kept ? Math.max(kept.length, filledRowCount(cells)) : filledRowCount(cells);
+    const datasetId = String(meta?.datasetId || "").trim();
+    // Shared dataset path may commit without a full cells map — store owns the live tape.
+    if (!cells && !kept && !datasetId) return;
+    const rowCount = kept
+      ? Math.max(kept.length, cells ? filledRowCount(cells) : 0)
+      : datasetId
+        ? Math.max(Number(liveTradeDatasetStore.selectCount(datasetId) || 0), cells ? filledRowCount(cells) : 0)
+        : filledRowCount(cells || {});
+    // Live ticks must not clobber saved history with a 50-row preview. Stop/hydrate
+    // pass persistHistory and write a fresh store snapshot (browser cache retains full;
+    // server caps stay in savedBlocksByPage).
+    const persistHistory = Boolean(meta?.persistHistory);
     setBlocksByPage((prev) => {
       const list = prev[targetPageId] || [];
       const current = list.find((block) => block.id === sheetId);
-      if (!current || current.type !== "sheet") return prev;
+      // Chart-only dashboards may receive Stop history onto the chart block.
+      if (!current || (current.type !== "sheet" && !(current.type === "chart" && persistHistory))) return prev;
+      const resolved = resolveLiveSheetRecords({
+        existingRecords: current.records,
+        incomingRecords: kept,
+        datasetId,
+        persistHistory,
+      });
+      const nextRecords =
+        resolved.records !== undefined
+          ? resolved.records
+          : !datasetId && kept
+            ? kept
+            : undefined;
       return {
         ...prev,
-        [targetPageId]: list.map((block) => (block.id === sheetId ? { ...block, cells, rowCount, ...(kept ? { records: kept } : {}) } : block)),
+        [targetPageId]: list.map((block) =>
+          block.id === sheetId
+            ? {
+                ...block,
+                ...(current.type === "sheet"
+                  ? {
+                      ...(cells ? { cells } : datasetId ? { cells: {} } : {}),
+                      rowCount,
+                    }
+                  : {
+                      rowCount,
+                      table: block.table || "trades",
+                      integrationId: block.integrationId || "kalshiLive",
+                    }),
+                ...(nextRecords !== undefined ? { records: nextRecords } : {}),
+                ...(datasetId ? { datasetId } : {}),
+              }
+            : block,
+        ),
       };
     });
   }, []);
-  const { realtimeById, startSheetRealtime, stopSheetRealtime, stopPageRealtime } = useSheetRealtime(blocksByPage, pageId, commitLiveCells);
+  const ownerScope = user?.userId || signedInRef.current || "local";
+  const { realtimeById, startSheetRealtime, stopSheetRealtime, stopPageRealtime } = useSheetRealtime(blocksByPage, pageId, commitLiveCells, {
+    ownerScope,
+  });
   const [realtimeModeByPage, setRealtimeModeByPage] = useState({});
   const realtimeModeRef = useRef(realtimeModeByPage);
   realtimeModeRef.current = realtimeModeByPage;
+  /** Post-Place dialog: which newly placed feeds should go live vs stay static. */
+  const [realtimePlacePrompt, setRealtimePlacePrompt] = useState(null);
   const [leavePrompt, setLeavePrompt] = useState(null);
   const leavePromptRef = useRef(null);
   leavePromptRef.current = leavePrompt;
@@ -808,34 +885,100 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     }
     const finish = (result) => {
       savingRef.current = null;
-      if (!result.ok) window.setTimeout(() => setSaveNonce((n) => n + 1), 5000);
-      else if (resaveRef.current) {
+      // Never auto-retry a 413 / too-large body — that re-stringifies the same multi-MB
+      // payload on a timer and freezes Chrome. Wait for the document to change instead.
+      if (!result.ok && !(result.tooLarge || result.status === 413 || result.reason === "payload_too_large")) {
+        window.setTimeout(() => setSaveNonce((n) => n + 1), 5000);
+      } else if (result.ok && resaveRef.current) {
         resaveRef.current = false;
         setSaveNonce((n) => n + 1);
       }
       return result;
     };
+    const cacheFail = (err) => ({
+      ok: false,
+      cacheOk: false,
+      partial: Boolean(err?.partial),
+      failed: Number(err?.failed) || 0,
+      committed: Number(err?.committed) || 0,
+      reason: err?.partial ? "cache_partial" : "cache_failed",
+    });
+    const rejectTooLarge = (bytes, sig) => {
+      if (sig) saveRejectSigRef.current = sig;
+      return {
+        ok: false,
+        cacheOk: true,
+        tooLarge: true,
+        status: 413,
+        bytes,
+        reason: "payload_too_large",
+        unsaved: true,
+      };
+    };
     if (!docIdRef.current) {
-      const run = createWorkspaceDashboard(draftFromLive(live), { project: projectIdRef.current })
+      const seeded = settledBlocksByPage(live.blocksByPage);
+      const seededSaved = savedBlocksByPage(seeded);
+      const createBlocks = blocksForDocument(seededSaved.blocksByPage);
+      if (live.pendingTabs?.length) {
+        const previous = readLocalDashboard(live.store);
+        for (const tabId of live.pendingTabs) {
+          if (previous?.blocks?.[tabId]) createBlocks[tabId] = previous.blocks[tabId];
+        }
+      }
+      const rawDraft = {
+        ...metaFromLive(live),
+        blocks: createBlocks,
+        tables: savedTables(live.tables, live.blocksByPage),
+        charts: [],
+      };
+      const draftCap = capSaveRequestBody(rawDraft, {
+        maxBytes: SAVE_REQUEST_MAX_BYTES,
+        originalBlocks: blocksForDocument(seeded),
+      });
+      const createTrimmed = seededSaved.trimmed.concat(
+        (draftCap.trimmed || []).map(({ pageId, block }) => ({
+          pageId: String(pageId || "").startsWith("welcome:") ? pageId : pageIdForTab(pageId),
+          block,
+        })),
+      );
+      const createBytes = Number(draftCap.bytes) || utf8JsonBytes(draftCap.body);
+      const createSig = `${createBytes}:${Object.keys(draftCap.body?.blocks || {}).join(",")}`;
+      const run = commitSheetRecords(live.owner, createTrimmed)
+        .then(() => {
+          // Full tape is in IndexedDB; do not POST a body that is still ≥ 4MB.
+          if (draftCap.tooLarge || createBytes >= SAVE_REQUEST_MAX_BYTES) {
+            return rejectTooLarge(createBytes, createSig);
+          }
+          if (saveRejectSigRef.current && saveRejectSigRef.current === createSig) {
+            return rejectTooLarge(createBytes, createSig);
+          }
+          return createWorkspaceDashboard(draftCap.body, { project: projectIdRef.current });
+        })
         .then((created) => {
-          if (!created.ok || !created.data?._id) return { ok: false };
+          if (created?.reason === "payload_too_large") return created;
+          if (created?.tooLarge || created?.status === 413) {
+            return rejectTooLarge(created.bytes || createBytes, createSig);
+          }
+          if (!created.ok || !created.data?._id) {
+            return { ok: false, cacheOk: true, status: created.status, tooLarge: Boolean(created.tooLarge) };
+          }
           docIdRef.current = String(created.data._id);
           projectIdRef.current = docIdRef.current;
           projectRef.current?.adopt?.(created.data);
           saveBaseRef.current = createSaveBaseline();
+          saveRejectSigRef.current = "";
           resaveRef.current = true;
-          return { ok: true };
+          return { ok: true, cacheOk: true, bytes: created.bytes || createBytes };
         })
-        .catch(() => ({ ok: false }))
+        .catch((err) => (err?.cacheOk === false || err?.code === "IDB_FORCE_FAIL" || /IndexedDB/i.test(String(err?.message || "")) ? cacheFail(err) : { ok: false }))
         .then(finish);
       savingRef.current = run;
       return run;
     }
     const settled = settledBlocksByPage(live.blocksByPage);
     const saved = savedBlocksByPage(settled);
-    rememberSheetRecords(live.owner, saved.trimmed);
     const base = saveBaseRef.current;
-    const result = buildSavePatch(base, {
+    const built = buildSavePatch(base, {
       meta: metaFromLive(live),
       tabIds: live.tabs.map((tab) => tab.id),
       blocksByPage: settled,
@@ -845,31 +988,83 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       pendingTabs: live.pendingTabs,
       removedTabs: removedTabsRef.current,
     });
-    if (!result.patch) {
-      for (const id of result.removedTabs) removedTabsRef.current.delete(id);
-      return Promise.resolve({ ok: true });
-    }
-    const small = keepalive && JSON.stringify(result.patch).length < 60000;
-    const run = patchWorkspaceDashboard(docIdRef.current, result.patch, { keepalive: small })
-      .then((response) => {
-        if (!response.ok) return { ok: false };
-        if (saveBaseRef.current === base) result.commit();
-        for (const id of result.removedTabs) removedTabsRef.current.delete(id);
-        const dropped = new Set(response.data?.removed_tables || []);
-        if (dropped.size) {
-          for (const id of dropped) {
-            base.tables.delete(id);
-            base.tableSigs.delete(id);
+    /** @type {{ pageId: string, block: object }[]} */
+    let patchTrimmed = saved.trimmed;
+    let result = built;
+    /** @type {{ tooLarge?: boolean, bytes?: number } | null} */
+    let patchCapMeta = null;
+    if (built.patch) {
+      const patchCap = capSaveRequestBody(built.patch, {
+        maxBytes: SAVE_REQUEST_MAX_BYTES,
+        originalBlocks: blocksForDocument(settled),
+      });
+      const finalPatch = patchCap.body;
+      patchCapMeta = { tooLarge: Boolean(patchCap.tooLarge), bytes: Number(patchCap.bytes) || utf8JsonBytes(finalPatch) };
+      const priorCommit = built.commit;
+      result = {
+        patch: finalPatch,
+        removedTabs: built.removedTabs,
+        commit: () => {
+          priorCommit();
+          // Baseline signatures must match the capped payload we actually sent.
+          if (finalPatch?.blocks && typeof finalPatch.blocks === "object") {
+            for (const [tabId, list] of Object.entries(finalPatch.blocks)) {
+              base.sigs.set(tabId, JSON.stringify(list));
+            }
           }
-          setTables((prev) => prev.filter((table) => !dropped.has(table.id)));
+        },
+      };
+      patchTrimmed = saved.trimmed.concat(
+        (patchCap.trimmed || []).map(({ pageId, block }) => ({
+          pageId: String(pageId || "").startsWith("welcome:") ? pageId : pageIdForTab(pageId),
+          block,
+        })),
+      );
+    }
+    // Browser cache must finish before Save reports success (chart-only + sheet).
+    const run = commitSheetRecords(live.owner, patchTrimmed)
+      .then(() => {
+        if (!result.patch) {
+          for (const id of result.removedTabs) removedTabsRef.current.delete(id);
+          return { ok: true, cacheOk: true };
         }
-        if (Date.now() - backupAtRef.current > 30000) {
-          backupAtRef.current = Date.now();
-          whenIdle(() => writeLocalDashboard(live.store, draftFromLive(liveRef.current)), 5000);
+        const patchBytes = Number(patchCapMeta?.bytes) || utf8JsonBytes(result.patch);
+        const patchSig = `${patchBytes}:${Object.keys(result.patch?.blocks || {}).sort().join(",")}:${result.patch?.meta?.active_tab_id || ""}`;
+        // Keep last good server snapshot: do not PATCH, do not commit() baseline.
+        if (patchCapMeta?.tooLarge || patchBytes >= SAVE_REQUEST_MAX_BYTES) {
+          return rejectTooLarge(patchBytes, patchSig);
         }
-        return { ok: true };
+        if (saveRejectSigRef.current && saveRejectSigRef.current === patchSig) {
+          return rejectTooLarge(patchBytes, patchSig);
+        }
+        const small = keepalive && patchBytes < 60000;
+        return patchWorkspaceDashboard(docIdRef.current, result.patch, { keepalive: small }).then((response) => {
+          if (response?.tooLarge || response?.status === 413) {
+            // Do not mark saved; do not advance baseline; remember this body so we never resend it.
+            return rejectTooLarge(response.bytes || patchBytes, patchSig);
+          }
+          if (!response.ok) {
+            return { ok: false, cacheOk: true, status: response.status, tooLarge: Boolean(response.tooLarge) };
+          }
+          if (saveBaseRef.current === base) result.commit();
+          saveRejectSigRef.current = "";
+          for (const id of result.removedTabs) removedTabsRef.current.delete(id);
+          const dropped = new Set(response.data?.removed_tables || []);
+          if (dropped.size) {
+            for (const id of dropped) {
+              base.tables.delete(id);
+              base.tableSigs.delete(id);
+            }
+            setTables((prev) => prev.filter((table) => !dropped.has(table.id)));
+          }
+          if (Date.now() - backupAtRef.current > 30000) {
+            backupAtRef.current = Date.now();
+            whenIdle(() => writeLocalDashboard(live.store, draftFromLive(liveRef.current)), 5000);
+          }
+          return { ok: true, cacheOk: true, bytes: response.bytes || patchBytes };
+        });
       })
-      .catch(() => ({ ok: false }))
+      .catch((err) => cacheFail(err))
       .then(finish);
     savingRef.current = run;
     return run;
@@ -877,6 +1072,16 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
 
   useEffect(() => {
     if (readOnly || !ready || !owner || owner === "local") return undefined;
+    // Disposable / harness only: `?disableAutosave=1` or `window.__lycheeDisableAutosave`
+    // isolates Place/Live long tasks from Save (never set in production UX).
+    try {
+      if (typeof window !== "undefined") {
+        if (window.__lycheeDisableAutosave) return undefined;
+        if (new URLSearchParams(window.location.search).get("disableAutosave") === "1") return undefined;
+      }
+    } catch {
+      // Ignore URL parse failures; keep normal autosave.
+    }
     const timer = window.setTimeout(() => {
       void flushSave();
     }, 700);
@@ -926,25 +1131,42 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
 
   // Full rows come back only for the tab on screen; a tab loaded in the background keeps its saved rows until opened.
   const restoredRef = useRef(new Set());
+  const hydratedDatasetRef = useRef(new Set());
   useEffect(() => {
     if (!ready || !owner) return;
     const page = pageId;
     const list = blocksByPage[page];
     for (const block of Array.isArray(list) ? list : []) {
-      if (block?.type !== "sheet" || !Array.isArray(block.records)) continue;
-      if (!(Number(block.rowCount) > block.records.length)) continue;
+      // Reload: register saved datasetId into the fresh in-memory store before chart bind.
+      const datasetId = String(block?.datasetId || "").trim();
+      if (datasetId && (block?.type === "sheet" || block?.type === "chart")) {
+        const rowN = Array.isArray(block.records) ? block.records.length : 0;
+        const mark = `${datasetId}:${rowN}`;
+        if (!hydratedDatasetRef.current.has(mark)) {
+          hydratedDatasetRef.current.add(mark);
+          hydrateLiveTradeDatasetFromSaved(liveTradeDatasetStore, datasetId, block);
+        }
+      }
+      // Sheets and chart-only history blocks restore from IndexedDB when save was capped.
+      // Charts may arrive with rowCount but no records (legacy docs) — still try IDB.
+      if (block?.type !== "sheet" && block?.type !== "chart") continue;
+      const savedLen = Array.isArray(block.records) ? block.records.length : 0;
+      if (!(Number(block.rowCount) > savedLen)) continue;
       const mark = `${page}:${block.id}:${block.pulledAt || 0}`;
       if (restoredRef.current.has(mark)) continue;
       restoredRef.current.add(mark);
       void restoreSheetRecords(owner, page, block).then((records) => {
         if (!records) return;
+        const ds = String(block.datasetId || "").trim();
+        if (ds) hydrateLiveTradeDatasetFromSaved(liveTradeDatasetStore, ds, { ...block, records });
         startTransition(() => setBlocksByPage((prev) => {
           const current = prev[page];
           if (!Array.isArray(current)) return prev;
           let hit = false;
           const next = current.map((item) => {
             if (item.id !== block.id || (item.pulledAt || 0) !== (block.pulledAt || 0)) return item;
-            if (!Array.isArray(item.records) || item.records.length >= records.length) return item;
+            const curLen = Array.isArray(item.records) ? item.records.length : 0;
+            if (curLen >= records.length) return item;
             hit = true;
             return { ...item, records };
           });
@@ -953,6 +1175,36 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       });
     }
   }, [blocksByPage, owner, pageId, ready]);
+
+  // Dev-only e2e harness (?pr1aReloadTest=1). Dynamic import keeps it out of production builds.
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production") return undefined;
+    if (typeof window === "undefined" || readOnly || !ready) return undefined;
+    let cancelled = false;
+    let cleanup = () => {};
+    void import("@/components/dashboardComposer/pr1aDashboardTestHarness").then((mod) => {
+      if (cancelled) return;
+      cleanup =
+        mod.installPr1aDashboardTest({
+          pageId,
+          owner,
+          store,
+          storageKey,
+          dashboardName,
+          blocksByPageRef,
+          setBlocksByPage,
+          setSaveNonce,
+          startSheetRealtime,
+          stopSheetRealtime,
+          readLocalDashboard,
+          writeLocalDashboard,
+        }) || (() => {});
+    });
+    return () => {
+      cancelled = true;
+      cleanup();
+    };
+  }, [dashboardName, owner, pageId, readOnly, ready, startSheetRealtime, stopSheetRealtime, storageKey, store]);
 
   useEffect(() => {
     if (!ready) return;
@@ -1075,7 +1327,13 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         const existing = prev[targetId] || [];
         const layoutKept = existing.filter((block) => !sheetLooksLikeFunctionOrCalculation(block));
         const originY = layoutKept.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), 88);
-        const placed = assignUniqueIds(layoutRunSheets(incoming, { originY: layoutKept.length ? originY : 88 }), layoutKept);
+        const placed = assignUniqueIds(
+          layoutRunSheets(incoming, {
+            originY: layoutKept.length ? originY : 88,
+            ownerScope: user?.userId || signedInRef.current || "local",
+          }),
+          layoutKept,
+        );
         placedSheetIdRef.current = placed[0]?.id || "";
         return { ...prev, [targetId]: tuckCalculationSheetsBelow([...layoutKept, ...placed]) };
       });
@@ -1136,6 +1394,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       const layout = options.layout && typeof options.layout === "object" ? options.layout : {};
       const placed = layoutRunSheets(incoming, {
         originY: layoutKept.length ? originY : 88,
+        ownerScope: user?.userId || signedInRef.current || "local",
         ...(Number.isFinite(layout.halfW) ? { halfW: layout.halfW } : {}),
         ...(Number.isFinite(layout.halfH) ? { halfH: layout.halfH } : {}),
         ...(Number.isFinite(layout.fullH) ? { fullH: layout.fullH } : {}),
@@ -1157,6 +1416,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
               type: "chart",
               source: "sheet-chart",
               sourceSheetId: block.id,
+              ...(block.datasetId ? { datasetId: block.datasetId } : {}),
               ...(spec.chartView ? { chartView: spec.chartView } : {}),
               title: spec.title,
               w: spec.w || 540,
@@ -1385,6 +1645,133 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     [armFormulaIntro, ctx?.landingDemo, ctx?.landingDemoSurface, pageId],
   );
 
+  /** Queue + coalesce Alerts panel writes so high-volume fills do not thrash blocksByPage. */
+  const alertAppendQueueRef = useRef(/** @type {{ trade: object, meta: object }[]} */ ([]));
+  const alertAppendTimerRef = useRef(0);
+
+  const flushTradeAlertAppends = useCallback(() => {
+    alertAppendTimerRef.current = 0;
+    if (readOnly) {
+      alertAppendQueueRef.current = [];
+      return;
+    }
+    const queued = alertAppendQueueRef.current;
+    alertAppendQueueRef.current = [];
+    if (!queued.length) return;
+    const incoming = queued.map(({ trade, meta }) => tradeToAlertRecord(trade, meta)).filter(Boolean);
+    if (!incoming.length) return;
+    setBlocksByPage((prev) => {
+      const list = prev[pageId] || [];
+      const panel = findTradeAlertsSheet(list);
+      if (!panel) return prev;
+      const merged = mergeTradeAlertRecords(panel.records, incoming, panel.alertsNewCount);
+      if (!merged.added) return prev;
+      return {
+        ...prev,
+        [pageId]: list.map((block) =>
+          block.id === panel.id
+            ? { ...block, records: merged.records, alertsNewCount: merged.alertsNewCount }
+            : block,
+        ),
+      };
+    });
+  }, [pageId, readOnly]);
+
+  /**
+   * Append trade-alert rows into the tab's Alerts panel (newest first).
+   * No-op when the panel is missing — callers add the panel first.
+   * Batched (~200ms) so Design mode / autosave are not hit on every WS fill.
+   */
+  const appendTradeAlerts = useCallback(
+    (trades, meta = {}) => {
+      if (readOnly) return;
+      const list = Array.isArray(trades) ? trades : [];
+      if (!list.length) return;
+      for (const trade of list) alertAppendQueueRef.current.push({ trade, meta });
+      if (alertAppendTimerRef.current) return;
+      alertAppendTimerRef.current = window.setTimeout(flushTradeAlertAppends, 200);
+    },
+    [flushTradeAlertAppends, readOnly],
+  );
+
+  useEffect(
+    () => () => {
+      if (alertAppendTimerRef.current) {
+        window.clearTimeout(alertAppendTimerRef.current);
+        alertAppendTimerRef.current = 0;
+      }
+    },
+    [],
+  );
+
+  /**
+   * Ensure a wide Alerts rich-table panel exists on the current tab, seed it from
+   * the toast trades (if any), then focus it.
+   */
+  const addTradeAlertsPanel = useCallback(
+    (seedTrades, meta = {}) => {
+      if (readOnly) return "";
+      if (ctx?.landingDemo && isLandingExploreSurface(ctx?.landingDemoSurface)) return "";
+      const list = blocksByPageRef.current[pageId] || [];
+      const existing = findTradeAlertsSheet(list);
+      if (existing) {
+        appendTradeAlerts(seedTrades, meta);
+        setSelectedId(existing.id);
+        setTool("select");
+        setSpotlightId(existing.id);
+        setRevealNonce((nonce) => nonce + 1);
+        return existing.id;
+      }
+      const fields = createTradeAlertsSheetFields();
+      const incoming = (Array.isArray(seedTrades) ? seedTrades : [])
+        .map((trade) => tradeToAlertRecord(trade, meta))
+        .filter(Boolean);
+      const merged = mergeTradeAlertRecords([], incoming, 0);
+      const id = newId();
+      const terminalTab = list.some(isTerminalBlock);
+      const bottom = list.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), 0);
+      const gap = terminalTab ? CLIP.gap * 3 : Math.max(CLIP.gap * 2, 16);
+      const block = {
+        ...fields,
+        id,
+        x: canvasGridMetrics().x0,
+        y: list.length ? bottom + gap : canvasGridMetrics().originY,
+        w: widthForSpan(TRADE_ALERTS_COL_SPAN),
+        h: heightForRows(TRADE_ALERTS_ROW_SPAN),
+        records: merged.records,
+        alertsNewCount: merged.added,
+      };
+      setBlocksByPage((prev) => {
+        const pageList = prev[pageId] || [];
+        if (findTradeAlertsSheet(pageList)) return prev;
+        return { ...prev, [pageId]: separateOverlaps([...pageList, block]) };
+      });
+      setSelectedId(id);
+      setTool("select");
+      setSpotlightId(id);
+      setRevealNonce((nonce) => nonce + 1);
+      return id;
+    },
+    [appendTradeAlerts, ctx?.landingDemo, ctx?.landingDemoSurface, pageId, readOnly],
+  );
+
+  /** Clear the Alerts sheet "N new" badge after the user focuses it. */
+  const acknowledgeTradeAlerts = useCallback(
+    (sheetId) => {
+      if (readOnly || !sheetId) return;
+      setBlocksByPage((prev) => {
+        const list = prev[pageId] || [];
+        const panel = list.find((block) => block.id === sheetId && isTradeAlertsSheet(block));
+        if (!panel || !panel.alertsNewCount) return prev;
+        return {
+          ...prev,
+          [pageId]: list.map((block) => (block.id === sheetId ? { ...block, alertsNewCount: 0 } : block)),
+        };
+      });
+    },
+    [pageId, readOnly],
+  );
+
   /** A fitted terminal panel's content changed height: resize it and move what's below with it. */
   const fitBlock = useCallback(
     (id, h) => {
@@ -1583,6 +1970,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           type: "chart",
           source: "sheet-chart",
           sourceSheetId: current.id,
+          ...(current.datasetId ? { datasetId: current.datasetId } : {}),
           ...(spec.chartView ? { chartView: spec.chartView } : {}),
           x: current.x,
           y: (current.y || 0) + index,
@@ -1640,6 +2028,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           type: "chart",
           source: "sheet-chart",
           sourceSheetId: sheet.id,
+          ...(sheet.datasetId ? { datasetId: sheet.datasetId } : {}),
           ...(spec.chartView ? { chartView: spec.chartView } : {}),
           w: spec.w || 540,
           h: spec.h || 360,
@@ -1740,6 +2129,66 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       });
     });
   }, [startSheetRealtime]);
+
+  /**
+   * After Place: if any sheets support live pulls, ask Realtime vs Static per feed.
+   * Defaults arm live immediately (same spirit as Kalshi↔Poly Place) so trades are
+   * not stuck static if the dialog is dismissed; Apply still starts/stops per toggle.
+   * @param {{ pageId?: string, sheets?: object[] }} [opts]
+   */
+  const promptRealtimePlace = useCallback((opts = {}) => {
+    if (readOnly) return;
+    const page = opts.pageId || pageIdRef.current;
+    const feeds = buildRealtimePlaceFeeds(opts.sheets);
+    if (!feeds.length) return;
+    setRealtimePlacePrompt({ pageId: page, feeds });
+    const liveIds = feeds.filter((feed) => feed.wantLive !== false).map((feed) => feed.id);
+    if (!liveIds.length) return;
+    const arm = () => {
+      setRealtimeModeByPage((prev) => (prev[page] ? prev : { ...prev, [page]: true }));
+      for (const id of liveIds) startSheetRealtime(id, page);
+    };
+    // revealRunSheets may still be flushing setBlocksByPage — arm after paint.
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(arm);
+      });
+    } else {
+      arm();
+    }
+  }, [readOnly, startSheetRealtime]);
+
+  const applyRealtimePlace = useCallback(
+    (choices) => {
+      const prompt = realtimePlacePrompt;
+      setRealtimePlacePrompt(null);
+      if (!prompt?.pageId || !choices || typeof choices !== "object") return;
+      const page = prompt.pageId;
+      const liveIds = Object.entries(choices)
+        .filter(([, live]) => live)
+        .map(([id]) => id);
+      const arm = () => {
+        if (liveIds.length) {
+          setRealtimeModeByPage((prev) => (prev[page] ? prev : { ...prev, [page]: true }));
+        }
+        for (const feed of prompt.feeds || []) {
+          const id = feed?.id;
+          if (!id) continue;
+          if (choices[id]) startSheetRealtime(id, page);
+          else stopSheetRealtime(id, page);
+        }
+      };
+      // revealRunSheets may still be flushing setBlocksByPage — arm after paint.
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(arm);
+        });
+      } else {
+        arm();
+      }
+    },
+    [realtimePlacePrompt, startSheetRealtime, stopSheetRealtime],
+  );
 
   const stopRealtimeMode = useCallback((targetPageId) => {
     const page = targetPageId || pageIdRef.current;
@@ -1935,7 +2384,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
                 keepAllRows: true,
                 span: "half",
               }],
-              { originY },
+              { originY, ownerScope: user?.userId || signedInRef.current || "local" },
             );
             return { ...prev, [page]: [...list, ...placed] };
           }
@@ -2091,6 +2540,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       realtimeModeByPage,
       startRealtimeMode,
       stopRealtimeMode,
+      promptRealtimePlace,
       requestTab,
       resolveLeave,
       leavePrompt,
@@ -2100,6 +2550,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       renameId,
       setRenameId,
       addBlock,
+      addTradeAlertsPanel,
+      appendTradeAlerts,
+      acknowledgeTradeAlerts,
       placeIntegrationSheets,
       revealRunSheets,
       registerTables,
@@ -2137,13 +2590,21 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, appendCalculationSheetsFromDuplicateRerun, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
     <WorkspaceCanvasContext.Provider value={value}>
       <style>{SHEET_ARRIVE_CSS}</style>
       {children}
+      <RealtimePlaceDialog
+        open={Boolean(realtimePlacePrompt?.feeds?.length)}
+        feeds={realtimePlacePrompt?.feeds || []}
+        onOpenChange={(next) => {
+          if (!next) setRealtimePlacePrompt(null);
+        }}
+        onApply={applyRealtimePlace}
+      />
       {leavePrompt ? (
         <div
           data-realtime-leave-prompt=""
@@ -2287,7 +2748,14 @@ function liveSession(canvas, blockId) {
  * signature prop, memo skips and trade-line charts freeze even as alerts fire.
  */
 function liveFeedSignature(session) {
-  if (!session?.running) return "";
+  if (!session) return "";
+  if (session.datasetId) {
+    const revision = Number(session.datasetRevision) || liveTradeDatasetStore.getRevision(session.datasetId) || 0;
+    // Prefer dataset revision so sheet + chart stay aligned without cloning the tape into context.
+    if (!session.running && !revision) return "";
+    return `d:${session.datasetId}:${revision}:${session.status || ""}`;
+  }
+  if (!session.running) return "";
   const records = session.liveRecords;
   if (Array.isArray(records) && records.length) {
     const head = records[0] || {};
@@ -2331,6 +2799,21 @@ function MarketLifeBar({ sheet, session, enabled }) {
 }
 
 function liveBlock(block, canvas) {
+  const datasetId = String(block?.datasetId || "").trim();
+  if (datasetId) {
+    const count = liveTradeDatasetStore.selectCount(datasetId);
+    if (count > 0) {
+      // Do not flatten the live tape into React props on every tick — grid/chart
+      // read the store by datasetId (indexed / deltas). Keep prior saved records.
+      return {
+        ...block,
+        datasetId,
+        datasetRevision: liveTradeDatasetStore.getRevision(datasetId),
+        rowCount: Math.max(Number(block?.rowCount) || 0, count),
+        cells: null,
+      };
+    }
+  }
   const session = liveSession(canvas, block?.id);
   if (Array.isArray(session?.liveRecords) && session.liveRecords.length) {
     return { ...block, records: session.liveRecords };
@@ -2452,26 +2935,56 @@ function SheetBlockBody({ block, onChange, booting }) {
   const running = !!session?.running;
   const closed = sheetMarketClosed(block);
   const hasRealtime = !canvas?.readOnly && !closed && !!realtimeSheetForBlock(block, canvas?.blocks || []);
+  const alertsSheet = isTradeAlertsSheet(block);
+  const alertsNewCount = Math.max(0, Math.floor(Number(block.alertsNewCount) || 0));
+  const hasAlertsPanel = useMemo(
+    () => !!(canvas?.blocks || []).some((item) => isTradeAlertsSheet(item)),
+    [canvas?.blocks],
+  );
   const tradeAlertsOn = isSheetTradeAlertSource(block) && running && !canvas?.readOnly;
   const liveTradeRows = Array.isArray(session?.liveRecords) ? session.liveRecords : [];
   const tradeAlertsReady = tradeAlertsOn && Array.isArray(session?.liveRecords);
+  const tradeAlertMeta = useMemo(
+    () => ({
+      venueHint: String(block.integrationId || block.provenance?.integrationId || "").trim(),
+      sourceTitle: String(block.title || "Trades").trim() || "Trades",
+      sourceSheetId: String(block.id || ""),
+    }),
+    [block.id, block.integrationId, block.provenance?.integrationId, block.title],
+  );
   const tradeAlerts = useSheetTradeAlerts({
     rows: liveTradeRows,
     ready: tradeAlertsReady,
     sheetId: String(block.id || ""),
-    title: String(block.title || "Trades").trim() || "Trades",
+    title: tradeAlertMeta.sourceTitle,
+    venue: tradeAlertMeta.venueHint,
     viewRef: bodyRef,
-    onView: () => {
-      canvas?.revealBlock?.(block.id);
-      canvas?.focusBlock?.(block.id);
+    hasAlertsPanel,
+    onAddAlertsPanel: (trades) => {
+      canvas?.addTradeAlertsPanel?.(trades, tradeAlertMeta);
+    },
+    onAppendAlerts: (trades) => {
+      canvas?.appendTradeAlerts?.(trades, tradeAlertMeta);
     },
   });
+  useEffect(() => {
+    if (!alertsSheet || !alertsNewCount) return;
+    if (canvas?.selectedId !== block.id) return;
+    canvas?.acknowledgeTradeAlerts?.(block.id);
+  }, [alertsNewCount, alertsSheet, block.id, canvas, canvas?.selectedId]);
+  // Widen Alerts panels created at the old ~1/8 span so rich-table columns fit.
+  useEffect(() => {
+    if (!alertsSheet || canvas?.readOnly) return;
+    const want = widthForSpan(TRADE_ALERTS_COL_SPAN);
+    if ((block.w || 0) >= want - 1) return;
+    onChange({ w: want });
+  }, [alertsSheet, block.w, canvas?.readOnly, onChange]);
   const pulled = formatPulledAt(block.pulledAt);
   const shownCount = shownRowCount(view);
   const label = useTradeSheetLabel(usesHistoricalTradeSheet(block) ? block.id : "", shownCount);
   const dataset = booting ? null : describeSheet(view);
   const marketCard = isMarketCardSheet(block) || isMarketCardSheet(view);
-  const visual = !marketCard && block.presentation === "visual" && hasVisualTable(dataset);
+  const visual = !marketCard && !alertsSheet && block.presentation === "visual" && hasVisualTable(dataset);
   if (marketCard) {
     return (
       <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
@@ -2481,14 +2994,22 @@ function SheetBlockBody({ block, onChange, booting }) {
   }
   return (
     <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
+      <div className="relative z-[2] flex items-center gap-2 border-b border-border/70 px-3 py-2">
         <Table2 className="size-3.5 text-muted-foreground" aria-hidden />
         <EditableText
           value={block.title}
-          placeholder={isCalculationSheet(block) ? "Calculation" : "Data sheet"}
+          placeholder={alertsSheet ? "Alerts" : isCalculationSheet(block) ? "Calculation" : "Data sheet"}
           onChange={(title) => onChange({ title })}
           className="w-fit max-w-[40%] shrink-0 truncate text-[13px] font-semibold text-foreground"
         />
+        {alertsSheet && alertsNewCount ? (
+          <span
+            className="shrink-0 rounded-md bg-[#0d99ff]/12 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#0b7fd4]"
+            title="New alerts since you last focused this sheet"
+          >
+            {alertsNewCount} new
+          </span>
+        ) : null}
         <SheetMarketCaption block={block} />
         <SheetFormulaIntroTip sheetId={block.id} />
         {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
@@ -2497,15 +3018,23 @@ function SheetBlockBody({ block, onChange, booting }) {
         ) : null}
         <span
           className={cn(
-            "flex shrink-0 items-center text-[12px] tabular-nums text-muted-foreground transition-[padding] duration-200 ease-out",
-            canvas?.readOnly ? "pr-1" : "pr-8",
+            "flex min-w-0 flex-1 items-center text-[12px] tabular-nums text-muted-foreground transition-[padding] duration-200 ease-out",
+            canvas?.readOnly ? "pr-1" : alertsSheet ? "pr-10" : "pr-8",
             hasRealtime &&
               (running
                 ? "pr-[3.75rem]"
                 : "group-hover/block:pr-[3.75rem] group-focus-within/block:pr-[3.75rem]"),
           )}
         >
-          <span>{booting ? "Loading…" : label}</span>
+          <span>
+            {booting
+              ? "Loading…"
+              : alertsSheet
+                ? `${Array.isArray(block.records) ? block.records.length : 0} alert${
+                    (Array.isArray(block.records) ? block.records.length : 0) === 1 ? "" : "s"
+                  }`
+                : label}
+          </span>
           {pulled && visual ? <span className="whitespace-nowrap pl-2">Pulled {pulled}</span> : null}
           {pulled && !visual ? (
             <span
@@ -2521,10 +3050,28 @@ function SheetBlockBody({ block, onChange, booting }) {
             </span>
           ) : null}
         </span>
+        {alertsSheet && !canvas?.readOnly ? (
+          <button
+            type="button"
+            data-block-close=""
+            aria-label="Close Alerts panel"
+            title="Close Alerts panel"
+            className="absolute right-2 top-1/2 z-[30] inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              canvas?.removeBlock?.(block.id);
+            }}
+          >
+            <X className="size-3.5" aria-hidden />
+          </button>
+        ) : null}
       </div>
       <MarketLifeBar sheet={block} session={session} enabled={hasRealtime} />
       {booting ? (
         <SheetSkeleton />
+      ) : alertsSheet ? (
+        <AlertsRichTableView records={block.records} />
       ) : visual ? (
         <SheetPresentation
           sheet={view}
@@ -2538,7 +3085,11 @@ function SheetBlockBody({ block, onChange, booting }) {
           }}
         />
       ) : (
-        <DashboardSheetGrid block={view} onChange={onChange} readOnly={!!canvas?.readOnly} />
+        <DashboardSheetGrid
+          block={view}
+          onChange={onChange}
+          readOnly={!!canvas?.readOnly}
+        />
       )}
     </div>
   );
@@ -2620,10 +3171,40 @@ const BlockContent = memo(BlockBody);
 const PanelContent = memo(TerminalPanelBody);
 
 function chartViewForBlock(block, canvas) {
+  const datasetId = String(block.datasetId || "").trim();
   const source = block.sourceSheetId ? (canvas?.blocks || []).find((item) => item.id === block.sourceSheetId) : null;
-  const sourceSession = source ? liveSession(canvas, source.id) : null;
-  // Keep the full live sheet on the chart. Truncating to the latest 80 rows on play
-  // rebucketed trades into a different geometry even when the poll later merges history.
+  const sourceSession = source
+    ? liveSession(canvas, source.id)
+    : datasetId
+      ? Object.values(canvas?.realtimeById || {}).find((session) => session?.datasetId === datasetId) || null
+      : null;
+  // New path: chart binds the shared dataset directly — works even if the source sheet UI is gone.
+  // Do not flatten the live tape into chart props on every tick.
+  // Also pass meta when count is 0 so reload can hydrate/register before bind (incl. chart-only).
+  if (datasetId) {
+    const meta = source?.type === "sheet" ? source : block;
+    const count = liveTradeDatasetStore.selectCount(datasetId);
+    if (count > 0 || meta) {
+      return {
+        source,
+        sourceSession,
+        chartSheet: {
+          ...meta,
+          type: "sheet",
+          datasetId,
+          datasetRevision: liveTradeDatasetStore.getRevision(datasetId),
+          columns: Array.isArray(source?.columns) ? source.columns : Array.isArray(block.columns) ? block.columns : meta.columns,
+          cells: count > 0 ? null : meta.cells,
+          records: count > 0 ? meta.records : meta.records,
+          table: source?.table || meta.table || "trades",
+          title: source?.title || block.title || meta.title,
+          integrationId: source?.integrationId || meta.integrationId || block.integrationId,
+          pull: source?.pull || meta.pull || block.pull,
+        },
+      };
+    }
+  }
+  // Legacy fallback: sourceSheetId → liveBlock(source).
   const sourceView = source?.type === "sheet" ? liveBlock(source, canvas) : null;
   return { source, sourceSession, chartSheet: sourceView };
 }
@@ -2642,11 +3223,14 @@ function ChartCanvas({ block, onChange, booting, chartSheet, sourceSession }) {
     [block.h, onChange],
   );
   if (booting) return <ChartSkeleton />;
-  if (!block.sourceSheetId) return <div className="min-h-16 flex-1 rounded-lg bg-muted/40" />;
+  // datasetId alone is enough on the shared-store path; sourceSheetId remains the nav/legacy link.
+  if (!block.sourceSheetId && !block.datasetId) return <div className="min-h-16 flex-1 rounded-lg bg-muted/40" />;
+  if (!chartSheet) return <div className="min-h-16 flex-1 rounded-lg bg-muted/40" />;
   return (
     <SheetBlockChart
       sheet={chartSheet}
       live={!!sourceSession?.running}
+      lastDelta={sourceSession?.lastDelta || null}
       view={block.chartView || ""}
       vizCustom={Boolean(block.vizCustom)}
       onViewChange={(chartView) => onChange({ chartView, vizCustom: true })}
@@ -2928,7 +3512,18 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
   const changeContent = useCallback((patch) => onChangeRef.current(patch), []);
   const fitContent = useCallback((h) => canvasRef.current?.fitBlock?.(blockRef.current.id, h), []);
   const liveSourceId = block.type === "chart" ? block.sourceSheetId : block.id;
-  const liveSig = liveFeedSignature(liveSession(canvas, liveSourceId));
+  const liveSig = (() => {
+    const bySource = liveSession(canvas, liveSourceId);
+    if (bySource) return liveFeedSignature(bySource);
+    const datasetId = String(block.datasetId || "").trim();
+    if (!datasetId) return "";
+    const byDataset =
+      Object.values(canvas?.realtimeById || {}).find((session) => session?.datasetId === datasetId) || null;
+    if (byDataset) return liveFeedSignature(byDataset);
+    // Chart-alone: still bust memo when the shared store revision advances.
+    const revision = liveTradeDatasetStore.getRevision(datasetId) || 0;
+    return revision ? `d:${datasetId}:${revision}` : "";
+  })();
   const [menuOpen, setMenuOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [resizing, setResizing] = useState(false);
@@ -3204,8 +3799,8 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
       e.target instanceof Element &&
       e.target.closest(
         hand
-          ? "[data-sheet-fullscreen],[data-resize],[data-block-menu],[data-realtime-toggle],[role='menu'],[role='menuitem']"
-          : "[data-sheet-fullscreen],[data-sheet-grid],[data-visual-table],[data-sheet-chart],[data-resize],[data-block-menu],[data-realtime-toggle],[role='menu'],[role='menuitem'],.gdg-style,.gdg-unstyle,textarea,input",
+          ? "[data-sheet-fullscreen],[data-resize],[data-block-menu],[data-block-close],[data-realtime-toggle],[role='menu'],[role='menuitem']"
+          : "[data-sheet-fullscreen],[data-sheet-grid],[data-visual-table],[data-sheet-chart],[data-resize],[data-block-menu],[data-block-close],[data-realtime-toggle],[role='menu'],[role='menuitem'],.gdg-style,.gdg-unstyle,textarea,input",
       )
     ) {
       return;
@@ -3269,7 +3864,7 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
           onMembersOnly={landingDemo ? () => setMembersFeature("Realtime") : undefined}
         />
       )}
-      {readOnly || framelessSearch ? null : (
+      {readOnly || framelessSearch || isTradeAlertsSheet(block) ? null : (
       <DropdownMenu
         open={menuOpen}
         modal={!touring}

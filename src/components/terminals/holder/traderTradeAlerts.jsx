@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pause, Play } from "lucide-react";
+import { Pause, Play, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { arrivalKey } from "./holderTradesTable";
@@ -23,11 +23,22 @@ function TradeLine({ trade }) {
   );
 }
 
-export function TraderTradeToast({ name, trades, onPause, onView }) {
+export function TraderTradeToast({ name, trades, onPause, onView, onClose }) {
   const [first, ...rest] = trades;
   const more = rest.length;
   return (
-    <div className="w-[356px] rounded-xl border border-border bg-background p-3.5 text-foreground shadow-lg">
+    <div className="relative w-[356px] rounded-xl border border-border bg-background p-3.5 pr-9 text-foreground shadow-lg">
+      {onClose ? (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Dismiss alert"
+          title="Dismiss"
+          className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-3.5" aria-hidden />
+        </button>
+      ) : null}
       <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-[#0b7fd4]">
         <span className="relative flex size-2" aria-hidden>
           <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#0d99ff] opacity-75" />
@@ -153,6 +164,7 @@ export function useTraderTradeAlerts({ rows, ready, name, address, viewRef, onVi
         <TraderTradeToast
           name={nameRef.current}
           trades={trades}
+          onClose={() => toast.dismiss(id)}
           onPause={() => {
             toast.dismiss(id);
             setPaused(true);

@@ -401,6 +401,36 @@ function cleanProvenance(value) {
   };
 }
 
+/** Keep Place/Related primary-side hints (polyOutcome) across dashboard reload. */
+function cleanEnrichment(value) {
+  if (!value || typeof value !== "object") return null;
+  const operation = cleanText(value.operation, 80);
+  const rawDetail = value.detail && typeof value.detail === "object" ? value.detail : null;
+  if (!operation && !rawDetail) return null;
+  const detail = rawDetail
+    ? {
+        ...(cleanText(rawDetail.summaryVenue, 40) ? { summaryVenue: cleanText(rawDetail.summaryVenue, 40) } : {}),
+        ...(cleanText(rawDetail.phase, 40) ? { phase: cleanText(rawDetail.phase, 40) } : {}),
+        ...(cleanText(rawDetail.polyOutcome, 80) ? { polyOutcome: cleanText(rawDetail.polyOutcome, 80) } : {}),
+        ...(cleanText(rawDetail.polyTokenId, 120) ? { polyTokenId: cleanText(rawDetail.polyTokenId, 120) } : {}),
+        ...(cleanText(rawDetail.conditionId || rawDetail.condition_id, 100)
+          ? { conditionId: cleanText(rawDetail.conditionId || rawDetail.condition_id, 100) }
+          : {}),
+        ...(cleanText(rawDetail.ticker, 80) ? { ticker: cleanText(rawDetail.ticker, 80) } : {}),
+        ...(cleanText(rawDetail.slug, 120) ? { slug: cleanText(rawDetail.slug, 120) } : {}),
+        ...(cleanText(rawDetail.sourceVenue, 40) ? { sourceVenue: cleanText(rawDetail.sourceVenue, 40) } : {}),
+        ...(cleanText(rawDetail.matchVenue, 40) ? { matchVenue: cleanText(rawDetail.matchVenue, 40) } : {}),
+        ...(cleanText(rawDetail.path, 40) ? { path: cleanText(rawDetail.path, 40) } : {}),
+        ...(cleanText(rawDetail.tradeVenue, 40) ? { tradeVenue: cleanText(rawDetail.tradeVenue, 40) } : {}),
+      }
+    : null;
+  if (!operation && !(detail && Object.keys(detail).length)) return null;
+  return {
+    ...(operation ? { operation } : {}),
+    ...(detail && Object.keys(detail).length ? { detail } : {}),
+  };
+}
+
 function cleanDataset(value) {
   if (!value || typeof value !== "object") return null;
   const datasetType = cleanText(value.datasetType, 40);
@@ -494,9 +524,11 @@ function cleanBlock(block) {
     ? cleanPull(block.pull) || (ticker ? { lake: provenance?.lake || "kalshi", table: provenance?.table || "trades", ticker } : null)
     : null;
   const query = type === "sheet" ? cleanReplayQuery(block.query) : null;
-  const records = type === "sheet" ? cleanRecords(block.records) : null;
+  // Sheets and chart-only trade history both persist capped `records` (PR1A).
+  const records = type === "sheet" || type === "chart" ? cleanRecords(block.records) : null;
   const rowCount = Math.floor(num(block.rowCount, 0));
   const dataset = type === "sheet" ? cleanDataset(block.dataset) : null;
+  const enrichment = type === "sheet" ? cleanEnrichment(block.enrichment) : null;
   return {
     id,
     type,
@@ -506,6 +538,7 @@ function cleanBlock(block) {
     ...(type === "terminal" && block.panel ? { panel: cleanText(block.panel, 60) } : {}),
     ...(type === "terminal" && block.fit ? { fit: true } : {}),
     ...(block.sourceSheetId ? { sourceSheetId: cleanText(block.sourceSheetId, MAX_BLOCK_ID) } : {}),
+    ...(cleanText(block.datasetId, 240) ? { datasetId: cleanText(block.datasetId, 240) } : {}),
     ...(isSavedChartView(block.chartView) ? { chartView: block.chartView } : {}),
     ...(block.vizCustom ? { vizCustom: true } : {}),
     x: num(block.x),
@@ -515,7 +548,7 @@ function cleanBlock(block) {
     title,
     body: cleanText(block.body, 4000),
     columns,
-    ...(records ? { records } : { cells: cleanCells(block.cells) }),
+    ...(records ? { records } : type === "chart" ? {} : { cells: cleanCells(block.cells) }),
     // P2: per-cell live vs snapshot formula recalc modes (survives Save for P4).
     ...(() => {
       const formulaModes = cleanFormulaModes(block.formulaModes);
@@ -528,6 +561,7 @@ function cleanBlock(block) {
     ...(pull ? { pull } : {}),
     ...(query ? { query } : {}),
     ...(provenance ? { provenance } : {}),
+    ...(enrichment ? { enrichment } : {}),
     ...(chart ? { chart } : {}),
     ...(block.presentation === "visual" ||
     block.presentation === "sheet" ||

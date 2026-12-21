@@ -12,6 +12,7 @@ import {
   inferCardGridFieldMappings,
 } from "@/lib/dashboardCardGrid";
 import { WorkspaceCanvasProvider, useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
+import { DashboardShareDialogHost } from "@/components/dashboardComposer/dashboardShareDialogHost";
 import { WorkspaceDock } from "@/components/dashboardComposer/workspaceDock";
 import { IntegrationConnectProvider } from "@/components/dashboardComposer/integrationConnectDialog";
 import { FormulaEquationsCatalog } from "@/components/dashboardComposer/formulaEquationsCatalog";
@@ -225,9 +226,11 @@ export function WorkspaceComposerDockProvider({ children }) {
           inlineStart={!!ctx?.landingDemo && !ctx?.workspaceStartTabs?.length}
           inlineOnly={!!ctx?.landingDemo}
         >
-          {children}
-          <WorkspaceDock />
-          <WorkspaceEquationsDrawer />
+          <DashboardShareDialogHost>
+            {children}
+            <WorkspaceDock />
+            <WorkspaceEquationsDrawer />
+          </DashboardShareDialogHost>
         </IntegrationConnectProvider>
       </WorkspaceCanvasProvider>
     </DockInsetContext.Provider>

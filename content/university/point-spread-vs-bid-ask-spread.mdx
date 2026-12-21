@@ -1,0 +1,102 @@
+---
+title: "Point Spread vs. Bid–Ask Spread in Prediction Markets"
+seoTitle: "Point Spread vs. Bid–Ask Spread in Prediction Markets"
+description: "Learn the difference between a point spread and a bid–ask spread in prediction markets, using a Vikings–Patriots game on Kalshi as an example."
+publishedAt: "2026-12-11"
+author: "misterrpink"
+topics: ["prediction markets", "sports analytics", "sports markets", "order books"]
+integration: ["Kalshi"]
+coverImage: "/images/university/point-spread-vs-bid-ask-spread/main.jpg"
+ogImage: "https://lycheedata.com/images/university/point-spread-vs-bid-ask-spread/main.jpg"
+featured: false
+lesson: 12
+cluster: prediction-market-mechanics
+clusters: ["prediction-market-mechanics", "sports-analytics"]
+slug: "point-spread-vs-bid-ask-spread"
+readingTime: "3 min"
+keywords: ["point spread vs bid ask spread", "point spread explained", "bid ask spread", "order book spread", "point spread vs moneyline", "Kalshi spread", "Polymarket spread"]
+canonical: "https://lycheedata.com/university/point-spread-vs-bid-ask-spread"
+ogTitle: "Point Spread vs. Bid–Ask Spread"
+ogDescription: "The same Vikings–Patriots game can have a spread in points and a spread in cents. Here’s what each one tells you."
+twitterCard: "summary_large_image"
+---
+
+# Point Spread vs. Bid–Ask Spread in Prediction Markets
+
+**Lychee University · Lesson 12**
+
+Prediction markets reuse terms in ways that can leave beginners confused. “Spread” is one of them. In a sports prediction market, you can see two kinds of spread for the same game.
+
+<TwoKindsOfSpreadAnimation />
+
+In short, a **sports point spread** is a line on the game’s scoring margin. An **order-book spread**, also called the **bid–ask spread**, is the gap between the best buy and sell prices for a contract.
+
+This is one of our [Lychee University](/university) lessons where we dive into the fundamentals of prediction markets to understand how they work from first principles.
+
+## What is the bid–ask spread in an order book?
+
+Let’s use Kalshi as an example and look at an NFL game between the Minnesota Vikings and the New England Patriots.
+
+The standard market you might think of is the outcome of the game. Who wins, the Vikings or the Patriots? That’s the game-winner market, also called the moneyline.
+
+When you study the market, pay attention to the order book. Let’s say you’re looking at the YES contract for a Vikings win.
+
+- The best YES bid is **48¢**.
+- The best YES ask is **52¢**.
+
+This means you can immediately sell a YES contract for 48¢ or buy one for 52¢, assuming there’s enough size at those prices.
+
+In your head, say, “A buyer is bidding 48¢ for a YES contract” or “A seller is asking for 52¢ for their YES contract.”
+
+The bid–ask spread is **52¢ − 48¢ = 4¢ per contract**.
+
+<VikingsYesBookAnimation />
+
+## Why look at the bid and ask when the chart shows one price?
+
+One way to summarize the two quotes is to take the midpoint.
+
+**Midpoint = (best bid + best ask) ÷ 2**
+
+If the best bid is 48¢ and the best ask moves to 53¢, the midpoint is **50.5¢**.
+
+Even if you see 50.5¢ as the displayed price, the best immediate buy price in this order book is **53¢** and the best immediate sell price is **48¢**. Of course, you need to be mindful of how many contracts are available at each price level. That’s for [another lesson on slippage](/university/kalshi-slippage).
+
+<MidpointVsQuotesExplorer />
+
+The midpoint sits halfway between the quotes. The bids and asks show what you can trade against. The spread shows how far apart the best bid and ask are. For a closer look at what that gap costs on a round trip, see our [Polymarket bid–ask spread lesson](/university/polymarket-bid-ask-spread).
+
+## What does a Vikings −5.5 point spread mean?
+
+Now let’s come back to the Vikings vs. Patriots game. Let’s say there’s a **Vikings −5.5** point-spread market.
+
+That means a YES contract on the Vikings to win by more than 5.5 points pays out if they win by **6 or more points**. If the Vikings win by only 2 points, the spread contract resolves to **NO**. [Kalshi’s football spread contract rules](https://kalshi-public-docs.s3.amazonaws.com/contract_terms/FOOTBALLSPREAD.pdf)
+
+So the Vikings win market asks, **“Who wins?”**
+
+The Vikings spread asks, **“Do they win by enough to cover the line?”**
+
+<WhoWinsVsCoverAnimation />
+
+<CoverTheLineExplorer />
+
+The point spread itself is a threshold for the score. The spread contract can have its **own bid–ask spread**, measured in cents just like the game-winner contract.
+
+## Why trade the point spread instead of the moneyline?
+
+Why would someone buy a Vikings −5.5 contract when they could just buy a Vikings win?
+
+Well, take this situation.
+
+- The Vikings are favored to win.
+- A Vikings win costs **72¢**.
+- A Vikings −5.5 contract costs **48¢**.
+- Both pay **$1** if they win.
+
+A trader might buy YES on the −5.5 spread because they think the Vikings have a **55% chance of winning by 6 or more points**.
+
+At 48¢, that’s **7¢ in expected profit per contract before fees**, based on their estimate. A 55% chance of a $1 payout gives a 55¢ expected payout, and the contract costs 48¢.
+
+<MoneylineVsSpreadEvExplorer />
+
+The tradeoff is that if the Vikings win by 3, the moneyline contract pays $1 and the spread contract pays $0.

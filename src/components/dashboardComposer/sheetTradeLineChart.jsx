@@ -1,11 +1,25 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { HubKalshiLiveDemoTradesChart } from "@/components/hubs/kalshiLiveDemo/HubKalshiLiveDemoTradesChart";
-import { normalizeTradeRowForShadcnLine } from "@/components/dashboardComposer/sheetTradeLineNormalize";
+import {
+  buildTradeLineOutcomeSeries,
+  normalizeTradeRowForShadcnLine,
+} from "@/components/dashboardComposer/sheetTradeLineNormalize";
+import {
+  PLOTTED_TRADE_CAP,
+  downsampleTimeline,
+} from "@/lib/realtime/incrementalTradeLineSeries";
+import {
+  TIMEFRAME_BUCKET_MS,
+  bindLiveTradeChartEngine,
+  bucketTradesNewestFirst,
+} from "@/lib/realtime/liveTradeChartBinding";
+import { liveTradeDatasetStore } from "@/lib/realtime/liveTradeDatasetStore";
 import { cn } from "@/lib/utils";
 
-export { normalizeTradeRowForShadcnLine };
+export { buildTradeLineOutcomeSeries, normalizeTradeRowForShadcnLine };
+export { TIMEFRAME_BUCKET_MS, bindLiveTradeChartEngine, bucketTradesNewestFirst };
 
 /** Same All / Minute / Hour / Day pills as HubPolymarketLiveTradesDemo. */
 const TIMEFRAME_OPTIONS = [
@@ -14,13 +28,6 @@ const TIMEFRAME_OPTIONS = [
   { id: "hour", label: "Hour" },
   { id: "day", label: "Day" },
 ];
-
-const TIMEFRAME_BUCKET_MS = {
-  all: null,
-  minute: 60 * 1000,
-  hour: 60 * 60 * 1000,
-  day: 24 * 60 * 60 * 1000,
-};
 
 function rowsFromSheet(sheet) {
   if (Array.isArray(sheet?.records) && sheet.records.length) {
@@ -32,88 +39,78 @@ function rowsFromSheet(sheet) {
   return [];
 }
 
-function tradeTimeMs(row) {
-  const raw = row?.created_time ?? row?.created_ts ?? row?.ts ?? row?.timestamp ?? row?.observed_at;
-  if (raw == null || raw === "") return null;
-  if (typeof raw === "number" && Number.isFinite(raw)) return raw < 1e12 ? raw * 1000 : raw;
-  const ms = Date.parse(String(raw));
-  return Number.isFinite(ms) ? ms : null;
-}
-
-function bucketTrades(trades, timeframe) {
-  const bucketMs = TIMEFRAME_BUCKET_MS[timeframe];
-  if (bucketMs == null) return trades;
-  const buckets = new Map();
-  for (const row of trades) {
-    const t = tradeTimeMs(row);
-    if (t == null) continue;
-    const key = Math.floor(t / bucketMs) * bucketMs;
-    buckets.set(key, { ...row, created_time: key });
-  }
-  return [...buckets.values()].sort((a, b) => (tradeTimeMs(a) || 0) - (tradeTimeMs(b) || 0));
-}
-
-/**
- * Keep only the selected Polymarket outcome on the trade-line (avoids Yes/No 0↔100¢ spikes).
- * @param {Record<string, unknown>[]} trades
- * @param {object | null | undefined} sheet
- */
-function filterToSelectedOutcome(trades, sheet) {
-  if (sheet?.integrationId !== "polymarket") return trades;
-  const tokenId = String(sheet?.pull?.tokenId || sheet?.pull?.token_id || "").trim();
-  const outcome = String(sheet?.pull?.outcome || sheet?.pull?.quoteOutcome || "").trim();
-  if (!tokenId && !outcome) return trades;
-
-  const wantOutcome = outcome.toLowerCase();
-  const matched = trades.filter((row) => {
-    if (tokenId && String(row.token_id || row.asset_id || "").trim() === tokenId) return true;
-    if (!wantOutcome) return false;
-    const rowOutcome = String(row.outcome || "").trim().toLowerCase();
-    if (!rowOutcome) return false;
-    if (rowOutcome === wantOutcome) return true;
-    if (wantOutcome === "yes" && (rowOutcome === "y" || rowOutcome.startsWith("yes"))) return true;
-    if (wantOutcome === "no" && (rowOutcome === "n" || rowOutcome.startsWith("no"))) return true;
-    return false;
-  });
-  // If the filter wiped the series (legacy rows without outcome/token), fall back.
-  return matched.length ? matched : trades;
-}
-
 /**
  * Shadcn ChartContainer live-line for a canvas trade sheet (Place path).
- * Not Spectrum MarketChart and not the npm `liveline` package.
+ * Init is keyed by datasetId + timeframe only — WorkspaceCanvas sheet prop churn
+ * must not reseed. Store revisions apply once via the dataset subscription.
  */
-export function SheetTradeLineChart({ sheet, live = false, rows }) {
+export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = null }) {
   const [timeframe, setTimeframe] = useState("all");
+  const datasetId = String(sheet?.datasetId || "").trim();
+  const sheetMetaRef = useRef(sheet);
+  sheetMetaRef.current = sheet;
+  const bindingRef = useRef(null);
+  const [incrementalTick, setIncrementalTick] = useState(0);
+  const [bindReady, setBindReady] = useState(() => !datasetId || !!liveTradeDatasetStore.getDataset?.(datasetId));
+  // Re-try bind when saved rows arrive after IndexedDB restore (same datasetId).
+  const recordsLen = Array.isArray(sheet?.records) ? sheet.records.length : Array.isArray(sheet?.rows) ? sheet.rows.length : 0;
 
-  const trades = useMemo(() => {
+  // Keyed ONLY on datasetId + timeframe — not sheet object / datasetRevision.
+  // recordsLen: hydrate may complete after first mount (reload / chart-only).
+  useEffect(() => {
+    if (!datasetId) {
+      bindingRef.current?.unbind?.();
+      bindingRef.current = null;
+      setBindReady(true);
+      return undefined;
+    }
+    bindingRef.current?.unbind?.();
+    const binding = bindLiveTradeChartEngine({
+      datasetId,
+      timeframe,
+      sheetMeta: sheetMetaRef.current,
+      store: liveTradeDatasetStore,
+      onUpdate: () => setIncrementalTick((n) => n + 1),
+    });
+    bindingRef.current = binding;
+    setBindReady(binding?.ready !== false && !!binding?.getEngine?.());
+    setIncrementalTick((n) => n + 1);
+    return () => {
+      bindingRef.current?.unbind?.();
+      bindingRef.current = null;
+    };
+  }, [datasetId, timeframe, recordsLen]);
+
+  // Cold lastDelta only when the subscription has not already applied this revision.
+  useEffect(() => {
+    if (!datasetId || !lastDelta || !bindingRef.current) return;
+    const engine = bindingRef.current.getEngine?.();
+    if (!engine) return;
+    const rev = Number(sheet?.datasetRevision) || liveTradeDatasetStore.getRevision(datasetId) || 0;
+    if (rev && rev <= engine.getRevision()) return;
+    bindingRef.current.applyEvent({
+      revision: rev,
+      changed: true,
+      reordered: Boolean(lastDelta.reordered),
+      addedIds: lastDelta.addedIds,
+      deltaRows: lastDelta.deltaRows,
+      rows: lastDelta.reordered ? liveTradeDatasetStore.getRows(datasetId) : lastDelta.deltaRows,
+    });
+  }, [datasetId, lastDelta, sheet?.datasetRevision, timeframe]);
+
+  const series = useMemo(() => {
+    if (datasetId && bindingRef.current?.getEngine?.()) {
+      void incrementalTick;
+      return bindingRef.current.getEngine().getSeries?.() || [];
+    }
     const list = Array.isArray(rows) && rows.length ? rows : rowsFromSheet(sheet);
-    const normalized = list.map(normalizeTradeRowForShadcnLine).filter(Boolean);
-    return filterToSelectedOutcome(normalized, sheet);
-  }, [rows, sheet]);
-
-  const plotted = useMemo(() => bucketTrades(trades, timeframe), [trades, timeframe]);
-
-  const label =
-    String(sheet?.title || "")
-      .replace(/\s+chart$/i, "")
-      .trim() || (sheet?.integrationId === "polymarket" ? "Polymarket" : "Kalshi");
-
-  const outcomeHint = String(sheet?.pull?.outcome || "").trim();
-  const seriesLabel = outcomeHint && sheet?.integrationId === "polymarket" ? `${label} · ${outcomeHint}` : label;
-
-  const series = useMemo(
-    () => [
-      {
-        key: sheet?.integrationId === "polymarket" ? "poly" : "kalshi",
-        label: seriesLabel,
-        // chart-3 ≈ Polymarket blue, chart-1 ≈ Kalshi green in the demo tokens.
-        colorToken: sheet?.integrationId === "polymarket" ? "chart-3" : "chart-1",
-        trades: plotted,
-      },
-    ],
-    [plotted, seriesLabel, sheet?.integrationId],
-  );
+    const trades = list.map(normalizeTradeRowForShadcnLine).filter(Boolean);
+    const split = buildTradeLineOutcomeSeries(trades, sheet);
+    return split.map((item) => ({
+      ...item,
+      trades: downsampleTimeline(bucketTradesNewestFirst(item.trades, timeframe), PLOTTED_TRADE_CAP),
+    }));
+  }, [datasetId, incrementalTick, rows, sheet, timeframe]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -141,15 +138,23 @@ export function SheetTradeLineChart({ sheet, live = false, rows }) {
           ))}
         </div>
       </div>
-      <HubKalshiLiveDemoTradesChart
-        series={series}
-        livePulse={Boolean(live)}
-        // Smooth line by default — no per-trade point markers (All / Minute / Hour / Day still apply).
-        showDots={false}
-        emphasizeLiveDots={false}
-        animate={false}
-        className="min-h-0 flex-1"
-      />
+      {datasetId && !bindReady ? (
+        <div
+          className="flex min-h-0 flex-1 items-center justify-center rounded-md bg-muted/40 text-[12px] text-muted-foreground"
+          data-testid="sheet-trade-line-chart-loading"
+        >
+          Loading trades…
+        </div>
+      ) : (
+        <HubKalshiLiveDemoTradesChart
+          series={series}
+          livePulse={Boolean(live)}
+          showDots={false}
+          emphasizeLiveDots={false}
+          animate={false}
+          className="min-h-0 flex-1"
+        />
+      )}
     </div>
   );
 }

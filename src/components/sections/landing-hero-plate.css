@@ -1,0 +1,204 @@
+.hero-plate {
+  background: #f4f4f2;
+}
+
+.dark .hero-plate {
+  background: #171719;
+}
+
+.hero-plate-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* Decorative quieting only. Wings keep their outer contrast. */
+  -webkit-mask-image: radial-gradient(ellipse 34rem 18rem at 50% 48%, rgb(0 0 0 / 0.16) 0%, rgb(0 0 0 / 0.34) 48%, #000 78%);
+  mask-image: radial-gradient(ellipse 34rem 18rem at 50% 48%, rgb(0 0 0 / 0.16) 0%, rgb(0 0 0 / 0.34) 48%, #000 78%);
+}
+
+/* Fixed wings. No zoom, no world transform. The center stays empty for the copy. */
+.hero-wing {
+  position: absolute;
+  top: 4%;
+  bottom: 6%;
+  overflow: hidden;
+}
+
+.hero-wing[data-wing="left"] {
+  left: 0;
+  width: 38%;
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 68%, rgb(0 0 0 / 0.45) 86%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 68%, rgb(0 0 0 / 0.45) 86%, transparent 100%);
+}
+
+.hero-wing[data-wing="right"] {
+  right: 0;
+  width: 44%;
+  -webkit-mask-image: linear-gradient(to left, #000 0%, #000 52%, rgb(0 0 0 / 0.42) 74%, rgb(0 0 0 / 0.16) 90%, transparent 100%);
+  mask-image: linear-gradient(to left, #000 0%, #000 52%, rgb(0 0 0 / 0.42) 74%, rgb(0 0 0 / 0.16) 90%, transparent 100%);
+}
+
+.hero-wing-world {
+  position: absolute;
+  top: -8%;
+  height: 116%;
+  aspect-ratio: 2 / 1;
+}
+
+/* Show the Americas. California stays inside the left crop. */
+.hero-wing[data-wing="left"] .hero-wing-world {
+  left: -2%;
+}
+
+/* Shift the same equirectangular plate so Rotterdam and Eurasia sit in the right crop. */
+.hero-wing[data-wing="right"] .hero-wing-world {
+  left: -84%;
+}
+
+.hero-plate-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.hero-plate-map-dark {
+  display: none;
+}
+
+.dark .hero-plate-map-light {
+  display: none;
+}
+
+.dark .hero-plate-map-dark {
+  display: block;
+}
+
+/* Land alpha mask lives on the decorative dither wrapper only. */
+.hero-plate-dither {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: url("/landing/hero-land-alpha.png");
+  mask-image: url("/landing/hero-land-alpha.png");
+  -webkit-mask-mode: alpha;
+  mask-mode: alpha;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+.hero-plate-dither canvas {
+  image-rendering: pixelated;
+}
+
+.hero-anchors {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.hero-anchor {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.hero-anchor-cross {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--anchor-accent, #e63946);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
+
+.hero-anchor-cross::before,
+.hero-anchor-cross::after {
+  content: "";
+  position: absolute;
+  background: var(--anchor-accent, #e63946);
+}
+
+.hero-anchor-cross::before {
+  left: 6px;
+  top: -5px;
+  width: 1.5px;
+  height: 22px;
+}
+
+.hero-anchor-cross::after {
+  top: 6px;
+  left: -5px;
+  width: 22px;
+  height: 1.5px;
+}
+
+.hero-anchor-label {
+  position: absolute;
+  left: 14px;
+  top: -28px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 6px;
+  color: #f4f1ee;
+  background: rgb(16 16 18 / 0.82);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  font: 600 11px/1.2 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.hero-anchor[data-side="left"] .hero-anchor-label {
+  left: auto;
+  right: 14px;
+  text-align: right;
+}
+
+.hero-anchor-label small {
+  color: rgb(244 241 238 / 0.72);
+  font-weight: 500;
+  font-size: 10px;
+}
+
+:root:not(.dark) .hero-anchor-label {
+  color: #1a1a1c;
+  background: rgb(255 255 255 / 0.88);
+  border-color: rgb(0 0 0 / 0.12);
+}
+
+:root:not(.dark) .hero-anchor-label small {
+  color: rgb(26 26 28 / 0.68);
+}
+
+/* Narrow screens keep the static wings, cropped, and leave the copy clear. */
+@media (max-width: 767px) {
+  .hero-wing {
+    top: 46%;
+    bottom: 8%;
+  }
+
+  .hero-wing[data-wing="left"] {
+    width: 52%;
+  }
+
+  .hero-wing[data-wing="right"] {
+    width: 52%;
+  }
+
+  .hero-wing-world {
+    top: 0;
+    height: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-plate-dither {
+    display: none;
+  }
+}
