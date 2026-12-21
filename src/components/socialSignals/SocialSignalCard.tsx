@@ -651,7 +651,7 @@ export function SocialSignalCard({
             >
               {kind === "telegram" ? <TelegramIcon className="size-3.5" /> : null}
               {kind === "x" ? <XLogo className="size-3" /> : null}
-              {kind === "x" ? <span className="sr-only">X</span> : designation}
+              {kind === "x" || kind === "telegram" ? <span className="sr-only">{designation}</span> : designation}
             </span>
           </div>
           <SignalTopPills
