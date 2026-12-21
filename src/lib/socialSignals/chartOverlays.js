@@ -161,11 +161,32 @@ export function contractNewsPlan(question, eventTitle = "", contractLabel = "") 
   };
 }
 
+function groupedStrikePattern(strike) {
+  return String(strike || "").replace(/\B(?=(\d{3})+(?!\d))/g, "[,\\s]*");
+}
+
+/**
+ * A contract strike is a dollar price. "Hold 100,000 Bitcoin" is a coin quantity,
+ * and a bare digit match is not enough.
+ */
 function headlineHasStrike(title, strikes) {
   if (!strikes.length) return false;
-  // GDELT titles often write "$60 , 000". Drop separators before comparing digits.
-  const digits = String(title || "").replace(/[,\s]/g, "");
-  return strikes.some((strike) => digits.includes(strike));
+  const text = String(title || "");
+  return strikes.some((strike) => {
+    const grouped = groupedStrikePattern(strike);
+    if (!grouped) return false;
+    const price = new RegExp(`(?:\\$|usd\\s+)\\s*${grouped}(?:\\.\\d+)?(?!\\d)`, "i");
+    if (!price.test(text)) return false;
+    // A dollar amount used as a holding size is not the contract's price level.
+    const holding = new RegExp(`(?:hold|holds|holding|held)\\b[\\s\\S]{0,48}\\$\\s*${grouped}`, "i");
+    const quantity = new RegExp(`\\$\\s*${grouped}\\s+(?:bitcoin|btc)\\b`, "i");
+    return !holding.test(text) && !quantity.test(text);
+  });
+}
+
+function sourceLink(value) {
+  const url = String(value || "").trim();
+  return /^https?:\/\//i.test(url) ? url : "";
 }
 
 export function articleMatchesContract(article, plan) {
@@ -259,6 +280,9 @@ export function mapCentaurTradeEvent(event, group, assetId) {
   const postedSec = isoToSec(group?.writtenAt);
   const time = eventSec ?? postedSec;
   if (time == null) return null;
+  // The curated feed is windowed by post time. Label Event time only when
+  // timeOfEvent is present and is not the same instant as writtenAt.
+  const eventTimeKnown = eventSec != null && (postedSec == null || Math.abs(eventSec - postedSec) >= 1);
   const action = centaurActionLabel(event.type);
   const direction = centaurDirectionLabel(event.direction);
   const price = event.price == null || event.price === "" ? null : Number(event.price);
@@ -281,7 +305,7 @@ export function mapCentaurTradeEvent(event, group, assetId) {
       traderId: Number.isSafeInteger(traderId) && traderId > 0 ? traderId : null,
       traderName: name,
       positionId: Number(event.positionId) || null,
-      sourceUrl: group?.source?.url || "",
+      sourceUrl: sourceLink(group?.source?.url),
       action,
       direction,
       price: Number.isFinite(price) ? price : null,
@@ -289,7 +313,7 @@ export function mapCentaurTradeEvent(event, group, assetId) {
       priceStatus: priceQualifier(event) || (event.priceStatus ? String(event.priceStatus) : null),
       priceKind: actionPriceLabel(event.type),
       timeSec: time,
-      timeLabel: eventSec != null ? "Event time" : "Posted",
+      timeLabel: eventTimeKnown ? "Event time" : "Posted",
       venueNote: "Centaur-reported underlying-asset action, not a Kalshi or Polymarket fill.",
     },
   };

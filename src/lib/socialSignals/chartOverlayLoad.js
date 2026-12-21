@@ -154,10 +154,13 @@ export async function loadNewsOverlay(input, signal) {
     return { status: result.status || "unavailable", markers: [], note: result.message || "News unavailable.", plan };
   }
   const articles = selectContractNews(result.articles || [], plan);
+  const notes = [];
+  if (result.message) notes.push(result.message);
+  if (!articles.length) notes.push("No headlines matched this contract and window.");
   return {
     status: "ok",
     markers: articles.map(mapNewsMarker).filter(Boolean),
-    note: result.message || (articles.length ? null : "No headlines matched this contract and window."),
+    note: notes.join(" ") || null,
     plan,
   };
 }

@@ -13,6 +13,30 @@ const RING: Record<string, string> = {
   whales: "#28CC95",
 };
 
+function formatFillNumber(value: number, digits: number) {
+  if (!Number.isFinite(value)) return "";
+  return new Intl.NumberFormat("en", { maximumFractionDigits: digits }).format(value);
+}
+
+function formatUnderlyingPrice(value: number) {
+  const abs = Math.abs(value);
+  const digits = abs >= 1 ? 2 : abs >= 0.01 ? 4 : 6;
+  return new Intl.NumberFormat("en", {
+    minimumFractionDigits: abs >= 1 ? 2 : 0,
+    maximumFractionDigits: digits,
+  }).format(value);
+}
+
+function clusterRowLabel(marker: OverlayMarker) {
+  if (marker.layer === "whales") {
+    const wallet = String(marker.detail?.wallet || "");
+    const short = wallet.length > 12 ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : wallet || "Wallet";
+    return `${short} · ${String(marker.detail?.outcomeLabel || "Buy")}`;
+  }
+  if (marker.layer === "news") return String(marker.detail?.headline || marker.label || "News");
+  return String(marker.detail?.traderName || marker.label || marker.id);
+}
+
 function formatWhen(detail: Record<string, unknown> | undefined) {
   const ms = Number(detail?.timeMs);
   const sec = Number(detail?.timeSec);
@@ -57,18 +81,18 @@ function DetailBody({
         </p>
         {price != null && Number.isFinite(price) ? (
           <p className="text-[11px] tabular-nums">
-            {String(detail.priceKind || "Price")} {price}
+            {String(detail.priceKind || "Price")} {formatUnderlyingPrice(price)}
             {detail.quoteSymbol ? ` ${detail.quoteSymbol}` : ""}
-            {detail.priceStatus ? ` · ${detail.priceStatus}` : ""}
+            {detail.priceStatus && detail.priceStatus !== "final" ? ` · ${detail.priceStatus}` : ""}
           </p>
         ) : null}
         <p className="text-[11px] text-[#5c554c] dark:text-[#c8c0b6]">
           {String(detail.timeLabel || "Posted")} {formatWhen(detail)}
         </p>
         <p className="text-[10px] leading-4 text-[#6f675e] dark:text-[#9a9288]">{String(detail.venueNote || "")}</p>
-        {detail.sourceUrl ? (
-          <a href={String(detail.sourceUrl)} target="_blank" rel="noreferrer" className="block text-[11px] underline">
-            Source post
+        {/^https?:\/\//i.test(String(detail.sourceUrl || "")) ? (
+          <a href={String(detail.sourceUrl)} target="_blank" rel="noreferrer" className="block truncate text-[11px] underline">
+            {String(detail.sourceUrl)}
           </a>
         ) : null}
         {marker.traderId ? (
@@ -89,9 +113,9 @@ function DetailBody({
         <p className="break-all font-mono text-[11px]">{String(detail.wallet || "")}</p>
         <p className="text-[12px] font-medium">{String(detail.outcomeLabel || "")}</p>
         <p className="text-[11px] tabular-nums">
-          {detail.shares != null ? `${detail.shares} shares` : "Shares unknown"}
-          {detail.fillPrice != null ? ` · fill ${detail.fillPrice}` : ""}
-          {detail.notional != null ? ` · $${detail.notional}` : ""}
+          {detail.shares != null ? `${formatFillNumber(Number(detail.shares), 2)} shares` : "Shares unknown"}
+          {detail.fillPrice != null ? ` · fill ${formatFillNumber(Number(detail.fillPrice), 4)}` : ""}
+          {detail.notional != null ? ` · $${formatFillNumber(Number(detail.notional), 2)}` : ""}
         </p>
         <p className="text-[11px] text-[#5c554c] dark:text-[#c8c0b6]">{formatWhen(detail)}</p>
         <p className="text-[10px] leading-4 text-[#6f675e] dark:text-[#9a9288]">{String(detail.holderNote || "")}</p>
@@ -268,7 +292,7 @@ export function ChartOverlayLayer({
                     className="w-full truncate rounded-md px-1.5 py-1 text-left text-[11px] hover:bg-[#efe8df] dark:hover:bg-[#2a2520]"
                     onClick={() => setPinnedId(marker.id)}
                   >
-                    {marker.layer}: {String(marker.detail?.headline || marker.detail?.outcomeLabel || marker.label || marker.id)}
+                    {clusterRowLabel(marker)}
                   </button>
                 </li>
               ))}

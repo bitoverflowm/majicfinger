@@ -51,6 +51,30 @@ assert.equal(
   false,
 );
 
+const hundred = contractNewsPlan(
+  "Will Bitcoin reach $100,000 by December 31, 2026?",
+  "What price will Bitcoin hit in 2026?",
+  "↑ reach $100,000",
+);
+assert.equal(hundred.strikes.includes("100000"), true);
+assert.equal(
+  articleMatchesContract({ title: "Metaplanet Drops 2026 Goal to Hold 100,000 Bitcoin, Keeps Long-Term Strategy" }, hundred),
+  false,
+  "coin quantity is not the $100,000 price contract",
+);
+assert.equal(
+  articleMatchesContract({ title: "Forget GBTC. BlackRock Charges $1,250 Less a Year to Hold the Same Bitcoin on $100,000" }, hundred),
+  false,
+);
+assert.equal(
+  articleMatchesContract({ title: "Bitcoin price prediction 2026: Can Bitcoin hit $100,000 in the next 12 months?" }, hundred),
+  true,
+);
+assert.equal(
+  articleMatchesContract({ title: "Bitcoin path to $100,000 splits analysts as rate risks loom" }, hundred),
+  true,
+);
+
 const kept = selectContractNews(
   [
     { title: "Bitcoin could hit $95,000 before the end of 2026", url: "https://a.example/1", t: 1_700_000_000_000, precision: "seen", provider: "gdelt" },
@@ -86,7 +110,24 @@ assert.equal(trade.underlyingPrice, 97250.5);
 assert.equal(trade.detail.action, "Opened");
 assert.equal(trade.detail.direction, "Long");
 assert.equal(trade.detail.timeLabel, "Event time");
+assert.equal(trade.detail.sourceUrl, "https://t.example/p");
 assert.match(trade.detail.venueNote, /not a Kalshi or Polymarket fill/);
+
+const postedOnly = mapCentaurTradeEvent(
+  {
+    id: 48,
+    type: "open",
+    assetId: 1,
+    traderId: 9,
+    timeOfEvent: "2026-12-01T12:05:00Z",
+    price: 47735.68064805471,
+    quoteSymbol: "USDT",
+  },
+  { writtenAt: "2026-12-01T12:05:00Z", trader: { id: 9, name: "Ada" }, source: { url: "cost" } },
+  1,
+);
+assert.equal(postedOnly.detail.timeLabel, "Posted");
+assert.equal(postedOnly.detail.sourceUrl, "");
 
 const posted = mapCentaurTradeEvent(
   { id: 45, type: "close", assetId: 1, traderId: 9 },
