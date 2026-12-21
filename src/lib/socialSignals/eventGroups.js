@@ -239,6 +239,18 @@ export function popupContractValue(market) {
 }
 
 /**
+ * Contract value as shown in the popup title.
+ * An up-arrow strike is written with a caret, and a dollar sign already
+ * attached to that strike is left off. A missing value stays blank.
+ * @param {Record<string, unknown> | null | undefined} market
+ */
+export function popupTitleContractValue(market) {
+  const raw = popupContractValue(market);
+  if (!raw) return "";
+  return raw.replace(/^↑\s*\$?/, "^");
+}
+
+/**
  * Replace a venue placeholder with the selected contract value.
  * Leave the blank when the market has no value.
  * @param {unknown} title

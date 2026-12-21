@@ -10,7 +10,7 @@ import {
   kalshiContractLabel,
   marketCloseCountdown,
   polymarketContractLabel,
-  popupContractValue,
+  popupTitleContractValue,
   shouldRetryRelatedLookup,
 } from "@/lib/socialSignals/eventGroups";
 import {
@@ -221,7 +221,9 @@ export function SocialSignalPopup({
   const listedMarket = venueMarkets[currentIndex] || null;
   const market = overrideMarket || listedMarket;
   const eventTitle = overrideMarket?.eventTitle || selectedEvent?.title || market?.eventTitle || "";
-  const displayTitle = fillEventTitlePlaceholder(eventTitle || market?.question || "", popupContractValue(market));
+  const titleContractValue = popupTitleContractValue(market);
+  const displayTitle = fillEventTitlePlaceholder(eventTitle || market?.question || "", titleContractValue);
+  const displayEventLabel = fillEventTitlePlaceholder(selectedEvent?.title || "Choose event", titleContractValue);
   const closeCountdown = marketCloseCountdown(market?.closeAt, nowMs, market?.closed === true);
   const contractLabel = String(
     (market?.venue === "kalshi"
@@ -605,7 +607,7 @@ export function SocialSignalPopup({
                       aria-haspopup="listbox"
                       data-popup-event-picker-toggle=""
                     >
-                      <span className="min-w-0 truncate">{selectedEvent?.title || "Choose event"}</span>
+                      <span className="min-w-0 truncate">{displayEventLabel}</span>
                       <span aria-hidden className="shrink-0 text-[10px]">{pickerOpen ? "▴" : "▾"}</span>
                     </button>
                   </div>
