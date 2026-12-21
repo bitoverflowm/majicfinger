@@ -2,10 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { ArrowDown, ArrowRight, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 
 import { sourceText } from "@/lib/centaur/sourceText";
-import { kalshiContractLabel, polymarketContractLabel, shouldRetryRelatedLookup } from "@/lib/socialSignals/eventGroups";
+import {
+  fillEventTitlePlaceholder,
+  kalshiContractLabel,
+  marketCloseCountdown,
+  polymarketContractLabel,
+  popupContractValue,
+  shouldRetryRelatedLookup,
+} from "@/lib/socialSignals/eventGroups";
 import {
   collectSignalAssets,
   groupRelatedEvents,
@@ -38,7 +45,7 @@ function PopupCardSkeleton({ text }: { text: string }) {
       <div className="relative flex h-8 items-center justify-between gap-3">
         <Skeleton className={cn("h-8 w-[4.25rem] rounded-full", SKELETON_TONE)} />
         <Skeleton className={cn("absolute left-1/2 top-1/2 h-[1.875rem] w-[9.25rem] -translate-x-1/2 -translate-y-1/2 rounded-full", SKELETON_TONE)} />
-        <Skeleton className={cn("h-8 w-[5.5rem] rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("h-8 w-[7.25rem] rounded-full", SKELETON_TONE)} />
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col px-12" data-popup-central="">
@@ -194,11 +201,13 @@ export function SocialSignalPopup({
   const [mounted, setMounted] = useState(false);
   const [overlayOn, setOverlayOn] = useState<OverlayToggles>({ news: false, centaur: false, whales: false });
   const [chartWindow, setChartWindow] = useState<{ startMs: number; endMs: number } | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [thesisOpen, setThesisOpen] = useState(false);
   const [thesisAssetId, setThesisAssetId] = useState<number | null>(null);
   const [thesisBeside, setThesisBeside] = useState(false);
   const thesisButtonRef = useRef<HTMLButtonElement | null>(null);
   const popupRootRef = useRef<HTMLDivElement | null>(null);
+  const similarGridRef = useRef<HTMLDivElement | null>(null);
   const chartInstanceRef = useRef({ key: "", id: 0 });
 
   const groupedEvents = useMemo(() => groupRelatedEvents(lookup), [lookup]);
@@ -208,11 +217,12 @@ export function SocialSignalPopup({
   const venueMarkets = selectedEvent?.markets || [];
   const hasPoly = groupedEvents.polymarket.some((group) => group.markets.length > 0);
   const hasKalshi = groupedEvents.kalshi.some((group) => group.markets.length > 0);
-  const showToggle = hasPoly && hasKalshi;
   const currentIndex = Math.min(indexByVenue[venue] || 0, Math.max(0, venueMarkets.length - 1));
   const listedMarket = venueMarkets[currentIndex] || null;
   const market = overrideMarket || listedMarket;
   const eventTitle = overrideMarket?.eventTitle || selectedEvent?.title || market?.eventTitle || "";
+  const displayTitle = fillEventTitlePlaceholder(eventTitle || market?.question || "", popupContractValue(market));
+  const closeCountdown = marketCloseCountdown(market?.closeAt, nowMs, market?.closed === true);
   const contractLabel = String(
     (market?.venue === "kalshi"
       ? kalshiContractLabel(market as SocialRelatedMarket & Record<string, unknown>)
@@ -270,6 +280,19 @@ export function SocialSignalPopup({
   }
 
   useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!moreOpen || similarLoading) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      similarGridRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [moreOpen, similarLoading, similar.length]);
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1100px)");
@@ -510,33 +533,37 @@ export function SocialSignalPopup({
             >
               Back
             </button>
-            {showToggle ? (
+            {hasPoly || hasKalshi ? (
               <div
                 className="absolute left-1/2 top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#c4b8aa] bg-white p-0.5 shadow-sm dark:border-[#3a342e] dark:bg-[#1c1916] dark:shadow-none"
                 data-popup-venue-toggle=""
               >
-                <button
-                  type="button"
-                  className={cn(
-                    "rounded-full px-3 py-1 text-[11px] font-medium",
-                    venue === "kalshi" ? "bg-[#0f7a58] text-white dark:bg-[#24382f] dark:text-[#9ee0c4]" : "text-[#3f3832] dark:text-[#9a9288]",
-                  )}
-                  onClick={() => selectVenue("kalshi")}
-                  data-popup-venue="kalshi"
-                >
-                  Kalshi
-                </button>
-                <button
-                  type="button"
-                  className={cn(
-                    "rounded-full px-3 py-1 text-[11px] font-medium",
-                    venue === "polymarket" ? "bg-[#1d4ed8] text-white dark:bg-[#243056] dark:text-[#b7c7ff]" : "text-[#3f3832] dark:text-[#9a9288]",
-                  )}
-                  onClick={() => selectVenue("polymarket")}
-                  data-popup-venue="polymarket"
-                >
-                  Polymarket
-                </button>
+                {hasKalshi ? (
+                  <button
+                    type="button"
+                    className={cn(
+                      "rounded-full px-3 py-1 text-[11px] font-medium",
+                      venue === "kalshi" ? "bg-[#0f7a58] text-white dark:bg-[#24382f] dark:text-[#9ee0c4]" : "text-[#3f3832] dark:text-[#9a9288]",
+                    )}
+                    onClick={() => selectVenue("kalshi")}
+                    data-popup-venue="kalshi"
+                  >
+                    Kalshi
+                  </button>
+                ) : null}
+                {hasPoly ? (
+                  <button
+                    type="button"
+                    className={cn(
+                      "rounded-full px-3 py-1 text-[11px] font-medium",
+                      venue === "polymarket" ? "bg-[#1d4ed8] text-white dark:bg-[#243056] dark:text-[#b7c7ff]" : "text-[#3f3832] dark:text-[#9a9288]",
+                    )}
+                    onClick={() => selectVenue("polymarket")}
+                    data-popup-venue="polymarket"
+                  >
+                    Polymarket
+                  </button>
+                ) : null}
               </div>
             ) : (
               <div className="flex-1" />
@@ -544,11 +571,12 @@ export function SocialSignalPopup({
             <button
               ref={thesisButtonRef}
               type="button"
-              className="inline-flex h-8 items-center text-[12px] font-medium text-[#1c1916] hover:underline dark:text-[#f4efe8]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#eae8e6] px-3.5 text-[13px] font-medium text-[#0f0f0f] hover:bg-[#e2e0de] dark:bg-[#2a2622] dark:text-[#f4efe8] dark:hover:bg-[#322e2a]"
               data-popup-view-thesis=""
               onClick={() => setThesisOpen(true)}
             >
               View thesis
+              <ArrowRight className="size-3.5" aria-hidden />
             </button>
           </div>
 
@@ -612,11 +640,11 @@ export function SocialSignalPopup({
                 </div>
               ) : null}
               <p className="line-clamp-2 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
-                {eventTitle || market.question}
+                {displayTitle}
               </p>
               <p className="mb-2 flex items-baseline justify-between gap-3 text-[12px] text-[#5c554c] dark:text-[#c8c0b6]">
-                <span className="min-w-0 truncate" data-popup-contract-label="" key={marketIdentity(market)}>
-                  {contractLabel}
+                <span className="min-w-0 truncate" data-popup-contract-label="" data-popup-countdown="" key={marketIdentity(market)}>
+                  {closeCountdown}
                 </span>
                 <span className="shrink-0 tabular-nums" data-popup-slide-count="">
                   {currentIndex + 1} / {venueMarkets.length}
@@ -908,7 +936,7 @@ export function SocialSignalPopup({
         </button>
 
         {moreOpen ? (
-          <div className="mt-4 w-full" data-similar-market-grid="">
+          <div ref={similarGridRef} className="mt-4 w-full" data-similar-market-grid="">
             {similarLoading ? <p className="text-center text-[12px] text-[#5c554c] dark:text-[#c8c0b6]">Loading similar markets…</p> : null}
             {similarError ? <p className="text-center text-[12px] text-rose-700 dark:text-[#d7a0a0]">{similarError}</p> : null}
             {!similarLoading && !similar.length && !similarError ? (

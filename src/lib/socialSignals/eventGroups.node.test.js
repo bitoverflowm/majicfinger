@@ -4,7 +4,10 @@ import {
   extractPostContext,
   kalshiContractLabel,
   orderEventChildren,
+  fillEventTitlePlaceholder,
+  marketCloseCountdown,
   polymarketContractLabel,
+  popupContractValue,
   preferContextDates,
   eventSubjectFitsPost,
   eventWindowFitsPost,
@@ -46,6 +49,21 @@ assert.equal(
   "December 31, 2026",
 );
 assert.equal(polymarketContractLabel({ question: "Will the Fed cut rates?" }), "Will the Fed cut rates?");
+
+assert.equal(popupContractValue({ groupItemTitle: "↑$3.0T", question: "Will Anthropic's valuation hit (HIGH) $3.0T by December 31?" }), "↑$3.0T");
+assert.equal(popupContractValue({ question: "Will Anthropic's valuation hit (HIGH) $3.0T by December 31?" }), "");
+assert.equal(
+  fillEventTitlePlaceholder("Will Anthropic’s valuation hit __ by December 31?", "↑$3.0T"),
+  "Will Anthropic’s valuation hit ↑$3.0T by December 31?",
+);
+assert.equal(
+  fillEventTitlePlaceholder("Will Anthropic’s valuation hit __ by December 31?", ""),
+  "Will Anthropic’s valuation hit __ by December 31?",
+);
+assert.equal(fillEventTitlePlaceholder("What price will Bitcoin hit in 2026?", "↑ 95,000"), "What price will Bitcoin hit in 2026?");
+assert.equal(marketCloseCountdown("2026-12-21T12:00:00Z", Date.parse("2026-12-21T10:30:00Z")), "Closes in 1h 30m");
+assert.equal(marketCloseCountdown("2026-12-21T10:00:00Z", Date.parse("2026-12-21T10:30:00Z")), "Closed");
+assert.equal(marketCloseCountdown("", Date.parse("2026-12-21T10:30:00Z")), "");
 
 const ladder = [
   { ticker: "KXBTC-26DEC31-T90000", contractLabel: "$90,000 or above", floor_strike: 90000, question: "Bitcoin above 90000", volume: 10 },

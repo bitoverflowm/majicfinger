@@ -19,6 +19,8 @@ export type SocialRelatedMarket = {
   question: string;
   eventTitle?: string;
   contractLabel?: string | null;
+  groupItemTitle?: string | null;
+  yesSubTitle?: string | null;
   eventId?: string | null;
   closeAt?: string | null;
   conditionId?: string | null;

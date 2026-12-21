@@ -225,6 +225,52 @@ export function polymarketContractLabel(market) {
   return label;
 }
 
+/**
+ * Raw contract value already stored on the selected market.
+ * A missing value is not guessed from the question.
+ * @param {Record<string, unknown> | null | undefined} market
+ */
+export function popupContractValue(market) {
+  const group = clean(market?.groupItemTitle || market?.group_item_title);
+  if (group && group !== "__") return group;
+  const yes = clean(market?.yesSubTitle || market?.yes_sub_title || market?.yesSubtitle);
+  if (yes && yes !== "__") return yes;
+  return "";
+}
+
+/**
+ * Replace a venue placeholder with the selected contract value.
+ * Leave the blank when the market has no value.
+ * @param {unknown} title
+ * @param {unknown} value
+ */
+export function fillEventTitlePlaceholder(title, value) {
+  const text = clean(title);
+  const replacement = clean(value);
+  if (!text.includes("__") || !replacement) return text;
+  return text.split("__").join(replacement);
+}
+
+/**
+ * Countdown until the selected market closes.
+ * @param {unknown} closeAt
+ * @param {number} [now]
+ * @param {boolean} [closed]
+ */
+export function marketCloseCountdown(closeAt, now = Date.now(), closed = false) {
+  const closeMs = typeof closeAt === "number" ? closeAt : Date.parse(String(closeAt || ""));
+  if (closed || (Number.isFinite(closeMs) && closeMs <= now)) return "Closed";
+  if (!Number.isFinite(closeMs)) return "";
+  const minutes = Math.floor((closeMs - now) / 60000);
+  if (minutes < 1) return "Closes in under a minute";
+  const days = Math.floor(minutes / (60 * 24));
+  const hours = Math.floor((minutes % (60 * 24)) / 60);
+  const mins = minutes % 60;
+  if (days > 0) return `Closes in ${days}d ${hours}h`;
+  if (hours > 0) return `Closes in ${hours}h ${mins}m`;
+  return `Closes in ${mins}m`;
+}
+
 /** @param {Record<string, unknown> | null | undefined} market */
 export function contractStrikeValue(market) {
   const floor = finiteNumber(market?.floorStrike ?? market?.floor_strike);
