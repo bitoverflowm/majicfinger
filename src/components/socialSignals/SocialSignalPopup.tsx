@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowRight, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 
@@ -17,7 +17,6 @@ import {
   collectSignalAssets,
   groupRelatedEvents,
   marketIdentity,
-  marketTagLabels,
   marketTickerLabel,
   similarMarketToRelated,
   type RelatedMarketLookup,
@@ -30,6 +29,15 @@ import { SimilarMarketCard } from "@/components/socialSignals/SimilarMarketCard"
 import { SignalMarketLiveChart } from "@/components/socialSignals/SignalMarketLiveChart";
 import { useChartOverlays, type OverlayToggles } from "@/components/socialSignals/useChartOverlays";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch as SwitchControl } from "@/components/ui/switch";
+
+const Switch = SwitchControl as ComponentType<{
+  checked?: boolean;
+  onCheckedChange?: (checked: boolean) => void;
+  className?: string;
+  "aria-label"?: string;
+  "data-popup-outcome"?: string;
+}>;
 import type { FeedItem, SignalEnrichment } from "@/components/socialSignals/SocialSignalCard";
 import { InspectTraderDialog } from "@/components/socialSignals/InspectTraderDialog";
 import { fetchRelatedMarketsForVenue } from "@/lib/relatedMarkets";
@@ -119,12 +127,6 @@ function PopupCardSkeleton({ text }: { text: string }) {
           </div>
         </div>
         <Skeleton className={cn("h-6 w-[min(100%,22rem)] rounded-full", SKELETON_TONE)} />
-        <Skeleton className={cn("h-6 w-16 rounded-full", SKELETON_TONE)} />
-        <Skeleton className={cn("h-6 w-14 rounded-full", SKELETON_TONE)} />
-        <Skeleton className={cn("h-6 w-16 rounded-full", SKELETON_TONE)} />
-        <Skeleton className={cn("h-6 w-16 rounded-full", SKELETON_TONE)} />
-        <Skeleton className={cn("h-6 w-14 rounded-full", SKELETON_TONE)} />
-        <Skeleton className={cn("h-6 w-16 rounded-full", SKELETON_TONE)} />
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <Skeleton className={cn("h-7 w-[6.75rem] rounded-full", SKELETON_TONE)} />
           <Skeleton className={cn("h-7 w-[7.5rem] rounded-full", SKELETON_TONE)} />
@@ -191,6 +193,7 @@ export function SocialSignalPopup({
   const [eventIdByVenue, setEventIdByVenue] = useState<Record<Venue, string>>({ polymarket: "", kalshi: "" });
   const [overrideMarket, setOverrideMarket] = useState<SocialRelatedMarket | null>(null);
   const [liveYes, setLiveYes] = useState<number | null>(null);
+  const [chartOutcome, setChartOutcome] = useState<"yes" | "no">("yes");
   const [moreOpen, setMoreOpen] = useState(false);
   const [similar, setSimilar] = useState<SocialRelatedMarket[]>([]);
   const [similarLoading, setSimilarLoading] = useState(false);
@@ -223,6 +226,7 @@ export function SocialSignalPopup({
   const eventTitle = overrideMarket?.eventTitle || selectedEvent?.title || market?.eventTitle || "";
   const titleContractValue = popupTitleContractValue(market);
   const displayTitle = fillEventTitlePlaceholder(eventTitle || market?.question || "", titleContractValue);
+  const titleStrike = titleContractValue && !displayTitle.includes(titleContractValue) ? titleContractValue : "";
   const displayEventLabel = fillEventTitlePlaceholder(selectedEvent?.title || "Choose event", titleContractValue);
   const closeCountdown = marketCloseCountdown(market?.closeAt, nowMs, market?.closed === true);
   const contractLabel = String(
@@ -233,7 +237,6 @@ export function SocialSignalPopup({
       market?.question ||
       "",
   ).trim();
-  const tags = marketTagLabels(market?.tags).slice(0, 6);
   const ticker = marketTickerLabel(market);
   const linkedAssetId = useMemo(() => {
     if (!market || !lookup) return null;
@@ -409,6 +412,7 @@ export function SocialSignalPopup({
 
   useEffect(() => {
     setLiveYes(market?.yesPrice ?? null);
+    setChartOutcome("yes");
     setChartWindow(null);
   }, [market]);
 
@@ -494,6 +498,14 @@ export function SocialSignalPopup({
   const yesPrice = liveYes ?? market?.yesPrice ?? null;
   const noPrice =
     yesPrice != null && Number.isFinite(yesPrice) ? Math.max(0, 1 - yesPrice) : market?.noPrice ?? null;
+
+  const onChartPrice = (price: number | null) => {
+    if (price == null || !Number.isFinite(price)) {
+      setLiveYes(market?.yesPrice ?? null);
+      return;
+    }
+    setLiveYes(chartOutcome === "no" ? Math.max(0, Math.min(1, 1 - price)) : price);
+  };
 
   return createPortal(
     <div
@@ -641,9 +653,31 @@ export function SocialSignalPopup({
                   ) : null}
                 </div>
               ) : null}
-              <p className="line-clamp-2 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
-                {displayTitle}
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="line-clamp-2 min-w-0 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
+                  {displayTitle}
+                </p>
+                {titleStrike ? (
+                  <span className="shrink-0 text-[14px] font-medium tabular-nums text-[#1c1916] dark:text-[#f4efe8]" data-popup-title-strike="">
+                    {titleStrike}
+                  </span>
+                ) : null}
+                <div className="ml-auto flex shrink-0 items-center gap-1.5" data-popup-outcome-switch="">
+                  <span className={cn("text-[12px] font-medium", chartOutcome === "yes" ? "text-[#1c1916] dark:text-[#f4efe8]" : "text-[#6f675e] dark:text-[#9a9288]")}>
+                    Yes
+                  </span>
+                  <Switch
+                    checked={chartOutcome === "no"}
+                    onCheckedChange={(checked) => setChartOutcome(checked ? "no" : "yes")}
+                    aria-label={chartOutcome === "no" ? "Showing No" : "Showing Yes"}
+                    className="h-5 w-9 border-0 data-[state=checked]:bg-[#1c1916] data-[state=unchecked]:bg-[#ddd4c8] dark:data-[state=checked]:bg-[#f4efe8] dark:data-[state=unchecked]:bg-[#3a342e] [&>span]:size-4 [&>span]:bg-white [&>span]:data-[state=checked]:translate-x-4 dark:[&>span]:bg-[#161310]"
+                    data-popup-outcome={chartOutcome}
+                  />
+                  <span className={cn("text-[12px] font-medium", chartOutcome === "no" ? "text-[#1c1916] dark:text-[#f4efe8]" : "text-[#6f675e] dark:text-[#9a9288]")}>
+                    No
+                  </span>
+                </div>
+              </div>
               <p className="mb-2 flex items-baseline justify-between gap-3 text-[12px] text-[#5c554c] dark:text-[#c8c0b6]">
                 <span className="min-w-0 truncate" data-popup-contract-label="" data-popup-countdown="" key={marketIdentity(market)}>
                   {closeCountdown}
@@ -738,9 +772,10 @@ export function SocialSignalPopup({
                   data-popup-chart-instance={chartInstanceRef.current.id}
                 >
                   <SignalMarketLiveChart
-                    key={marketIdentity(market)}
+                    key={`${marketIdentity(market)}:${chartOutcome}`}
                     market={market}
-                    onLivePrice={setLiveYes}
+                    outcome={chartOutcome}
+                    onLivePrice={onChartPrice}
                     onVisibleWindow={(next) =>
                       setChartWindow((prev) => {
                         if (
@@ -830,15 +865,6 @@ export function SocialSignalPopup({
                 {ticker}
               </span>
             ) : null}
-            {tags.map((tag) => (
-              <span
-                key={tag}
-                className="inline-flex h-6 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 text-[10px] text-[#5c554c] dark:border-[#34302b] dark:bg-[#1c1916] dark:text-[#c8c0b6]"
-                data-popup-market-tag=""
-              >
-                {tag}
-              </span>
-            ))}
             <div className="ml-auto flex flex-wrap items-center gap-1.5">
               {market ? (
                 <>

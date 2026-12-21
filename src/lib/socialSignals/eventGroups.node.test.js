@@ -54,6 +54,7 @@ assert.equal(polymarketContractLabel({ question: "Will the Fed cut rates?" }), "
 assert.equal(popupContractValue({ groupItemTitle: "↑$3.0T", question: "Will Anthropic's valuation hit (HIGH) $3.0T by December 31?" }), "↑$3.0T");
 assert.equal(popupTitleContractValue({ groupItemTitle: "↑$3.0T" }), "^3.0T");
 assert.equal(popupTitleContractValue({ groupItemTitle: "↑ 95,000" }), "^95,000");
+assert.equal(popupTitleContractValue({ groupItemTitle: "↑ 3,000" }), "^3,000");
 assert.equal(popupTitleContractValue({ question: "Will Anthropic's valuation hit (HIGH) $3.0T by December 31?" }), "");
 assert.equal(popupContractValue({ question: "Will Anthropic's valuation hit (HIGH) $3.0T by December 31?" }), "");
 assert.equal(

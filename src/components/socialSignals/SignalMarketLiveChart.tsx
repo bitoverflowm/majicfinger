@@ -169,8 +169,14 @@ function mergeLive(seed: LivePoint[], extra: LivePoint[]) {
   return merged.length > 12_000 ? merged.slice(merged.length - 12_000) : merged;
 }
 
+function outcomePrice(price: number | null, outcome: "yes" | "no") {
+  if (price == null || !Number.isFinite(price)) return null;
+  return outcome === "no" ? Math.max(0, Math.min(1, 1 - price)) : price;
+}
+
 export function SignalMarketLiveChart({
   market,
+  outcome = "yes",
   onLivePrice,
   onVisibleWindow,
   overlays,
@@ -178,6 +184,7 @@ export function SignalMarketLiveChart({
   onResearchHolder,
 }: {
   market: SocialRelatedMarket;
+  outcome?: "yes" | "no";
   onLivePrice?: (price: number | null) => void;
   onVisibleWindow?: (window: { startMs: number; endMs: number; viewWindow: number }) => void;
   overlays?: OverlayMarker[];
@@ -186,12 +193,16 @@ export function SignalMarketLiveChart({
 }) {
   const [points, setPoints] = useState<LivePoint[]>([]);
   const [loading, setLoading] = useState(true);
-  const [livePrice, setLivePrice] = useState<number | null>(market.yesPrice ?? null);
+  const seedPrice = outcome === "no" ? market.noPrice ?? outcomePrice(market.yesPrice ?? null, "no") : market.yesPrice ?? null;
+  const [livePrice, setLivePrice] = useState<number | null>(seedPrice);
   const pointsRef = useRef<LivePoint[]>([]);
   const onLivePriceRef = useRef(onLivePrice);
   onLivePriceRef.current = onLivePrice;
 
-  const tokenId = market.venue === "polymarket" ? String(market.tokenId || "").trim() : "";
+  const yesTokenId = market.venue === "polymarket" ? String(market.tokenId || "").trim() : "";
+  const noTokenId = market.venue === "polymarket" ? String(market.noTokenId || "").trim() : "";
+  const tokenId = outcome === "no" && noTokenId ? noTokenId : yesTokenId;
+  const invertSeries = outcome === "no" && !(market.venue === "polymarket" && noTokenId);
   const ticker = market.venue === "kalshi" ? String(market.ticker || "").trim() : "";
 
   useEffect(() => {
@@ -204,13 +215,14 @@ export function SignalMarketLiveChart({
     let pollTimer: number | null = null;
     setPoints([]);
     pointsRef.current = [];
-    setLivePrice(market.yesPrice ?? null);
+    setLivePrice(seedPrice);
     setLoading(true);
 
     const paint = (next: LivePoint[]) => {
-      pointsRef.current = next;
-      setPoints(next);
-      const last = next[next.length - 1]?.value;
+      const shown = invertSeries ? next.map((point) => ({ ...point, value: Math.max(0, Math.min(1, 1 - point.value)) })) : next;
+      pointsRef.current = shown;
+      setPoints(shown);
+      const last = shown[shown.length - 1]?.value;
       if (last != null) setLivePrice(last);
       setLoading(false);
     };
@@ -225,7 +237,8 @@ export function SignalMarketLiveChart({
             assetIds: [tokenId],
             onTrade: (trade: { asset_id?: string; price?: number; timestamp?: number }) => {
               if (String(trade.asset_id || "") && String(trade.asset_id) !== tokenId) return;
-              const price = asProb(trade.price);
+              const raw = asProb(trade.price);
+              const price = invertSeries ? outcomePrice(raw, "no") : raw;
               if (price == null) return;
               const at = Number(trade.timestamp) || Date.now();
               const now = at > 1e12 ? at / 1000 : at;
@@ -236,7 +249,8 @@ export function SignalMarketLiveChart({
             },
             onQuote: (quote: { asset_id?: string; mid?: number; price?: number }) => {
               if (String(quote.asset_id || "") && String(quote.asset_id) !== tokenId) return;
-              const price = asProb(quote.mid ?? quote.price);
+              const raw = asProb(quote.mid ?? quote.price);
+              const price = invertSeries ? outcomePrice(raw, "no") : raw;
               if (price == null) return;
               setLivePrice(price);
             },
@@ -260,7 +274,10 @@ export function SignalMarketLiveChart({
           const pullTrades = async () => {
             const trades = await fetchKalshiRecentTrades(ticker, abort.signal);
             if (abort.signal.aborted || !trades.length) return;
-            const next = mergeLive(pointsRef.current, trades);
+            const shown = invertSeries
+              ? trades.map((point) => ({ ...point, value: Math.max(0, Math.min(1, 1 - point.value)) }))
+              : trades;
+            const next = mergeLive(pointsRef.current, shown);
             pointsRef.current = next;
             setPoints(next);
             const last = next[next.length - 1]?.value;
@@ -286,7 +303,7 @@ export function SignalMarketLiveChart({
 
     setLoading(false);
     return () => abort.abort();
-  }, [market.venue, market.yesPrice, ticker, tokenId]);
+  }, [invertSeries, market.noPrice, market.venue, market.yesPrice, outcome, seedPrice, ticker, tokenId]);
 
   const dark = useHtmlDarkClass();
   const chartData = useMemo(() => points, [points]);
@@ -321,6 +338,7 @@ export function SignalMarketLiveChart({
       data-popup-chart=""
       data-chart-venue={market.venue}
       data-chart-live={chartData.length ? "true" : "false"}
+      data-chart-outcome={outcome}
       data-chart-loading={loading && !chartData.length ? "true" : "false"}
       data-chart-surface={surface}
       data-chart-line={POPUP_CHART_LINE_OKLCH}
