@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { centaurAssetClasses, centaurRestKeyEnvName } from "@/lib/centaur/config";
+import { normalizeFeedResults } from "@/lib/centaur/postContext";
 import { classBadgeClassName, classFilterTagClassName } from "@/lib/socialSignals/classBadge";
 import { cn } from "@/lib/utils";
 import { SkeletonReveal } from "@/components/spectrumui/skeleton-reveal";
@@ -481,7 +482,7 @@ export function SocialSignalsDemo({
           );
           return;
         }
-        const items = Array.isArray(body?.data?.results) ? (body.data.results as FeedItem[]) : [];
+        const items = normalizeFeedResults(body?.data?.results) as FeedItem[];
         const upcoming = body?.data?.meta?.nextCursor ? String(body.data.meta.nextCursor) : null;
         setNextFeedCursor(upcoming);
         setRefreshError(null);

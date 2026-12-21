@@ -177,6 +177,7 @@ function outcomePrice(price: number | null, outcome: "yes" | "no") {
 export function SignalMarketLiveChart({
   market,
   outcome = "yes",
+  liveEnabled = true,
   onLivePrice,
   onVisibleWindow,
   overlays,
@@ -185,6 +186,7 @@ export function SignalMarketLiveChart({
 }: {
   market: SocialRelatedMarket;
   outcome?: "yes" | "no";
+  liveEnabled?: boolean;
   onLivePrice?: (price: number | null) => void;
   onVisibleWindow?: (window: { startMs: number; endMs: number; viewWindow: number }) => void;
   overlays?: OverlayMarker[];
@@ -233,6 +235,7 @@ export function SignalMarketLiveChart({
           const seed = await loadPolymarketHistory(tokenId, abort.signal);
           if (abort.signal.aborted) return;
           paint(seed);
+          if (!liveEnabled) return;
           closeSocket = openPolymarketMarketFeed({
             assetIds: [tokenId],
             onTrade: (trade: { asset_id?: string; price?: number; timestamp?: number }) => {
@@ -271,6 +274,7 @@ export function SignalMarketLiveChart({
           const seed = await loadKalshiHistory(ticker, abort.signal);
           if (abort.signal.aborted) return;
           paint(seed);
+          if (!liveEnabled) return;
           const pullTrades = async () => {
             const trades = await fetchKalshiRecentTrades(ticker, abort.signal);
             if (abort.signal.aborted || !trades.length) return;
@@ -303,7 +307,7 @@ export function SignalMarketLiveChart({
 
     setLoading(false);
     return () => abort.abort();
-  }, [invertSeries, market.noPrice, market.venue, market.yesPrice, outcome, seedPrice, ticker, tokenId]);
+  }, [invertSeries, liveEnabled, market.noPrice, market.venue, market.yesPrice, outcome, seedPrice, ticker, tokenId]);
 
   const dark = useHtmlDarkClass();
   const chartData = useMemo(() => points, [points]);
@@ -338,6 +342,7 @@ export function SignalMarketLiveChart({
       data-popup-chart=""
       data-chart-venue={market.venue}
       data-chart-live={chartData.length ? "true" : "false"}
+      data-chart-live-refresh={liveEnabled ? "true" : "false"}
       data-chart-outcome={outcome}
       data-chart-loading={loading && !chartData.length ? "true" : "false"}
       data-chart-surface={surface}

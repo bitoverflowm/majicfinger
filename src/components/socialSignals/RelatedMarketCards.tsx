@@ -27,6 +27,16 @@ export type SocialRelatedMarket = {
   slug?: string | null;
   ticker?: string | null;
   seriesTicker?: string | null;
+  seriesId?: string | null;
+  seriesSlug?: string | null;
+  seriesTitle?: string | null;
+  seriesFrequency?: string | null;
+  openAt?: string | null;
+  tradingStatus?: string | null;
+  acceptingOrders?: boolean;
+  resolutionStatus?: string | null;
+  resolutionConfirmed?: boolean;
+  result?: string | null;
   yesPrice?: number | null;
   noPrice?: number | null;
   volume?: number | null;

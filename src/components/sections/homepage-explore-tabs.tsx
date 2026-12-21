@@ -347,7 +347,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
 
   return (
     <section id="demo" className="w-full pb-16">
-      <div className="relative left-1/2 w-screen max-w-[100vw] -translate-x-1/2 bg-background px-3 pt-7 pb-3 sm:px-4 sm:pt-8 sm:pb-4">
+      <div className="relative left-1/2 w-screen max-w-[100vw] -translate-x-1/2 bg-background px-3 pt-7 pb-1.5 sm:px-4 sm:pt-8 sm:pb-2">
         {/*
           Mobile: swipeable explore pills only (hero already has See plans).
           Desktop (lg+): every tab stays on one line, and Get full access sits at the right margin.

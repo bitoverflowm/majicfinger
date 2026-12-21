@@ -98,6 +98,7 @@ import "@/components/dashboardComposer/enrichPreview.test.js";
 import "@/components/dashboardComposer/landingDemoViewportOverlay.node.test.js";
 import "@/lib/centaur/config.node.test.js";
 import "@/lib/centaur/sourceText.node.test.js";
+import "@/lib/centaur/postContext.node.test.js";
 import "@/lib/centaur/theses.node.test.js";
 import "@/lib/socialSignals/assets.node.test.js";
 import "@/lib/socialSignals/thesisAsset.node.test.js";

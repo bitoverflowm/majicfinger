@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { ArrowDown, ArrowRight, ArrowUp, MoreHorizontal } from "lucide-react";
 
 import { sourceText } from "@/lib/centaur/sourceText";
+import { normalizeFeedResults, sourceImageUrls } from "@/lib/centaur/postContext";
+import { PostContext } from "@/components/socialSignals/PostContext";
 import { formatAge } from "@/components/warRoom/format";
 import {
   fillEventTitlePlaceholder,
@@ -23,7 +25,15 @@ import {
   type RelatedMarketLookup,
 } from "@/lib/socialSignals/popupMarkets";
 import { assetsLinkedToMarket, resolveThesisAsset, signalThesisAssets } from "@/lib/socialSignals/thesisAsset";
+import {
+  contractLifecycle,
+  equivalentSeriesContract,
+  nextMarketActionLabel,
+  nextSeriesWindow,
+  seriesCadenceLabel,
+} from "@/lib/socialSignals/seriesWindows";
 import { cn } from "@/lib/utils";
+import { useHtmlDarkClass } from "@/hooks/use-html-dark-class";
 import { AssetThesisDrawer } from "@/components/socialSignals/AssetThesisDrawer";
 import { type SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
 import { SimilarMarketCard } from "@/components/socialSignals/SimilarMarketCard";
@@ -71,6 +81,69 @@ function PopupStrikeMark({
       <span data-popup-strike-amount="">{strike.amount}</span>
     </span>
   );
+}
+
+type SeriesWindow = {
+  eventId: string;
+  title: string;
+  startAt?: string | null;
+  endAt?: string | null;
+  status?: string | null;
+  markets: SocialRelatedMarket[];
+};
+
+type SeriesPayload = {
+  venue: Venue;
+  series: {
+    id?: string | null;
+    slug?: string | null;
+    ticker?: string | null;
+    title?: string | null;
+    frequency?: string | null;
+    recurrence?: string | null;
+  };
+  windows: SeriesWindow[];
+};
+
+function verifiedSeries(market: SocialRelatedMarket | null | undefined) {
+  if (!market) return null;
+  if (market.venue === "kalshi" && market.seriesTicker) {
+    return {
+      venue: "kalshi" as const,
+      seriesTicker: market.seriesTicker,
+      seriesId: "",
+      title: market.seriesTitle || market.seriesTicker,
+      frequency: market.seriesFrequency || "",
+    };
+  }
+  if (market.venue === "polymarket" && market.seriesId) {
+    return {
+      venue: "polymarket" as const,
+      seriesTicker: "",
+      seriesId: market.seriesId,
+      title: market.seriesTitle || market.seriesSlug || "Series",
+      frequency: market.seriesFrequency || "",
+    };
+  }
+  return null;
+}
+
+function formatWindowStamp(value?: string | null) {
+  const ms = Date.parse(String(value || ""));
+  if (!Number.isFinite(ms)) return "";
+  return new Date(ms).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
+function outcomeLabelsFor(market: SocialRelatedMarket | null | undefined) {
+  const labels = Array.isArray(market?.outcomes) ? market.outcomes.map((row) => String(row || "").trim()).filter(Boolean) : [];
+  if (labels.length >= 2) return { yes: labels[0], no: labels[1] };
+  return { yes: "Yes", no: "No" };
 }
 
 function marketMenuLabel(market: SocialRelatedMarket) {
@@ -433,7 +506,7 @@ async function readRailFeedPage(assetId: number, cursor: string | null) {
     if (!response.ok || body?.success !== true) {
       throw new Error(body?.error?.message || "Could not load related signals.");
     }
-    const results = Array.isArray(body?.data?.results) ? (body.data.results as FeedItem[]) : [];
+    const results = normalizeFeedResults(body?.data?.results) as FeedItem[];
     const next = body?.data?.meta?.nextCursor ? String(body.data.meta.nextCursor) : null;
     return { results, cursor: next };
   })().finally(() => {
@@ -473,13 +546,14 @@ function PinnedSignalCard({
   const avatar = item.trader?.avatarUrl || identity?.avatarUrl || null;
   const text = sourceText(item.source?.text) || "Source text is unavailable.";
   const long = text.length > 220;
-  const shown = long && !expanded ? `${text.slice(0, 220).trimEnd()}…` : text;
   const classified = classifyForAsset(item, assetId);
   const postUrl = safePostUrl(item.source?.url);
   const age = formatAge(item.writtenAt);
+  const dark = useHtmlDarkClass();
   return (
     <article
       className="relative rounded-lg border border-[#D6DEE7] bg-[#F8FAFC] p-3 pl-3.5 text-[#17212E] dark:border-[#2B3746] dark:bg-[#202A36] dark:text-[#E6EDF5]"
+      style={{ backgroundColor: dark ? "#202A36" : "#F8FAFC" }}
       data-popup-pin=""
       data-popup-pin-id={feedGroupId(item)}
       data-popup-pin-kind={classified.kind}
@@ -516,9 +590,14 @@ function PinnedSignalCard({
           {classified.allLabel}
         </p>
       ) : null}
-      <p className="mt-2 whitespace-pre-wrap text-[13px] leading-5" data-popup-signal="" data-popup-pin-text="">
-        {shown}
-      </p>
+      <div className="mt-2 text-[13px] leading-5" data-popup-signal="" data-popup-pin-text="">
+        <PostContext
+          source={item.source}
+          variant="pin"
+          expanded={expanded}
+          collapsedText={long && !expanded ? `${text.slice(0, 220).trimEnd()}…` : ""}
+        />
+      </div>
       {long ? (
         <button
           type="button"
@@ -567,11 +646,20 @@ function RelatedSignalRow({
   const preview = text.length > 110 ? `${text.slice(0, 110).trimEnd()}…` : text;
   const age = formatAge(item.writtenAt);
   const postUrl = safePostUrl(item.source?.url);
+  const dark = useHtmlDarkClass();
   return (
-    <button
-      type="button"
-      className="flex w-full min-w-0 flex-col gap-1 border-b border-[#D6DEE7] py-2.5 text-left last:border-b-0 dark:border-[#2B3746]"
+    <div
+      role="button"
+      tabIndex={0}
+      className="flex w-full min-w-0 flex-col gap-1 rounded-none border-0 border-b border-[#D6DEE7] bg-transparent py-2.5 text-left shadow-none last:border-b-0 dark:border-[#2B3746]"
+      style={{ backgroundColor: dark ? "#171E27" : "#EDF1F5", borderRadius: 0, boxShadow: "none" }}
       onClick={onToggle}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onToggle();
+        }
+      }}
       data-popup-related-row=""
       data-popup-related-id={feedGroupId(item)}
       data-popup-related-kind={kind}
@@ -600,8 +688,16 @@ function RelatedSignalRow({
         </span>
       ) : null}
       <span className="text-[12px] leading-4 text-[#526174] dark:text-[#A7B4C4]" data-popup-related-preview="">
-        {expanded ? text : preview}
+        {expanded ? <PostContext source={item.source} variant="rail" expanded /> : preview}
       </span>
+      {!expanded && sourceImageUrls(item.source).length ? (
+        <span
+          className="inline-flex h-5 w-fit items-center rounded-full border border-[#D6DEE7] px-2 text-[10px] font-medium text-[#526174] dark:border-[#2B3746] dark:text-[#A7B4C4]"
+          data-post-image-chip=""
+        >
+          Image
+        </span>
+      ) : null}
       {expanded && postUrl ? (
         <a
           href={postUrl}
@@ -614,7 +710,7 @@ function RelatedSignalRow({
           Original post
         </a>
       ) : null}
-    </button>
+    </div>
   );
 }
 
@@ -769,6 +865,7 @@ export function SocialSignalPopup({
   const handle = identity?.handle ? `@${String(identity.handle).replace(/^@/, "")}` : null;
   const avatar = item.trader?.avatarUrl || identity?.avatarUrl || null;
   const text = sourceText(item.source?.text) || "Source text is unavailable.";
+  const railDark = useHtmlDarkClass();
   const postUrl = String(item.source?.url || "").trim();
   const traderId = Number(item.trader?.id);
   const stats =
@@ -806,6 +903,20 @@ export function SocialSignalPopup({
   const titleBlockRef = useRef<HTMLDivElement | null>(null);
   const strikePillRef = useRef<HTMLButtonElement | null>(null);
   const [strikeMenuOffset, setStrikeMenuOffset] = useState<{ left: number; top: number } | null>(null);
+  const strikeWrapRef = useRef<HTMLSpanElement | null>(null);
+  const selectionSeq = useRef(0);
+  const [seriesBrowseOpen, setSeriesBrowseOpen] = useState(false);
+  const [seriesLoading, setSeriesLoading] = useState(false);
+  const [seriesError, setSeriesError] = useState<string | null>(null);
+  const [seriesPayload, setSeriesPayload] = useState<SeriesPayload | null>(null);
+  const [seriesWindow, setSeriesWindow] = useState<SeriesWindow | null>(null);
+  const [awaitingContractPick, setAwaitingContractPick] = useState(false);
+  const [statusById, setStatusById] = useState<Record<string, Partial<SocialRelatedMarket>>>({});
+  const [keptResearchIds, setKeptResearchIds] = useState<Record<string, true>>({});
+  const [nextLookup, setNextLookup] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [nextWindow, setNextWindow] = useState<SeriesWindow | null>(null);
+  const [nextLookupError, setNextLookupError] = useState<string | null>(null);
+  const [nextRetry, setNextRetry] = useState(0);
   const chartInstanceRef = useRef({ key: "", id: 0 });
   const [pinExpanded, setPinExpanded] = useState(false);
   const [relatedExpandedId, setRelatedExpandedId] = useState<string | null>(null);
@@ -825,23 +936,43 @@ export function SocialSignalPopup({
 
   const groupedEvents = useMemo(() => groupRelatedEvents(lookup), [lookup]);
   const venueEvents = venue === "polymarket" ? groupedEvents.polymarket : groupedEvents.kalshi;
-  const selectedEvent =
+  const relatedEvent =
     venueEvents.find((group) => group.eventId === eventIdByVenue[venue]) || venueEvents[0] || null;
+  const selectedEvent = seriesWindow
+    ? {
+        venue,
+        eventId: seriesWindow.eventId,
+        title: seriesWindow.title,
+        markets: seriesWindow.markets,
+      }
+    : relatedEvent;
   const venueMarkets = selectedEvent?.markets || [];
   const hasPoly = groupedEvents.polymarket.some((group) => group.markets.length > 0);
   const hasKalshi = groupedEvents.kalshi.some((group) => group.markets.length > 0);
   const currentIndex = Math.min(indexByVenue[venue] || 0, Math.max(0, venueMarkets.length - 1));
-  const listedMarket = venueMarkets[currentIndex] || null;
-  const market = overrideMarket || listedMarket;
+  const listedMarket = awaitingContractPick ? null : venueMarkets[currentIndex] || null;
+  const baseMarket = overrideMarket || listedMarket;
+  const marketStatus = baseMarket ? statusById[marketIdentity(baseMarket)] : null;
+  const market = useMemo(
+    () => (baseMarket ? { ...baseMarket, ...marketStatus } : null),
+    [baseMarket, marketStatus],
+  );
+  const seriesInfo = verifiedSeries(market || venueMarkets[0] || null);
+  const lifecycle = market ? contractLifecycle(market, nowMs) : null;
+  const marketEnded = Boolean(lifecycle?.tradingClosed);
+  const keptResearch = Boolean(market && keptResearchIds[marketIdentity(market)]);
+  const outcomeLabels = outcomeLabelsFor(market);
   const eventTitle = overrideMarket?.eventTitle || selectedEvent?.title || market?.eventTitle || "";
   const sourceTitle = eventTitle || market?.question || "";
   const titleStrike = popupTitleStrike(market as SocialRelatedMarket & Record<string, unknown>) as PopupStrike;
   const titleFilled = Boolean(titleStrike.amount && sourceTitle.includes("__"));
   const displayTitle = titleFilled ? sourceTitle : fillEventTitlePlaceholder(sourceTitle, titleStrike.amount);
   const showTitleStrike = Boolean(titleStrike.amount && !titleFilled && !sourceTitle.includes(titleStrike.amount));
-  const canPickEvent = venueEvents.length > 1 && !overrideMarket;
+  const canPickEvent = (venueEvents.length > 1 || Boolean(seriesInfo) || Boolean(seriesWindow)) && !overrideMarket;
   const canPickMarket = venueMarkets.length > 1 && !overrideMarket;
-  const closeCountdown = marketCloseCountdown(market?.closeAt, nowMs, market?.closed === true);
+  const closeCountdown = marketEnded
+    ? "Closed"
+    : marketCloseCountdown(market?.closeAt, nowMs, market?.closed === true);
   const contractLabel = String(
     (market?.venue === "kalshi"
       ? kalshiContractLabel(market as SocialRelatedMarket & Record<string, unknown>)
@@ -866,7 +997,19 @@ export function SocialSignalPopup({
     return null;
   }, [lookup, market, item]);
   const railResolution = useMemo(() => resolveRailAsset(item, market, lookup), [item, lookup, market]);
-  const railAsset = railResolution.status === "resolved" ? railResolution.asset : null;
+  const matchedRailRef = useRef<RailAsset | null>(null);
+  if (!seriesWindow && railResolution.status === "resolved" && railResolution.asset) {
+    matchedRailRef.current = railResolution.asset;
+  }
+  if (!seriesWindow && railResolution.status !== "resolved") {
+    matchedRailRef.current = null;
+  }
+  const railAsset =
+    seriesWindow && matchedRailRef.current
+      ? matchedRailRef.current
+      : railResolution.status === "resolved"
+        ? railResolution.asset
+        : null;
   railAssetIdRef.current = railAsset?.id ?? null;
   const pinnedGroupId = feedGroupId(item);
   const relatedRows = useMemo(() => {
@@ -913,7 +1056,7 @@ export function SocialSignalPopup({
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
+    const id = window.setInterval(() => setNowMs(Date.now()), 5000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -1003,17 +1146,19 @@ export function SocialSignalPopup({
   }, [eventMenuOpen, marketMenuOpen]);
 
   useLayoutEffect(() => {
-    if (!marketMenuOpen || !titleFilled) {
+    if (!marketMenuOpen) {
       setStrikeMenuOffset(null);
       return;
     }
-    const host = titleBlockRef.current;
+    const host = titleFilled ? titleBlockRef.current : strikeWrapRef.current;
     const pill = strikePillRef.current;
-    if (!host || !pill) return;
+    const strikeText = pill?.querySelector("[data-popup-title-strike]") || pill?.querySelector("[data-popup-strike-amount]");
+    if (!host || !pill || !strikeText) return;
     const hostBox = host.getBoundingClientRect();
     const pillBox = pill.getBoundingClientRect();
-    setStrikeMenuOffset({ left: pillBox.left - hostBox.left, top: pillBox.bottom - hostBox.top });
-  }, [marketMenuOpen, titleFilled, titleStrike.amount, displayTitle]);
+    const textBox = strikeText.getBoundingClientRect();
+    setStrikeMenuOffset({ left: textBox.left - hostBox.left, top: pillBox.bottom - hostBox.top });
+  }, [marketMenuOpen, titleFilled, titleStrike.amount, displayTitle, showTitleStrike]);
 
   useEffect(() => {
     if (!marketMenuOpen) return;
@@ -1059,6 +1204,12 @@ export function SocialSignalPopup({
           kalshi: next.kalshi[0]?.eventId || "",
         });
         setIndexByVenue({ polymarket: 0, kalshi: 0 });
+        setSeriesWindow(null);
+        setSeriesPayload(null);
+        setSeriesBrowseOpen(false);
+        setAwaitingContractPick(false);
+        setNextWindow(null);
+        setNextLookup("idle");
         if (next.polymarket.length) setVenue("polymarket");
         else if (next.kalshi.length) setVenue("kalshi");
         if (!response.ok && !results.length) {
@@ -1168,11 +1319,102 @@ export function SocialSignalPopup({
       });
   };
 
+  const marketKey = market ? marketIdentity(market) : "";
+  const marketKeyRef = useRef("");
+  marketKeyRef.current = marketKey;
+  const marketRef = useRef(market);
+  marketRef.current = market;
+
   useEffect(() => {
     setLiveYes(market?.yesPrice ?? null);
     setChartOutcome("yes");
     setChartWindow(null);
-  }, [market]);
+    setNextWindow(null);
+    setNextLookup("idle");
+    setNextLookupError(null);
+  }, [marketKey]);
+
+  useEffect(() => {
+    const current = marketRef.current;
+    if (!current || !marketKey) return undefined;
+    const closeMs = Date.parse(String(current.closeAt || ""));
+    const shouldRefresh =
+      current.closed === true ||
+      current.acceptingOrders === false ||
+      (Number.isFinite(closeMs) && closeMs <= nowMs + 15_000);
+    if (!shouldRefresh) return undefined;
+    const seq = selectionSeq.current;
+    const identity = marketKey;
+    const params = new URLSearchParams({ venue: current.venue });
+    if (current.venue === "kalshi") params.set("ticker", current.ticker || "");
+    else params.set("conditionId", current.conditionId || "");
+    let cancelled = false;
+    void fetch(`/api/social-signals/contract-status?${params}`)
+      .then((response) => response.json().then((body) => ({ response, body })))
+      .then(({ response, body }) => {
+        if (cancelled || seq !== selectionSeq.current || identity !== marketKeyRef.current) return;
+        if (!response.ok) return;
+        setStatusById((prev) => ({
+          ...prev,
+          [identity]: {
+            tradingStatus: body.tradingStatus ?? current.tradingStatus ?? null,
+            closed: body.closed === true || current.closed === true,
+            acceptingOrders: body.acceptingOrders,
+            openAt: body.openAt || current.openAt || null,
+            closeAt: body.closeAt || current.closeAt || null,
+            result: body.result || current.result || "",
+            resolutionStatus: body.resolutionStatus || current.resolutionStatus || null,
+            resolutionConfirmed: body.resolutionConfirmed === true || current.resolutionConfirmed === true,
+          },
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [marketKey, nowMs]);
+
+  useEffect(() => {
+    if (!marketEnded || !seriesInfo || !market) return undefined;
+    const seq = selectionSeq.current;
+    const identity = marketKey;
+    const params = new URLSearchParams({ venue: seriesInfo.venue });
+    if (seriesInfo.seriesId) params.set("seriesId", seriesInfo.seriesId);
+    if (seriesInfo.seriesTicker) params.set("seriesTicker", seriesInfo.seriesTicker);
+    const eventId = market.eventTicker || market.eventId || selectedEvent?.eventId || "";
+    if (eventId) params.set("eventId", eventId);
+    setNextLookup("loading");
+    setNextLookupError(null);
+    let cancelled = false;
+    void fetch(`/api/social-signals/series-windows?${params}`)
+      .then((response) => response.json().then((body) => ({ response, body })))
+      .then(({ response, body }) => {
+        if (cancelled || seq !== selectionSeq.current || identity !== marketKeyRef.current) return;
+        if (!response.ok || !Array.isArray(body?.windows)) {
+          setNextLookup("error");
+          setNextLookupError(body?.error || "Could not look up the next market.");
+          setNextWindow(null);
+          return;
+        }
+        setSeriesPayload(body as SeriesPayload);
+        const found = nextSeriesWindow(body.windows, {
+          eventId: selectedEvent?.eventId || market.eventId || market.eventTicker || "",
+          startAt: market.openAt || null,
+          endAt: market.closeAt || null,
+        }) as SeriesWindow | null;
+        setNextWindow(found);
+        setNextLookup("ready");
+      })
+      .catch((error) => {
+        if (cancelled || seq !== selectionSeq.current || identity !== marketKeyRef.current) return;
+        setNextLookup("error");
+        setNextLookupError(error instanceof Error ? error.message : "Could not look up the next market.");
+        setNextWindow(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [marketEnded, marketKey, nextRetry, seriesInfo?.seriesId, seriesInfo?.seriesTicker, seriesInfo?.venue]);
 
   useEffect(() => {
     if (venue === "kalshi" && overlayOn.whales) setOverlayOn((prev) => ({ ...prev, whales: false }));
@@ -1210,9 +1452,15 @@ export function SocialSignalPopup({
     if (market) void loadSimilar(market);
   };
 
+  const bumpSelection = () => {
+    selectionSeq.current += 1;
+  };
+
   const selectMarket = (index: number) => {
     if (index < 0 || index >= venueMarkets.length) return;
+    bumpSelection();
     setOverrideMarket(null);
+    setAwaitingContractPick(false);
     setEventMenuOpen(false);
     setMarketMenuOpen(false);
     setIndexByVenue((prev) => ({ ...prev, [venue]: index }));
@@ -1221,21 +1469,109 @@ export function SocialSignalPopup({
   const selectVenue = (next: Venue) => {
     if (next === "polymarket" && !hasPoly) return;
     if (next === "kalshi" && !hasKalshi) return;
+    bumpSelection();
     setOverrideMarket(null);
+    setSeriesWindow(null);
+    setSeriesBrowseOpen(false);
+    setSeriesPayload(null);
+    setSeriesError(null);
+    setAwaitingContractPick(false);
     setEventMenuOpen(false);
     setMarketMenuOpen(false);
     setVenue(next);
   };
 
   const selectEvent = (eventId: string) => {
+    bumpSelection();
     setOverrideMarket(null);
+    setSeriesWindow(null);
+    setSeriesBrowseOpen(false);
+    setAwaitingContractPick(false);
     setEventMenuOpen(false);
     setMarketMenuOpen(false);
     setEventIdByVenue((prev) => ({ ...prev, [venue]: eventId }));
     setIndexByVenue((prev) => ({ ...prev, [venue]: 0 }));
   };
 
+  const loadSeriesBrowse = () => {
+    if (!seriesInfo) return;
+    setSeriesBrowseOpen(true);
+    setSeriesLoading(true);
+    setSeriesError(null);
+    setSeriesPayload(null);
+    const seq = selectionSeq.current;
+    const params = new URLSearchParams({ venue: seriesInfo.venue });
+    if (seriesInfo.seriesId) params.set("seriesId", seriesInfo.seriesId);
+    if (seriesInfo.seriesTicker) params.set("seriesTicker", seriesInfo.seriesTicker);
+    const eventId = market?.eventTicker || market?.eventId || selectedEvent?.eventId || "";
+    if (eventId) params.set("eventId", eventId);
+    void fetch(`/api/social-signals/series-windows?${params}`)
+      .then((response) => response.json().then((body) => ({ response, body })))
+      .then(({ response, body }) => {
+        if (seq !== selectionSeq.current) return;
+        if (!response.ok || !Array.isArray(body?.windows)) {
+          setSeriesError(body?.error || "Series windows unavailable.");
+          setSeriesLoading(false);
+          return;
+        }
+        setSeriesPayload(body as SeriesPayload);
+        setSeriesLoading(false);
+        window.setTimeout(() => {
+          titleMenuRef.current?.querySelector("[data-popup-series-panel]")?.scrollIntoView({ block: "nearest" });
+        }, 0);
+      })
+      .catch((error) => {
+        if (seq !== selectionSeq.current) return;
+        setSeriesError(error instanceof Error ? error.message : "Series windows unavailable.");
+        setSeriesLoading(false);
+      });
+  };
+
+  const selectSeriesWindow = (window: SeriesWindow) => {
+    bumpSelection();
+    setSeriesWindow(window);
+    setAwaitingContractPick(false);
+    setEventMenuOpen(false);
+    setMarketMenuOpen(false);
+    setSeriesBrowseOpen(false);
+    setIndexByVenue((prev) => ({ ...prev, [venue]: 0 }));
+    if (window.markets.length > 1) {
+      const equivalent = market ? equivalentSeriesContract(market, window.markets) : null;
+      if (!equivalent) {
+        setAwaitingContractPick(true);
+        setMarketMenuOpen(true);
+        return;
+      }
+      const index = window.markets.findIndex((row) => marketIdentity(row) === marketIdentity(equivalent as SocialRelatedMarket));
+      setIndexByVenue((prev) => ({ ...prev, [venue]: Math.max(0, index) }));
+    }
+  };
+
+  const openNextMarket = () => {
+    if (!nextWindow) return;
+    const equivalent = market ? equivalentSeriesContract(market, nextWindow.markets) : null;
+    bumpSelection();
+    setSeriesWindow(nextWindow);
+    setEventMenuOpen(false);
+    setSeriesBrowseOpen(false);
+    if (!equivalent) {
+      setAwaitingContractPick(true);
+      setMarketMenuOpen(true);
+      setIndexByVenue((prev) => ({ ...prev, [venue]: 0 }));
+      return;
+    }
+    const index = nextWindow.markets.findIndex(
+      (row) => marketIdentity(row) === marketIdentity(equivalent as SocialRelatedMarket),
+    );
+    setAwaitingContractPick(false);
+    setMarketMenuOpen(false);
+    setIndexByVenue((prev) => ({ ...prev, [venue]: Math.max(0, index) }));
+  };
+
   const loadSimilarIntoPopup = (next: SocialRelatedMarket) => {
+    bumpSelection();
+    setSeriesWindow(null);
+    setAwaitingContractPick(false);
     setOverrideMarket(next);
     setVenue(next.venue);
     const groups = next.venue === "polymarket" ? groupedEvents.polymarket : groupedEvents.kalshi;
@@ -1268,7 +1604,7 @@ export function SocialSignalPopup({
   const relatedPanel = () => (
     <RelatedSignalsPanel
       asset={railAsset}
-      status={lookup == null ? "none" : railResolution.status}
+      status={lookup == null ? "none" : railAsset ? "resolved" : railResolution.status}
       filter={railFilter}
       onFilter={(next) => {
         setRailFilter(next);
@@ -1397,6 +1733,7 @@ export function SocialSignalPopup({
           </div>
           <aside
             className="hidden min-h-0 min-w-0 flex-col border-r border-[#D6DEE7] bg-[#EDF1F5] p-4 text-[#17212E] lg:flex dark:border-[#2B3746] dark:bg-[#171E27] dark:text-[#E6EDF5]"
+            style={{ backgroundColor: railDark ? "#171E27" : "#EDF1F5" }}
             data-popup-rail=""
           >
             <div className="shrink-0">
@@ -1412,7 +1749,28 @@ export function SocialSignalPopup({
             </div>
           </aside>
           <div className="flex min-w-0 flex-col px-4 sm:px-12 lg:min-h-0 lg:flex-1" data-popup-central="">
-          {market ? (
+          {awaitingContractPick ? (
+            <div className="mt-1 flex min-w-0 flex-col" data-popup-market="" data-popup-awaiting-contract="true" data-popup-event-id={selectedEvent?.eventId || ""}>
+              <p className="text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
+                {selectedEvent?.title || "Choose a contract"}
+              </p>
+              <p className="mt-2 text-[12px] text-[#5c554c] dark:text-[#c8c0b6]">Choose a contract</p>
+              <ul className="mt-2 max-h-52 overflow-y-auto rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] py-1 dark:border-[#3a342e] dark:bg-[#1c1916]" data-popup-market-picker-list="">
+                {venueMarkets.map((row, index) => (
+                  <li key={marketIdentity(row) || String(index)}>
+                    <button
+                      type="button"
+                      className="flex w-full px-3 py-1.5 text-left text-[12px] text-[#3f3832] hover:bg-[#efe8df] dark:text-[#d8d0c6] dark:hover:bg-[#221e1a]"
+                      onClick={() => selectMarket(index)}
+                      data-popup-market-option={String(index)}
+                    >
+                      {marketMenuLabel(row).amount || row.question}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : market ? (
             <div
               className="mt-1 flex min-w-0 flex-col lg:min-h-0 lg:flex-1"
               data-popup-market=""
@@ -1492,11 +1850,11 @@ export function SocialSignalPopup({
                   {eventMenuOpen ? (
                     <ul
                       role="listbox"
-                      className="absolute left-0 z-20 mt-1 max-h-44 w-[min(28rem,70vw)] overflow-y-auto rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] py-1 shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916]"
+                      className="absolute left-0 z-20 mt-1 max-h-[28rem] w-[min(28rem,70vw)] overflow-y-auto rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] py-1 shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916]"
                       data-popup-event-picker-list=""
                     >
                       {venueEvents.map((group) => {
-                        const active = group.eventId === selectedEvent?.eventId;
+                        const active = !seriesWindow && group.eventId === selectedEvent?.eventId;
                         return (
                           <li key={group.eventId} role="option" aria-selected={active}>
                             <button
@@ -1515,6 +1873,59 @@ export function SocialSignalPopup({
                           </li>
                         );
                       })}
+                      {seriesInfo ? (
+                        <li className="border-t border-[#ddd4c8] dark:border-[#3a342e]">
+                          <button
+                            type="button"
+                            className="flex w-full px-3 py-1.5 text-left text-[12px] font-medium text-[#1c1916] hover:bg-[#efe8df] dark:text-[#f4efe8] dark:hover:bg-[#221e1a]"
+                            onClick={() => loadSeriesBrowse()}
+                            data-popup-series-explore=""
+                          >
+                            Explore series
+                          </button>
+                          {seriesBrowseOpen ? (
+                            <div className="px-3 pb-2" data-popup-series-panel="">
+                              {seriesLoading ? <p className="py-1 text-[11px] text-[#6f675e]">Loading series…</p> : null}
+                              {seriesError ? (
+                                <button type="button" className="py-1 text-[11px] underline" onClick={() => loadSeriesBrowse()} data-popup-series-retry="">
+                                  Retry
+                                </button>
+                              ) : null}
+                              {seriesPayload && seriesPayload.venue === venue ? (
+                                <>
+                                  <p className="text-[11px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-series-family="">
+                                    {seriesPayload.series.title || seriesInfo.title}
+                                  </p>
+                                  <p className="text-[11px] text-[#6f675e] dark:text-[#9a9288]" data-popup-series-cadence="">
+                                    {seriesCadenceLabel(seriesPayload.series.frequency || seriesPayload.series.recurrence || seriesInfo.frequency) ||
+                                      seriesPayload.series.frequency ||
+                                      seriesPayload.series.recurrence ||
+                                      "Cadence unavailable"}
+                                  </p>
+                                  <ul className="mt-1 max-h-36 overflow-y-auto" data-popup-series-windows="">
+                                    {seriesPayload.windows.map((window) => (
+                                      <li key={window.eventId}>
+                                        <button
+                                          type="button"
+                                          className="flex w-full flex-col px-1 py-1 text-left text-[11px] text-[#3f3832] hover:bg-[#efe8df] dark:text-[#d8d0c6] dark:hover:bg-[#221e1a]"
+                                          onClick={() => selectSeriesWindow(window)}
+                                          data-popup-series-window={window.eventId}
+                                          data-popup-series-window-status={window.status || ""}
+                                        >
+                                          <span>
+                                            {formatWindowStamp(window.startAt)} – {formatWindowStamp(window.endAt)}
+                                          </span>
+                                          <span className="capitalize text-[#6f675e]">{window.status}</span>
+                                        </button>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </li>
+                      ) : null}
                     </ul>
                   ) : null}
                   {titleFilled && marketMenuOpen && strikeMenuOffset ? (
@@ -1529,7 +1940,7 @@ export function SocialSignalPopup({
                 </div>
                 {showTitleStrike ? (
                   canPickMarket ? (
-                    <span className="relative inline-flex shrink-0">
+                    <span className="relative inline-flex shrink-0" ref={strikeWrapRef}>
                       <button
                         ref={strikePillRef}
                         type="button"
@@ -1545,7 +1956,15 @@ export function SocialSignalPopup({
                       >
                         <PopupStrikeMark strike={titleStrike} beside />
                       </button>
-                      {marketMenuOpen ? <StrikeMarketMenu markets={venueMarkets} currentIndex={currentIndex} onSelect={selectMarket} /> : null}
+                      {marketMenuOpen && strikeMenuOffset ? (
+                        <StrikeMarketMenu
+                          markets={venueMarkets}
+                          currentIndex={currentIndex}
+                          onSelect={selectMarket}
+                          left={strikeMenuOffset.left}
+                          top={strikeMenuOffset.top}
+                        />
+                      ) : null}
                     </span>
                   ) : (
                     <PopupStrikeMark strike={titleStrike} beside />
@@ -1553,20 +1972,91 @@ export function SocialSignalPopup({
                 ) : null}
                 <div className="ml-auto flex shrink-0 items-center gap-1.5" data-popup-outcome-switch="">
                   <span className={cn("text-[12px] font-medium", chartOutcome === "yes" ? "text-[#1c1916] dark:text-[#f4efe8]" : "text-[#6f675e] dark:text-[#9a9288]")}>
-                    Yes
+                    {outcomeLabels.yes}
                   </span>
                   <Switch
                     checked={chartOutcome === "no"}
                     onCheckedChange={(checked) => setChartOutcome(checked ? "no" : "yes")}
-                    aria-label={chartOutcome === "no" ? "Showing No" : "Showing Yes"}
+                    aria-label={chartOutcome === "no" ? `Showing ${outcomeLabels.no}` : `Showing ${outcomeLabels.yes}`}
                     className="h-5 w-9 border-0 data-[state=checked]:bg-[#1c1916] data-[state=unchecked]:bg-[#ddd4c8] dark:data-[state=checked]:bg-[#f4efe8] dark:data-[state=unchecked]:bg-[#3a342e] [&>span]:size-4 [&>span]:bg-white [&>span]:data-[state=checked]:translate-x-4 dark:[&>span]:bg-[#161310]"
                     data-popup-outcome={chartOutcome}
                   />
                   <span className={cn("text-[12px] font-medium", chartOutcome === "no" ? "text-[#1c1916] dark:text-[#f4efe8]" : "text-[#6f675e] dark:text-[#9a9288]")}>
-                    No
+                    {outcomeLabels.no}
                   </span>
                 </div>
               </div>
+              {marketEnded && !keptResearch ? (
+                <div className="mb-2 rounded-lg border border-[#ddd4c8] bg-[#efe8df] px-3 py-2 text-[12px] text-[#1c1916] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8]" data-popup-ended-banner="">
+                  <p data-popup-ended-copy="">This market has ended.</p>
+                  {lifecycle?.awaitingResolution ? (
+                    <p className="mt-0.5 text-[11px] text-[#5c554c] dark:text-[#c8c0b6]" data-popup-awaiting="">
+                      Awaiting resolution
+                    </p>
+                  ) : null}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="text-[11px] font-medium underline-offset-2 hover:underline"
+                      data-popup-keep-researching=""
+                      onClick={() => {
+                        if (!market) return;
+                        setKeptResearchIds((prev) => ({ ...prev, [marketIdentity(market)]: true }));
+                      }}
+                    >
+                      Keep researching this market
+                    </button>
+                    {seriesInfo && nextLookup === "loading" ? (
+                      <span className="text-[11px] text-[#5c554c] dark:text-[#c8c0b6]" data-popup-next-loading="">
+                        Looking up the next market…
+                      </span>
+                    ) : null}
+                    {seriesInfo && nextLookup === "ready" && nextWindow ? (
+                      <button
+                        type="button"
+                        className="text-[11px] font-medium underline-offset-2 hover:underline"
+                        data-popup-next-market=""
+                        data-popup-next-status={nextWindow.status || ""}
+                        onClick={() => openNextMarket()}
+                      >
+                        {nextMarketActionLabel(
+                          seriesPayload?.series.frequency || seriesPayload?.series.recurrence || seriesInfo.frequency,
+                          nextWindow,
+                          { startAt: market.openAt, endAt: market.closeAt },
+                        )}
+                        {nextWindow.status === "upcoming" ? " · Upcoming" : ""}
+                      </button>
+                    ) : null}
+                    {seriesInfo && nextLookup === "ready" && !nextWindow ? (
+                      <span className="text-[11px]" data-popup-no-next="">
+                        No next market listed yet
+                      </span>
+                    ) : null}
+                    {seriesInfo && nextLookup === "error" ? (
+                      <button
+                        type="button"
+                        className="text-[11px] font-medium underline-offset-2 hover:underline"
+                        data-popup-next-retry=""
+                        onClick={() => setNextRetry((count) => count + 1)}
+                      >
+                        Retry
+                      </button>
+                    ) : null}
+                  </div>
+                  {nextLookupError ? <p className="mt-1 text-[11px] text-[#5c554c]">{nextLookupError}</p> : null}
+                </div>
+              ) : null}
+              {marketEnded && keptResearch ? (
+                <p className="mb-2 text-[11px] font-medium text-[#5c554c] dark:text-[#c8c0b6]" data-popup-ended-status="">
+                  Ended
+                  {lifecycle?.awaitingResolution ? " · Awaiting resolution" : ""}
+                </p>
+              ) : null}
+              {lifecycle?.phase === "upcoming" ? (
+                <p className="mb-2 text-[11px] font-medium text-[#5c554c] dark:text-[#c8c0b6]" data-popup-upcoming="">
+                  Upcoming
+                </p>
+              ) : null}
               <p className="mb-2 flex items-baseline justify-between gap-3 text-[12px] text-[#5c554c] dark:text-[#c8c0b6]">
                 <span className="flex min-w-0 items-baseline gap-2">
                   <span className="truncate" data-popup-contract-label="" data-popup-countdown="" key={marketIdentity(market)}>
@@ -1669,6 +2159,7 @@ export function SocialSignalPopup({
                     key={`${marketIdentity(market)}:${chartOutcome}`}
                     market={market}
                     outcome={chartOutcome}
+                    liveEnabled={!marketEnded && lifecycle?.phase !== "upcoming"}
                     onLivePrice={onChartPrice}
                     onVisibleWindow={(next) =>
                       setChartWindow((prev) => {
@@ -1690,7 +2181,7 @@ export function SocialSignalPopup({
               </div>
               <div className="mt-3 grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-3" data-popup-stats="">
                 <div className="rounded-lg bg-[#efe8df] px-3 py-2 dark:bg-[#1c1916]">
-                  <p className="text-[10px] uppercase tracking-wide text-[#6f675e] dark:text-[#9a9288]">Yes / No</p>
+                  <p className="text-[10px] uppercase tracking-wide text-[#6f675e] dark:text-[#9a9288]">{outcomeLabels.yes} / {outcomeLabels.no}</p>
                   <p className="mt-0.5 text-[13px] font-medium tabular-nums">
                     {formatPrice(yesPrice)} / {formatPrice(noPrice)}
                   </p>
@@ -1727,7 +2218,7 @@ export function SocialSignalPopup({
               More {assetLabel(railAsset) || "asset"} signals
             </button>
             {narrowSignalsOpen ? (
-              <div className="mt-2 min-w-0 overflow-x-hidden rounded-lg bg-[#EDF1F5] p-4 text-[#17212E] dark:bg-[#171E27] dark:text-[#E6EDF5]" data-popup-more-signals-panel="">
+              <div className="mt-2 min-w-0 overflow-x-hidden rounded-lg bg-[#EDF1F5] p-4 text-[#17212E] dark:bg-[#171E27] dark:text-[#E6EDF5]" style={{ backgroundColor: railDark ? "#171E27" : "#EDF1F5" }} data-popup-more-signals-panel="">
                 {relatedPanel()}
               </div>
             ) : null}

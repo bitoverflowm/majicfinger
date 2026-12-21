@@ -1,4 +1,5 @@
 import { CentaurApiError, fetchCentaurPartnerFeed } from "@/lib/centaur/client";
+import { normalizeFeedResults } from "@/lib/centaur/postContext";
 import {
   centaurRestNotConfiguredMessage,
   isCentaurAssetClass,
@@ -222,7 +223,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       success: true,
       data: {
-        results: data.results,
+        results: normalizeFeedResults(data.results),
         meta: data.meta,
         filter: { assetClass: assetClass || null, assetIds },
       },

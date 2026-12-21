@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 
 import { sourceText } from "@/lib/centaur/sourceText";
+import { PostContext } from "@/components/socialSignals/PostContext";
 import { actionPriceLabel, finiteNumber, priceQualifier } from "@/lib/socialSignals/enrichment";
 import { cn } from "@/lib/utils";
 import { formatAge } from "@/components/warRoom/format";
@@ -66,6 +67,34 @@ export type FeedItem = {
       handle?: string;
       avatarUrl?: string | null;
       profileUrl?: string | null;
+    } | null;
+    attachments?: Array<{ type?: string | null; url?: string | null }> | null;
+    x?: {
+      urls?: Array<{
+        url?: string | null;
+        displayUrl?: string | null;
+        attachmentUrls?: string[] | null;
+      }> | null;
+      quote?: {
+        status?: string | null;
+        tweetId?: string | null;
+        url?: string | null;
+        post?: {
+          tweetId?: string | null;
+          url?: string | null;
+          writtenAt?: string | null;
+          text?: string | null;
+          identity?: {
+            displayName?: string | null;
+            handle?: string | null;
+          } | null;
+        } | null;
+      } | null;
+      replyTo?: {
+        tweetId?: string | null;
+        userId?: string | null;
+        handle?: string | null;
+      } | null;
     } | null;
   } | null;
   events?: FeedEvent[];
@@ -533,7 +562,7 @@ export function SocialSignalCard({
   const [detailOpen, setDetailOpen] = useState(false);
   const [clamped, setClamped] = useState(false);
   const [lineClamp, setLineClamp] = useState(6);
-  const textRef = useRef<HTMLParagraphElement | null>(null);
+  const textRef = useRef<HTMLDivElement | null>(null);
   const textBoxRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
@@ -618,18 +647,18 @@ export function SocialSignalCard({
           />
         </div>
 
-        <div ref={textBoxRef} className="flex min-h-0 flex-1 items-center py-5" data-signal-text="">
-          <p
-            ref={textRef}
-            className="w-full overflow-hidden text-left text-[12px] leading-[18px] text-[#1c1916] dark:text-[#f7f3ee]"
-            style={{
+        <div ref={textBoxRef} className="flex min-h-0 flex-1 flex-col justify-center py-5" data-signal-text="">
+          <PostContext
+            source={item.source}
+            variant="grid"
+            textRef={textRef}
+            textClassName="w-full overflow-hidden text-left text-[12px] leading-[18px] text-[#1c1916] dark:text-[#f7f3ee]"
+            textStyle={{
               display: "-webkit-box",
               WebkitBoxOrient: "vertical",
               WebkitLineClamp: lineClamp,
             }}
-          >
-            {text}
-          </p>
+          />
         </div>
 
         <div className="mt-auto min-h-[3.25rem]" data-signal-trade-slot="">

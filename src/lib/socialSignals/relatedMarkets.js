@@ -4,6 +4,7 @@ import { fetchKalshiEmbeddingSearchSuggestions, isKalshiEmbeddingSearchEligible 
 import { normalizeKalshiTagsByCategories } from "@/lib/kalshiLive/seriesDiscovery";
 import { normalizeFeedAsset, relatedAssetCacheKey, resolveAssetClassName } from "@/lib/socialSignals/assets";
 import { keepPolymarketConditionId } from "@/lib/socialSignals/conditionId";
+import { normalizePolymarketSeries } from "@/lib/socialSignals/seriesWindows";
 import { verifyRelatedMarketMatch } from "@/lib/socialSignals/match";
 import {
   kalshiImageUrl,
@@ -192,10 +193,8 @@ function finiteMarketStat(value) {
 }
 
 function polySeriesTitle(event) {
-  const series = event?.series;
-  if (typeof series === "string") return series.trim();
-  if (series && typeof series === "object") return String(series.title || series.slug || "").trim();
-  return String(event?.seriesSlug || event?.series_slug || "").trim();
+  const series = normalizePolymarketSeries(event);
+  return series?.title || "";
 }
 
 function mapPolyChild(market, event) {
@@ -204,6 +203,18 @@ function mapPolyChild(market, event) {
   if (market?.closed === true || market?.active === false) return null;
   const prices = polymarketOutcomePrices(market);
   const question = String(market.question || market.title || event?.title || "").trim();
+  const series = normalizePolymarketSeries(event);
+  const outcomes = (() => {
+    const raw = market?.outcomes;
+    if (Array.isArray(raw)) return raw.map((row) => String(row || "").trim()).filter(Boolean);
+    if (typeof raw !== "string" || !raw.trim()) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.map((row) => String(row || "").trim()).filter(Boolean) : null;
+    } catch {
+      return null;
+    }
+  })();
   return {
     venue: "polymarket",
     question,
@@ -211,11 +222,20 @@ function mapPolyChild(market, event) {
     groupItemTitle: String(market.groupItemTitle || "").trim() || null,
     eventTitle: String(event?.title || "").trim(),
     eventId: event?.id != null ? String(event.id) : null,
-    seriesTitle: polySeriesTitle(event),
+    seriesTitle: series?.title || null,
+    seriesId: series?.id || null,
+    seriesSlug: series?.slug || null,
+    seriesFrequency: series?.recurrence || null,
     conditionId,
     slug: String(market.slug || "").trim() || null,
     ticker: null,
+    openAt: market.eventStartTime || market.event_start_time || market.startDate || event?.startDate || null,
     closeAt: polyTimeWindow(market, event),
+    tradingStatus: "open",
+    acceptingOrders: market?.acceptingOrders !== false,
+    resolutionStatus: String(market?.resolutionStatus || "").trim() || null,
+    resolutionConfirmed: String(market?.resolutionStatus || "").toLowerCase() === "resolved",
+    outcomes,
     volume: Number(market.volume24hr ?? market.volume ?? event?.volume ?? 0) || 0,
     volume24h: finiteMarketStat(market.volume24hr ?? market.volume24h),
     liquidity: finiteMarketStat(market.liquidityNum ?? market.liquidity),
@@ -230,7 +250,7 @@ function mapPolyChild(market, event) {
 }
 
 async function hydratePolyEvent(event) {
-  if (Array.isArray(event?.markets) && event.markets.length) return event;
+  if (Array.isArray(event?.markets) && event.markets.length && normalizePolymarketSeries(event)) return event;
   const id = event?.id != null ? String(event.id).trim() : "";
   const slug = String(event?.slug || "").trim();
   try {
@@ -354,7 +374,7 @@ function buildPolyGroup(asset, event, context) {
 
 async function discoverPolymarket(asset, context) {
   const scope = venueScopeForClass(asset.className)?.polymarketSlugs?.join(",") || "search";
-  const key = `polymarket|events5|${relatedAssetCacheKey(asset)}|${scope}|${contextCacheKey(context)}`;
+  const key = `polymarket|events6|${relatedAssetCacheKey(asset)}|${scope}|${contextCacheKey(context)}`;
   const cached = cacheGet(key);
   if (cached) return cached;
 
@@ -398,7 +418,7 @@ function kalshiMarketOpen(market) {
   return !status || status === "open" || status === "active";
 }
 
-function mapKalshiChild(market, event, seriesTitle) {
+function mapKalshiChild(market, event, seriesTitle, seriesFrequency) {
   const ticker = String(market?.ticker || "").trim();
   if (!ticker || !kalshiMarketOpen(market)) return null;
   const eventTicker = String(event?.event_ticker || market?.event_ticker || "").trim();
@@ -418,10 +438,15 @@ function mapKalshiChild(market, event, seriesTitle) {
     eventTicker: eventTicker || null,
     seriesTitle: seriesTitle || seriesTicker,
     seriesTicker: seriesTicker || null,
+    seriesFrequency: String(seriesFrequency || "").trim() || null,
     conditionId: null,
     slug: null,
     ticker,
+    openAt: market.open_time || null,
     closeAt: market.close_time || market.expected_expiration_time || event?.strike_date || null,
+    tradingStatus: String(market.status || "").trim() || null,
+    result: "",
+    resolutionConfirmed: false,
     volume: kalshiVolume(market),
     volume24h: finiteMarketStat(market.volume_24h_fp ?? market.volume_24h ?? market.volume24h),
     liquidity: finiteMarketStat(market.liquidity_dollars ?? market.liquidity),
@@ -547,7 +572,7 @@ async function buildKalshiGroup(asset, event, context, seriesMeta) {
   const seriesTitle = String(seriesMeta?.title || hydrated.seriesTitle || seriesTicker).trim();
   const children = [];
   for (const market of Array.isArray(hydrated.markets) ? hydrated.markets : []) {
-    const child = mapKalshiChild(market, hydrated, seriesTitle);
+    const child = mapKalshiChild(market, hydrated, seriesTitle, seriesMeta?.frequency);
     if (child) children.push(child);
   }
   if (!children.length) return null;
@@ -582,7 +607,7 @@ async function buildKalshiGroup(asset, event, context, seriesMeta) {
 async function discoverKalshi(asset, context) {
   const scope = venueScopeForClass(asset.className);
   const scopeKey = scope ? `${scope.kalshiCategory || "none"}` : "search";
-  const key = `kalshi|events5|${relatedAssetCacheKey(asset)}|${scopeKey}|${contextCacheKey(context)}`;
+  const key = `kalshi|events6|${relatedAssetCacheKey(asset)}|${scopeKey}|${contextCacheKey(context)}`;
   const cached = cacheGet(key);
   if (cached) return cached;
 
