@@ -1832,7 +1832,7 @@ export function SocialSignalPopup({
                                 <button
                                   ref={strikePillRef}
                                   type="button"
-                                  className="inline-flex items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 py-0.5 hover:bg-[#e4d3bf] dark:border-[#3a342e] dark:bg-[#221e1a] dark:hover:bg-[#322c27]"
+                                  className="inline-flex items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] py-0.5 pl-2 pr-3 hover:bg-[#e4d3bf] dark:border-[#3a342e] dark:bg-[#221e1a] dark:hover:bg-[#322c27]"
                                   aria-expanded={marketMenuOpen}
                                   aria-haspopup="listbox"
                                   data-popup-strike-toggle=""
@@ -1954,7 +1954,7 @@ export function SocialSignalPopup({
                       <button
                         ref={strikePillRef}
                         type="button"
-                        className="inline-flex items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 py-0.5 hover:bg-[#e4d3bf] dark:border-[#3a342e] dark:bg-[#221e1a] dark:hover:bg-[#322c27]"
+                        className="inline-flex items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] py-0.5 pl-2 pr-3 hover:bg-[#e4d3bf] dark:border-[#3a342e] dark:bg-[#221e1a] dark:hover:bg-[#322c27]"
                         aria-expanded={marketMenuOpen}
                         aria-haspopup="listbox"
                         data-popup-strike-toggle=""
