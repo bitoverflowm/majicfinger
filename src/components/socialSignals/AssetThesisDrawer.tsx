@@ -199,8 +199,8 @@ export function AssetThesisDrawer({
       className={cn(
         "flex min-h-0 flex-col rounded-[22px] border border-[#e4ddd4] bg-[#f7f4ef] text-[#1c1916] shadow-2xl dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8]",
         stacked
-          ? "absolute inset-0 z-10 min-h-[80vh] w-full overflow-hidden p-4 sm:p-5"
-          : "thesis-drawer-slide h-[min(80vh,calc(100dvh-6vh))] w-[400px] max-w-[420px] shrink-0 self-start overflow-hidden p-4 sm:p-5",
+          ? "absolute inset-0 z-10 h-full w-full overflow-hidden p-4 sm:p-5"
+          : "thesis-drawer-slide h-full w-[min(400px,36%)] max-w-[400px] shrink min-w-0 self-stretch overflow-hidden p-4 sm:p-5",
       )}
       data-thesis-drawer=""
       data-thesis-asset={assetId || ""}

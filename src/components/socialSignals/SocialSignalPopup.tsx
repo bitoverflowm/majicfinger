@@ -64,9 +64,9 @@ function PopupCardSkeleton({ text }: { text: string }) {
             <Skeleton className={cn("h-3 w-1/2", SKELETON_TONE)} />
           </div>
         </div>
-        <div className="flex min-h-[22rem] flex-1 items-stretch gap-2">
+        <div className="flex min-h-0 flex-1 items-stretch gap-2">
           <Skeleton className={cn("size-8 shrink-0 self-center rounded-full", SKELETON_TONE)} />
-          <div className="relative min-h-[22rem] min-w-0 flex-1 self-stretch overflow-hidden bg-[#f7f4ef] dark:bg-[#161310]">
+          <div className="relative min-h-[12rem] min-w-0 flex-1 self-stretch overflow-hidden bg-[#f7f4ef] dark:bg-[#161310]">
             <Skeleton
               className={cn("absolute inset-0 rounded-none", SKELETON_TONE)}
               data-popup-chart-skeleton=""
@@ -74,7 +74,7 @@ function PopupCardSkeleton({ text }: { text: string }) {
           </div>
           <Skeleton className={cn("size-8 shrink-0 self-center rounded-full", SKELETON_TONE)} />
         </div>
-        <div className="mt-3 grid grid-cols-3 gap-2">
+        <div className="mt-3 grid shrink-0 grid-cols-3 gap-2">
           {["Yes / No", "Volume", "Closes"].map((label) => (
             <div key={label} className="rounded-lg bg-[#efe8df] px-3 py-2 dark:bg-[#1c1916]">
               <p className="invisible text-[10px] uppercase tracking-wide" aria-hidden>
@@ -471,30 +471,27 @@ export function SocialSignalPopup({
   return createPortal(
     <div
       ref={popupRootRef}
-      className="fixed inset-0 z-[60] overflow-y-auto bg-black/70 px-[3vw] py-[3vh]"
+      className="fixed inset-0 z-[60] overflow-y-auto bg-black/70 px-3 py-3 sm:px-4 sm:py-4"
       data-signal-popup=""
       role="dialog"
       aria-modal="true"
       onClick={onClose}
     >
       <div
-        className={cn(
-          "mx-auto flex max-w-none flex-col items-center",
-          thesisOpen && thesisBeside ? "w-[min(98vw,calc(94vw+412px))]" : "w-[94vw]",
-        )}
+        className="mx-auto flex w-full max-w-[96rem] flex-col items-center"
         onClick={(event) => event.stopPropagation()}
       >
         <div
           className={cn(
-            "flex w-full items-stretch justify-center",
+            "flex h-[calc(100dvh-5.75rem)] w-full items-stretch justify-center",
             thesisOpen && thesisBeside ? "gap-3" : "",
           )}
           data-popup-thesis-pair=""
         >
         <div
           className={cn(
-            "relative flex min-h-[80vh] flex-col rounded-[22px] border border-[#e4ddd4] bg-[#f7f4ef] p-4 text-[#1c1916] shadow-2xl dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8] sm:p-5",
-            thesisOpen && thesisBeside ? "max-h-[min(80vh,calc(100dvh-6vh))] min-w-0 flex-1 overflow-y-auto" : "w-full",
+            "relative flex h-full max-h-full min-h-0 flex-col overflow-y-auto rounded-[22px] border border-[#e4ddd4] bg-[#f7f4ef] p-4 text-[#1c1916] shadow-2xl dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8] sm:p-5",
+            thesisOpen && thesisBeside ? "min-w-0 flex-1" : "w-full",
           )}
           data-popup-card=""
         >
@@ -661,7 +658,7 @@ export function SocialSignalPopup({
                   ))}
                 </div>
               ) : null}
-              <div className="flex min-h-[22rem] flex-1 items-stretch gap-2">
+              <div className="flex min-h-0 flex-1 items-stretch gap-2">
                 <button
                   type="button"
                   className="inline-flex size-8 shrink-0 items-center justify-center self-center rounded-full border border-[#ddd4c8] bg-[#efe8df] text-[#1c1916] disabled:opacity-30 dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8]"
@@ -673,7 +670,7 @@ export function SocialSignalPopup({
                   <ChevronLeft className="size-4" />
                 </button>
                 <div
-                  className="relative min-h-[22rem] min-w-0 flex-1 self-stretch"
+                  className="relative min-h-[12rem] min-w-0 flex-1 self-stretch"
                   data-popup-chart-host=""
                   data-popup-chart-instance={chartInstanceRef.current.id}
                 >
@@ -709,7 +706,7 @@ export function SocialSignalPopup({
                   <ChevronRight className="size-4" />
                 </button>
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-2" data-popup-stats="">
+              <div className="mt-3 grid shrink-0 grid-cols-3 gap-2" data-popup-stats="">
                 <div className="rounded-lg bg-[#efe8df] px-3 py-2 dark:bg-[#1c1916]">
                   <p className="text-[10px] uppercase tracking-wide text-[#6f675e] dark:text-[#9a9288]">Yes / No</p>
                   <p className="mt-0.5 text-[13px] font-medium tabular-nums">
@@ -732,7 +729,7 @@ export function SocialSignalPopup({
             </p>
           ) : null}
 
-          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#e4ddd4] pt-3 dark:border-[#2c2824]">
+          <div className="mt-4 flex shrink-0 flex-wrap items-center gap-2 border-t border-[#e4ddd4] pt-3 dark:border-[#2c2824]">
             <div className="flex min-w-0 items-center gap-2" data-popup-trader="">
               <div className="size-8 shrink-0 overflow-hidden rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]">
                 {avatar ? (

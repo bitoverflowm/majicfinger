@@ -1,6 +1,5 @@
 "use client";
 
-import { VenueTag } from "@/components/warRoom/VenueTag";
 import { Closes, MarketIcon, chance, usd } from "@/components/terminals/holder/browse/marketBrowseTable";
 import { marketCardDepthMetric, marketCardTitleParts } from "@/lib/markets/dualVenueExplore";
 import { marketTagLabels } from "@/lib/socialSignals/popupMarkets";
@@ -12,6 +11,9 @@ const DEPTH_COMPACT = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumFractionDigits: 1,
 });
+
+const PILL =
+  "inline-flex h-6 shrink-0 items-center rounded-full border border-[#34302b] bg-[#24201c] px-2 text-[10px] font-medium text-[#c8c0b6]";
 
 function formatDepthMetric(metric: { kind?: string; value?: number | null } | null) {
   if (!metric || metric.value == null || !Number.isFinite(metric.value)) return null;
@@ -31,13 +33,17 @@ function closeMs(value?: string | null) {
 function Stat({ label, children }: { label: string; children: string }) {
   return (
     <div className="min-w-0">
-      <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-0.5 truncate font-mono text-[12.5px] tabular-nums text-foreground">{children}</div>
+      <div className="text-[10px] font-medium uppercase tracking-wide text-[#9a9288]">{label}</div>
+      <div className="mt-0.5 truncate text-[12px] tabular-nums text-[#f7f3ee]">{children}</div>
     </div>
   );
 }
 
-/** Similar-market tile styled like a Market Explore card. No price chart. */
+function venueLabel(venue: SocialRelatedMarket["venue"]) {
+  return venue === "kalshi" ? "Kalshi" : "Polymarket";
+}
+
+/** Similar-market tile: Market Explore layout on the Social Signals card surface. No price chart. */
 export function SimilarMarketCard({ market }: { market: SocialRelatedMarket }) {
   const outcomes = market.outcomes?.length ? market.outcomes : ["Yes", "No"];
   const firstOutcome = outcomes[0] || "Yes";
@@ -79,21 +85,21 @@ export function SimilarMarketCard({ market }: { market: SocialRelatedMarket }) {
 
   return (
     <div
-      className="flex h-[256px] min-w-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-background p-3.5 text-[12px] transition-[border-color,box-shadow] hover:border-foreground/25 hover:shadow-sm"
+      className="flex h-[256px] min-w-0 flex-col overflow-hidden rounded-[18px] border border-[#2c2824] bg-[#1c1916] px-4 pb-3.5 pt-3.5 text-[12px] text-[#f7f3ee] transition-[border-color] hover:border-[#3a342e]"
       data-similar-explore-card=""
       data-venue={market.venue}
     >
       <div className="flex min-w-0 items-start gap-2.5">
         <MarketIcon market={iconMarket} className="size-10 rounded-lg" />
         <div className="min-w-0 flex-1">
-          <p className="min-w-0 text-[13.5px] font-semibold leading-snug text-foreground">{heading || market.question}</p>
+          <p className="min-w-0 text-[13px] font-medium leading-snug text-[#f7f3ee]">{heading || market.question}</p>
           {outcomeLabel ? (
-            <p className="mt-0.5 min-w-0 text-[12px] font-medium leading-snug text-foreground/80">{outcomeLabel}</p>
+            <p className="mt-0.5 min-w-0 text-[12px] leading-snug text-[#c4bdb3]">{outcomeLabel}</p>
           ) : null}
           <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
-            <VenueTag venue={market.venue} className="px-1.5 py-1 text-[8px] leading-none tracking-wide" />
+            <span className={PILL}>{venueLabel(market.venue)}</span>
             {tags.map((tag) => (
-              <span key={tag} className="shrink-0 rounded bg-muted px-1.5 py-1 text-[9px] leading-none text-muted-foreground">
+              <span key={tag} className={PILL}>
                 {tag}
               </span>
             ))}
@@ -105,34 +111,27 @@ export function SimilarMarketCard({ market }: { market: SocialRelatedMarket }) {
         {winner ? (
           <span
             title={`${winner} won`}
-            className="inline-block max-w-[150px] truncate rounded bg-emerald-500/10 px-1.5 py-0.5 text-[12px] font-semibold text-emerald-700 dark:text-emerald-300"
+            className="inline-block max-w-[150px] truncate rounded-full border border-[#34302b] bg-[#24201c] px-2 py-0.5 text-[12px] font-medium text-[#f7f3ee]"
           >
             {winner} won
           </span>
         ) : (
           <div className="flex items-baseline gap-1.5">
-            <span className="font-mono text-[22px] font-semibold leading-none tabular-nums text-foreground">
-              {chance(price ?? NaN)}
-            </span>
+            <span className="text-[22px] font-semibold leading-none tabular-nums text-[#f7f3ee]">{chance(price ?? NaN)}</span>
             {price != null && Number.isFinite(price) ? (
-              <span className="max-w-[72px] truncate text-[11px] text-muted-foreground">{firstOutcome}</span>
+              <span className="max-w-[72px] truncate text-[11px] text-[#9a9288]">{firstOutcome}</span>
             ) : (
-              <span className="text-[11px] text-muted-foreground">No trades yet</span>
+              <span className="text-[11px] text-[#9a9288]">No trades yet</span>
             )}
             {market.change24h != null && market.change24h !== 0 ? (
-              <span
-                className={cn(
-                  "font-mono text-[11px] tabular-nums",
-                  market.change24h > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400",
-                )}
-              >
+              <span className="text-[11px] tabular-nums text-[#c8c0b6]">
                 {market.change24h > 0 ? "▲" : "▼"}
                 {Math.abs(Math.round(market.change24h * 100))}
               </span>
             ) : null}
           </div>
         )}
-        <div className="min-w-0 text-right text-[11.5px] leading-4">
+        <div className="min-w-0 text-right text-[11px] leading-4 text-[#9a9288]">
           <div className="truncate">
             <Closes market={closeMarket} now={Date.now()} />
           </div>
@@ -143,15 +142,15 @@ export function SimilarMarketCard({ market }: { market: SocialRelatedMarket }) {
         <div className="mt-2 h-1.5" aria-hidden />
       ) : (
         <div className="mt-2" aria-hidden>
-          <div className={cn("h-1.5 overflow-hidden rounded-full", price != null && Number.isFinite(price) ? "bg-rose-500/20" : "bg-muted")}>
+          <div className={cn("h-1.5 overflow-hidden rounded-full", price != null && Number.isFinite(price) ? "bg-[#2c2824]" : "bg-[#24201c]")}>
             {price != null && Number.isFinite(price) ? (
-              <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.max(0, Math.min(100, price * 100))}%` }} />
+              <div className="h-full rounded-full bg-[#c8c0b6]" style={{ width: `${Math.max(0, Math.min(100, price * 100))}%` }} />
             ) : null}
           </div>
         </div>
       )}
       {!winner && price != null && Number.isFinite(price) ? (
-        <div className="mt-1 flex justify-between gap-2 text-[10px] text-muted-foreground">
+        <div className="mt-1 flex justify-between gap-2 text-[10px] text-[#9a9288]">
           <span className="truncate">{firstOutcome}</span>
           <span className="truncate">{secondOutcome}</span>
         </div>
@@ -159,7 +158,7 @@ export function SimilarMarketCard({ market }: { market: SocialRelatedMarket }) {
         <div className="mt-1 h-[15px]" aria-hidden />
       )}
 
-      <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-border/60 pt-2.5">
+      <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-[#2c2824] pt-2.5">
         <Stat label="24h vol">{usd(market.volume24h ?? NaN) ?? "—"}</Stat>
         <Stat label="Volume">{usd(market.volume ?? NaN) ?? "—"}</Stat>
         <Stat label={depth.label}>{depthText ?? "—"}</Stat>
