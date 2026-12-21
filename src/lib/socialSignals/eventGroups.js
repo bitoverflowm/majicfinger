@@ -238,16 +238,76 @@ export function popupContractValue(market) {
   return "";
 }
 
+const UP_DIRECTION =
+  /^(?:↑|⬆)|(?:\bor above\b|\bat least\b|\babove\b|\bover\b|\bmore than\b|\breach\b|\(HIGH\))/i;
+const DOWN_DIRECTION =
+  /^(?:↓|⬇)|(?:\bor below\b|\bat most\b|\bbelow\b|\bunder\b|\bless than\b|\bdip to\b|\bdip\b|\(LOW\))/i;
+
+/**
+ * Whether the viewed market is above or below its strike.
+ * Up covers above and at-or-above. Down covers below and at-or-below.
+ * A range or a value with no direction stays blank.
+ * @param {Record<string, unknown> | null | undefined} market
+ * @returns {"up" | "down" | null}
+ */
+export function popupStrikeDirection(market) {
+  const type = clean(market?.strikeType || market?.strike_type).toLowerCase();
+  if (type === "between") return null;
+  if (type === "greater" || type === "greater_or_equal") return "up";
+  if (type === "less" || type === "less_or_equal") return "down";
+  const raw = popupContractValue(market);
+  if (/^↑/.test(raw)) return "up";
+  if (/^↓/.test(raw)) return "down";
+  const text = [raw, market?.contractLabel, market?.yesSubTitle, market?.yes_sub_title, market?.question]
+    .map((part) => clean(part))
+    .filter(Boolean)
+    .join(" ");
+  if (!text) return null;
+  if (DOWN_DIRECTION.test(text)) return "down";
+  if (UP_DIRECTION.test(text)) return "up";
+  return null;
+}
+
+/**
+ * Strike amount shown beside the popup arrow.
+ * A leading venue arrow and an attached dollar sign are left off.
+ * A longer label such as "$100,000 or above" keeps only the strike.
+ * @param {unknown} raw
+ * @param {"up" | "down" | null} [direction]
+ */
+export function popupTitleStrikeAmount(raw, direction = null) {
+  const text = clean(raw);
+  if (!text) return "";
+  const hadArrow = /^[↑↓⬆⬇]/.test(text);
+  let stripped = text.replace(/^[↑↓⬆⬇]\s*/, "").trim();
+  if (hadArrow) stripped = stripped.replace(/^\$/, "");
+  if (direction && /\b(?:or above|or below|above|below|at least|at most|reach|dip)\b/i.test(stripped)) {
+    const token = stripped.match(/\$?\d[\d,]*(?:\.\d+)?\s*[TBMK%]?/i);
+    if (token) return token[0].replace(/^\$/, "").replace(/\s+/g, "");
+  }
+  return stripped;
+}
+
+/**
+ * Strike shown with the popup title.
+ * Direction picks the up or down arrow. The amount is the viewed strike.
+ * @param {Record<string, unknown> | null | undefined} market
+ * @returns {{ direction: "up" | "down" | null, amount: string }}
+ */
+export function popupTitleStrike(market) {
+  const raw = popupContractValue(market);
+  if (!raw) return { direction: null, amount: "" };
+  const direction = popupStrikeDirection(market);
+  return { direction, amount: popupTitleStrikeAmount(raw, direction) };
+}
+
 /**
  * Contract value as shown in the popup title.
- * An up-arrow strike is written with a caret, and a dollar sign already
- * attached to that strike is left off. A missing value stays blank.
+ * The caret is not used. The returned text is the strike amount only.
  * @param {Record<string, unknown> | null | undefined} market
  */
 export function popupTitleContractValue(market) {
-  const raw = popupContractValue(market);
-  if (!raw) return "";
-  return raw.replace(/^↑\s*\$?/, "^");
+  return popupTitleStrike(market).amount;
 }
 
 /**

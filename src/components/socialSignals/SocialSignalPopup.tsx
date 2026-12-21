@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowRight, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 
 import { sourceText } from "@/lib/centaur/sourceText";
 import {
@@ -10,7 +10,7 @@ import {
   kalshiContractLabel,
   marketCloseCountdown,
   polymarketContractLabel,
-  popupTitleContractValue,
+  popupTitleStrike,
   shouldRetryRelatedLookup,
 } from "@/lib/socialSignals/eventGroups";
 import {
@@ -46,6 +46,46 @@ import { whaleRequestAllowed } from "@/lib/socialSignals/chartOverlays";
 type Venue = "polymarket" | "kalshi";
 
 const SKELETON_TONE = "bg-[#e4ddd4] dark:bg-[#2a2622]";
+
+type PopupStrike = { direction: "up" | "down" | null; amount: string };
+
+function PopupStrikeMark({
+  strike,
+  beside = false,
+}: {
+  strike: PopupStrike;
+  beside?: boolean;
+}) {
+  const Icon = strike.direction === "up" ? ArrowUp : strike.direction === "down" ? ArrowDown : null;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-0.5 align-middle font-medium tabular-nums text-[#1c1916] dark:text-[#f4efe8]",
+        beside ? "shrink-0 text-[14px]" : "mx-0.5",
+      )}
+      data-popup-title-strike=""
+      data-popup-strike-direction={strike.direction || ""}
+    >
+      {Icon ? <Icon className="size-3.5 shrink-0" aria-hidden data-popup-strike-arrow="" /> : null}
+      <span data-popup-strike-amount="">{strike.amount}</span>
+    </span>
+  );
+}
+
+function PopupTitleText({ title, strike }: { title: string; strike: PopupStrike }) {
+  if (!strike.amount || !title.includes("__")) return <>{title}</>;
+  const parts = title.split("__");
+  return (
+    <>
+      {parts.map((part, index) => (
+        <span key={`${index}-${part}`}>
+          {part}
+          {index < parts.length - 1 ? <PopupStrikeMark strike={strike} /> : null}
+        </span>
+      ))}
+    </>
+  );
+}
 
 function PopupCardSkeleton({ text }: { text: string }) {
   return (
@@ -224,10 +264,14 @@ export function SocialSignalPopup({
   const listedMarket = venueMarkets[currentIndex] || null;
   const market = overrideMarket || listedMarket;
   const eventTitle = overrideMarket?.eventTitle || selectedEvent?.title || market?.eventTitle || "";
-  const titleContractValue = popupTitleContractValue(market);
-  const displayTitle = fillEventTitlePlaceholder(eventTitle || market?.question || "", titleContractValue);
-  const titleStrike = titleContractValue && !displayTitle.includes(titleContractValue) ? titleContractValue : "";
-  const displayEventLabel = fillEventTitlePlaceholder(selectedEvent?.title || "Choose event", titleContractValue);
+  const sourceTitle = eventTitle || market?.question || "";
+  const titleStrike = popupTitleStrike(market as SocialRelatedMarket & Record<string, unknown>) as PopupStrike;
+  const titleFilled = Boolean(titleStrike.amount && sourceTitle.includes("__"));
+  const displayTitle = titleFilled ? sourceTitle : fillEventTitlePlaceholder(sourceTitle, titleStrike.amount);
+  const showTitleStrike = Boolean(titleStrike.amount && !titleFilled && !sourceTitle.includes(titleStrike.amount));
+  const eventSourceTitle = selectedEvent?.title || "Choose event";
+  const eventTitleFilled = Boolean(titleStrike.amount && eventSourceTitle.includes("__"));
+  const displayEventLabel = eventTitleFilled ? eventSourceTitle : fillEventTitlePlaceholder(eventSourceTitle, titleStrike.amount);
   const closeCountdown = marketCloseCountdown(market?.closeAt, nowMs, market?.closed === true);
   const contractLabel = String(
     (market?.venue === "kalshi"
@@ -619,7 +663,9 @@ export function SocialSignalPopup({
                       aria-haspopup="listbox"
                       data-popup-event-picker-toggle=""
                     >
-                      <span className="min-w-0 truncate">{displayEventLabel}</span>
+                      <span className="min-w-0 truncate">
+                        <PopupTitleText title={displayEventLabel} strike={titleStrike} />
+                      </span>
                       <span aria-hidden className="shrink-0 text-[10px]">{pickerOpen ? "▴" : "▾"}</span>
                     </button>
                   </div>
@@ -655,13 +701,9 @@ export function SocialSignalPopup({
               ) : null}
               <div className="flex items-center gap-2">
                 <p className="line-clamp-2 min-w-0 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
-                  {displayTitle}
+                  <PopupTitleText title={displayTitle} strike={titleStrike} />
                 </p>
-                {titleStrike ? (
-                  <span className="shrink-0 text-[14px] font-medium tabular-nums text-[#1c1916] dark:text-[#f4efe8]" data-popup-title-strike="">
-                    {titleStrike}
-                  </span>
-                ) : null}
+                {showTitleStrike ? <PopupStrikeMark strike={titleStrike} beside /> : null}
                 <div className="ml-auto flex shrink-0 items-center gap-1.5" data-popup-outcome-switch="">
                   <span className={cn("text-[12px] font-medium", chartOutcome === "yes" ? "text-[#1c1916] dark:text-[#f4efe8]" : "text-[#6f675e] dark:text-[#9a9288]")}>
                     Yes

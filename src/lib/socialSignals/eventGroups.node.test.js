@@ -8,7 +8,10 @@ import {
   marketCloseCountdown,
   polymarketContractLabel,
   popupContractValue,
+  popupStrikeDirection,
   popupTitleContractValue,
+  popupTitleStrike,
+  popupTitleStrikeAmount,
   preferContextDates,
   eventSubjectFitsPost,
   eventWindowFitsPost,
@@ -52,14 +55,27 @@ assert.equal(
 assert.equal(polymarketContractLabel({ question: "Will the Fed cut rates?" }), "Will the Fed cut rates?");
 
 assert.equal(popupContractValue({ groupItemTitle: "↑$3.0T", question: "Will Anthropic's valuation hit (HIGH) $3.0T by December 31?" }), "↑$3.0T");
-assert.equal(popupTitleContractValue({ groupItemTitle: "↑$3.0T" }), "^3.0T");
-assert.equal(popupTitleContractValue({ groupItemTitle: "↑ 95,000" }), "^95,000");
-assert.equal(popupTitleContractValue({ groupItemTitle: "↑ 3,000" }), "^3,000");
+assert.equal(popupTitleContractValue({ groupItemTitle: "↑$3.0T" }), "3.0T");
+assert.equal(popupTitleContractValue({ groupItemTitle: "↑ 95,000" }), "95,000");
+assert.equal(popupTitleContractValue({ groupItemTitle: "↑ 3,000" }), "3,000");
+assert.equal(popupTitleContractValue({ groupItemTitle: "↓ 700" }), "700");
 assert.equal(popupTitleContractValue({ question: "Will Anthropic's valuation hit (HIGH) $3.0T by December 31?" }), "");
 assert.equal(popupContractValue({ question: "Will Anthropic's valuation hit (HIGH) $3.0T by December 31?" }), "");
+assert.equal(popupStrikeDirection({ groupItemTitle: "↑ 3,000" }), "up");
+assert.equal(popupStrikeDirection({ groupItemTitle: "↓ 700" }), "down");
+assert.equal(popupStrikeDirection({ groupItemTitle: "↑$3.0T", question: "Will Anthropic's valuation hit (HIGH) $3.0T by December 31?" }), "up");
+assert.equal(popupStrikeDirection({ yesSubTitle: "$100,000 or above" }), "up");
+assert.equal(popupStrikeDirection({ yesSubTitle: "$90,000 or below" }), "down");
+assert.equal(popupStrikeDirection({ strikeType: "greater_or_equal", floorStrike: 100000 }), "up");
+assert.equal(popupStrikeDirection({ strikeType: "less_or_equal", capStrike: 700 }), "down");
+assert.equal(popupStrikeDirection({ strikeType: "between", floorStrike: 90000, capStrike: 95000 }), null);
+assert.deepEqual(popupTitleStrike({ groupItemTitle: "↑ 3,000" }), { direction: "up", amount: "3,000" });
+assert.deepEqual(popupTitleStrike({ groupItemTitle: "↓ 700" }), { direction: "down", amount: "700" });
+assert.equal(popupTitleStrikeAmount("$100,000 or above", "up"), "100,000");
+assert.equal(popupTitleStrikeAmount("$90,000 or below", "down"), "90,000");
 assert.equal(
-  fillEventTitlePlaceholder("Will Anthropic’s valuation hit __ by December 31?", "^3.0T"),
-  "Will Anthropic’s valuation hit ^3.0T by December 31?",
+  fillEventTitlePlaceholder("Will Anthropic’s valuation hit __ by December 31?", "3.0T"),
+  "Will Anthropic’s valuation hit 3.0T by December 31?",
 );
 assert.equal(
   fillEventTitlePlaceholder("Will Anthropic’s valuation hit __ by December 31?", ""),
