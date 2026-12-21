@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowRight, ArrowUp, MoreHorizontal } from "lucide-react";
 
 import { sourceText } from "@/lib/centaur/sourceText";
+import { formatAge } from "@/components/warRoom/format";
 import {
   fillEventTitlePlaceholder,
   kalshiContractLabel,
@@ -21,7 +22,7 @@ import {
   similarMarketToRelated,
   type RelatedMarketLookup,
 } from "@/lib/socialSignals/popupMarkets";
-import { resolveThesisAsset } from "@/lib/socialSignals/thesisAsset";
+import { assetsLinkedToMarket, resolveThesisAsset, signalThesisAssets } from "@/lib/socialSignals/thesisAsset";
 import { cn } from "@/lib/utils";
 import { AssetThesisDrawer } from "@/components/socialSignals/AssetThesisDrawer";
 import { type SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
@@ -38,7 +39,7 @@ const Switch = SwitchControl as ComponentType<{
   "aria-label"?: string;
   "data-popup-outcome"?: string;
 }>;
-import type { FeedItem, SignalEnrichment } from "@/components/socialSignals/SocialSignalCard";
+import type { FeedEvent, FeedItem, FeedView, SignalEnrichment } from "@/components/socialSignals/SocialSignalCard";
 import { InspectTraderDialog } from "@/components/socialSignals/InspectTraderDialog";
 import { fetchRelatedMarketsForVenue } from "@/lib/relatedMarkets";
 import { whaleRequestAllowed } from "@/lib/socialSignals/chartOverlays";
@@ -86,6 +87,59 @@ function marketMenuLabel(market: SocialRelatedMarket) {
   return { direction: null, amount: label } as PopupStrike;
 }
 
+function StrikeMarketMenu({
+  markets,
+  currentIndex,
+  onSelect,
+  left,
+  top,
+}: {
+  markets: SocialRelatedMarket[];
+  currentIndex: number;
+  onSelect: (index: number) => void;
+  left?: number;
+  top?: number;
+}) {
+  const placed = left != null && top != null;
+  return (
+    <ul
+      role="listbox"
+      className={cn(
+        "absolute z-20 max-h-52 min-w-[7.5rem] w-max overflow-y-auto rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] py-1 shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916]",
+        placed ? "mt-1" : "left-0 top-full mt-1",
+      )}
+      style={placed ? { left, top } : undefined}
+      data-popup-market-picker-list=""
+    >
+      {markets.map((row, index) => {
+        const active = index === currentIndex;
+        const optionStrike = marketMenuLabel(row);
+        return (
+          <li key={marketIdentity(row) || String(index)} role="option" aria-selected={active}>
+            <button
+              type="button"
+              className={cn(
+                "flex w-full items-center px-3 py-1.5 text-left text-[12px]",
+                active
+                  ? "bg-[#e4d3bf] font-medium text-[#1c1916] dark:bg-[#3a322b] dark:text-[#f4efe8]"
+                  : "text-[#3f3832] hover:bg-[#efe8df] dark:text-[#d8d0c6] dark:hover:bg-[#221e1a]",
+              )}
+              onClick={() => onSelect(index)}
+              data-popup-market-option={String(index)}
+            >
+              {optionStrike.amount && (optionStrike.direction || /\d/.test(optionStrike.amount)) ? (
+                <PopupStrikeMark strike={optionStrike} />
+              ) : (
+                <span className="truncate">{optionStrike.amount || row.question}</span>
+              )}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function PopupCardSkeleton({ text }: { text: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-popup-skeleton="" aria-busy="true" aria-live="polite">
@@ -95,18 +149,23 @@ function PopupCardSkeleton({ text }: { text: string }) {
         <Skeleton className={cn("h-8 w-[7.25rem] rounded-full", SKELETON_TONE)} />
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col px-12" data-popup-central="">
-      <div className="relative mt-4">
-        <p className="invisible text-[13px] leading-5" aria-hidden>
-          {text}
-        </p>
-        <div className="absolute inset-0 flex flex-col justify-center gap-1.5">
-          <Skeleton className={cn("h-3 w-full", SKELETON_TONE)} />
-          <Skeleton className={cn("h-3 w-4/5", SKELETON_TONE)} />
+      <div className="mt-3 flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[clamp(260px,19%,340px)_minmax(0,1fr)]" data-popup-body="">
+      <div className="mb-3 lg:hidden">
+        <div className="relative">
+          <p className="invisible text-[13px] leading-5" aria-hidden>
+            {text}
+          </p>
+          <div className="absolute inset-0 flex flex-col justify-center gap-1.5">
+            <Skeleton className={cn("h-3 w-full", SKELETON_TONE)} />
+            <Skeleton className={cn("h-3 w-4/5", SKELETON_TONE)} />
+          </div>
         </div>
       </div>
-
-      <div className="mt-4 flex min-h-0 flex-1 flex-col">
+      <div className="hidden min-h-0 border-r border-[#D6DEE7] p-4 lg:block dark:border-[#2B3746]" data-popup-rail-skeleton="">
+        <Skeleton className={cn("h-28 w-full rounded-lg", SKELETON_TONE)} />
+      </div>
+      <div className="flex min-w-0 flex-col px-4 sm:px-12 lg:min-h-0 lg:flex-1" data-popup-central="">
+      <div className="mt-1 flex min-h-0 flex-1 flex-col">
         <div className="relative mb-2">
           <p className="invisible truncate text-[14px] font-medium" aria-hidden>
             Event title
@@ -128,7 +187,7 @@ function PopupCardSkeleton({ text }: { text: string }) {
           </div>
         </div>
         <div className="mt-3 grid shrink-0 grid-cols-3 gap-2">
-          {["Yes / No", "Volume", "Closes"].map((label) => (
+          {["Yes / No", "Volume", "Volume 24hrs"].map((label) => (
             <div key={label} className="rounded-lg bg-[#efe8df] px-3 py-2 dark:bg-[#1c1916]">
               <p className="invisible text-[10px] uppercase tracking-wide" aria-hidden>
                 {label}
@@ -144,22 +203,29 @@ function PopupCardSkeleton({ text }: { text: string }) {
         </div>
       </div>
       </div>
+      </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#e4ddd4] pt-3 dark:border-[#2c2824]">
         <div className="flex min-w-0 items-center gap-2">
-          <Skeleton className={cn("size-8 shrink-0 rounded-full", SKELETON_TONE)} />
+          <Skeleton className={cn("size-12 shrink-0 rounded-full", SKELETON_TONE)} />
           <div className="min-w-0">
             <div className="relative">
-              <p className="invisible text-[13px] font-semibold" aria-hidden>
+              <p className="invisible text-[13px] font-semibold leading-4" aria-hidden>
                 Trader name
               </p>
               <Skeleton className={cn("absolute left-0 top-1/2 h-3 w-24 -translate-y-1/2", SKELETON_TONE)} />
             </div>
             <div className="relative">
-              <p className="invisible text-[12px]" aria-hidden>
-                @handle About trader
+              <p className="invisible text-[12px] leading-4" aria-hidden>
+                @handle
               </p>
-              <Skeleton className={cn("absolute left-0 top-1/2 h-3 w-28 -translate-y-1/2", SKELETON_TONE)} />
+              <Skeleton className={cn("absolute left-0 top-1/2 h-3 w-20 -translate-y-1/2", SKELETON_TONE)} />
+            </div>
+            <div className="relative">
+              <p className="invisible text-[11px] leading-4" aria-hidden>
+                Trader Stats
+              </p>
+              <Skeleton className={cn("absolute left-0 top-1/2 h-3 w-16 -translate-y-1/2", SKELETON_TONE)} />
             </div>
           </div>
         </div>
@@ -181,6 +247,7 @@ function formatPrice(value?: number | null) {
 }
 
 function formatVolume(value?: number | null) {
+  if (value == null) return "—";
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) return "—";
   if (n === 0) return "$0";
@@ -194,6 +261,492 @@ function formatClose(value?: string | null) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   return date.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+type RailAsset = { id: number; name: string | null; symbol: string | null };
+type RailFilter = "all" | "trades" | "views";
+type RailClass = {
+  kind: "trade" | "view" | "none";
+  tradeLabel: string;
+  viewLabel: string;
+  allLabel: string;
+};
+
+type RailFeedCache = {
+  items: FeedItem[];
+  cursor: string | null;
+  pages: number;
+  trueEmpty: boolean;
+};
+
+const RAIL_PAGE_LIMIT = 20;
+const RAIL_ROW_PAGE = 5;
+const RAIL_MAX_PAGES = 5;
+const railFeedCache = new Map<number, RailFeedCache>();
+const railFeedInflight = new Map<string, Promise<{ results: FeedItem[]; cursor: string | null }>>();
+
+function positiveAssetId(value: unknown) {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+function assetLabel(asset: { name?: string | null; symbol?: string | null } | null | undefined) {
+  return String(asset?.name || asset?.symbol || "").trim();
+}
+
+function rowAssetId(row: { assetId?: number; asset?: { id?: number } | null } | null | undefined) {
+  return positiveAssetId(row?.assetId ?? row?.asset?.id);
+}
+
+function tradeVerb(type?: string | null) {
+  const kind = String(type || "")
+    .trim()
+    .toLowerCase();
+  if (kind === "open") return "Opened";
+  if (kind === "increase" || kind === "add") return "Added";
+  if (kind === "decrease" || kind === "trim") return "Trimmed";
+  if (kind === "close") return "Closed";
+  return "";
+}
+
+function tradeSide(direction?: string | null) {
+  const side = String(direction || "")
+    .trim()
+    .toLowerCase();
+  return side === "long" || side === "short" ? side : "";
+}
+
+function viewTone(direction?: string | null) {
+  const side = String(direction || "")
+    .trim()
+    .toLowerCase();
+  if (side === "short" || side === "bearish") return "Bearish view";
+  if (side === "long" || side === "bullish") return "Bullish view";
+  return "";
+}
+
+function classifyForAsset(item: FeedItem, assetId: number | null): RailClass {
+  if (!assetId) return { kind: "none", tradeLabel: "", viewLabel: "", allLabel: "" };
+  const events = (Array.isArray(item.events) ? item.events : []).filter((row) => rowAssetId(row) === assetId);
+  const views = (Array.isArray(item.views) ? item.views : []).filter((row) => rowAssetId(row) === assetId);
+  const trade = events.find((row) => tradeVerb(row.type));
+  const view = views.find((row) => viewTone(row.direction));
+  const verb = trade ? tradeVerb(trade.type) : "";
+  const side = trade ? tradeSide(trade.direction) : "";
+  const tradeLabel = verb ? (side ? `${verb} ${side}` : verb) : "";
+  const tone = view ? viewTone(view.direction) : "";
+  const viewAsset = assetLabel(view?.asset) || "";
+  const viewLabel = tone ? (viewAsset ? `${tone} · ${viewAsset}` : tone) : "";
+  if (tradeLabel) return { kind: "trade", tradeLabel, viewLabel, allLabel: tradeLabel };
+  if (viewLabel) return { kind: "view", tradeLabel: "", viewLabel, allLabel: viewLabel };
+  return { kind: "none", tradeLabel: "", viewLabel: "", allLabel: "" };
+}
+
+function resolveRailAsset(
+  item: FeedItem,
+  market: SocialRelatedMarket | null,
+  lookup: RelatedMarketLookup[] | null,
+): { status: "resolved" | "ambiguous" | "none"; asset: RailAsset | null } {
+  const linked = market ? assetsLinkedToMarket(market, lookup) : [];
+  if (linked.length === 1 && linked[0]?.id) {
+    return {
+      status: "resolved",
+      asset: { id: linked[0].id, name: linked[0].name, symbol: linked[0].symbol },
+    };
+  }
+  if (linked.length > 1) return { status: "ambiguous", asset: null };
+  const known = signalThesisAssets(item);
+  if (known.length === 1 && known[0]?.id) {
+    return {
+      status: "resolved",
+      asset: { id: known[0].id, name: known[0].name, symbol: known[0].symbol },
+    };
+  }
+  if (known.length > 1) return { status: "ambiguous", asset: null };
+  return { status: "none", asset: null };
+}
+
+function feedGroupId(item: FeedItem) {
+  const id = String(item.id || "").trim();
+  if (id) return id;
+  return `${item.writtenAt || ""}|${item.trader?.id || ""}`;
+}
+
+function writtenAtMs(item: FeedItem) {
+  const value = Date.parse(String(item.writtenAt || ""));
+  return Number.isFinite(value) ? value : 0;
+}
+
+function safePostUrl(url?: string | null) {
+  const value = String(url || "").trim();
+  return /^https?:\/\//i.test(value) ? value : "";
+}
+
+function sourceKind(platform?: string | null) {
+  const value = String(platform || "")
+    .trim()
+    .toUpperCase();
+  if (value === "X" || value === "TWITTER") return "x";
+  if (value === "TELEGRAM") return "telegram";
+  return "other";
+}
+
+function RailSourceIcon({ platform }: { platform?: string | null }) {
+  const kind = sourceKind(platform);
+  if (kind === "x") {
+    return (
+      <svg viewBox="0 0 24 24" className="size-3 shrink-0" aria-hidden fill="currentColor" data-popup-source-icon="x">
+        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.727-8.835L1.254 2.25H8.08l4.253 5.622L18.244 2.25zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+      </svg>
+    );
+  }
+  if (kind === "telegram") {
+    return (
+      <svg viewBox="0 0 24 24" className="size-3.5 shrink-0" aria-hidden data-popup-source-icon="telegram">
+        <circle cx="12" cy="12" r="12" fill="currentColor" />
+        <path
+          fill="#F8FAFC"
+          d="M5.4 11.7 16.9 7.3c.5-.2 1 .1.8.9l-2 9.2c-.1.6-.5.8-1 .5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2 0-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.2-.9Z"
+        />
+      </svg>
+    );
+  }
+  return null;
+}
+
+async function readRailFeedPage(assetId: number, cursor: string | null) {
+  const key = `${assetId}|${cursor || ""}`;
+  const pending = railFeedInflight.get(key);
+  if (pending) return pending;
+  const task = (async () => {
+    const params = new URLSearchParams({
+      kinds: "trade,view",
+      assetIds: String(assetId),
+      limit: String(RAIL_PAGE_LIMIT),
+    });
+    if (cursor) params.set("cursor", cursor);
+    const response = await fetch(`/api/centaur/feed?${params}`, {
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || body?.success !== true) {
+      throw new Error(body?.error?.message || "Could not load related signals.");
+    }
+    const results = Array.isArray(body?.data?.results) ? (body.data.results as FeedItem[]) : [];
+    const next = body?.data?.meta?.nextCursor ? String(body.data.meta.nextCursor) : null;
+    return { results, cursor: next };
+  })().finally(() => {
+    railFeedInflight.delete(key);
+  });
+  railFeedInflight.set(key, task);
+  return task;
+}
+
+function mergeRailItems(current: FeedItem[], incoming: FeedItem[]) {
+  const seen = new Set(current.map(feedGroupId));
+  const next = [...current];
+  for (const item of incoming) {
+    const id = feedGroupId(item);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    next.push(item);
+  }
+  next.sort((a, b) => writtenAtMs(b) - writtenAtMs(a));
+  return next;
+}
+
+function PinnedSignalCard({
+  item,
+  assetId,
+  expanded,
+  onToggle,
+}: {
+  item: FeedItem;
+  assetId: number | null;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const identity = item.source?.identity;
+  const name = item.trader?.name || identity?.displayName || identity?.handle || "Trader";
+  const handle = identity?.handle ? `@${String(identity.handle).replace(/^@/, "")}` : "";
+  const avatar = item.trader?.avatarUrl || identity?.avatarUrl || null;
+  const text = sourceText(item.source?.text) || "Source text is unavailable.";
+  const long = text.length > 220;
+  const shown = long && !expanded ? `${text.slice(0, 220).trimEnd()}…` : text;
+  const classified = classifyForAsset(item, assetId);
+  const postUrl = safePostUrl(item.source?.url);
+  const age = formatAge(item.writtenAt);
+  return (
+    <article
+      className="relative rounded-lg border border-[#D6DEE7] bg-[#F8FAFC] p-3 pl-3.5 text-[#17212E] dark:border-[#2B3746] dark:bg-[#202A36] dark:text-[#E6EDF5]"
+      data-popup-pin=""
+      data-popup-pin-id={feedGroupId(item)}
+      data-popup-pin-kind={classified.kind}
+    >
+      <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-[#c2185b]" aria-hidden data-popup-pin-edge="" />
+      <div className="flex items-start gap-2">
+        <div className="size-8 shrink-0 overflow-hidden rounded-full bg-[#D6DEE7] dark:bg-[#2B3746]">
+          {avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={avatar} alt="" className="size-full object-cover" />
+          ) : (
+            <span className="flex size-full items-center justify-center text-[11px] font-semibold uppercase text-[#526174] dark:text-[#A7B4C4]">
+              {String(name).slice(0, 2)}
+            </span>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <p className="truncate text-[13px] font-semibold leading-4" data-popup-pin-name="">
+              {name}
+            </p>
+            <span className="text-[#526174] dark:text-[#A7B4C4]">
+              <RailSourceIcon platform={item.source?.platform} />
+            </span>
+          </div>
+          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-[12px] leading-4 text-[#526174] dark:text-[#A7B4C4]">
+            {handle ? <span className="truncate" data-popup-pin-handle="">{handle}</span> : null}
+            {age ? <span data-popup-pin-time="">{age}</span> : null}
+          </div>
+        </div>
+      </div>
+      {classified.allLabel ? (
+        <p className="mt-2 text-[12px] font-medium leading-4" data-popup-pin-action="" data-popup-action-kind={classified.kind}>
+          {classified.allLabel}
+        </p>
+      ) : null}
+      <p className="mt-2 whitespace-pre-wrap text-[13px] leading-5" data-popup-signal="" data-popup-pin-text="">
+        {shown}
+      </p>
+      {long ? (
+        <button
+          type="button"
+          className="mt-1 block text-[12px] font-medium text-[#526174] dark:text-[#A7B4C4]"
+          onClick={onToggle}
+          data-popup-pin-more=""
+        >
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      ) : null}
+      {postUrl ? (
+        <a
+          href={postUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-2 inline-block text-[12px] font-medium text-[#17212E] underline-offset-2 hover:underline dark:text-[#E6EDF5]"
+          data-popup-original-post=""
+        >
+          Original post
+        </a>
+      ) : null}
+    </article>
+  );
+}
+
+function RelatedSignalRow({
+  item,
+  assetId,
+  filter,
+  expanded,
+  onToggle,
+}: {
+  item: FeedItem;
+  assetId: number;
+  filter: RailFilter;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const identity = item.source?.identity;
+  const name = item.trader?.name || identity?.displayName || identity?.handle || "Trader";
+  const avatar = item.trader?.avatarUrl || identity?.avatarUrl || null;
+  const text = sourceText(item.source?.text) || "Source text is unavailable.";
+  const classified = classifyForAsset(item, assetId);
+  const label = filter === "views" ? classified.viewLabel || classified.allLabel : classified.allLabel;
+  const kind = filter === "views" && classified.viewLabel ? "view" : classified.kind;
+  const preview = text.length > 110 ? `${text.slice(0, 110).trimEnd()}…` : text;
+  const age = formatAge(item.writtenAt);
+  const postUrl = safePostUrl(item.source?.url);
+  return (
+    <button
+      type="button"
+      className="flex w-full min-w-0 flex-col gap-1 border-b border-[#D6DEE7] py-2.5 text-left last:border-b-0 dark:border-[#2B3746]"
+      onClick={onToggle}
+      data-popup-related-row=""
+      data-popup-related-id={feedGroupId(item)}
+      data-popup-related-kind={kind}
+      data-popup-related-expanded={expanded ? "true" : "false"}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="size-6 shrink-0 overflow-hidden rounded-full bg-[#D6DEE7] dark:bg-[#2B3746]">
+          {avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={avatar} alt="" className="size-full object-cover" />
+          ) : (
+            <span className="flex size-full items-center justify-center text-[10px] font-semibold uppercase text-[#526174] dark:text-[#A7B4C4]">
+              {String(name).slice(0, 2)}
+            </span>
+          )}
+        </span>
+        <span className="min-w-0 truncate text-[12px] font-medium text-[#17212E] dark:text-[#E6EDF5]">{name}</span>
+        <span className="text-[#526174] dark:text-[#A7B4C4]">
+          <RailSourceIcon platform={item.source?.platform} />
+        </span>
+        {age ? <span className="ml-auto shrink-0 text-[11px] text-[#526174] dark:text-[#A7B4C4]">{age}</span> : null}
+      </span>
+      {label ? (
+        <span className="text-[12px] font-medium text-[#17212E] dark:text-[#E6EDF5]" data-popup-related-action="">
+          {label}
+        </span>
+      ) : null}
+      <span className="text-[12px] leading-4 text-[#526174] dark:text-[#A7B4C4]" data-popup-related-preview="">
+        {expanded ? text : preview}
+      </span>
+      {expanded && postUrl ? (
+        <a
+          href={postUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="text-[12px] font-medium text-[#17212E] underline-offset-2 hover:underline dark:text-[#E6EDF5]"
+          onClick={(event) => event.stopPropagation()}
+          data-popup-related-original=""
+        >
+          Original post
+        </a>
+      ) : null}
+    </button>
+  );
+}
+
+function RelatedSignalsPanel({
+  asset,
+  status,
+  filter,
+  onFilter,
+  items,
+  visibleCount,
+  expandedId,
+  onToggleRow,
+  loading,
+  loadingMore,
+  error,
+  trueEmpty,
+  canLoadMore,
+  onLoadMore,
+  onRetry,
+}: {
+  asset: RailAsset | null;
+  status: "resolved" | "ambiguous" | "none";
+  filter: RailFilter;
+  onFilter: (next: RailFilter) => void;
+  items: FeedItem[];
+  visibleCount: number;
+  expandedId: string | null;
+  onToggleRow: (id: string) => void;
+  loading: boolean;
+  loadingMore: boolean;
+  error: string | null;
+  trueEmpty: boolean;
+  canLoadMore: boolean;
+  onLoadMore: () => void;
+  onRetry: () => void;
+}) {
+  const assetName = assetLabel(asset) || "asset";
+  const shown = items.slice(0, visibleCount);
+  return (
+    <div className="min-w-0" data-popup-related="" data-popup-related-status={status}>
+      <div className="flex min-w-0 items-baseline justify-between gap-2">
+        <p className="truncate text-[12px] font-medium text-[#17212E] dark:text-[#E6EDF5]" data-popup-related-title="">
+          More {assetName} signals
+        </p>
+      </div>
+      {status === "ambiguous" ? (
+        <p className="mt-2 text-[12px] leading-4 text-[#526174] dark:text-[#A7B4C4]" data-popup-related-ambiguous="">
+          Select a market to see related signals.
+        </p>
+      ) : null}
+      {status === "resolved" ? (
+        <>
+          <div className="mt-2 flex flex-wrap gap-1" data-popup-related-filters="">
+            {(
+              [
+                ["all", "All"],
+                ["trades", "Trades"],
+                ["views", "Views"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={filter === id}
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                  filter === id
+                    ? "bg-[#17212E] text-[#F8FAFC] dark:bg-[#E6EDF5] dark:text-[#171E27]"
+                    : "text-[#526174] dark:text-[#A7B4C4]",
+                )}
+                onClick={() => onFilter(id)}
+                data-popup-rail-filter={id}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {loading ? (
+            <p className="mt-3 text-[12px] text-[#526174] dark:text-[#A7B4C4]" data-popup-related-loading="">
+              Loading related signals…
+            </p>
+          ) : null}
+          {error ? (
+            <div className="mt-3" data-popup-related-error="">
+              <p className="text-[12px] leading-4 text-[#526174] dark:text-[#A7B4C4]">{error}</p>
+              <button
+                type="button"
+                className="mt-1 text-[12px] font-medium text-[#17212E] underline-offset-2 hover:underline dark:text-[#E6EDF5]"
+                onClick={onRetry}
+                data-popup-related-retry=""
+              >
+                Retry
+              </button>
+            </div>
+          ) : null}
+          {!loading && !error && !shown.length ? (
+            <p className="mt-3 text-[12px] leading-4 text-[#526174] dark:text-[#A7B4C4]" data-popup-related-empty={trueEmpty ? "feed" : "filter"}>
+              {trueEmpty ? "No related signals for this asset." : "No matching signals in the loaded results."}
+            </p>
+          ) : null}
+          {shown.length && asset ? (
+            <div className="mt-1" data-popup-related-list="">
+              {shown.map((row) => {
+                const id = feedGroupId(row);
+                return (
+                  <RelatedSignalRow
+                    key={id}
+                    item={row}
+                    assetId={asset.id}
+                    filter={filter}
+                    expanded={expandedId === id}
+                    onToggle={() => onToggleRow(id)}
+                  />
+                );
+              })}
+            </div>
+          ) : null}
+          {canLoadMore && !loading ? (
+            <button
+              type="button"
+              className="mt-2 text-[12px] font-medium text-[#17212E] underline-offset-2 hover:underline dark:text-[#E6EDF5]"
+              onClick={onLoadMore}
+              disabled={loadingMore}
+              data-popup-related-more=""
+            >
+              {loadingMore ? "Loading…" : "Load more"}
+            </button>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
 }
 
 export function SocialSignalPopup({
@@ -250,7 +803,25 @@ export function SocialSignalPopup({
   const popupRootRef = useRef<HTMLDivElement | null>(null);
   const similarGridRef = useRef<HTMLDivElement | null>(null);
   const titleMenuRef = useRef<HTMLDivElement | null>(null);
+  const titleBlockRef = useRef<HTMLDivElement | null>(null);
+  const strikePillRef = useRef<HTMLButtonElement | null>(null);
+  const [strikeMenuOffset, setStrikeMenuOffset] = useState<{ left: number; top: number } | null>(null);
   const chartInstanceRef = useRef({ key: "", id: 0 });
+  const [pinExpanded, setPinExpanded] = useState(false);
+  const [relatedExpandedId, setRelatedExpandedId] = useState<string | null>(null);
+  const [railFilter, setRailFilter] = useState<RailFilter>("all");
+  const [railVisible, setRailVisible] = useState(RAIL_ROW_PAGE);
+  const [railItems, setRailItems] = useState<FeedItem[]>([]);
+  const [railCursor, setRailCursor] = useState<string | null>(null);
+  const [railPages, setRailPages] = useState(0);
+  const [railTrueEmpty, setRailTrueEmpty] = useState(false);
+  const [railLoading, setRailLoading] = useState(false);
+  const [railLoadingMore, setRailLoadingMore] = useState(false);
+  const [railError, setRailError] = useState<string | null>(null);
+  const [railRetry, setRailRetry] = useState(0);
+  const [narrowSignalsOpen, setNarrowSignalsOpen] = useState(false);
+  const railSeq = useRef(0);
+  const railAssetIdRef = useRef<number | null>(null);
 
   const groupedEvents = useMemo(() => groupRelatedEvents(lookup), [lookup]);
   const venueEvents = venue === "polymarket" ? groupedEvents.polymarket : groupedEvents.kalshi;
@@ -294,6 +865,24 @@ export function SocialSignalPopup({
     }
     return null;
   }, [lookup, market, item]);
+  const railResolution = useMemo(() => resolveRailAsset(item, market, lookup), [item, lookup, market]);
+  const railAsset = railResolution.status === "resolved" ? railResolution.asset : null;
+  railAssetIdRef.current = railAsset?.id ?? null;
+  const pinnedGroupId = feedGroupId(item);
+  const relatedRows = useMemo(() => {
+    if (!railAsset) return [];
+    return railItems
+      .filter((row) => feedGroupId(row) !== pinnedGroupId)
+      .filter((row) => {
+        const classified = classifyForAsset(row, railAsset.id);
+        if (railFilter === "trades") return Boolean(classified.tradeLabel);
+        if (railFilter === "views") return Boolean(classified.viewLabel);
+        return Boolean(classified.tradeLabel || classified.viewLabel);
+      })
+      .sort((a, b) => writtenAtMs(b) - writtenAtMs(a));
+  }, [pinnedGroupId, railAsset, railFilter, railItems]);
+  const canLoadMoreRail =
+    relatedRows.length > railVisible || Boolean(railCursor && railPages > 0 && railPages < RAIL_MAX_PAGES);
   const overlays = useChartOverlays({
     market,
     item,
@@ -413,6 +1002,26 @@ export function SocialSignalPopup({
     return () => window.removeEventListener("pointerdown", onPointer);
   }, [eventMenuOpen, marketMenuOpen]);
 
+  useLayoutEffect(() => {
+    if (!marketMenuOpen || !titleFilled) {
+      setStrikeMenuOffset(null);
+      return;
+    }
+    const host = titleBlockRef.current;
+    const pill = strikePillRef.current;
+    if (!host || !pill) return;
+    const hostBox = host.getBoundingClientRect();
+    const pillBox = pill.getBoundingClientRect();
+    setStrikeMenuOffset({ left: pillBox.left - hostBox.left, top: pillBox.bottom - hostBox.top });
+  }, [marketMenuOpen, titleFilled, titleStrike.amount, displayTitle]);
+
+  useEffect(() => {
+    if (!marketMenuOpen) return;
+    titleMenuRef.current
+      ?.querySelector('[data-popup-market-picker-list] [aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [marketMenuOpen, strikeMenuOffset]);
+
   useEffect(() => {
     const assets = collectSignalAssets(item);
     if (!assets.length) {
@@ -463,6 +1072,101 @@ export function SocialSignalPopup({
     })();
     return () => controller.abort();
   }, [item, text]);
+
+  useEffect(() => {
+    setPinExpanded(false);
+    setRelatedExpandedId(null);
+    setNarrowSignalsOpen(false);
+  }, [item]);
+
+  useEffect(() => {
+    const assetId = railAsset?.id ?? null;
+    setRailFilter("all");
+    setRailVisible(RAIL_ROW_PAGE);
+    setRelatedExpandedId(null);
+    if (lookup == null || !assetId) {
+      railSeq.current += 1;
+      setRailItems([]);
+      setRailCursor(null);
+      setRailPages(0);
+      setRailTrueEmpty(false);
+      setRailLoading(false);
+      setRailLoadingMore(false);
+      setRailError(null);
+      return undefined;
+    }
+    const cached = railFeedCache.get(assetId);
+    if (cached) {
+      setRailItems(cached.items);
+      setRailCursor(cached.cursor);
+      setRailPages(cached.pages);
+      setRailTrueEmpty(cached.trueEmpty);
+      setRailLoading(false);
+      setRailError(null);
+      return undefined;
+    }
+    const seq = ++railSeq.current;
+    setRailLoading(true);
+    setRailError(null);
+    setRailItems([]);
+    setRailCursor(null);
+    setRailPages(0);
+    setRailTrueEmpty(false);
+    void readRailFeedPage(assetId, null)
+      .then((page) => {
+        const items = mergeRailItems([], page.results);
+        const trueEmpty = items.length === 0 && !page.cursor;
+        const next = { items, cursor: page.cursor, pages: 1, trueEmpty };
+        railFeedCache.set(assetId, next);
+        if (seq !== railSeq.current || railAssetIdRef.current !== assetId) return;
+        setRailItems(items);
+        setRailCursor(page.cursor);
+        setRailPages(1);
+        setRailTrueEmpty(trueEmpty);
+        setRailLoading(false);
+      })
+      .catch((error) => {
+        if (seq !== railSeq.current || railAssetIdRef.current !== assetId) return;
+        setRailLoading(false);
+        setRailError(error instanceof Error ? error.message : "Could not load related signals.");
+      });
+    return () => {
+      railSeq.current += 1;
+    };
+  }, [lookup, railAsset?.id, railRetry]);
+
+  const loadMoreRail = () => {
+    const assetId = railAsset?.id ?? null;
+    if (!assetId) return;
+    if (relatedRows.length > railVisible) {
+      setRailVisible((count) => count + RAIL_ROW_PAGE);
+      return;
+    }
+    if (!railCursor || railPages >= RAIL_MAX_PAGES || railLoadingMore) return;
+    const seq = railSeq.current;
+    const cursor = railCursor;
+    setRailLoadingMore(true);
+    void readRailFeedPage(assetId, cursor)
+      .then((page) => {
+        if (seq !== railSeq.current || railAssetIdRef.current !== assetId) return;
+        setRailItems((current) => {
+          const items = mergeRailItems(current, page.results);
+          const pages = railPages + 1;
+          const next = { items, cursor: page.cursor, pages, trueEmpty: items.length === 0 && !page.cursor };
+          railFeedCache.set(assetId, next);
+          return items;
+        });
+        setRailCursor(page.cursor);
+        setRailPages((count) => count + 1);
+        setRailVisible((count) => count + RAIL_ROW_PAGE);
+        setRailLoadingMore(false);
+      })
+      .catch((error) => {
+        if (seq !== railSeq.current || railAssetIdRef.current !== assetId) return;
+        setRailLoadingMore(false);
+        setRailError(error instanceof Error ? error.message : "Could not load related signals.");
+      });
+  };
 
   useEffect(() => {
     setLiveYes(market?.yesPrice ?? null);
@@ -561,6 +1265,33 @@ export function SocialSignalPopup({
     setLiveYes(chartOutcome === "no" ? Math.max(0, Math.min(1, 1 - price)) : price);
   };
 
+  const relatedPanel = () => (
+    <RelatedSignalsPanel
+      asset={railAsset}
+      status={lookup == null ? "none" : railResolution.status}
+      filter={railFilter}
+      onFilter={(next) => {
+        setRailFilter(next);
+        setRailVisible(RAIL_ROW_PAGE);
+        setRelatedExpandedId(null);
+      }}
+      items={relatedRows}
+      visibleCount={railVisible}
+      expandedId={relatedExpandedId}
+      onToggleRow={(id) => setRelatedExpandedId((current) => (current === id ? null : id))}
+      loading={railLoading}
+      loadingMore={railLoadingMore}
+      error={railError}
+      trueEmpty={railTrueEmpty}
+      canLoadMore={canLoadMoreRail}
+      onLoadMore={loadMoreRail}
+      onRetry={() => {
+        if (railAsset?.id) railFeedCache.delete(railAsset.id);
+        setRailRetry((count) => count + 1);
+      }}
+    />
+  );
+
   return createPortal(
     <div
       ref={popupRootRef}
@@ -583,7 +1314,7 @@ export function SocialSignalPopup({
         >
         <div
           className={cn(
-            "relative flex h-full max-h-full min-h-0 flex-col overflow-y-auto rounded-[22px] border border-[#e4ddd4] bg-[#f7f4ef] p-4 text-[#1c1916] shadow-2xl dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8] sm:p-5",
+            "relative flex h-full max-h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto rounded-[22px] border border-[#e4ddd4] bg-[#f7f4ef] p-4 text-[#1c1916] shadow-2xl dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8] sm:p-5 lg:overflow-hidden",
             thesisOpen && thesisBeside ? "min-w-0 flex-1" : "w-full",
           )}
           data-popup-card=""
@@ -592,7 +1323,7 @@ export function SocialSignalPopup({
             <PopupCardSkeleton text={text} />
           ) : (
           <>
-          <div className="relative flex items-center justify-between gap-3">
+          <div className="relative flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={onClose}
@@ -603,7 +1334,10 @@ export function SocialSignalPopup({
             </button>
             {hasPoly || hasKalshi ? (
               <div
-                className="absolute left-1/2 top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#c4b8aa] bg-white p-0.5 shadow-sm dark:border-[#3a342e] dark:bg-[#1c1916] dark:shadow-none"
+                className="order-3 flex w-full justify-center lg:absolute lg:left-1/2 lg:top-1/2 lg:order-none lg:w-auto lg:-translate-x-1/2 lg:-translate-y-1/2"
+              >
+              <div
+                className="inline-flex rounded-full border border-[#c4b8aa] bg-white p-0.5 shadow-sm dark:border-[#3a342e] dark:bg-[#1c1916] dark:shadow-none"
                 data-popup-venue-toggle=""
               >
                 {hasKalshi ? (
@@ -633,6 +1367,7 @@ export function SocialSignalPopup({
                   </button>
                 ) : null}
               </div>
+              </div>
             ) : (
               <div className="flex-1" />
             )}
@@ -648,21 +1383,45 @@ export function SocialSignalPopup({
             </button>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col px-12" data-popup-central="">
-          <p className="mt-4 text-[13px] leading-5 text-[#3f3832] dark:text-[#d8d0c6]" data-popup-signal="">
-            {text}
-          </p>
-
+          <div
+            className="mt-3 flex min-w-0 flex-col lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:grid lg:grid-cols-[clamp(260px,19%,340px)_minmax(0,1fr)]"
+            data-popup-body=""
+          >
+          <div className="mb-3 min-w-0 lg:hidden" data-popup-pin-narrow="">
+            <PinnedSignalCard
+              item={item}
+              assetId={railAsset?.id ?? null}
+              expanded={pinExpanded}
+              onToggle={() => setPinExpanded((open) => !open)}
+            />
+          </div>
+          <aside
+            className="hidden min-h-0 min-w-0 flex-col border-r border-[#D6DEE7] bg-[#EDF1F5] p-4 text-[#17212E] lg:flex dark:border-[#2B3746] dark:bg-[#171E27] dark:text-[#E6EDF5]"
+            data-popup-rail=""
+          >
+            <div className="shrink-0">
+              <PinnedSignalCard
+                item={item}
+                assetId={railAsset?.id ?? null}
+                expanded={pinExpanded}
+                onToggle={() => setPinExpanded((open) => !open)}
+              />
+            </div>
+            <div className="mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-popup-rail-scroll="">
+              {relatedPanel()}
+            </div>
+          </aside>
+          <div className="flex min-w-0 flex-col px-4 sm:px-12 lg:min-h-0 lg:flex-1" data-popup-central="">
           {market ? (
             <div
-              className="mt-4 flex min-h-0 flex-1 flex-col"
+              className="mt-1 flex min-w-0 flex-col lg:min-h-0 lg:flex-1"
               data-popup-market=""
               data-venue={market.venue}
               data-popup-event-id={selectedEvent?.eventId || market.eventId || ""}
               data-popup-contract={market.venue === "kalshi" ? market.ticker || "" : market.conditionId || ""}
             >
               <div className="relative flex items-center gap-2" ref={titleMenuRef}>
-                <div className="relative min-w-0">
+                <div className="relative min-w-0" ref={titleBlockRef}>
                   {canPickEvent && !titleFilled ? (
                     <button
                       type="button"
@@ -701,19 +1460,23 @@ export function SocialSignalPopup({
                           )}
                           {index < parts.length - 1 ? (
                             canPickMarket ? (
-                              <button
-                                type="button"
-                                className="inline-flex rounded-md px-0.5 hover:bg-[#e4d3bf] dark:hover:bg-[#322c27]"
-                                aria-expanded={marketMenuOpen}
-                                aria-haspopup="listbox"
-                                data-popup-strike-toggle=""
-                                onClick={() => {
-                                  setEventMenuOpen(false);
-                                  setMarketMenuOpen((open) => !open);
-                                }}
-                              >
-                                <PopupStrikeMark strike={titleStrike} />
-                              </button>
+                              <span className="relative inline-flex align-middle">
+                                <button
+                                  ref={strikePillRef}
+                                  type="button"
+                                  className="inline-flex items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 py-0.5 hover:bg-[#e4d3bf] dark:border-[#3a342e] dark:bg-[#221e1a] dark:hover:bg-[#322c27]"
+                                  aria-expanded={marketMenuOpen}
+                                  aria-haspopup="listbox"
+                                  data-popup-strike-toggle=""
+                                  data-popup-strike-pill=""
+                                  onClick={() => {
+                                    setEventMenuOpen(false);
+                                    setMarketMenuOpen((open) => !open);
+                                  }}
+                                >
+                                  <PopupStrikeMark strike={titleStrike} />
+                                </button>
+                              </span>
                             ) : (
                               <PopupStrikeMark strike={titleStrike} />
                             )
@@ -754,58 +1517,39 @@ export function SocialSignalPopup({
                       })}
                     </ul>
                   ) : null}
+                  {titleFilled && marketMenuOpen && strikeMenuOffset ? (
+                    <StrikeMarketMenu
+                      markets={venueMarkets}
+                      currentIndex={currentIndex}
+                      onSelect={selectMarket}
+                      left={strikeMenuOffset.left}
+                      top={strikeMenuOffset.top}
+                    />
+                  ) : null}
                 </div>
                 {showTitleStrike ? (
                   canPickMarket ? (
-                    <button
-                      type="button"
-                      className="shrink-0 rounded-md px-1 py-0.5 hover:bg-[#e4d3bf] dark:hover:bg-[#322c27]"
-                      aria-expanded={marketMenuOpen}
-                      aria-haspopup="listbox"
-                      data-popup-strike-toggle=""
-                      onClick={() => {
-                        setEventMenuOpen(false);
-                        setMarketMenuOpen((open) => !open);
-                      }}
-                    >
-                      <PopupStrikeMark strike={titleStrike} beside />
-                    </button>
+                    <span className="relative inline-flex shrink-0">
+                      <button
+                        ref={strikePillRef}
+                        type="button"
+                        className="inline-flex items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 py-0.5 hover:bg-[#e4d3bf] dark:border-[#3a342e] dark:bg-[#221e1a] dark:hover:bg-[#322c27]"
+                        aria-expanded={marketMenuOpen}
+                        aria-haspopup="listbox"
+                        data-popup-strike-toggle=""
+                        data-popup-strike-pill=""
+                        onClick={() => {
+                          setEventMenuOpen(false);
+                          setMarketMenuOpen((open) => !open);
+                        }}
+                      >
+                        <PopupStrikeMark strike={titleStrike} beside />
+                      </button>
+                      {marketMenuOpen ? <StrikeMarketMenu markets={venueMarkets} currentIndex={currentIndex} onSelect={selectMarket} /> : null}
+                    </span>
                   ) : (
                     <PopupStrikeMark strike={titleStrike} beside />
                   )
-                ) : null}
-                {marketMenuOpen ? (
-                  <ul
-                    role="listbox"
-                    className="absolute left-0 top-full z-20 mt-1 max-h-52 w-44 overflow-y-auto rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] py-1 shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916]"
-                    data-popup-market-picker-list=""
-                  >
-                    {venueMarkets.map((row, index) => {
-                      const active = index === currentIndex;
-                      const optionStrike = marketMenuLabel(row);
-                      return (
-                        <li key={marketIdentity(row) || String(index)} role="option" aria-selected={active}>
-                          <button
-                            type="button"
-                            className={cn(
-                              "flex w-full items-center px-3 py-1.5 text-left text-[12px]",
-                              active
-                                ? "bg-[#efe8df] font-medium text-[#1c1916] dark:bg-[#2a2520] dark:text-[#f4efe8]"
-                                : "text-[#3f3832] hover:bg-[#efe8df] dark:text-[#d8d0c6] dark:hover:bg-[#221e1a]",
-                            )}
-                            onClick={() => selectMarket(index)}
-                            data-popup-market-option={String(index)}
-                          >
-                            {optionStrike.amount && (optionStrike.direction || /\d/.test(optionStrike.amount)) ? (
-                              <PopupStrikeMark strike={optionStrike} />
-                            ) : (
-                              <span className="truncate">{optionStrike.amount || row.question}</span>
-                            )}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
                 ) : null}
                 <div className="ml-auto flex shrink-0 items-center gap-1.5" data-popup-outcome-switch="">
                   <span className={cn("text-[12px] font-medium", chartOutcome === "yes" ? "text-[#1c1916] dark:text-[#f4efe8]" : "text-[#6f675e] dark:text-[#9a9288]")}>
@@ -824,8 +1568,13 @@ export function SocialSignalPopup({
                 </div>
               </div>
               <p className="mb-2 flex items-baseline justify-between gap-3 text-[12px] text-[#5c554c] dark:text-[#c8c0b6]">
-                <span className="min-w-0 truncate" data-popup-contract-label="" data-popup-countdown="" key={marketIdentity(market)}>
-                  {closeCountdown}
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="truncate" data-popup-contract-label="" data-popup-countdown="" key={marketIdentity(market)}>
+                    {closeCountdown}
+                  </span>
+                  <span className="shrink-0 tabular-nums" data-popup-close-date="">
+                    {formatClose(market.closeAt)}
+                  </span>
                 </span>
                 <span className="shrink-0 tabular-nums" data-popup-slide-count="">
                   {currentIndex + 1} / {venueMarkets.length}
@@ -910,9 +1659,9 @@ export function SocialSignalPopup({
                   Load more Centaur trades
                 </button>
               ) : null}
-              <div className="flex min-h-0 flex-1 items-stretch gap-2">
+              <div className="flex min-h-[16rem] items-stretch gap-2 lg:min-h-0 lg:flex-1">
                 <div
-                  className="relative min-h-[12rem] min-w-0 flex-1 self-stretch"
+                  className="relative min-h-[16rem] min-w-0 flex-1 self-stretch lg:min-h-[12rem]"
                   data-popup-chart-host=""
                   data-popup-chart-instance={chartInstanceRef.current.id}
                 >
@@ -939,7 +1688,7 @@ export function SocialSignalPopup({
                   />
                 </div>
               </div>
-              <div className="mt-3 grid shrink-0 grid-cols-3 gap-2" data-popup-stats="">
+              <div className="mt-3 grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-3" data-popup-stats="">
                 <div className="rounded-lg bg-[#efe8df] px-3 py-2 dark:bg-[#1c1916]">
                   <p className="text-[10px] uppercase tracking-wide text-[#6f675e] dark:text-[#9a9288]">Yes / No</p>
                   <p className="mt-0.5 text-[13px] font-medium tabular-nums">
@@ -950,9 +1699,15 @@ export function SocialSignalPopup({
                   <p className="text-[10px] uppercase tracking-wide text-[#6f675e] dark:text-[#9a9288]">Volume</p>
                   <p className="mt-0.5 text-[13px] font-medium tabular-nums">{formatVolume(market.volume)}</p>
                 </div>
-                <div className="rounded-lg bg-[#efe8df] px-3 py-2 dark:bg-[#1c1916]">
-                  <p className="text-[10px] uppercase tracking-wide text-[#6f675e] dark:text-[#9a9288]">Closes</p>
-                  <p className="mt-0.5 text-[13px] font-medium">{formatClose(market.closeAt)}</p>
+                <div className="rounded-lg bg-[#efe8df] px-3 py-2 dark:bg-[#1c1916]" data-popup-stat="volume-liquidity">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-[10px] uppercase tracking-wide text-[#6f675e] dark:text-[#9a9288]">Volume 24hrs</p>
+                    <p className="text-[13px] font-medium tabular-nums">{formatVolume(market.volume24h)}</p>
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between gap-2">
+                    <p className="text-[10px] uppercase tracking-wide text-[#6f675e] dark:text-[#9a9288]">Liquidity</p>
+                    <p className="text-[13px] font-medium tabular-nums">{formatVolume(market.liquidity)}</p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -961,35 +1716,54 @@ export function SocialSignalPopup({
               {lookupError || "No related market for this signal."}
             </p>
           ) : null}
+          <div className="mt-3 min-w-0 lg:hidden" data-popup-more-signals="">
+            <button
+              type="button"
+              className="flex w-full items-center justify-between rounded-lg border border-[#D6DEE7] bg-[#EDF1F5] px-3 py-2 text-left text-[12px] font-medium text-[#17212E] dark:border-[#2B3746] dark:bg-[#171E27] dark:text-[#E6EDF5]"
+              aria-expanded={narrowSignalsOpen}
+              onClick={() => setNarrowSignalsOpen((open) => !open)}
+              data-popup-more-signals-toggle=""
+            >
+              More {assetLabel(railAsset) || "asset"} signals
+            </button>
+            {narrowSignalsOpen ? (
+              <div className="mt-2 min-w-0 overflow-x-hidden rounded-lg bg-[#EDF1F5] p-4 text-[#17212E] dark:bg-[#171E27] dark:text-[#E6EDF5]" data-popup-more-signals-panel="">
+                {relatedPanel()}
+              </div>
+            ) : null}
+          </div>
+          </div>
           </div>
 
           <div className="mt-4 flex shrink-0 flex-wrap items-center gap-2 border-t border-[#e4ddd4] pt-3 dark:border-[#2c2824]">
             <div className="flex min-w-0 items-center gap-2" data-popup-trader="">
-              <div className="size-8 shrink-0 overflow-hidden rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]">
+              <div className="size-12 shrink-0 overflow-hidden rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" data-popup-trader-avatar="">
                 {avatar ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={avatar} alt="" className="size-full object-cover" />
                 ) : (
-                  <span className="flex size-full items-center justify-center text-[10px] font-semibold uppercase text-[#6f675e] dark:text-[#b7b0a6]">
+                  <span className="flex size-full items-center justify-center text-[12px] font-semibold uppercase text-[#6f675e] dark:text-[#b7b0a6]">
                     {String(traderName).slice(0, 2)}
                   </span>
                 )}
               </div>
               <div className="min-w-0">
-                <p className="truncate text-[13px] font-semibold">{traderName}</p>
-                <div className="flex min-w-0 items-center gap-2">
-                  {handle ? <p className="truncate text-[12px] text-[#6f675e] dark:text-[#9a9288]">{handle}</p> : null}
-                  {item.trader?.id ? (
-                    <button
-                      type="button"
-                      className="shrink-0 text-[11px] font-medium text-[#5c554c] underline-offset-2 hover:underline dark:text-[#c8c0b6]"
-                      onClick={() => setAboutOpen(true)}
-                      data-about-trader=""
-                    >
-                      About trader
-                    </button>
-                  ) : null}
-                </div>
+                <p className="truncate text-[13px] font-semibold leading-4" data-popup-trader-name="">{traderName}</p>
+                {handle ? (
+                  <p className="truncate text-[12px] leading-4 text-[#6f675e] dark:text-[#9a9288]" data-popup-trader-handle="">
+                    {handle}
+                  </p>
+                ) : null}
+                {item.trader?.id ? (
+                  <button
+                    type="button"
+                    className="block text-[11px] font-medium leading-4 text-[#5c554c] underline-offset-2 hover:underline dark:text-[#c8c0b6]"
+                    onClick={() => setAboutOpen(true)}
+                    data-about-trader=""
+                  >
+                    Trader Stats
+                  </button>
+                ) : null}
               </div>
             </div>
             {ticker ? (

@@ -185,6 +185,12 @@ function polyTimeWindow(market, event) {
   );
 }
 
+function finiteMarketStat(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
 function polySeriesTitle(event) {
   const series = event?.series;
   if (typeof series === "string") return series.trim();
@@ -211,6 +217,8 @@ function mapPolyChild(market, event) {
     ticker: null,
     closeAt: polyTimeWindow(market, event),
     volume: Number(market.volume24hr ?? market.volume ?? event?.volume ?? 0) || 0,
+    volume24h: finiteMarketStat(market.volume24hr ?? market.volume24h),
+    liquidity: finiteMarketStat(market.liquidityNum ?? market.liquidity),
     yesPrice: prices.yesPrice,
     noPrice: prices.noPrice,
     tokenId: polymarketYesTokenId(market),
@@ -415,6 +423,8 @@ function mapKalshiChild(market, event, seriesTitle) {
     ticker,
     closeAt: market.close_time || market.expected_expiration_time || event?.strike_date || null,
     volume: kalshiVolume(market),
+    volume24h: finiteMarketStat(market.volume_24h_fp ?? market.volume_24h ?? market.volume24h),
+    liquidity: finiteMarketStat(market.liquidity_dollars ?? market.liquidity),
     yesPrice,
     noPrice: yesPrice == null ? kalshiNoPrice(market, yesPrice) : Math.max(0, Math.round((1 - yesPrice) * 10000) / 10000),
     imageUrl: kalshiImageUrl(market, event),
