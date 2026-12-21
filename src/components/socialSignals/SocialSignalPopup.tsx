@@ -1094,6 +1094,7 @@ export function SocialSignalPopup({
     contractLabel,
     enabled: overlayOn,
     windowMs: chartWindow,
+    compareMarkets,
   });
   const thesisResolution = useMemo(
     () =>
@@ -1834,6 +1835,7 @@ export function SocialSignalPopup({
             ) : (
               <div className="flex-1" />
             )}
+            {thesisOpen ? null : (
             <button
               ref={thesisButtonRef}
               type="button"
@@ -1844,6 +1846,7 @@ export function SocialSignalPopup({
               Asset research
               <ArrowRight className="size-3.5" aria-hidden />
             </button>
+            )}
           </div>
 
           <div
@@ -2223,30 +2226,6 @@ export function SocialSignalPopup({
                   </span>
                 </span>
               </p>
-              {selectedIndexes.length > 1 ? (
-                <div className="mb-2 flex flex-wrap items-center gap-2" data-popup-series-legend="">
-                  {selectedIndexes.map((index) => {
-                    const row = venueMarkets[index];
-                    if (!row) return null;
-                    const label = marketMenuLabel(row).amount || row.question || `Market ${index + 1}`;
-                    const compareIndex = selectedIndexes.filter((item) => item !== currentIndex).indexOf(index);
-                    const color =
-                      index === currentIndex
-                        ? "#f6339a"
-                        : ["#3aa0ff", "#e0a100", "#2fbf71", "#8b7cf6", "#ff7a45"][Math.max(0, compareIndex) % 5];
-                    return (
-                      <span
-                        key={marketIdentity(row) || String(index)}
-                        className="inline-flex items-center gap-1 text-[11px] text-[#5c554c] dark:text-[#c8c0b6]"
-                        data-popup-series-legend-item={marketIdentity(row)}
-                      >
-                        <span className="size-2 rounded-full" style={{ backgroundColor: color }} aria-hidden />
-                        <span className="max-w-[12rem] truncate">{label}</span>
-                      </span>
-                    );
-                  })}
-                </div>
-              ) : null}
               {overlays.loading.length ? (
                 <div className="mb-2 space-y-1.5" data-overlay-progress="">
                   {overlays.loading.map((row) => {

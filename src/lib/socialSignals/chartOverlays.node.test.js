@@ -34,29 +34,29 @@ const plan = contractNewsPlan(
 );
 assert.equal(plan.searchable, true);
 assert.equal(plan.entity, "Bitcoin");
-assert.ok(plan.searchTerms.length >= 2);
+assert.deepEqual(plan.searchTerms, ["Bitcoin"]);
 assert.equal(plan.subjects.includes("what"), false);
 assert.equal(plan.strikes.includes("95000"), true);
 assert.equal(plan.strikes.includes("2026"), false);
-assert.equal(plan.searchTerms.includes("95,000"), true);
+assert.equal(plan.searchTerms.includes("95,000"), false);
 
 assert.equal(
   articleMatchesContract({ title: "Fed holds rates steady after policy meeting" }, plan),
   false,
   "unrelated headline is rejected",
 );
-assert.equal(articleMatchesContract({ title: "Bitcoin miners expand capacity in Texas" }, plan), false);
+assert.equal(articleMatchesContract({ title: "Bitcoin miners expand capacity in Texas" }, plan), true);
 assert.equal(articleMatchesContract({ title: "Bitcoin could hit $95,000 before the end of 2026" }, plan), true);
 assert.equal(articleMatchesContract({ title: "Bitcoin could hit $95 , 000 before the end of 2026" }, plan), true);
 assert.equal(articleMatchesContract({ title: "Bitcoin rally in 2024 surprised traders" }, plan), false);
 assert.equal(
   articleMatchesContract({ title: "Best Crypto Casinos in 2026 - Top Bitcoin Casinos Reviewed by Experts" }, plan),
-  false,
-  "year-only Bitcoin headline is not this contract",
+  true,
+  "a headline that names the event asset stays with the event",
 );
 assert.equal(
   articleMatchesContract({ title: "Bitcoin Approaches $60,000 as ETF Outflows Surpass $2.5 Billion in 2026" }, plan),
-  false,
+  true,
 );
 
 const hundred = contractNewsPlan(
@@ -67,12 +67,12 @@ const hundred = contractNewsPlan(
 assert.equal(hundred.strikes.includes("100000"), true);
 assert.equal(
   articleMatchesContract({ title: "Metaplanet Drops 2026 Goal to Hold 100,000 Bitcoin, Keeps Long-Term Strategy" }, hundred),
-  false,
-  "coin quantity is not the $100,000 price contract",
+  true,
+  "event news keeps a Bitcoin headline even when the selected strike differs",
 );
 assert.equal(
   articleMatchesContract({ title: "Forget GBTC. BlackRock Charges $1,250 Less a Year to Hold the Same Bitcoin on $100,000" }, hundred),
-  false,
+  true,
 );
 assert.equal(
   articleMatchesContract({ title: "Bitcoin price prediction 2026: Can Bitcoin hit $100,000 in the next 12 months?" }, hundred),
@@ -94,7 +94,29 @@ const kept = selectContractNews(
 assert.equal(kept.length, 1);
 
 const tickerOnly = contractNewsPlan("Bitcoin", "", "BTC");
-assert.equal(tickerOnly.searchable, false);
+assert.equal(tickerOnly.searchable, true);
+assert.equal(tickerOnly.entity, "Bitcoin");
+assert.deepEqual(tickerOnly.searchTerms, ["Bitcoin"]);
+
+const spx = contractNewsPlan(
+  "Will S&P 500 (SPX) hit $10,000 (HIGH) in December?",
+  "What will S&P 500 (SPX) hit by end of December?",
+  "↑ hit $10,000",
+);
+assert.equal(spx.entity, "S&P 500");
+assert.deepEqual(spx.searchTerms, ["S&P 500"]);
+assert.equal(articleMatchesContract({ title: "S&P 500 heads for an average return year" }, spx), true);
+assert.equal(articleMatchesContract({ title: "SPX climbs after the jobs report" }, spx), true);
+assert.equal(articleMatchesContract({ title: "Wall Street futures rise before the open" }, spx), false);
+
+const fed = contractNewsPlan(
+  "Will the Fed decrease interest rates by 50+ bps after the January 2027 meeting?",
+  "Fed Decision in January?",
+  "50+ bps decrease",
+);
+assert.equal(fed.entity, "Fed");
+assert.equal(articleMatchesContract({ title: "Federal Reserve ignores demands and raises interest rates" }, fed), true);
+assert.equal(articleMatchesContract({ title: "Bitcoin miners expand capacity in Texas" }, fed), false);
 
 const trade = mapCentaurTradeEvent(
   {

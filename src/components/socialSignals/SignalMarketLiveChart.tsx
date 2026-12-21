@@ -341,6 +341,25 @@ export function SignalMarketLiveChart({
   const value = livePrice ?? chartData[chartData.length - 1]?.value ?? 0;
   const compareKey = compareMarkets.map((row) => marketSeriesId(row)).join("|");
   const [compareSeries, setCompareSeries] = useState<Record<string, LivePoint[]>>({});
+  const [hiddenSeries, setHiddenSeries] = useState<Set<string>>(() => new Set());
+  const primarySeriesId = marketSeriesId(market);
+
+  useEffect(() => {
+    setHiddenSeries(new Set());
+  }, [primarySeriesId, compareKey]);
+
+  const visibleOverlays = useMemo(() => {
+    if (!overlays?.length) return [];
+    return overlays
+      .map((marker) => {
+        if (marker.layer === "whales") {
+          const conditionId = String(marker.detail?.conditionId || "").trim();
+          return { ...marker, seriesId: conditionId ? `polymarket:${conditionId}` : primarySeriesId };
+        }
+        return { ...marker, seriesId: marker.seriesId || primarySeriesId };
+      })
+      .filter((marker) => !marker.seriesId || !hiddenSeries.has(marker.seriesId));
+  }, [overlays, hiddenSeries, primarySeriesId]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -450,17 +469,26 @@ export function SignalMarketLiveChart({
           formatValue={formatProb}
           formatTime={(t) => formatAxisTime(t, viewWindow)}
           padding={LIVELINE_PAD}
+          onSeriesToggle={(id, visible) => {
+            setHiddenSeries((prev) => {
+              const next = new Set(prev);
+              if (visible) next.delete(id);
+              else next.add(id);
+              return next;
+            });
+          }}
           className="h-full min-h-0 w-full"
           style={{ backgroundColor: surface, height: "100%", width: "100%" }}
         />
       )}
-      {overlays?.length && chartData.length ? (
+      {visibleOverlays.length && chartData.length ? (
         <ChartOverlayLayer
-          markers={overlays}
+          markers={visibleOverlays}
           points={chartData}
           windowSecs={viewWindow}
           currentValue={value}
           chartOutcome={outcome}
+          hiddenSeries={hiddenSeries}
           onInspectTrader={onInspectTrader}
           onResearchHolder={onResearchHolder}
         />

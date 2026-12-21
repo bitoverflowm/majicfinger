@@ -26,6 +26,7 @@ export type OverlayMarker = {
   avatarUrl?: string | null;
   initials?: string;
   traderId?: number | null;
+  seriesId?: string;
   detail?: Record<string, unknown>;
 };
 
@@ -124,6 +125,7 @@ export function useChartOverlays({
   contractLabel,
   enabled,
   windowMs,
+  compareMarkets = [],
 }: {
   market: SocialRelatedMarket | null;
   item: FeedItem;
@@ -132,6 +134,7 @@ export function useChartOverlays({
   contractLabel: string;
   enabled: OverlayToggles;
   windowMs: { startMs: number; endMs: number } | null;
+  compareMarkets?: SocialRelatedMarket[];
 }) {
   const [layers, setLayers] = useState<Record<OverlayLayer, LayerState>>({
     news: EMPTY,
@@ -142,16 +145,36 @@ export function useChartOverlays({
   const contract = overlayContractKey(market);
   const windowKey = windowMs ? overlayWindowKey(windowMs.startMs, windowMs.endMs) : "";
   const context = `${market?.question || ""}~${eventTitle}~${assetId || ""}`;
-  const whalesOn = Boolean(enabled.whales && market && whaleRequestAllowed(market.venue, market.conditionId));
+  const newsContext = `${eventTitle || market?.question || ""}~${assetId || ""}`;
+  const whaleMarkets = useMemo(() => {
+    const rows = [market, ...compareMarkets].filter((row): row is SocialRelatedMarket => Boolean(row));
+    const seen = new Set<string>();
+    return rows.filter((row) => {
+      if (!whaleRequestAllowed(row.venue, row.conditionId)) return false;
+      const id = String(row.conditionId || "").trim().toLowerCase();
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  }, [market, compareMarkets]);
+  const whaleKey = whaleMarkets.map((row) => String(row.conditionId || "").trim().toLowerCase()).join(",");
+  const whalesOn = Boolean(enabled.whales && whaleMarkets.length);
 
   const activeKeys = useMemo(() => {
     const keys: Record<OverlayLayer, string> = { news: "", centaur: "", whales: "" };
     if (!market || !windowKey) return keys;
-    if (enabled.news) keys.news = overlayResultKey({ contract, layer: "news", context, window: windowKey });
-    if (enabled.centaur) keys.centaur = overlayResultKey({ contract, layer: "centaur", context, window: windowKey });
-    if (whalesOn) keys.whales = overlayResultKey({ contract, layer: "whales", context, window: windowKey });
+    if (enabled.news) keys.news = overlayResultKey({ contract: "event", layer: "news", context: newsContext, window: windowKey });
+    if (enabled.centaur) {
+      keys.centaur = overlayResultKey({
+        contract: `asset:${assetId || ""}`,
+        layer: "centaur",
+        context: String(assetId || ""),
+        window: windowKey,
+      });
+    }
+    if (whalesOn) keys.whales = overlayResultKey({ contract: whaleKey, layer: "whales", context, window: windowKey });
     return keys;
-  }, [market, windowKey, enabled.news, enabled.centaur, whalesOn, contract, context]);
+  }, [market, windowKey, enabled.news, enabled.centaur, whalesOn, newsContext, assetId, whaleKey, context]);
 
   useEffect(() => {
     const requests = plannedOverlayRequests({
@@ -176,6 +199,21 @@ export function useChartOverlays({
       return next;
     });
 
+    const overlayBody = (layer: string, row: SocialRelatedMarket) => ({
+      layer,
+      venue: row.venue,
+      conditionId: row.conditionId || "",
+      ticker: row.ticker || "",
+      question: row.question || "",
+      eventTitle,
+      contractLabel: row === market ? contractLabel : row.contractLabel || row.question || "",
+      assetId,
+      yesTokenId: row.tokenId || "",
+      noTokenId: row.noTokenId || "",
+      startMs: windowMs.startMs,
+      endMs: windowMs.endMs,
+    });
+
     for (const layer of requests) {
       const key = activeKeys[layer as OverlayLayer];
       if (!key) continue;
@@ -188,101 +226,101 @@ export function useChartOverlays({
         });
       };
 
-      let finished = false;
-      void fetch("/api/social-signals/chart-overlays", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/x-ndjson, application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          layer,
-          venue: market.venue,
-          conditionId: market.conditionId || "",
-          ticker: market.ticker || "",
-          question: market.question || "",
-          eventTitle,
-          contractLabel,
-          assetId,
-          yesTokenId: market.tokenId || "",
-          noTokenId: market.noTokenId || "",
-          startMs: windowMs.startMs,
-          endMs: windowMs.endMs,
-        }),
-      })
-        .then((response) =>
-          readOverlayEvents(response, (event) => {
-            if (controller.signal.aborted) return;
-            const type = String(event.type || "");
-            if (type === "progress") {
-              const loaded = Number(event.loaded);
-              const total = event.total == null ? null : Number(event.total);
-              apply((current) => ({
-                ...current,
-                key,
-                status: "loading",
-                loaded: Number.isFinite(loaded) ? loaded : current.loaded,
-                total: total != null && Number.isFinite(total) ? total : null,
-              }));
-              return;
-            }
-            if (type === "markers") {
-              const incoming = Array.isArray(event.markers) ? (event.markers as OverlayMarker[]) : [];
-              apply((current) => ({
-                ...current,
-                key,
-                status: "loading",
-                markers: mergeMarkers(current.markers, incoming),
-              }));
-              return;
-            }
-            if (type === "done" || event.status) {
-              finished = true;
-              const markers = Array.isArray(event.markers) ? (event.markers as OverlayMarker[]) : [];
-              const appliedStartMs = layer === "centaur" ? parseStartMs(event.appliedStart) : null;
-              const narrowed = layer === "centaur" && startNarrowed(windowMs.startMs, appliedStartMs);
-              const nextCursor = typeof event.nextCursor === "string" ? event.nextCursor : null;
-              const partial = event.partial === true || narrowed || Boolean(nextCursor);
-              const serverNote = (event.note || event.error || null) as string | null;
-              apply((current) => ({
-                key,
-                status: String(event.status || "ok"),
-                note: narrowed && !String(serverNote || "").includes("Partial coverage") ? NARROWED_NOTE : serverNote,
-                markers: layer === "centaur" ? mergeMarkers(current.markers, markers) : markers.length ? markers : current.markers,
-                loaded: current.total ?? current.loaded,
-                total: current.total,
-                partial,
-                nextCursor,
-                requestedStartMs: windowMs.startMs,
-                appliedStartMs,
-                pageStartMs: windowMs.startMs,
-                pageEndMs: windowMs.endMs,
-              }));
-            }
-          }),
-        )
-        .then(() => {
-          if (finished || controller.signal.aborted) return;
-          apply((current) => ({
-            ...current,
-            key,
-            status: current.markers.length ? "ok" : "unavailable",
-            note: current.note || (current.markers.length ? null : "Overlay lookup failed."),
-          }));
+      const targets = layer === "whales" ? whaleMarkets : [market];
+      let finishedCount = 0;
+      for (const row of targets) {
+        let finished = false;
+        void fetch("/api/social-signals/chart-overlays", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/x-ndjson, application/json" },
+          signal: controller.signal,
+          body: JSON.stringify(overlayBody(layer, row)),
         })
-        .catch((error: unknown) => {
-          if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
-          apply((current) => ({
-            key,
-            status: "unavailable",
-            note: "Overlay lookup failed.",
-            markers: current.markers,
-            loaded: current.loaded,
-            total: current.total,
-          }));
-        });
+          .then((response) =>
+            readOverlayEvents(response, (event) => {
+              if (controller.signal.aborted) return;
+              const type = String(event.type || "");
+              if (type === "progress") {
+                const loaded = Number(event.loaded);
+                const total = event.total == null ? null : Number(event.total);
+                apply((current) => ({
+                  ...current,
+                  key,
+                  status: "loading",
+                  loaded: layer === "whales" ? finishedCount : Number.isFinite(loaded) ? loaded : current.loaded,
+                  total: layer === "whales" ? targets.length : total != null && Number.isFinite(total) ? total : null,
+                }));
+                return;
+              }
+              if (type === "markers") {
+                const incoming = Array.isArray(event.markers) ? (event.markers as OverlayMarker[]) : [];
+                apply((current) => ({
+                  ...current,
+                  key,
+                  status: "loading",
+                  markers: mergeMarkers(current.markers, incoming),
+                }));
+                return;
+              }
+              if (type === "done" || event.status) {
+                finished = true;
+                finishedCount += 1;
+                const markers = Array.isArray(event.markers) ? (event.markers as OverlayMarker[]) : [];
+                const appliedStartMs = layer === "centaur" ? parseStartMs(event.appliedStart) : null;
+                const narrowed = layer === "centaur" && startNarrowed(windowMs.startMs, appliedStartMs);
+                const nextCursor = typeof event.nextCursor === "string" ? event.nextCursor : null;
+                const partial = event.partial === true || narrowed || Boolean(nextCursor);
+                const serverNote = (event.note || event.error || null) as string | null;
+                const allDone = finishedCount >= targets.length;
+                apply((current) => ({
+                  key,
+                  status: allDone ? String(event.status || "ok") : "loading",
+                  note: narrowed && !String(serverNote || "").includes("Partial coverage") ? NARROWED_NOTE : serverNote || current.note,
+                  markers:
+                    layer === "centaur" || layer === "whales"
+                      ? mergeMarkers(current.markers, markers)
+                      : markers.length
+                        ? markers
+                        : current.markers,
+                  loaded: layer === "whales" ? finishedCount : current.total ?? current.loaded,
+                  total: layer === "whales" ? targets.length : current.total,
+                  partial,
+                  nextCursor,
+                  requestedStartMs: windowMs.startMs,
+                  appliedStartMs,
+                  pageStartMs: windowMs.startMs,
+                  pageEndMs: windowMs.endMs,
+                }));
+              }
+            }),
+          )
+          .then(() => {
+            if (finished || controller.signal.aborted) return;
+            finishedCount += 1;
+            apply((current) => ({
+              ...current,
+              key,
+              status: finishedCount >= targets.length ? (current.markers.length ? "ok" : "unavailable") : "loading",
+              note: current.note || (current.markers.length ? null : "Overlay lookup failed."),
+            }));
+          })
+          .catch((error: unknown) => {
+            if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
+            finishedCount += 1;
+            apply((current) => ({
+              key,
+              status: finishedCount >= targets.length && !current.markers.length ? "unavailable" : finishedCount >= targets.length ? "ok" : "loading",
+              note: current.markers.length ? current.note : "Overlay lookup failed.",
+              markers: current.markers,
+              loaded: finishedCount,
+              total: targets.length,
+            }));
+          });
+      }
     }
 
     return () => controller.abort();
-  }, [market, windowMs, eventTitle, contractLabel, assetId, enabled.news, enabled.centaur, whalesOn, activeKeys]);
+  }, [market, windowMs, eventTitle, contractLabel, assetId, enabled.news, enabled.centaur, whalesOn, activeKeys, whaleMarkets]);
 
   const seed = useMemo(() => {
     if (!enabled.centaur || !windowMs) return [];

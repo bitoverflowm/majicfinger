@@ -127,15 +127,48 @@ function contentWords(text, entity) {
   return words;
 }
 
+function expandEntity(entity, text) {
+  const key = articleKey(entity);
+  const source = String(text || "");
+  if ((key === "s p" || key === "s p 500" || key === "spx") && /s\s*&\s*p\s*500/i.test(source)) return "S&P 500";
+  if ((key === "nasdaq" || key === "nasdaq 100" || key === "ndx") && /nasdaq[\s-]*100/i.test(source)) return "Nasdaq 100";
+  return entity;
+}
+
+const ENTITY_ALIASES = {
+  "s p 500": ["S&P 500", "SPX", "S&P"],
+  "nasdaq 100": ["Nasdaq 100", "Nasdaq-100", "NDX"],
+  fed: ["Fed", "Federal Reserve", "FOMC"],
+  bitcoin: ["Bitcoin", "BTC"],
+  ethereum: ["Ethereum", "Ether", "ETH"],
+};
+
+function titleHasPhrase(title, phrase) {
+  const text = ` ${articleKey(title)} `;
+  const key = articleKey(phrase);
+  return Boolean(key) && text.includes(` ${key} `);
+}
+
+function headlineNamesEntity(title, entity) {
+  if (headlineHits(title, [entity]) > 0) return true;
+  const aliases = ENTITY_ALIASES[articleKey(entity)] || [];
+  return aliases.some((alias) => titleHasPhrase(title, alias));
+}
+
 /**
- * Search and acceptance terms from the selected contract and its parent event.
- * A ticker or entity name alone is not enough to search or to keep a headline.
+ * Search and acceptance terms from the parent event.
+ * News covers the event, so a selected contract's strike is not required.
  */
 export function contractNewsPlan(question, eventTitle = "", contractLabel = "") {
   const contractText = [question, contractLabel].filter(Boolean).join(" ");
   const parent = String(eventTitle || "");
-  const extracted = marketNewsTerms(contractText || parent, parent);
-  const entityTerms = extracted.terms.filter(Boolean);
+  const basis = String(question || "") || parent || contractText;
+  const extracted = marketNewsTerms(basis, parent);
+  const rawTerms = extracted.terms.filter(Boolean).map((term) => expandEntity(term, `${basis} ${parent} ${contractText}`));
+  const entityTerms = [];
+  for (const term of rawTerms) {
+    if (term && !entityTerms.some((item) => articleKey(item) === articleKey(term))) entityTerms.push(term);
+  }
   const entity = entityTerms[0] || "";
   const matchup = entityTerms.length >= 2 && /\s(vs?\.?|versus)\s/i.test(`${contractText} ${parent}`);
   const years = [...new Set([...yearsIn(contractText), ...yearsIn(parent)])];
@@ -148,12 +181,12 @@ export function contractNewsPlan(question, eventTitle = "", contractLabel = "") 
     if (!subjects.includes(word)) subjects.push(word);
   }
   if (matchup && entityTerms[1]) subjects.unshift(entityTerms[1]);
-  const focus = strikes[0] ? strikes[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",") : subjects[0];
-  const searchTerms = cleanTerms([entity, focus].filter(Boolean));
-  const searchable = Boolean(entity) && subjects.length > 0 && searchTerms.length >= 2;
+  const keptEntities = matchup ? entityTerms.slice(0, 2) : entity ? [entity] : [];
+  const searchTerms = cleanTerms(keptEntities);
+  const searchable = keptEntities.length > 0 && searchTerms.length > 0 && (!matchup || searchTerms.length >= 2);
   return {
     entity,
-    entityTerms: matchup ? entityTerms.slice(0, 2) : entity ? [entity] : [],
+    entityTerms: keptEntities,
     subjects,
     years,
     strikes,
@@ -161,29 +194,6 @@ export function contractNewsPlan(question, eventTitle = "", contractLabel = "") 
     searchTerms,
     searchable,
   };
-}
-
-function groupedStrikePattern(strike) {
-  return String(strike || "").replace(/\B(?=(\d{3})+(?!\d))/g, "[,\\s]*");
-}
-
-/**
- * A contract strike is a dollar price. "Hold 100,000 Bitcoin" is a coin quantity,
- * and a bare digit match is not enough.
- */
-function headlineHasStrike(title, strikes) {
-  if (!strikes.length) return false;
-  const text = String(title || "");
-  return strikes.some((strike) => {
-    const grouped = groupedStrikePattern(strike);
-    if (!grouped) return false;
-    const price = new RegExp(`(?:\\$|usd\\s+)\\s*${grouped}(?:\\.\\d+)?(?!\\d)`, "i");
-    if (!price.test(text)) return false;
-    // A dollar amount used as a holding size is not the contract's price level.
-    const holding = new RegExp(`(?:hold|holds|holding|held)\\b[\\s\\S]{0,48}\\$\\s*${grouped}`, "i");
-    const quantity = new RegExp(`\\$\\s*${grouped}\\s+(?:bitcoin|btc)\\b`, "i");
-    return !holding.test(text) && !quantity.test(text);
-  });
 }
 
 function sourceLink(value) {
@@ -194,12 +204,8 @@ function sourceLink(value) {
 export function articleMatchesContract(article, plan) {
   if (!plan?.searchable || !article?.title) return false;
   for (const entity of plan.entityTerms) {
-    if (headlineHits(article.title, [entity]) < 1) return false;
+    if (!headlineNamesEntity(article.title, entity)) return false;
   }
-  const subjectHit = plan.strikes.length
-    ? headlineHasStrike(article.title, plan.strikes)
-    : plan.subjects.some((subject) => headlineHits(article.title, [subject]) > 0) || headlineHasStrike(article.title, plan.strikes);
-  if (!subjectHit) return false;
   const headlineYears = yearsIn(article.title);
   if (plan.years.length && headlineYears.length && !headlineYears.some((year) => plan.years.includes(year))) return false;
   return true;
@@ -224,7 +230,7 @@ export function mapNewsMarker(article) {
     layer: "news",
     time: t > 1e12 ? t / 1000 : t,
     timeMs: t > 1e12 ? t : t * 1000,
-    rail: true,
+    rail: false,
     odds: null,
     label: article.source || article.domain || "News",
     avatarUrl: null,
@@ -483,6 +489,7 @@ export function mapWhaleBuy(trade, context) {
       timeSec: time,
       role: role === "maker" || role === "taker" ? role : null,
       traderName: traderName || null,
+      conditionId: String(context.conditionId || trade?.condition_id || trade?.conditionId || "").trim() || null,
     },
   };
 }

@@ -208,6 +208,7 @@ export function ChartOverlayLayer({
   windowSecs,
   currentValue,
   chartOutcome = "yes",
+  hiddenSeries,
   onInspectTrader,
   onResearchHolder,
 }: {
@@ -216,6 +217,7 @@ export function ChartOverlayLayer({
   windowSecs: number;
   currentValue: number;
   chartOutcome?: "yes" | "no";
+  hiddenSeries?: ReadonlySet<string>;
   onInspectTrader?: (traderId: number, name: string) => void;
   onResearchHolder?: () => void;
 }) {
@@ -302,6 +304,7 @@ export function ChartOverlayLayer({
     const whales: Array<OverlayMarker & { x: number; y: number }> = [];
     const centaurTrades: Array<OverlayMarker & { x: number; y: number }> = [];
     for (const marker of markers) {
+      if (marker.seriesId && hiddenSeries?.has(marker.seriesId)) continue;
       if (!layout.inWindow(marker.time)) continue;
       const x = layout.toX(marker.time);
       if (x < layout.pad.left - 8 || x > layout.pad.left + layout.chartW + 8) continue;
@@ -311,7 +314,7 @@ export function ChartOverlayLayer({
         whales.push({ ...marker, x, y: layout.toY(odds) });
         continue;
       }
-      if (marker.layer === "centaur" && marker.detail?.kind === "centaur") {
+      if (marker.layer === "news" || (marker.layer === "centaur" && marker.detail?.kind === "centaur")) {
         const odds = chartValueAtTime(points, marker.time, currentValue);
         if (odds == null || !Number.isFinite(odds)) continue;
         centaurTrades.push({ ...marker, x, y: layout.toY(odds) });
@@ -322,7 +325,7 @@ export function ChartOverlayLayer({
       placed.push({ ...marker, x, y });
     }
     return [...clusterMarkers(placed, 16), ...spreadWhaleMarkers(whales, 22), ...spreadWhaleMarkers(centaurTrades, 22)];
-  }, [layout, markers, chartOutcome, points, currentValue]);
+  }, [layout, markers, chartOutcome, points, currentValue, hiddenSeries]);
 
   const openId = pinnedId || previewId;
   const openCluster = clusters.find((cluster) => cluster.id === openId || cluster.markers.some((marker) => marker.id === openId));
