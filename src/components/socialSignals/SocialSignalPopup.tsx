@@ -876,7 +876,7 @@ export function SocialSignalPopup({
         {moreOpen ? (
           <div className="mt-4 w-full" data-similar-market-grid="">
             {similarLoading ? <p className="text-center text-[12px] text-[#5c554c] dark:text-[#c8c0b6]">Loading similar markets…</p> : null}
-            {similarError ? <p className="text-center text-[12px] text-[#d7a0a0]">{similarError}</p> : null}
+            {similarError ? <p className="text-center text-[12px] text-rose-700 dark:text-[#d7a0a0]">{similarError}</p> : null}
             {!similarLoading && !similar.length && !similarError ? (
               <p className="text-center text-[12px] text-[#5c554c] dark:text-[#c8c0b6]">
                 {market ? "No similar markets found." : "Open a related market to see similar markets."}

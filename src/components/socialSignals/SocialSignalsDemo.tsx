@@ -141,33 +141,33 @@ type FeedState =
 function SignalSkeleton() {
   return (
     <div className="flex h-full min-w-0 flex-col" data-signal-skeleton="">
-      <div className="flex min-h-[22.5rem] flex-1 flex-col rounded-[18px] border border-[#2c2824] bg-[#1c1916] px-4 pb-3.5 pt-3.5">
+      <div className="flex min-h-[22.5rem] flex-1 flex-col rounded-[18px] border border-[#e4ddd4] bg-white px-4 pb-3.5 pt-3.5 dark:border-[#2c2824] dark:bg-[#1c1916]">
         <div className="flex items-center gap-1.5">
-          <Skeleton className="h-6 w-16 rounded-full bg-[#2a2622]" />
-          <Skeleton className="h-6 w-8 rounded-full bg-[#2a2622]" />
-          <Skeleton className="ml-auto h-6 w-14 rounded-full bg-[#2a2622]" />
-          <Skeleton className="h-6 w-16 rounded-full bg-[#2a2622]" />
+          <Skeleton className="h-6 w-16 rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
+          <Skeleton className="h-6 w-8 rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
+          <Skeleton className="ml-auto h-6 w-14 rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
+          <Skeleton className="h-6 w-16 rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
         </div>
         <div className="flex flex-1 items-center py-5">
           <div className="w-full space-y-2">
-            <Skeleton className="h-3 w-full bg-[#2a2622]" />
-            <Skeleton className="h-3 w-11/12 bg-[#2a2622]" />
-            <Skeleton className="h-3 w-full bg-[#2a2622]" />
-            <Skeleton className="h-3 w-4/5 bg-[#2a2622]" />
-            <Skeleton className="h-3 w-full bg-[#2a2622]" />
-            <Skeleton className="h-3 w-2/3 bg-[#2a2622]" />
+            <Skeleton className="h-3 w-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
+            <Skeleton className="h-3 w-11/12 bg-[#e4ddd4] dark:bg-[#2a2622]" />
+            <Skeleton className="h-3 w-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
+            <Skeleton className="h-3 w-4/5 bg-[#e4ddd4] dark:bg-[#2a2622]" />
+            <Skeleton className="h-3 w-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
+            <Skeleton className="h-3 w-2/3 bg-[#e4ddd4] dark:bg-[#2a2622]" />
           </div>
         </div>
         <div className="min-h-[3.25rem] space-y-2">
-          <Skeleton className="h-3 w-full bg-[#2a2622]" />
-          <Skeleton className="h-3 w-2/3 bg-[#2a2622]" />
+          <Skeleton className="h-3 w-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
+          <Skeleton className="h-3 w-2/3 bg-[#e4ddd4] dark:bg-[#2a2622]" />
         </div>
       </div>
       <div className="mt-2.5 flex min-h-[2.75rem] items-center gap-2.5 px-0.5">
-        <Skeleton className="size-8 rounded-full bg-[#2a2622]" />
+        <Skeleton className="size-8 rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
         <div className="space-y-1.5">
-          <Skeleton className="h-3 w-24 bg-[#2a2622]" />
-          <Skeleton className="h-3 w-16 bg-[#2a2622]" />
+          <Skeleton className="h-3 w-24 bg-[#e4ddd4] dark:bg-[#2a2622]" />
+          <Skeleton className="h-3 w-16 bg-[#e4ddd4] dark:bg-[#2a2622]" />
         </div>
       </div>
     </div>
@@ -311,7 +311,7 @@ function AssetPicker({
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="inline-flex min-w-[12rem] max-w-[16rem] items-center justify-between gap-2 rounded-full border border-[#34302b] bg-[#161310] px-3 py-1.5 text-left text-[12px] font-medium text-[#f4efe8]"
+            className="inline-flex min-w-[12rem] max-w-[16rem] items-center justify-between gap-2 rounded-full border border-[#ddd4c8] bg-white px-3 py-1.5 text-left text-[12px] font-medium text-[#1c1916] dark:border-[#34302b] dark:bg-[#161310] dark:text-[#f4efe8]"
             data-asset-picker=""
             data-selected-asset-ids={selected.map((asset) => asset.id).join(",")}
             aria-label="Filter by asset"
@@ -661,22 +661,22 @@ export function SocialSignalsDemo({
   return (
     <div
       className={cn(
-        "flex h-full min-h-[max(32rem,min(88svh,58rem))] w-full min-w-0 flex-col overflow-x-hidden bg-[#0b0b0b] text-[#f4efe8]",
+        "flex h-full min-h-[max(32rem,min(88svh,58rem))] w-full min-w-0 flex-col overflow-x-hidden bg-[#f7f4ef] text-[#1c1916] dark:bg-[#0b0b0b] dark:text-[#f4efe8]",
         className,
       )}
       data-social-signals-demo=""
     >
-      <div className="sticky top-0 z-10 border-b border-[#2c2824] bg-[#0b0b0b]/95 backdrop-blur">
+      <div className="sticky top-0 z-10 border-b border-[#e4ddd4] bg-[#f7f4ef]/95 backdrop-blur dark:border-[#2c2824] dark:bg-[#0b0b0b]/95">
         <div className="flex items-start justify-between gap-3 px-4 pt-3 sm:px-5">
           <div className="min-w-0">
-            <p className="text-[15px] font-semibold text-[#f4efe8]">Social Signals</p>
-            <p className="mt-0.5 text-sm text-[#b7b0a6]">Verified trades and positioning from notable traders on X and Telegram</p>
+            <p className="text-[15px] font-semibold text-[#1c1916] dark:text-[#f4efe8]">Social Signals</p>
+            <p className="mt-0.5 text-sm text-[#6f675e] dark:text-[#b7b0a6]">Verified trades and positioning from notable traders on X and Telegram</p>
           </div>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="h-8 shrink-0 border-[#34302b] bg-[#161310] text-[#f4efe8] hover:bg-[#221e1a] hover:text-[#f4efe8]"
+            className="h-8 shrink-0 border-[#ddd4c8] bg-white text-[#1c1916] hover:bg-[#efe8df] hover:text-[#1c1916] dark:border-[#34302b] dark:bg-[#161310] dark:text-[#f4efe8] dark:hover:bg-[#221e1a] dark:hover:text-[#f4efe8]"
             onClick={() => {
               keepVisibleOnReload.current = true;
               setReloadKey((n) => n + 1);
@@ -763,7 +763,7 @@ export function SocialSignalsDemo({
         ) : null}
       </div>
 
-      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-[#0b0b0b]">
+      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-[#f7f4ef] dark:bg-[#0b0b0b]">
         <SkeletonReveal
           loading={feedLoading}
           skeleton={<FeedSkeletons />}

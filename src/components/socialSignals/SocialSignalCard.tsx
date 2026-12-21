@@ -301,7 +301,9 @@ function SignalChipGroup({ chip }: { chip: SignalChip }) {
           data-trade-direction={side}
           className={cn(
             "inline-flex h-6 items-center gap-0.5 rounded-full px-1.5 text-[11px] font-semibold",
-            side === "long" ? "bg-emerald-950 text-emerald-300" : "bg-rose-950 text-rose-300",
+            side === "long"
+              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+              : "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300",
           )}
         >
           {side === "long" ? "Long" : "Short"}
@@ -315,7 +317,7 @@ function SignalChipGroup({ chip }: { chip: SignalChip }) {
       {symbol ? (
         <span
           data-trade-asset={symbol}
-          className="inline-flex h-6 items-center gap-1 rounded-full bg-[#24201c] px-1.5 text-[11px] font-semibold text-[#f4efe8]"
+          className="inline-flex h-6 items-center gap-1 rounded-full bg-[#efe8df] px-1.5 text-[11px] font-semibold text-[#1c1916] dark:bg-[#24201c] dark:text-[#f4efe8]"
         >
           <AssetLogo logoUrl={chip.asset?.logoUrl} />
           {symbol}
@@ -406,7 +408,7 @@ function SignalTopPills({ chips, onMore }: { chips: SignalChip[]; onMore: () => 
         {hidden > 0 && moreFits ? (
           <button
             type="button"
-            className="shrink-0 text-[11px] text-[#9a9288] hover:text-[#f4efe8]"
+            className="shrink-0 text-[11px] text-[#6f675e] hover:text-[#1c1916] dark:text-[#9a9288] dark:hover:text-[#f4efe8]"
             onClick={onMore}
             data-more-events=""
           >
@@ -447,7 +449,7 @@ function TradeLine({
 
   return (
     <p
-      className="line-clamp-2 min-h-[2rem] text-[11px] leading-4 text-[#c4bdb3]"
+      className="line-clamp-2 min-h-[2rem] text-[11px] leading-4 text-[#5c554c] dark:text-[#c4bdb3]"
       data-trade-line=""
       data-trade-entry={price != null ? "" : undefined}
       data-trade-return={returnLabel || undefined}
@@ -463,18 +465,18 @@ function TradeLine({
             format={(n) => formatMoney(n, quote)}
             animate={animateNumbers}
           />
-          {qualifier ? <span className="uppercase tracking-wide text-[#8f887e]">{` ${qualifier}`}</span> : null}
+          {qualifier ? <span className="uppercase tracking-wide text-[#6f675e] dark:text-[#8f887e]">{` ${qualifier}`}</span> : null}
         </span>
       ) : null}
       {waitingReturn || (returnValue != null && returnLabel) ? <span aria-hidden> · </span> : null}
       <span className="align-baseline" data-return-slot="">
         {waitingReturn ? (
-          <span className="text-[#6f6962]" data-return-skeleton="">
-            <span className="inline-block h-2.5 w-16 translate-y-[1px] rounded-sm bg-[#2c2824]" />
+          <span className="text-[#6f675e] dark:text-[#6f6962]" data-return-skeleton="">
+            <span className="inline-block h-2.5 w-16 translate-y-[1px] rounded-sm bg-[#e4ddd4] dark:bg-[#2c2824]" />
           </span>
         ) : null}
         {returnValue != null && returnLabel ? (
-          <span className={returnValue >= 0 ? "text-[#9dccb0]" : "text-[#d7a0a0]"}>
+          <span className={returnValue >= 0 ? "text-emerald-700 dark:text-[#9dccb0]" : "text-rose-700 dark:text-[#d7a0a0]"}>
             {`${returnLabel} `}
             <OnceNumber
               animationKey={returnKey}
@@ -575,7 +577,7 @@ export function SocialSignalCard({
       data-has-rank={traderRank != null ? "true" : "false"}
     >
       <article
-        className="flex min-h-[22.5rem] flex-1 cursor-pointer flex-col rounded-[18px] border border-[#2c2824] bg-[#1c1916] px-4 pb-3.5 pt-3.5"
+        className="flex min-h-[22.5rem] flex-1 cursor-pointer flex-col rounded-[18px] border border-[#e4ddd4] bg-white px-4 pb-3.5 pt-3.5 dark:border-[#2c2824] dark:bg-[#1c1916]"
         data-signal-tile=""
         onClick={openFromCard}
         onKeyDown={(event) => {
@@ -591,14 +593,14 @@ export function SocialSignalCard({
           <div className="flex shrink-0 items-center gap-1.5">
             {age ? (
               <span
-                className="inline-flex h-6 items-center rounded-full border border-[#34302b] bg-[#24201c] px-2 text-[10px] font-medium uppercase tracking-[0.08em] text-[#c8c0b6]"
+                className="inline-flex h-6 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 text-[10px] font-medium uppercase tracking-[0.08em] text-[#5c554c] dark:border-[#34302b] dark:bg-[#24201c] dark:text-[#c8c0b6]"
                 data-signal-age=""
               >
                 {age}
               </span>
             ) : null}
             <span
-              className="inline-flex h-6 items-center gap-1 rounded-full border border-[#34302b] bg-[#24201c] px-2 text-[10px] font-medium text-[#c8c0b6]"
+              className="inline-flex h-6 items-center gap-1 rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 text-[10px] font-medium text-[#5c554c] dark:border-[#34302b] dark:bg-[#24201c] dark:text-[#c8c0b6]"
               data-source-designation={designation}
               title={designation}
               aria-label={designation}
@@ -619,7 +621,7 @@ export function SocialSignalCard({
         <div ref={textBoxRef} className="flex min-h-0 flex-1 items-center py-5" data-signal-text="">
           <p
             ref={textRef}
-            className="w-full overflow-hidden text-left text-[12px] leading-[18px] text-[#f7f3ee]"
+            className="w-full overflow-hidden text-left text-[12px] leading-[18px] text-[#1c1916] dark:text-[#f7f3ee]"
             style={{
               display: "-webkit-box",
               WebkitBoxOrient: "vertical",
@@ -644,11 +646,11 @@ export function SocialSignalCard({
               &nbsp;
             </p>
           )}
-          <div className="mt-0.5 flex h-5 items-center gap-3 text-[11px] text-[#9a9288]">
+          <div className="mt-0.5 flex h-5 items-center gap-3 text-[11px] text-[#6f675e] dark:text-[#9a9288]">
             {clamped ? (
               <button
                 type="button"
-                className="hover:text-[#f4efe8]"
+                className="hover:text-[#1c1916] dark:hover:text-[#f4efe8]"
                 onClick={(event) => {
                   event.stopPropagation();
                   openFromCard();
@@ -661,7 +663,7 @@ export function SocialSignalCard({
             {extraCount > 0 ? (
               <button
                 type="button"
-                className="hover:text-[#f4efe8]"
+                className="hover:text-[#1c1916] dark:hover:text-[#f4efe8]"
                 onClick={(event) => {
                   event.stopPropagation();
                   openFromCard();
@@ -687,45 +689,45 @@ export function SocialSignalCard({
           }}
           disabled={!item.trader?.id}
         >
-          <div className="size-8 shrink-0 overflow-hidden rounded-full bg-[#2a2622]">
+          <div className="size-8 shrink-0 overflow-hidden rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]">
             {avatar ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={avatar} alt="" className="size-full object-cover" />
             ) : (
-              <span className="flex size-full items-center justify-center text-[10px] font-semibold uppercase tracking-wide text-[#b7b0a6]">
+              <span className="flex size-full items-center justify-center text-[10px] font-semibold uppercase tracking-wide text-[#6f675e] dark:text-[#b7b0a6]">
                 {String(traderName).slice(0, 2)}
               </span>
             )}
           </div>
           <div className="min-w-0">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-              <p className="truncate text-[13px] font-bold text-[#f4efe8]">{traderName}</p>
+              <p className="truncate text-[13px] font-bold text-[#1c1916] dark:text-[#f4efe8]">{traderName}</p>
               {traderRank != null ? (
                 <>
-                  <span className="shrink-0 text-[12px] font-normal text-[#9a9288]">Centaur trader rank</span>
-                  <span className="shrink-0 text-[13px] font-bold tabular-nums text-[#f4efe8]" data-trader-rank="">
+                  <span className="shrink-0 text-[12px] font-normal text-[#6f675e] dark:text-[#9a9288]">Centaur trader rank</span>
+                  <span className="shrink-0 text-[13px] font-bold tabular-nums text-[#1c1916] dark:text-[#f4efe8]" data-trader-rank="">
                     {`#${traderRank}`}
                   </span>
                 </>
               ) : null}
             </div>
-            {handle ? <p className="mt-0.5 truncate text-[12px] text-[#9a9288]">{handle}</p> : null}
+            {handle ? <p className="mt-0.5 truncate text-[12px] text-[#6f675e] dark:text-[#9a9288]">{handle}</p> : null}
           </div>
         </button>
       </div>
 
       <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
         <DialogContent
-          className="max-h-[85vh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto border-[#2c2824] bg-[#161310] p-5 text-[#f4efe8]"
+          className="max-h-[85vh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto border-[#e4ddd4] bg-[#f7f4ef] p-5 text-[#1c1916] dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8]"
           data-signal-detail=""
         >
           <DialogHeader>
-            <DialogTitle className="text-base text-[#f4efe8]">{traderName}</DialogTitle>
-            <DialogDescription className="text-[#9a9288]">
+            <DialogTitle className="text-base text-[#1c1916] dark:text-[#f4efe8]">{traderName}</DialogTitle>
+            <DialogDescription className="text-[#6f675e] dark:text-[#9a9288]">
               {[age, designation].filter(Boolean).join(" · ")}
             </DialogDescription>
           </DialogHeader>
-          <p className="whitespace-pre-wrap break-words text-left text-[14px] leading-6 text-[#f4efe8]">{text}</p>
+          <p className="whitespace-pre-wrap break-words text-left text-[14px] leading-6 text-[#1c1916] dark:text-[#f4efe8]">{text}</p>
           {events.length ? (
             <div className="space-y-1.5" data-signal-detail-events="">
               {events.map((event) => (
@@ -759,7 +761,7 @@ export function SocialSignalCard({
               href={item.source.url}
               target="_blank"
               rel="noreferrer"
-              className="text-[12px] text-[#c8c0b6] underline-offset-2 hover:underline"
+              className="text-[12px] text-[#5c554c] underline-offset-2 hover:underline dark:text-[#c8c0b6]"
             >
               Open source post
             </a>
