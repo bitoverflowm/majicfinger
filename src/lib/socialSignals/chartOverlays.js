@@ -489,6 +489,50 @@ export function tradeCoverageNote(trades) {
   return null;
 }
 
+/**
+ * Keep a chart overlay card inside the visible chart box.
+ * `cardHeight` is the card's full content height; the returned `maxHeight`
+ * is the space available inside the chart so taller content can scroll.
+ *
+ * @param {{
+ *   anchorX?: number,
+ *   anchorY?: number,
+ *   cardWidth?: number,
+ *   cardHeight?: number,
+ *   areaWidth?: number,
+ *   areaHeight?: number,
+ *   pad?: number,
+ *   gap?: number,
+ * }} [input]
+ */
+export function placeOverlayCard({
+  anchorX,
+  anchorY,
+  cardWidth,
+  cardHeight,
+  areaWidth,
+  areaHeight,
+  pad = 8,
+  gap = 12,
+} = {}) {
+  const inset = Math.max(0, Number(pad) || 0);
+  const areaW = Math.max(0, Number(areaWidth) || 0);
+  const areaH = Math.max(0, Number(areaHeight) || 0);
+  const width = Math.max(0, Number(cardWidth) || 0);
+  const maxHeight = Math.max(0, areaH - inset * 2);
+  const height = Math.min(Math.max(0, Number(cardHeight) || 0), maxHeight);
+  const maxLeft = Math.max(inset, areaW - width - inset);
+  let left = (Number(anchorX) || 0) - width / 2;
+  left = Math.min(Math.max(inset, left), maxLeft);
+  const anchor = Number(anchorY) || 0;
+  const above = anchor - height - (Number(gap) || 0);
+  const below = anchor + (Number(gap) || 0) + 4;
+  let top = above >= inset ? above : below;
+  const maxTop = Math.max(inset, areaH - height - inset);
+  top = Math.min(Math.max(inset, top), maxTop);
+  return { left, top, maxHeight };
+}
+
 export function clusterMarkers(placed, radius = 16) {
   const clusters = [];
   for (const marker of placed) {

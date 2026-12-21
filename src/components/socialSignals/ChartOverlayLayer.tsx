@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { OverlayMarker } from "@/components/socialSignals/useChartOverlays";
-import { clusterMarkers } from "@/lib/socialSignals/chartOverlays";
+import { clusterMarkers, placeOverlayCard } from "@/lib/socialSignals/chartOverlays";
 import { LIVELINE_PAD, livelineLineLayout } from "@/lib/socialSignals/livelineProjection";
 import { cn } from "@/lib/utils";
 
@@ -222,6 +222,8 @@ export function ChartOverlayLayer({
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [listId, setListId] = useState<string | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const [cardBox, setCardBox] = useState({ left: 8, top: 8, maxHeight: 96 });
 
   useEffect(() => {
     const node = rootRef.current;
@@ -254,6 +256,27 @@ export function ChartOverlayLayer({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
+  }, [pinnedId, listId, previewId]);
+
+  useEffect(() => {
+    if (!pinnedId && !listId && !previewId) return undefined;
+    const closeOpen = () => {
+      setPinnedId(null);
+      setListId(null);
+      setPreviewId(null);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      const card = cardRef.current;
+      if (card?.contains(target)) return;
+      const marker =
+        target instanceof Element ? target.closest("[data-overlay-stamp]") : null;
+      if (marker && rootRef.current?.contains(marker)) return;
+      closeOpen();
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => window.removeEventListener("pointerdown", onPointerDown, true);
   }, [pinnedId, listId, previewId]);
 
   const layout = useMemo(() => {
@@ -290,6 +313,32 @@ export function ChartOverlayLayer({
     openCluster && openCluster.markers.length === 1
       ? openCluster.markers[0]
       : openCluster?.markers.find((marker) => marker.id === openId) || null;
+  const cardOpen = Boolean(openCluster && (listId === openCluster.id || (cardMarker && (pinnedId || previewId))));
+
+  useLayoutEffect(() => {
+    if (!cardOpen || !openCluster || !size.width || !size.height) return undefined;
+    const card = cardRef.current;
+    if (!card) return undefined;
+    const anchorX = openCluster.x;
+    const anchorY = openCluster.y;
+    const place = () => {
+      const next = placeOverlayCard({
+        anchorX,
+        anchorY,
+        cardWidth: card.offsetWidth,
+        cardHeight: card.scrollHeight,
+        areaWidth: size.width,
+        areaHeight: size.height,
+      });
+      setCardBox((prev) =>
+        prev.left === next.left && prev.top === next.top && prev.maxHeight === next.maxHeight ? prev : next,
+      );
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [cardOpen, openCluster?.x, openCluster?.y, openCluster?.id, size.width, size.height, listId, cardMarker?.id]);
 
   return (
     <div ref={rootRef} className="pointer-events-none absolute inset-0 z-[2]" data-chart-overlays="">
@@ -339,15 +388,16 @@ export function ChartOverlayLayer({
         );
       })}
 
-      {openCluster && (listId === openCluster.id || (cardMarker && (pinnedId || previewId))) ? (
+      {cardOpen && openCluster ? (
         <div
+          ref={cardRef}
           className={cn(
-            "pointer-events-auto absolute z-[3] w-[min(16rem,calc(100%-1rem))] rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] p-2.5 text-[#1c1916] shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916] dark:text-[#f4efe8]",
+            "pointer-events-auto absolute z-[3] w-[min(16rem,calc(100%-1rem))] overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] p-2.5 text-[#1c1916] shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916] dark:text-[#f4efe8]",
           )}
           style={{
-            left: Math.min(Math.max(8, openCluster.x - 180), Math.max(8, size.width - 228)),
-            top: Math.min(Math.max(8, openCluster.y - 148), Math.max(8, size.height - 168)),
-            maxHeight: Math.max(96, size.height - 16),
+            left: cardBox.left,
+            top: cardBox.top,
+            maxHeight: cardBox.maxHeight || Math.max(96, size.height - 16),
           }}
           data-overlay-card=""
           data-overlay-pinned={pinnedId ? "true" : "false"}

@@ -7,6 +7,7 @@ import {
   centaurRangeNarrowed,
   clusterMarkers,
   collectCentaurTrades,
+  placeOverlayCard,
   contractNewsPlan,
   isProtocolOrBurnWallet,
   mapCentaurTradeEvent,
@@ -281,6 +282,32 @@ assert.equal(layout.inWindow(layout.leftEdge - 10), false);
 assert.equal(layout.inWindow(layout.now), true);
 const guessed = 10 + ((1_700_001_800 - 1_700_000_000) / (1_700_003_500 - 1_700_000_000)) * 340;
 assert.notEqual(Math.round(layout.toX(1_700_001_800)), Math.round(guessed));
+
+const nearBottom = placeOverlayCard({
+  anchorX: 48,
+  anchorY: 460,
+  cardWidth: 256,
+  cardHeight: 280,
+  areaWidth: 420,
+  areaHeight: 500,
+});
+assert.ok(nearBottom.top >= 8, "card stays below the chart top");
+assert.ok(nearBottom.top + 280 <= 500 - 8, "tall card near the marker stays inside the chart");
+assert.ok(nearBottom.left >= 8, "card stays inside the left edge");
+assert.ok(nearBottom.left + 256 <= 420 - 8, "card stays inside the right edge");
+assert.equal(nearBottom.maxHeight, 484);
+
+const tallerThanChart = placeOverlayCard({
+  anchorX: 200,
+  anchorY: 240,
+  cardWidth: 256,
+  cardHeight: 900,
+  areaWidth: 420,
+  areaHeight: 360,
+});
+assert.equal(tallerThanChart.top, 8);
+assert.equal(tallerThanChart.maxHeight, 344);
+assert.ok(tallerThanChart.top + tallerThanChart.maxHeight <= 360 - 8, "overflowing card fills the chart and can scroll");
 
 const clusters = clusterMarkers(
   [
