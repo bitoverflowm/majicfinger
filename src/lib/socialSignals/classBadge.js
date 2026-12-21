@@ -1,6 +1,7 @@
 /**
  * Distinct shadcn Badge colors per Centaur asset class.
  * Used on Social Signals class badges and feed asset chips.
+ * Filter tags use the sampled reference fills. Color stays on the icons.
  */
 
 const CLASS_BADGE = {
@@ -28,6 +29,24 @@ const CLASS_BADGE_SELECTED = {
 };
 
 /**
+ * Shared unselected look for Social Signals class filter tags.
+ * Sampled from the reference pills.
+ * Light: #F3F2F1 fill, #0F0F0F label, no heavy border.
+ * Dark: #201E1D fill, #F5F5F4 label.
+ */
+export const CLASS_FILTER_TAG_UNSELECTED =
+  "border-transparent bg-[#F3F2F1] text-[#0F0F0F] hover:bg-[#F3F2F1] dark:border-transparent dark:bg-[#201E1D] dark:text-[#F5F5F4] dark:hover:bg-[#201E1D]";
+
+/**
+ * Shared selected look for Social Signals class filter tags.
+ * Sampled from the Hero pill in each reference.
+ * Light: #FFFFFF fill, #0F0F0F border and label.
+ * Dark: #201E1D fill, #F5F5F4 border and label.
+ */
+export const CLASS_FILTER_TAG_SELECTED =
+  "border-2 border-[#0F0F0F] bg-white text-[#0F0F0F] hover:bg-white dark:border-2 dark:border-[#F5F5F4] dark:bg-[#201E1D] dark:text-[#F5F5F4] dark:hover:bg-[#201E1D]";
+
+/**
  * @param {string | null | undefined} className
  * @param {boolean} [selected]
  */
@@ -37,4 +56,13 @@ export function classBadgeClassName(className, selected = false) {
     .toLowerCase();
   const table = selected ? CLASS_BADGE_SELECTED : CLASS_BADGE;
   return table[key] || table.all;
+}
+
+/**
+ * Filter-tag classes: theme-specific fill, border, and label when idle or selected.
+ * @param {string | null | undefined} _className
+ * @param {boolean} [selected]
+ */
+export function classFilterTagClassName(_className, selected = false) {
+  return selected ? CLASS_FILTER_TAG_SELECTED : CLASS_FILTER_TAG_UNSELECTED;
 }

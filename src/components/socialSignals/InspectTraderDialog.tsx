@@ -191,11 +191,22 @@ export function InspectTraderDialog({
   onOpenChange,
   traderId,
   fallbackName,
+  rankSnapshot,
+  elevated = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   traderId?: number | null;
   fallbackName?: string | null;
+  elevated?: boolean;
+  rankSnapshot?: {
+    rank?: number | null;
+    scoredPositionsCount?: number | null;
+    averageReturnPercentage?: number | null;
+    medianReturnPercentage?: number | null;
+    winRatePercentage?: number | null;
+    sharpeRatio?: number | null;
+  } | null;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -368,7 +379,12 @@ export function InspectTraderDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[90vh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto border-zinc-800 bg-zinc-950 p-5 text-zinc-50 [&>button]:text-zinc-300 [&>button]:opacity-100"
+        overlayClassName={elevated ? "z-[70]" : undefined}
+        className={
+          elevated
+            ? "z-[70] max-h-[90vh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto border-zinc-800 bg-zinc-950 p-5 text-zinc-50 [&>button]:text-zinc-300 [&>button]:opacity-100"
+            : "max-h-[90vh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto border-zinc-800 bg-zinc-950 p-5 text-zinc-50 [&>button]:text-zinc-300 [&>button]:opacity-100"
+        }
         data-inspect-trader-modal=""
       >
         <DialogHeader className="sr-only">
@@ -407,6 +423,34 @@ export function InspectTraderDialog({
                 ) : null}
               </div>
             </div>
+
+            {rankSnapshot &&
+            (rankSnapshot.rank != null ||
+              rankSnapshot.sharpeRatio != null ||
+              rankSnapshot.medianReturnPercentage != null ||
+              rankSnapshot.winRatePercentage != null) ? (
+              <section className="space-y-2" data-inspect-rank-snapshot="">
+                <h3 className="text-sm font-semibold text-zinc-50">Current Centaur rank</h3>
+                <div className="grid grid-cols-2 gap-2">
+                  {rankSnapshot.rank != null ? (
+                    <Metric label="30D rank" value={`#${Math.round(rankSnapshot.rank)}`} />
+                  ) : null}
+                  {rankSnapshot.sharpeRatio != null ? (
+                    <Metric label="Sharpe" value={String(Math.round(rankSnapshot.sharpeRatio * 100) / 100)} />
+                  ) : null}
+                  {rankSnapshot.medianReturnPercentage != null ? (
+                    <Metric label="Median return" value={formatMetric(rankSnapshot.medianReturnPercentage, "%")} />
+                  ) : null}
+                  {rankSnapshot.winRatePercentage != null ? (
+                    <Metric label="Win rate" value={formatPercentPlain(rankSnapshot.winRatePercentage)} />
+                  ) : null}
+                </div>
+                <p className="text-xs leading-relaxed text-zinc-500">
+                  Rank uses 30-day average return among traders with at least 10 scored positions. Sharpe, median
+                  return, and win rate come from that same ranking sample.
+                </p>
+              </section>
+            ) : null}
 
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-3">

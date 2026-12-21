@@ -114,8 +114,12 @@ const polyRow = normalizePolymarketRelatedMarket(
     outcomes: '["Yes","No"]',
     outcomePrices: '["0.55","0.45"]',
     icon: "https://example.com/vikings.png",
+    volumeNum: 1200,
+    volume24hr: 80,
+    liquidityNum: 450,
+    endDate: "2026-12-12T00:00:00Z",
   },
-  { id: "1462125", slug: "nfl-min-ne-2026-12-11", title: "Vikings vs. Patriots" },
+  { id: "1462125", slug: "nfl-min-ne-2026-12-11", title: "Vikings vs. Patriots", tags: [{ label: "NFL" }] },
 );
 assert.equal(polyRow.label, "moneyline");
 assert.equal(polyRow.id, "7364484");
@@ -126,6 +130,11 @@ assert.equal(polyRow.icon, "https://example.com/vikings.png");
 assert.deepEqual(polyRow.tokenIds, ["tok-yes", "tok-no"]);
 assert.deepEqual(polyRow.outcomes, ["Yes", "No"]);
 assert.equal(polyRow.eventTitle, "Vikings vs. Patriots");
+assert.equal(polyRow.volume, 1200);
+assert.equal(polyRow.volume24h, 80);
+assert.equal(polyRow.liquidity, 450);
+assert.equal(polyRow.closeAt, "2026-12-12T00:00:00Z");
+assert.deepEqual(polyRow.tags, ["NFL"]);
 
 const deduped = dedupeRelatedMarkets(
   [kalshiRow, { ...kalshiRow }, polyRow, { ...polyRow, title: "dup" }],

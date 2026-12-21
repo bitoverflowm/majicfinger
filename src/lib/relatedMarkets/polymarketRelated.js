@@ -489,7 +489,31 @@ export function normalizePolymarketRelatedMarket(market, event) {
     icon,
     imageUrl: icon,
     closed: market?.closed === true || market?.active === false,
+    closeAt: market?.endDate || market?.end_date || event?.endDate || event?.end_date || null,
+    volume: finiteOrNull(market?.volumeNum ?? market?.volume),
+    volume24h: finiteOrNull(market?.volume24hr ?? market?.volume24h),
+    liquidity: finiteOrNull(market?.liquidityNum ?? market?.liquidity),
+    change24h: finiteOrNull(market?.oneDayPriceChange ?? market?.change24h),
+    bestBid: finiteOrNull(market?.bestBid),
+    bestAsk: finiteOrNull(market?.bestAsk),
+    tags: relatedTagLabels(event?.tags || market?.tags),
   };
+}
+
+function finiteOrNull(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function relatedTagLabels(tags) {
+  if (!Array.isArray(tags)) return [];
+  const labels = [];
+  for (const tag of tags) {
+    const label = typeof tag === "string" ? tag.trim() : String(tag?.label || tag?.name || tag?.slug || "").trim();
+    if (label && !labels.includes(label)) labels.push(label);
+  }
+  return labels;
 }
 
 function flattenEventMarkets(events, seedEvent, { verifySameOccurrence = true } = {}) {

@@ -7,7 +7,10 @@ import type { ComparePlacePayload } from "@/components/socialSignals/CompareDemo
 import { CompareDemoTradeBoard } from "@/components/socialSignals/CompareDemoTradeBoard";
 
 export type KalshiCompareSeed = {
-  ticker: string;
+  venue?: "kalshi" | "polymarket";
+  ticker?: string;
+  conditionId?: string;
+  slug?: string;
   title: string;
   eventTitle?: string;
   seriesTicker?: string;
@@ -42,6 +45,24 @@ const KalshiVsPolymarketFastTrackDialog = dynamic(
 );
 
 function seedMarket(seed: KalshiCompareSeed) {
+  if (seed.venue === "polymarket") {
+    return {
+      venue: "polymarket" as const,
+      conditionId: seed.conditionId,
+      venueMarketId: seed.conditionId,
+      slug: seed.slug,
+      question: seed.title,
+      title: seed.title,
+      eventTitle: seed.eventTitle,
+      tags: seed.tags,
+      volume24h: seed.volume24h ?? null,
+      volume: seed.volume24h ?? null,
+      closeTime: seed.closeTime || null,
+      imageUrl: seed.imageUrl,
+      icon: seed.imageUrl,
+      prices: seed.lastPriceDollars != null ? [seed.lastPriceDollars] : undefined,
+    };
+  }
   return {
     venue: "kalshi" as const,
     ticker: seed.ticker,
@@ -66,7 +87,12 @@ function seedMarket(seed: KalshiCompareSeed) {
  */
 export function KalshiPolymarketCompareDemo({ seed }: { seed?: KalshiCompareSeed | null }) {
   const [place, setPlace] = useState<ComparePlacePayload | null>(null);
-  const initialMarket = useMemo(() => (seed?.ticker ? seedMarket(seed) : null), [seed]);
+  const initialMarket = useMemo(() => {
+    if (!seed) return null;
+    if (seed.venue === "polymarket" && seed.conditionId) return seedMarket(seed);
+    if (seed.ticker) return seedMarket(seed);
+    return null;
+  }, [seed]);
 
   return (
     <div
@@ -95,7 +121,7 @@ export function KalshiPolymarketCompareDemo({ seed }: { seed?: KalshiCompareSeed
         </div>
       ) : (
         <KalshiVsPolymarketFastTrackDialog
-          key={seed?.ticker || "explore"}
+          key={seed?.ticker || seed?.conditionId || "explore"}
           open
           embedded
           initialMarket={initialMarket}

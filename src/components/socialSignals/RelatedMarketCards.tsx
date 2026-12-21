@@ -18,17 +18,41 @@ export type SocialRelatedMarket = {
   venue: "polymarket" | "kalshi";
   question: string;
   eventTitle?: string;
+  contractLabel?: string | null;
+  groupItemTitle?: string | null;
+  yesSubTitle?: string | null;
+  eventId?: string | null;
   closeAt?: string | null;
   conditionId?: string | null;
   slug?: string | null;
   ticker?: string | null;
   seriesTicker?: string | null;
+  seriesId?: string | null;
+  seriesSlug?: string | null;
+  seriesTitle?: string | null;
+  seriesFrequency?: string | null;
+  openAt?: string | null;
+  tradingStatus?: string | null;
+  acceptingOrders?: boolean;
+  resolutionStatus?: string | null;
+  resolutionConfirmed?: boolean;
+  result?: string | null;
   yesPrice?: number | null;
   noPrice?: number | null;
   volume?: number | null;
+  volume24h?: number | null;
+  liquidity?: number | null;
+  openInterest?: number | null;
+  bestBid?: number | null;
+  bestAsk?: number | null;
+  change24h?: number | null;
   imageUrl?: string | null;
   tokenId?: string | null;
   noTokenId?: string | null;
+  tags?: unknown;
+  outcomes?: string[] | null;
+  closed?: boolean;
+  eventTicker?: string | null;
 };
 
 type HistoryPoint = { t: number; p: number };
@@ -264,7 +288,15 @@ async function loadKalshiHistory(ticker: string, signal: AbortSignal) {
   return series;
 }
 
-function MarketImageArea({ market, compact = false }: { market: SocialRelatedMarket; compact?: boolean }) {
+function MarketImageArea({
+  market,
+  compact = false,
+  lineColor,
+}: {
+  market: SocialRelatedMarket;
+  compact?: boolean;
+  lineColor?: string;
+}) {
   const yesTokenId = market.venue === "polymarket" ? String(market.tokenId || "").trim() : "";
   const noTokenId = market.venue === "polymarket" ? String(market.noTokenId || "").trim() : "";
   const ticker = market.venue === "kalshi" ? String(market.ticker || "").trim() : "";
@@ -316,10 +348,12 @@ function MarketImageArea({ market, compact = false }: { market: SocialRelatedMar
             yes={series.yes}
             no={series.no}
             label={market.venue === "polymarket" ? "Polymarket price history" : "Kalshi price history"}
-            yesStroke={market.venue === "polymarket" ? YES_STROKE : KALSHI_STROKE}
+            yesStroke={lineColor || (market.venue === "polymarket" ? YES_STROKE : KALSHI_STROKE)}
           />
           <div className="pointer-events-none absolute bottom-1.5 left-2 flex gap-2 text-[9px] font-medium uppercase tracking-wide">
-            {series.yes.length >= 2 ? <span style={{ color: market.venue === "polymarket" ? YES_STROKE : KALSHI_STROKE }}>Yes</span> : null}
+            {series.yes.length >= 2 ? (
+              <span style={{ color: lineColor || (market.venue === "polymarket" ? YES_STROKE : KALSHI_STROKE) }}>Yes</span>
+            ) : null}
             {series.no.length >= 2 ? <span style={{ color: NO_STROKE }}>No</span> : null}
           </div>
         </div>
@@ -362,12 +396,14 @@ function insightsFor(market: SocialRelatedMarket): Insight[] {
 export function RelatedMarketCard({
   market,
   compact = false,
+  lineColor,
   onExploreMarket,
   onResearchHolder,
   onCompareKalshi,
 }: {
   market: SocialRelatedMarket;
   compact?: boolean;
+  lineColor?: string;
   onExploreMarket?: (market: SocialRelatedMarket) => void;
   onResearchHolder?: (market: SocialRelatedMarket) => void;
   onCompareKalshi?: (market: SocialRelatedMarket) => void;
@@ -383,7 +419,7 @@ export function RelatedMarketCard({
       data-venue={market.venue}
       data-ticker={market.ticker || market.conditionId || undefined}
     >
-      <MarketImageArea market={market} compact={compact} />
+      <MarketImageArea market={market} compact={compact} lineColor={lineColor} />
       <CardHeader className="gap-0.5 p-3 pb-1.5">
         <CardDescription className="text-[10px] font-semibold uppercase tracking-[0.12em]">
           {venueLabel}

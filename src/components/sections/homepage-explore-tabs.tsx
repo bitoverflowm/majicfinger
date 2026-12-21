@@ -298,9 +298,28 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
   );
 
   const onCompareKalshi = useCallback((market: SocialRelatedMarket) => {
+    if (market.venue === "polymarket") {
+      const conditionId = String(market.conditionId || "").trim();
+      if (!conditionId) return;
+      setCompareSeed({
+        venue: "polymarket",
+        conditionId,
+        slug: market.slug || undefined,
+        ticker: market.slug || conditionId,
+        title: market.question,
+        eventTitle: market.eventTitle,
+        lastPriceDollars: market.yesPrice ?? null,
+        volume24h: market.volume ?? null,
+        closeTime: market.closeAt || null,
+        imageUrl: market.imageUrl || undefined,
+      });
+      setTab("kalshi-polymarket");
+      return;
+    }
     const ticker = String(market.ticker || "").trim();
     if (market.venue !== "kalshi" || !ticker) return;
     setCompareSeed({
+      venue: "kalshi",
       ticker,
       title: market.question,
       eventTitle: market.eventTitle,
@@ -328,7 +347,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
 
   return (
     <section id="demo" className="w-full pb-16">
-      <div className="relative left-1/2 w-screen max-w-[100vw] -translate-x-1/2 px-3 sm:px-4">
+      <div className="relative left-1/2 w-screen max-w-[100vw] -translate-x-1/2 bg-background px-3 pt-7 pb-1.5 sm:px-4 sm:pt-8 sm:pb-2">
         {/*
           Mobile: swipeable explore pills only (hero already has See plans).
           Desktop (lg+): every tab stays on one line, and Get full access sits at the right margin.
@@ -360,7 +379,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
                 aria-controls="demo"
                 onClick={() => onSelectExploreTab(item.id)}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition",
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-medium transition",
                   selected
                     ? "bg-foreground text-background"
                     : "bg-muted text-muted-foreground hover:text-foreground",
@@ -385,7 +404,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
           })}
           <Link
             href="/#pricing"
-            className="ml-auto hidden shrink-0 items-center rounded-full bg-foreground px-4 py-1.5 text-sm font-medium text-background transition hover:bg-foreground/90 lg:inline-flex"
+            className="ml-auto hidden shrink-0 items-center rounded-full bg-foreground px-4 py-2.5 text-sm font-medium text-background transition hover:bg-foreground/90 lg:inline-flex"
           >
             Get full access
           </Link>

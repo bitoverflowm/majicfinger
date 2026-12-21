@@ -4,7 +4,8 @@ import { fetchKalshiEmbeddingSearchSuggestions, isKalshiEmbeddingSearchEligible 
 import { normalizeKalshiTagsByCategories } from "@/lib/kalshiLive/seriesDiscovery";
 import { normalizeFeedAsset, relatedAssetCacheKey, resolveAssetClassName } from "@/lib/socialSignals/assets";
 import { keepPolymarketConditionId } from "@/lib/socialSignals/conditionId";
-import { rankRelatedMarkets, verifyRelatedMarketMatch } from "@/lib/socialSignals/match";
+import { normalizePolymarketSeries } from "@/lib/socialSignals/seriesWindows";
+import { verifyRelatedMarketMatch } from "@/lib/socialSignals/match";
 import {
   kalshiImageUrl,
   kalshiNoPrice,
@@ -16,6 +17,17 @@ import {
   polymarketYesTokenId,
 } from "@/lib/socialSignals/relatedMarketDisplay";
 import { kalshiTagsForAsset, polymarketAssetTagSlugs, venueScopeForClass } from "@/lib/socialSignals/venueScope";
+import {
+  contextCacheKey,
+  extractPostContext,
+  kalshiContractLabel,
+  orderEventChildren,
+  polymarketContractLabel,
+  preferContextDates,
+  scoreEventChild,
+  scoreEventGroup,
+  scoreKalshiSeries,
+} from "@/lib/socialSignals/eventGroups";
 
 const GAMMA_BASE =
   (typeof process !== "undefined" && process.env.POLYMARKET_GAMMA_API_URL?.trim()) ||
@@ -23,8 +35,10 @@ const GAMMA_BASE =
 
 const CACHE_TTL_MS = 8 * 60_000;
 const TAG_TTL_MS = 30 * 60_000;
-const MAX_PER_VENUE = 2;
-const SERIES_EVENT_CAP = 4;
+const SERIES_EVENT_CAP = 6;
+const EVENT_PAGE_CAP = 2;
+const EVENTS_PER_VENUE = 6;
+const MARKET_PAGE_CAP = 4;
 
 /** @type {Map<string, { at: number; value: unknown }>} */
 const memo = new Map();
@@ -172,37 +186,109 @@ function polyTimeWindow(market, event) {
   );
 }
 
-function flattenPolyEventMarkets(events) {
-  const out = [];
-  for (const event of Array.isArray(events) ? events : []) {
-    const markets = Array.isArray(event?.markets) ? event.markets : [];
-    for (const market of markets) {
-      const conditionId = keepPolymarketConditionId(market?.conditionId || market?.condition_id);
-      if (!conditionId) continue;
-      if (market?.closed === true || market?.active === false) continue;
-      out.push({
-        venue: "polymarket",
-        question: String(market.question || market.title || event.title || "").trim(),
-        eventTitle: String(event.title || "").trim(),
-        seriesTitle: "",
-        conditionId,
-        slug: String(market.slug || event.slug || "").trim() || null,
-        ticker: null,
-        closeAt: polyTimeWindow(market, event),
-        volume: Number(market.volume24hr ?? market.volume ?? event.volume ?? 0) || 0,
-        tags: event.tags || market.tags || [],
-        category: null,
-      });
-    }
-  }
-  return out;
+function finiteMarketStat(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
-async function polymarketTaggedCandidates(asset) {
+function polySeriesTitle(event) {
+  const series = normalizePolymarketSeries(event);
+  return series?.title || "";
+}
+
+function mapPolyChild(market, event) {
+  const conditionId = keepPolymarketConditionId(market?.conditionId || market?.condition_id);
+  if (!conditionId) return null;
+  if (market?.closed === true || market?.active === false) return null;
+  const prices = polymarketOutcomePrices(market);
+  const question = String(market.question || market.title || event?.title || "").trim();
+  const series = normalizePolymarketSeries(event);
+  const outcomes = (() => {
+    const raw = market?.outcomes;
+    if (Array.isArray(raw)) return raw.map((row) => String(row || "").trim()).filter(Boolean);
+    if (typeof raw !== "string" || !raw.trim()) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.map((row) => String(row || "").trim()).filter(Boolean) : null;
+    } catch {
+      return null;
+    }
+  })();
+  return {
+    venue: "polymarket",
+    question,
+    contractLabel: polymarketContractLabel(market) || question,
+    groupItemTitle: String(market.groupItemTitle || "").trim() || null,
+    eventTitle: String(event?.title || "").trim(),
+    eventId: event?.id != null ? String(event.id) : null,
+    seriesTitle: series?.title || null,
+    seriesId: series?.id || null,
+    seriesSlug: series?.slug || null,
+    seriesFrequency: series?.recurrence || null,
+    conditionId,
+    slug: String(market.slug || "").trim() || null,
+    ticker: null,
+    openAt: market.eventStartTime || market.event_start_time || market.startDate || event?.startDate || null,
+    closeAt: polyTimeWindow(market, event),
+    tradingStatus: "open",
+    acceptingOrders: market?.acceptingOrders !== false,
+    resolutionStatus: String(market?.resolutionStatus || "").trim() || null,
+    resolutionConfirmed: String(market?.resolutionStatus || "").toLowerCase() === "resolved",
+    outcomes,
+    volume: Number(market.volume24hr ?? market.volume ?? event?.volume ?? 0) || 0,
+    volume24h: finiteMarketStat(market.volume24hr ?? market.volume24h),
+    liquidity: finiteMarketStat(market.liquidityNum ?? market.liquidity),
+    yesPrice: prices.yesPrice,
+    noPrice: prices.noPrice,
+    tokenId: polymarketYesTokenId(market),
+    noTokenId: polymarketNoTokenId(market),
+    imageUrl: polymarketImageUrl(market, event),
+    tags: event?.tags || market.tags || [],
+    category: null,
+  };
+}
+
+async function hydratePolyEvent(event) {
+  if (Array.isArray(event?.markets) && event.markets.length && normalizePolymarketSeries(event)) return event;
+  const id = event?.id != null ? String(event.id).trim() : "";
+  const slug = String(event?.slug || "").trim();
+  try {
+    if (id) return await fetchJson(gammaUrl(`/events/${encodeURIComponent(id)}`));
+    if (slug) return await fetchJson(gammaUrl(`/events/slug/${encodeURIComponent(slug)}`));
+  } catch {
+    return event;
+  }
+  return event;
+}
+
+async function parentEventFromMarket(market) {
+  const embedded = Array.isArray(market?.events) ? market.events[0] : null;
+  if (embedded?.id != null || embedded?.slug) return hydratePolyEvent(embedded);
+  const conditionId = keepPolymarketConditionId(market?.conditionId || market?.condition_id);
+  if (!conditionId) return null;
+  try {
+    const body = await fetchJson(gammaUrl(`/markets?condition_ids=${encodeURIComponent(conditionId)}&limit=1`));
+    const row = Array.isArray(body) ? body[0] : body;
+    const parent = Array.isArray(row?.events) ? row.events[0] : null;
+    if (!parent) return null;
+    return hydratePolyEvent(parent);
+  } catch {
+    return null;
+  }
+}
+
+function rememberPolyEvent(events, seen, event) {
+  const id = event?.id != null ? String(event.id) : String(event?.slug || "").trim();
+  if (!id || seen.has(id)) return;
+  seen.add(id);
+  events.push(event);
+}
+
+async function polymarketTaggedEvents(asset) {
   const scope = venueScopeForClass(asset.className);
   const slugs = [...polymarketAssetTagSlugs(asset), ...(scope?.polymarketSlugs || [])];
-  /** @type {ReturnType<typeof flattenPolyEventMarkets>} */
-  const candidates = [];
+  const events = [];
   const seen = new Set();
   for (const slug of slugs) {
     const tag = await resolvePolymarketTag(slug);
@@ -211,237 +297,323 @@ async function polymarketTaggedCandidates(asset) {
     const params = new URLSearchParams({
       tag_id: tag.id,
       closed: "false",
-      limit: "50",
+      limit: "40",
     });
     let pages = 0;
     let cursor = "";
     do {
       if (cursor) params.set("after_cursor", cursor);
       const body = await fetchJson(gammaUrl(`/events/keyset?${params}`));
-      const rows = flattenPolyEventMarkets(body?.events);
-      for (const row of rows) {
-        if (seen.has(row.conditionId)) continue;
-        seen.add(row.conditionId);
-        candidates.push(row);
-      }
+      for (const event of Array.isArray(body?.events) ? body.events : []) rememberPolyEvent(events, seen, event);
       cursor = String(body?.next_cursor || "").trim();
       pages += 1;
-      // One page for broad class tags; specific tags may take a second page.
-    } while (specific && cursor && pages < 2);
-    if (specific && candidates.length) break;
+    } while (specific && cursor && pages < EVENT_PAGE_CAP);
+    if (specific && events.length) break;
   }
-  return candidates;
+  return events;
 }
 
-async function polymarketSearchCandidates(asset) {
+async function polymarketSearchEvents(asset) {
   const queries = [asset.name, asset.symbol].map((q) => String(q || "").trim()).filter((q) => q.length >= 2);
-  const out = [];
+  const events = [];
   const seen = new Set();
   for (const q of queries.slice(0, 2)) {
     const params = new URLSearchParams({
       q,
-      limit_per_type: "20",
+      limit_per_type: "12",
       search_tags: "false",
       search_profiles: "false",
       keep_closed_markets: "0",
       events_status: "active",
     });
     const body = await fetchJson(gammaUrl(`/public-search?${params}`));
-    const fromEvents = flattenPolyEventMarkets(body?.events);
-    for (const row of fromEvents) {
-      if (seen.has(row.conditionId)) continue;
-      seen.add(row.conditionId);
-      out.push(row);
-    }
+    for (const event of Array.isArray(body?.events) ? body.events : []) rememberPolyEvent(events, seen, event);
     for (const market of Array.isArray(body?.markets) ? body.markets : []) {
-      const conditionId = keepPolymarketConditionId(market?.conditionId || market?.condition_id);
-      if (!conditionId || seen.has(conditionId)) continue;
       if (market?.closed === true) continue;
-      seen.add(conditionId);
-      out.push({
-        venue: "polymarket",
-        question: String(market.question || market.title || "").trim(),
-        eventTitle: "",
-        seriesTitle: "",
-        conditionId,
-        slug: String(market.slug || "").trim() || null,
-        ticker: null,
-        closeAt: market.endDate || market.end_date_iso || null,
-        volume: Number(market.volume24hr ?? market.volume ?? 0) || 0,
-        tags: market.tags || [],
-        category: null,
-      });
+      const parent = await parentEventFromMarket(market);
+      if (parent) rememberPolyEvent(events, seen, parent);
     }
   }
-  return out;
+  return events;
 }
 
-function pickVerified(asset, candidates) {
-  const verified = [];
-  for (const row of candidates) {
-    const verdict = verifyRelatedMarketMatch(asset, row);
-    if (!verdict.ok) continue;
-    verified.push({ ...row, priceLike: verdict.priceLike, matchReason: verdict.reason });
+function buildPolyGroup(asset, event, context) {
+  const children = [];
+  for (const market of Array.isArray(event?.markets) ? event.markets : []) {
+    const child = mapPolyChild(market, event);
+    if (child) children.push(child);
   }
-  return rankRelatedMarkets(verified).slice(0, MAX_PER_VENUE);
+  if (!children.length) return null;
+  const scored = scoreEventGroup(
+    asset,
+    {
+      title: event.title,
+      window: event.endDate || event.end_date_iso || "",
+      seriesTitle: polySeriesTitle(event),
+      tags: event.tags,
+      category: event.category,
+    },
+    children,
+    context,
+  );
+  if (!scored.ok) return null;
+  const best = [...children].sort((a, b) => scoreEventChild(b, context) - scoreEventChild(a, context))[0];
+  const markets = orderEventChildren("polymarket", children, best?.conditionId);
+  return {
+    venue: "polymarket",
+    eventId: event?.id != null ? String(event.id) : String(event?.slug || ""),
+    slug: String(event?.slug || "").trim() || null,
+    title: String(event?.title || "").trim(),
+    seriesTitle: polySeriesTitle(event) || null,
+    window: event?.endDate || event?.end_date_iso || null,
+    matchReason: scored.reason,
+    score: scored.score,
+    markets,
+  };
 }
 
-/**
- * Holder Terminal needs the Gamma condition id. Keep a full venue id as-is.
- * If the candidate id is missing or not 64 hex chars, recover it from the market slug.
- * Never pad or rewrite a real id, including ids that end in zeros.
- * @param {Array<{ conditionId?: string | null; slug?: string | null }>} markets
- */
-async function resolvePolymarketConditionIds(markets) {
-  const out = [];
-  for (const market of Array.isArray(markets) ? markets : []) {
-    let conditionId = keepPolymarketConditionId(market?.conditionId);
-    const slug = String(market?.slug || "").trim();
-    if (slug) {
-      try {
-        const body = await fetchJson(gammaUrl(`/markets?slug=${encodeURIComponent(slug)}&limit=1`));
-        const row = Array.isArray(body) ? body[0] : body;
-        const resolved = keepPolymarketConditionId(row?.conditionId || row?.condition_id);
-        if (resolved) conditionId = resolved;
-      } catch {
-        /* keep the candidate id when slug lookup fails */
-      }
-    }
-    if (!conditionId) continue;
-    out.push({ ...market, conditionId });
-  }
-  return out;
-}
-
-async function discoverPolymarket(asset) {
+async function discoverPolymarket(asset, context) {
   const scope = venueScopeForClass(asset.className)?.polymarketSlugs?.join(",") || "search";
-  const key = `polymarket|display5|${relatedAssetCacheKey(asset)}|${scope}`;
+  const key = `polymarket|events6|${relatedAssetCacheKey(asset)}|${scope}|${contextCacheKey(context)}`;
   const cached = cacheGet(key);
   if (cached) return cached;
 
-  let unavailable = false;
-  let error = null;
   try {
-    let candidates = [];
+    let raw = [];
     try {
-      candidates = await polymarketTaggedCandidates(asset);
-    } catch (err) {
-      error = err instanceof Error ? err.message : "Polymarket tag discovery failed";
+      raw = await polymarketTaggedEvents(asset);
+    } catch {
+      raw = [];
     }
-    let picked = pickVerified(asset, candidates);
-    if (!picked.length) {
-      const searched = await polymarketSearchCandidates(asset);
-      picked = pickVerified(asset, searched);
+    if (!raw.length) raw = await polymarketSearchEvents(asset);
+    const hydrated = [];
+    for (const event of raw.slice(0, 40)) hydrated.push(await hydratePolyEvent(event));
+    let groups = hydrated.map((event) => buildPolyGroup(asset, event, context)).filter(Boolean);
+    if (!groups.length) {
+      const searched = await polymarketSearchEvents(asset);
+      const searchedHydrated = [];
+      for (const event of searched.slice(0, 24)) searchedHydrated.push(await hydratePolyEvent(event));
+      groups = searchedHydrated.map((event) => buildPolyGroup(asset, event, context)).filter(Boolean);
     }
-    picked = await resolvePolymarketConditionIds(picked);
-    picked = await enrichPolymarketDisplay(picked);
-    const value = { venue: "polymarket", status: "ok", markets: picked, error: null };
+    groups = preferContextDates(groups, context);
+    groups.sort((a, b) => b.score - a.score || String(a.window || "").localeCompare(String(b.window || "")));
+    groups = groups.slice(0, EVENTS_PER_VENUE);
+    const markets = groups.flatMap((group) => group.markets);
+    const value = { venue: "polymarket", status: "ok", events: groups, markets, error: null };
     cacheSet(key, value);
     return value;
   } catch (err) {
-    unavailable = true;
-    error = err instanceof Error ? err.message : "Polymarket unavailable";
+    return {
+      venue: "polymarket",
+      status: "unavailable",
+      events: [],
+      markets: [],
+      error: err instanceof Error ? err.message : "Polymarket unavailable",
+    };
   }
-  return { venue: "polymarket", status: unavailable ? "unavailable" : "ok", markets: [], error };
 }
 
-function seriesLooksRelevant(asset, series) {
-  const verdict = verifyRelatedMarketMatch(asset, {
-    question: series?.title || "",
-    eventTitle: series?.title || "",
-    seriesTitle: series?.title || "",
-    ticker: series?.ticker || "",
-    tags: series?.tags || [],
-    category: series?.category || "",
-  });
-  return verdict.ok;
+function kalshiMarketOpen(market) {
+  const status = String(market?.status || "").toLowerCase();
+  return !status || status === "open" || status === "active";
 }
 
-async function kalshiOpenEvents(seriesTicker) {
-  const params = new URLSearchParams({
-    series_ticker: seriesTicker,
-    status: "open",
-    with_nested_markets: "true",
-    limit: "20",
-  });
-  const body = await fetchJson(`${kalshiLiveUrl("events")}?${params}`);
-  const events = Array.isArray(body?.events) ? body.events : [];
-  const out = [];
-  for (const event of events) {
-    const markets = Array.isArray(event?.markets) ? event.markets : [];
-    for (const market of markets) {
-      const status = String(market?.status || "").toLowerCase();
-      if (status && status !== "open" && status !== "active") continue;
-      const ticker = String(market?.ticker || "").trim();
-      if (!ticker) continue;
-      out.push({
-        venue: "kalshi",
-        question: String(market.title || market.yes_sub_title || event.title || "").trim(),
-        eventTitle: String(event.title || "").trim(),
-        seriesTitle: String(event.series_ticker || seriesTicker),
-        conditionId: null,
-        slug: null,
-        ticker,
-        eventTicker: String(event.event_ticker || "").trim() || null,
-        seriesTicker,
-        closeAt: market.close_time || market.expected_expiration_time || event.strike_date || null,
-        volume: Number(market.volume_24h ?? market.volume ?? 0) || 0,
-        tags: [],
-        category: event.category || null,
-      });
+function mapKalshiChild(market, event, seriesTitle, seriesFrequency) {
+  const ticker = String(market?.ticker || "").trim();
+  if (!ticker || !kalshiMarketOpen(market)) return null;
+  const eventTicker = String(event?.event_ticker || market?.event_ticker || "").trim();
+  const seriesTicker = String(event?.series_ticker || "").trim();
+  const yesPrice = kalshiYesPrice(market);
+  const question = String(market.title || market.yes_sub_title || event?.title || "").trim();
+  return {
+    venue: "kalshi",
+    question,
+    contractLabel: kalshiContractLabel(market) || question,
+    yesSubTitle: String(market.yes_sub_title || "").trim() || null,
+    noSubTitle: String(market.no_sub_title || "").trim() || null,
+    strikeType: String(market.strike_type || "").trim() || null,
+    floorStrike: market.floor_strike ?? null,
+    capStrike: market.cap_strike ?? null,
+    eventTitle: String(event?.title || "").trim(),
+    eventTicker: eventTicker || null,
+    seriesTitle: seriesTitle || seriesTicker,
+    seriesTicker: seriesTicker || null,
+    seriesFrequency: String(seriesFrequency || "").trim() || null,
+    conditionId: null,
+    slug: null,
+    ticker,
+    openAt: market.open_time || null,
+    closeAt: market.close_time || market.expected_expiration_time || event?.strike_date || null,
+    tradingStatus: String(market.status || "").trim() || null,
+    result: "",
+    resolutionConfirmed: false,
+    volume: kalshiVolume(market),
+    volume24h: finiteMarketStat(market.volume_24h_fp ?? market.volume_24h ?? market.volume24h),
+    liquidity: finiteMarketStat(market.liquidity_dollars ?? market.liquidity),
+    yesPrice,
+    noPrice: yesPrice == null ? kalshiNoPrice(market, yesPrice) : Math.max(0, Math.round((1 - yesPrice) * 10000) / 10000),
+    imageUrl: kalshiImageUrl(market, event),
+    tags: event?.tags || [],
+    category: event?.category || null,
+  };
+}
+
+async function fetchKalshiEventMarkets(eventTicker) {
+  const markets = [];
+  let cursor = "";
+  let pages = 0;
+  do {
+    const params = new URLSearchParams({
+      event_ticker: eventTicker,
+      status: "open",
+      limit: "200",
+    });
+    if (cursor) params.set("cursor", cursor);
+    const body = await fetchJson(`${kalshiLiveUrl("markets")}?${params}`);
+    for (const market of Array.isArray(body?.markets) ? body.markets : []) markets.push(market);
+    cursor = String(body?.cursor || "").trim();
+    pages += 1;
+  } while (cursor && pages < MARKET_PAGE_CAP);
+  return markets;
+}
+
+async function hydrateKalshiEvent(event) {
+  const eventTicker = String(event?.event_ticker || "").trim();
+  let next = event;
+  const nested = Array.isArray(event?.markets) ? event.markets : null;
+  if ((!nested || !nested.length) && eventTicker) {
+    try {
+      const body = await fetchJson(
+        `${kalshiLiveUrl(`events/${encodeURIComponent(eventTicker)}`)}?with_nested_markets=true`,
+      );
+      next = body?.event && typeof body.event === "object" ? { ...event, ...body.event } : { ...event, ...(body || {}) };
+    } catch {
+      next = event;
     }
   }
-  return out;
+  const markets = Array.isArray(next?.markets) ? next.markets : [];
+  if (!markets.length && eventTicker) {
+    try {
+      next = { ...next, markets: await fetchKalshiEventMarkets(eventTicker) };
+    } catch {
+      next = { ...next, markets: [] };
+    }
+  }
+  return next;
 }
 
-async function kalshiSearchCandidates(asset) {
+async function kalshiSeriesEvents(seriesTicker) {
+  const events = [];
+  let cursor = "";
+  let pages = 0;
+  do {
+    const params = new URLSearchParams({
+      series_ticker: seriesTicker,
+      status: "open",
+      with_nested_markets: "true",
+      limit: "50",
+    });
+    if (cursor) params.set("cursor", cursor);
+    const body = await fetchJson(`${kalshiLiveUrl("events")}?${params}`);
+    for (const event of Array.isArray(body?.events) ? body.events : []) events.push(event);
+    cursor = String(body?.cursor || "").trim();
+    pages += 1;
+  } while (cursor && pages < EVENT_PAGE_CAP);
+  return events;
+}
+
+async function kalshiSearchEvents(asset) {
   const q = String(asset.name || asset.symbol || "").trim();
   if (!isKalshiEmbeddingSearchEligible(q) && !isKalshiEmbeddingSearchEligible(asset.symbol)) return [];
   const query = isKalshiEmbeddingSearchEligible(q) ? q : String(asset.symbol || "");
   const body = await fetchKalshiEmbeddingSearchSuggestions(query);
   const suggestions = Array.isArray(body?.suggestions) ? body.suggestions : [];
-  const out = [];
-  for (const row of suggestions.slice(0, 8)) {
-    const seriesTicker = String(row.ticker || "").trim();
-    if (!seriesTicker) continue;
-    const nested = Array.isArray(row.markets) ? row.markets : [];
-    if (nested.length) {
-      for (const market of nested) {
-        const ticker = String(market.ticker || market.market_ticker || "").trim();
-        if (!ticker) continue;
-        out.push({
-          venue: "kalshi",
-          question: String(market.title || market.yes_sub_title || row.title || "").trim(),
-          eventTitle: String(row.title || "").trim(),
-          seriesTitle: String(row.title || seriesTicker),
-          ticker,
-          eventTicker: row.eventTicker || null,
-          seriesTicker,
-          closeAt: market.close_time || null,
-          volume: Number(market.volume || 0) || 0,
-          tags: [],
-          category: row.category || null,
-          conditionId: null,
-          slug: null,
-        });
+  const events = [];
+  const seen = new Set();
+  for (const row of suggestions.slice(0, 6)) {
+    const eventTicker = String(row.event_ticker || row.eventTicker || "").trim();
+    const seriesTicker = String(row.series_ticker || row.ticker || "").trim();
+    if (eventTicker) {
+      try {
+        const detail = await fetchJson(
+          `${kalshiLiveUrl(`events/${encodeURIComponent(eventTicker)}`)}?with_nested_markets=true`,
+        );
+        const event = detail?.event && typeof detail.event === "object" ? detail.event : detail;
+        const id = String(event?.event_ticker || "").trim();
+        if (id && !seen.has(id)) {
+          seen.add(id);
+          events.push({ ...event, seriesTitle: String(row.title || event.series_ticker || "") });
+        }
+      } catch {
+        /* try the series next */
       }
-    } else {
-      const events = await kalshiOpenEvents(seriesTicker);
-      out.push(...events);
+    }
+    if (!seriesTicker) continue;
+    try {
+      const seriesEvents = await kalshiSeriesEvents(seriesTicker);
+      for (const event of seriesEvents) {
+        const id = String(event?.event_ticker || "").trim();
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        events.push({ ...event, seriesTitle: String(row.title || seriesTicker) });
+      }
+    } catch {
+      /* candidate series unavailable */
     }
   }
-  return out;
+  return events;
 }
 
-async function discoverKalshi(asset) {
+async function buildKalshiGroup(asset, event, context, seriesMeta) {
+  const hydrated = await hydrateKalshiEvent(event);
+  const eventTicker = String(hydrated?.event_ticker || "").trim();
+  const seriesTicker = String(hydrated?.series_ticker || "").trim();
+  if (!eventTicker) return null;
+  const seriesTitle = String(seriesMeta?.title || hydrated.seriesTitle || seriesTicker).trim();
+  const children = [];
+  for (const market of Array.isArray(hydrated.markets) ? hydrated.markets : []) {
+    const child = mapKalshiChild(market, hydrated, seriesTitle, seriesMeta?.frequency);
+    if (child) children.push(child);
+  }
+  if (!children.length) return null;
+  const scored = scoreEventGroup(
+    asset,
+    {
+      title: hydrated.title,
+      window: hydrated.sub_title || hydrated.strike_date || "",
+      seriesTitle,
+      tags: seriesMeta?.tags || hydrated.tags,
+      category: seriesMeta?.category || hydrated.category,
+    },
+    children,
+    context,
+  );
+  if (!scored.ok) return null;
+  const best = [...children].sort((a, b) => scoreEventChild(b, context) - scoreEventChild(a, context))[0];
+  return {
+    venue: "kalshi",
+    eventId: eventTicker,
+    eventTicker,
+    seriesTicker: seriesTicker || null,
+    title: String(hydrated.title || "").trim(),
+    seriesTitle: seriesTitle || null,
+    window: hydrated.sub_title || hydrated.strike_date || null,
+    matchReason: scored.reason,
+    score: scored.score,
+    markets: orderEventChildren("kalshi", children, best?.ticker),
+  };
+}
+
+async function discoverKalshi(asset, context) {
   const scope = venueScopeForClass(asset.className);
   const scopeKey = scope ? `${scope.kalshiCategory || "none"}` : "search";
-  const key = `kalshi|display4|${relatedAssetCacheKey(asset)}|${scopeKey}`;
+  const key = `kalshi|events6|${relatedAssetCacheKey(asset)}|${scopeKey}|${contextCacheKey(context)}`;
   const cached = cacheGet(key);
   if (cached) return cached;
 
   try {
-    let candidates = [];
+    const raw = [];
+    const seen = new Set();
     if (scope?.kalshiCategory) {
       const catalog = await loadKalshiTagsByCategories();
       const liveTags = catalog.tagsByCategory?.[scope.kalshiCategory] || [];
@@ -449,105 +621,87 @@ async function discoverKalshi(asset) {
       const params = new URLSearchParams({ category: scope.kalshiCategory, include_volume: "false" });
       if (tags.length) params.set("tags", tags.join(","));
       const body = await fetchJson(`${kalshiLiveUrl("series")}?${params}`);
-      const series = (Array.isArray(body?.series) ? body.series : []).filter((row) => seriesLooksRelevant(asset, row));
-      for (const row of series.slice(0, SERIES_EVENT_CAP)) {
+      const series = (Array.isArray(body?.series) ? body.series : [])
+        .map((row) => ({ row, rank: scoreKalshiSeries(asset, row, context) }))
+        .filter((item) => item.rank.ok)
+        .sort((a, b) => b.rank.score - a.rank.score)
+        .map((item) => item.row);
+      for (const row of series.slice(0, SERIES_EVENT_CAP * 2)) {
         const ticker = String(row.ticker || "").trim();
         if (!ticker) continue;
-        const events = await kalshiOpenEvents(ticker);
-        for (const event of events) {
-          candidates.push({
-            ...event,
-            seriesTitle: String(row.title || ticker),
-            tags: row.tags || [],
-            category: row.category || scope.kalshiCategory,
-          });
+        let events = [];
+        try {
+          events = await kalshiSeriesEvents(ticker);
+        } catch {
+          continue;
+        }
+        const datedEvents = preferContextDates(
+          events.map((event) => ({
+            event,
+            title: event?.title,
+            window: event?.sub_title || event?.strike_date || "",
+            markets: event?.markets,
+          })),
+          context,
+        ).map((row) => row.event);
+        for (const event of datedEvents.slice(0, 16)) {
+          const id = String(event?.event_ticker || "").trim();
+          if (!id || seen.has(id)) continue;
+          seen.add(id);
+          raw.push({ event, series: row });
         }
       }
     }
-    let picked = pickVerified(asset, candidates);
-    if (!picked.length) {
-      const searched = await kalshiSearchCandidates(asset);
-      picked = pickVerified(asset, searched);
+    const addSearchEvents = async () => {
+      const searched = await kalshiSearchEvents(asset);
+      for (const event of searched) {
+        const id = String(event?.event_ticker || "").trim();
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        raw.push({ event, series: { title: event.seriesTitle, tags: [], category: event.category } });
+      }
+    };
+    if (!raw.length) await addSearchEvents();
+
+    let groups = [];
+    for (const row of raw) {
+      const group = await buildKalshiGroup(asset, row.event, context, row.series);
+      if (group) groups.push(group);
     }
-    picked = await enrichKalshiDisplay(picked);
-    const value = { venue: "kalshi", status: "ok", markets: picked, error: null };
+    if (!groups.length) {
+      await addSearchEvents();
+      for (const row of raw) {
+        const group = await buildKalshiGroup(asset, row.event, context, row.series);
+        if (group && !groups.some((item) => item.eventId === group.eventId)) groups.push(group);
+      }
+    }
+    groups = preferContextDates(groups, context);
+    groups.sort((a, b) => b.score - a.score || String(a.window || "").localeCompare(String(b.window || "")));
+    groups = groups.slice(0, EVENTS_PER_VENUE);
+    const markets = groups.flatMap((group) => group.markets);
+    const value = { venue: "kalshi", status: "ok", events: groups, markets, error: null };
     cacheSet(key, value);
     return value;
   } catch (err) {
     return {
       venue: "kalshi",
       status: "unavailable",
+      events: [],
       markets: [],
       error: err instanceof Error ? err.message : null,
     };
   }
 }
 
-async function enrichPolymarketDisplay(markets) {
-  const out = [];
-  for (const market of Array.isArray(markets) ? markets : []) {
-    const conditionId = keepPolymarketConditionId(market?.conditionId);
-    let row = null;
-    if (conditionId) {
-      try {
-        const body = await fetchJson(
-          gammaUrl(`/markets?condition_ids=${encodeURIComponent(conditionId)}&limit=1`),
-        );
-        row = Array.isArray(body) ? body[0] : body;
-      } catch {
-        row = null;
-      }
-    }
-    const event = Array.isArray(row?.events) ? row.events[0] : null;
-    const prices = polymarketOutcomePrices(row);
-    const volume = Number(row?.volume ?? row?.volumeNum ?? market.volume) || market.volume || 0;
-    out.push({
-      ...market,
-      yesPrice: prices.yesPrice,
-      noPrice: prices.noPrice,
-      imageUrl: polymarketImageUrl(row, event),
-      tokenId: polymarketYesTokenId(row),
-      noTokenId: polymarketNoTokenId(row),
-      closeAt: market.closeAt || row?.endDate || row?.end_date_iso || null,
-      volume,
-    });
-  }
-  return out;
-}
-
-async function enrichKalshiDisplay(markets) {
-  const out = [];
-  for (const market of Array.isArray(markets) ? markets : []) {
-    const ticker = String(market?.ticker || "").trim();
-    let row = null;
-    if (ticker) {
-      try {
-        const body = await fetchJson(kalshiLiveUrl(`markets/${encodeURIComponent(ticker)}`));
-        row = body?.market && typeof body.market === "object" ? body.market : body;
-      } catch {
-        row = null;
-      }
-    }
-    const yesPrice = kalshiYesPrice(row);
-    const noFromBook = row?.last_price_dollars || row?.last_price ? null : kalshiNoPrice(row, yesPrice);
-    out.push({
-      ...market,
-      yesPrice,
-      noPrice: yesPrice == null ? noFromBook : Math.max(0, Math.round((1 - yesPrice) * 10000) / 10000),
-      imageUrl: kalshiImageUrl(row),
-      closeAt: market.closeAt || row?.close_time || row?.expected_expiration_time || null,
-      volume: kalshiVolume(row) || market.volume || 0,
-    });
-  }
-  return out;
-}
-
 /**
  * Related open contracts for one Centaur asset. Venues fail independently.
  * @param {ReturnType<typeof normalizeFeedAsset>} asset
  */
-export async function relatedMarketsForAsset(asset) {
-  const [polymarket, kalshi] = await Promise.all([discoverPolymarket(asset), discoverKalshi(asset)]);
+export async function relatedMarketsForAsset(asset, context = extractPostContext("")) {
+  const [polymarket, kalshi] = await Promise.all([
+    discoverPolymarket(asset, context),
+    discoverKalshi(asset, context),
+  ]);
   return {
     asset,
     cacheKey: relatedAssetCacheKey(asset),
@@ -556,9 +710,10 @@ export async function relatedMarketsForAsset(asset) {
   };
 }
 
-export async function relatedMarketsForAssets(assets) {
+export async function relatedMarketsForAssets(assets, contextText = "") {
+  const context = extractPostContext(contextText);
   const enriched = await enrichCentaurAssetClasses(assets.map((row) => normalizeFeedAsset(row)).filter(Boolean));
-  return Promise.all(enriched.map((asset) => relatedMarketsForAsset(asset)));
+  return Promise.all(enriched.map((asset) => relatedMarketsForAsset(asset, context)));
 }
 
 export function relatedMarketsCacheSize() {
