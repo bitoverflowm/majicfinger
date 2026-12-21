@@ -406,6 +406,32 @@ function tradeSide(direction?: string | null) {
   return side === "long" || side === "short" ? side : "";
 }
 
+function RailToneLabel({ label }: { label: string }) {
+  const parts = String(label || "").split(/(Bearish|Bullish|bearish|bullish)/);
+  return (
+    <>
+      {parts.map((part, index) => {
+        const tone = part.toLowerCase();
+        if (tone === "bearish") {
+          return (
+            <span key={`${index}-${part}`} className="text-rose-600 dark:text-rose-400" data-popup-tone="bearish">
+              {part}
+            </span>
+          );
+        }
+        if (tone === "bullish") {
+          return (
+            <span key={`${index}-${part}`} className="text-emerald-600 dark:text-emerald-400" data-popup-tone="bullish">
+              {part}
+            </span>
+          );
+        }
+        return <span key={`${index}-${part}`}>{part}</span>;
+      })}
+    </>
+  );
+}
+
 function viewTone(direction?: string | null) {
   const side = String(direction || "")
     .trim()
@@ -604,7 +630,7 @@ function PinnedSignalCard({
       </div>
       {classified.allLabel ? (
         <p className="mt-2 text-[12px] font-medium leading-4" data-popup-pin-action="" data-popup-action-kind={classified.kind}>
-          {classified.allLabel}
+          <RailToneLabel label={classified.allLabel} />
         </p>
       ) : null}
       <div className="mt-2 text-[13px] leading-5" data-popup-signal="" data-popup-pin-text="">
@@ -701,7 +727,7 @@ function RelatedSignalRow({
       </span>
       {label ? (
         <span className="text-[12px] font-medium text-[#17212E] dark:text-[#E6EDF5]" data-popup-related-action="">
-          {label}
+          <RailToneLabel label={label} />
         </span>
       ) : null}
       <span className="text-[12px] leading-4 text-[#526174] dark:text-[#A7B4C4]" data-popup-related-preview="">
