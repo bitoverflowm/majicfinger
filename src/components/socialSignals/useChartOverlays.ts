@@ -46,7 +46,22 @@ type LayerState = {
   total: number | null;
   partial?: boolean;
   nextCursor?: string | null;
+  requestedStartMs?: number | null;
+  appliedStartMs?: number | null;
+  pageStartMs?: number | null;
+  pageEndMs?: number | null;
 };
+
+const NARROWED_NOTE = "Partial coverage. Centaur narrowed the requested dates.";
+
+function parseStartMs(value: unknown) {
+  const parsed = Date.parse(String(value || ""));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function startNarrowed(requestedStartMs: number | null | undefined, appliedStartMs: number | null | undefined) {
+  return requestedStartMs != null && appliedStartMs != null && appliedStartMs > requestedStartMs + 60_000;
+}
 
 const EMPTY: LayerState = { key: "", status: "idle", note: null, markers: [], loaded: 0, total: null };
 
@@ -222,15 +237,24 @@ export function useChartOverlays({
             if (type === "done" || event.status) {
               finished = true;
               const markers = Array.isArray(event.markers) ? (event.markers as OverlayMarker[]) : [];
+              const appliedStartMs = layer === "centaur" ? parseStartMs(event.appliedStart) : null;
+              const narrowed = layer === "centaur" && startNarrowed(windowMs.startMs, appliedStartMs);
+              const nextCursor = typeof event.nextCursor === "string" ? event.nextCursor : null;
+              const partial = event.partial === true || narrowed || Boolean(nextCursor);
+              const serverNote = (event.note || event.error || null) as string | null;
               apply((current) => ({
                 key,
                 status: String(event.status || "ok"),
-                note: (event.note || event.error || null) as string | null,
+                note: narrowed && !String(serverNote || "").includes("Partial coverage") ? NARROWED_NOTE : serverNote,
                 markers: layer === "centaur" ? mergeMarkers(current.markers, markers) : markers.length ? markers : current.markers,
                 loaded: current.total ?? current.loaded,
                 total: current.total,
-                partial: event.partial === true,
-                nextCursor: typeof event.nextCursor === "string" ? event.nextCursor : null,
+                partial,
+                nextCursor,
+                requestedStartMs: windowMs.startMs,
+                appliedStartMs,
+                pageStartMs: windowMs.startMs,
+                pageEndMs: windowMs.endMs,
               }));
             }
           }),
@@ -273,7 +297,14 @@ export function useChartOverlays({
   const loadMoreCentaur = () => {
     const key = activeKeys.centaur;
     const cursor = layers.centaur.nextCursor;
-    if (!enabled.centaur || !market || !windowMs || !key || !cursor) return;
+    const requestedStartMs = layers.centaur.requestedStartMs ?? windowMs?.startMs ?? null;
+    const appliedStartMs = layers.centaur.appliedStartMs ?? null;
+    const earlierGap = startNarrowed(requestedStartMs, appliedStartMs);
+    if (!enabled.centaur || !market || !windowMs || !key) return;
+    if (!cursor && !earlierGap) return;
+    const startMs = cursor ? layers.centaur.pageStartMs ?? windowMs.startMs : requestedStartMs;
+    const endMs = cursor ? layers.centaur.pageEndMs ?? windowMs.endMs : appliedStartMs;
+    if (startMs == null || endMs == null || endMs <= startMs) return;
     const controller = new AbortController();
     void fetch("/api/social-signals/chart-overlays", {
       method: "POST",
@@ -288,9 +319,9 @@ export function useChartOverlays({
         eventTitle,
         contractLabel,
         assetId,
-        startMs: windowMs.startMs,
-        endMs: windowMs.endMs,
-        cursor,
+        startMs,
+        endMs,
+        cursor: cursor || undefined,
       }),
     }).then((response) =>
       readOverlayEvents(response, (event) => {
@@ -304,23 +335,55 @@ export function useChartOverlays({
         }
         if (type === "done" || event.status) {
           const markers = Array.isArray(event.markers) ? (event.markers as OverlayMarker[]) : [];
+          const nextApplied = parseStartMs(event.appliedStart);
           setLayers((prev) => {
             if (prev.centaur.key !== key) return prev;
+            const visibleStart = prev.centaur.requestedStartMs ?? windowMs.startMs;
+            const appliedStartMsNext = cursor
+              ? prev.centaur.appliedStartMs ?? null
+              : nextApplied ?? prev.centaur.appliedStartMs ?? null;
+            const stillNarrowed = startNarrowed(visibleStart, appliedStartMsNext);
+            const nextCursor = typeof event.nextCursor === "string" ? event.nextCursor : null;
+            const partial = event.partial === true || stillNarrowed || Boolean(nextCursor);
+            const serverNote = (event.note || event.error || null) as string | null;
+            const note = stillNarrowed
+              ? NARROWED_NOTE
+              : partial
+                ? String(serverNote || "Partial coverage. Centaur paging stopped before the requested window was exhausted.")
+                : serverNote;
             return {
               ...prev,
               centaur: {
                 ...prev.centaur,
                 status: String(event.status || "ok"),
-                note: (event.note || event.error || prev.centaur.note) as string | null,
+                note,
                 markers: mergeMarkers(prev.centaur.markers, markers),
-                partial: event.partial === true,
-                nextCursor: typeof event.nextCursor === "string" ? event.nextCursor : null,
+                partial,
+                nextCursor,
+                requestedStartMs: visibleStart,
+                appliedStartMs: appliedStartMsNext,
+                pageStartMs: startMs,
+                pageEndMs: endMs,
               },
             };
           });
         }
       }),
-    );
+    ).catch(() => {
+      setLayers((prev) => {
+        if (prev.centaur.key !== key) return prev;
+        const stillNarrowed = startNarrowed(prev.centaur.requestedStartMs, prev.centaur.appliedStartMs);
+        if (!stillNarrowed && !prev.centaur.nextCursor) return prev;
+        return {
+          ...prev,
+          centaur: {
+            ...prev.centaur,
+            partial: true,
+            note: stillNarrowed ? NARROWED_NOTE : prev.centaur.note,
+          },
+        };
+      });
+    });
   };
 
   const markers = useMemo(() => {
@@ -340,7 +403,14 @@ export function useChartOverlays({
     return out;
   }, [enabled.news, enabled.centaur, whalesOn, layers, activeKeys, seed]);
 
-  const notes = [enabled.news ? layers.news.note : null, enabled.centaur ? layers.centaur.note : null, whalesOn ? layers.whales.note : null].filter(
+  const centaurGap = startNarrowed(layers.centaur.requestedStartMs, layers.centaur.appliedStartMs);
+  const centaurNote =
+    enabled.centaur && centaurGap && !String(layers.centaur.note || "").includes("Partial coverage")
+      ? NARROWED_NOTE
+      : enabled.centaur
+        ? layers.centaur.note
+        : null;
+  const notes = [enabled.news ? layers.news.note : null, centaurNote, whalesOn ? layers.whales.note : null].filter(
     Boolean,
   ) as string[];
 
@@ -351,7 +421,12 @@ export function useChartOverlays({
     })
     .map((layer) => ({ layer, loaded: layers[layer].loaded, total: layers[layer].total }));
 
-  const centaurMore = Boolean(enabled.centaur && layers.centaur.key === activeKeys.centaur && layers.centaur.partial && layers.centaur.nextCursor);
+  const centaurMore = Boolean(
+    enabled.centaur &&
+      layers.centaur.key === activeKeys.centaur &&
+      (layers.centaur.partial || centaurGap) &&
+      (layers.centaur.nextCursor || centaurGap),
+  );
 
   return { markers, notes, layers, activeKeys, loading, centaurMore, loadMoreCentaur };
 }
