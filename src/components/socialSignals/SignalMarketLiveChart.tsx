@@ -174,8 +174,34 @@ function outcomePrice(price: number | null, outcome: "yes" | "no") {
   return outcome === "no" ? Math.max(0, Math.min(1, 1 - price)) : price;
 }
 
+const COMPARE_SERIES_COLORS = ["#3aa0ff", "#e0a100", "#2fbf71", "#8b7cf6", "#ff7a45"];
+
+function marketSeriesId(market: SocialRelatedMarket) {
+  return market.venue === "kalshi"
+    ? `kalshi:${String(market.ticker || "").trim()}`
+    : `polymarket:${String(market.conditionId || market.tokenId || "").trim()}`;
+}
+
+function marketSeriesLabel(market: SocialRelatedMarket) {
+  const label = String(market.contractLabel || market.question || market.ticker || "Market").trim();
+  return label.length > 28 ? `${label.slice(0, 27)}…` : label;
+}
+
+async function loadMarketHistory(market: SocialRelatedMarket, outcome: "yes" | "no", signal: AbortSignal): Promise<LivePoint[]> {
+  const yesTokenId = market.venue === "polymarket" ? String(market.tokenId || "").trim() : "";
+  const noTokenId = market.venue === "polymarket" ? String(market.noTokenId || "").trim() : "";
+  const tokenId = outcome === "no" && noTokenId ? noTokenId : yesTokenId;
+  const invertSeries = outcome === "no" && !(market.venue === "polymarket" && noTokenId);
+  let points: LivePoint[] = [];
+  if (market.venue === "polymarket" && tokenId) points = await loadPolymarketHistory(tokenId, signal);
+  else if (market.venue === "kalshi" && market.ticker) points = await loadKalshiHistory(String(market.ticker).trim(), signal);
+  if (!invertSeries) return points;
+  return points.map((point) => ({ ...point, value: Math.max(0, Math.min(1, 1 - point.value)) }));
+}
+
 export function SignalMarketLiveChart({
   market,
+  compareMarkets = [],
   outcome = "yes",
   liveEnabled = true,
   onLivePrice,
@@ -185,6 +211,7 @@ export function SignalMarketLiveChart({
   onResearchHolder,
 }: {
   market: SocialRelatedMarket;
+  compareMarkets?: SocialRelatedMarket[];
   outcome?: "yes" | "no";
   liveEnabled?: boolean;
   onLivePrice?: (price: number | null) => void;
@@ -312,7 +339,52 @@ export function SignalMarketLiveChart({
   const dark = useHtmlDarkClass();
   const chartData = useMemo(() => points, [points]);
   const value = livePrice ?? chartData[chartData.length - 1]?.value ?? 0;
-  const viewWindow = windowForData(chartData);
+  const compareKey = compareMarkets.map((row) => marketSeriesId(row)).join("|");
+  const [compareSeries, setCompareSeries] = useState<Record<string, LivePoint[]>>({});
+
+  useEffect(() => {
+    const abort = new AbortController();
+    setCompareSeries({});
+    if (!compareMarkets.length) return () => abort.abort();
+    void Promise.all(
+      compareMarkets.map(async (row) => {
+        try {
+          const history = await loadMarketHistory(row, outcome, abort.signal);
+          return [marketSeriesId(row), history] as const;
+        } catch {
+          return [marketSeriesId(row), []] as const;
+        }
+      }),
+    ).then((rows) => {
+      if (abort.signal.aborted) return;
+      setCompareSeries(Object.fromEntries(rows));
+    });
+    return () => abort.abort();
+  }, [compareKey, compareMarkets, outcome]);
+
+  const viewWindow = windowForData([...chartData, ...Object.values(compareSeries).flat()]);
+  const chartSeries = useMemo(() => {
+    if (!compareMarkets.length || !chartData.length) return undefined;
+    return [
+      {
+        id: marketSeriesId(market),
+        data: chartData,
+        value,
+        color: POPUP_CHART_LINE,
+        label: marketSeriesLabel(market),
+      },
+      ...compareMarkets.map((row, index) => {
+        const data = compareSeries[marketSeriesId(row)] || [];
+        return {
+          id: marketSeriesId(row),
+          data,
+          value: data[data.length - 1]?.value ?? 0,
+          color: COMPARE_SERIES_COLORS[index % COMPARE_SERIES_COLORS.length],
+          label: marketSeriesLabel(row),
+        };
+      }),
+    ];
+  }, [chartData, compareMarkets, compareSeries, market, value]);
   const color = POPUP_CHART_LINE;
   const surface = dark ? POPUP_CARD_SURFACE.dark : POPUP_CARD_SURFACE.light;
   const onVisibleWindowRef = useRef(onVisibleWindow);
@@ -342,6 +414,12 @@ export function SignalMarketLiveChart({
       data-popup-chart=""
       data-chart-venue={market.venue}
       data-chart-live={chartData.length ? "true" : "false"}
+      data-chart-series-count={String(1 + compareMarkets.length)}
+      data-chart-compare-ready={
+        compareMarkets.length === 0 || compareMarkets.every((row) => (compareSeries[marketSeriesId(row)] || []).length > 1)
+          ? "true"
+          : "false"
+      }
       data-chart-live-refresh={liveEnabled ? "true" : "false"}
       data-chart-outcome={outcome}
       data-chart-loading={loading && !chartData.length ? "true" : "false"}
@@ -358,6 +436,7 @@ export function SignalMarketLiveChart({
         <Liveline
           data={chartData}
           value={value}
+          series={chartSeries}
           theme={dark ? "dark" : "light"}
           color={color}
           momentum

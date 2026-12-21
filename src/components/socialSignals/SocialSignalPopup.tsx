@@ -162,21 +162,23 @@ function marketMenuLabel(market: SocialRelatedMarket) {
 
 function StrikeMarketMenu({
   markets,
-  currentIndex,
+  selectedIndexes,
   onSelect,
   left,
   top,
 }: {
   markets: SocialRelatedMarket[];
-  currentIndex: number;
+  selectedIndexes: number[];
   onSelect: (index: number) => void;
   left?: number;
   top?: number;
 }) {
   const placed = left != null && top != null;
+  const selected = new Set(selectedIndexes);
   return (
     <ul
       role="listbox"
+      aria-multiselectable="true"
       className={cn(
         "absolute z-20 max-h-52 min-w-[7.5rem] w-max overflow-y-auto rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] py-1 shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916]",
         placed ? "mt-1" : "left-0 top-full mt-1",
@@ -185,21 +187,33 @@ function StrikeMarketMenu({
       data-popup-market-picker-list=""
     >
       {markets.map((row, index) => {
-        const active = index === currentIndex;
+        const active = selected.has(index);
         const optionStrike = marketMenuLabel(row);
         return (
           <li key={marketIdentity(row) || String(index)} role="option" aria-selected={active}>
             <button
               type="button"
               className={cn(
-                "flex w-full items-center px-3 py-1.5 text-left text-[12px]",
+                "flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px]",
                 active
                   ? "bg-[#e4d3bf] font-medium text-[#1c1916] dark:bg-[#3a322b] dark:text-[#f4efe8]"
                   : "text-[#3f3832] hover:bg-[#efe8df] dark:text-[#d8d0c6] dark:hover:bg-[#221e1a]",
               )}
               onClick={() => onSelect(index)}
               data-popup-market-option={String(index)}
+              data-popup-market-selected={active ? "true" : "false"}
             >
+              <span
+                className={cn(
+                  "flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border text-[9px] leading-none",
+                  active
+                    ? "border-[#1c1916] bg-[#1c1916] text-[#f7f4ef] dark:border-[#f4efe8] dark:bg-[#f4efe8] dark:text-[#161310]"
+                    : "border-[#cfc4b6] dark:border-[#5a524a]",
+                )}
+                aria-hidden
+              >
+                {active ? "✓" : ""}
+              </span>
               {optionStrike.amount && (optionStrike.direction || /\d/.test(optionStrike.amount)) ? (
                 <PopupStrikeMark strike={optionStrike} />
               ) : (
@@ -877,6 +891,7 @@ export function SocialSignalPopup({
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [venue, setVenue] = useState<Venue>("polymarket");
   const [indexByVenue, setIndexByVenue] = useState<Record<Venue, number>>({ polymarket: 0, kalshi: 0 });
+  const [selectedByVenue, setSelectedByVenue] = useState<Record<Venue, number[]>>({ polymarket: [0], kalshi: [0] });
   const [eventIdByVenue, setEventIdByVenue] = useState<Record<Venue, string>>({ polymarket: "", kalshi: "" });
   const [overrideMarket, setOverrideMarket] = useState<SocialRelatedMarket | null>(null);
   const [liveYes, setLiveYes] = useState<number | null>(null);
@@ -950,7 +965,23 @@ export function SocialSignalPopup({
   const hasPoly = groupedEvents.polymarket.some((group) => group.markets.length > 0);
   const hasKalshi = groupedEvents.kalshi.some((group) => group.markets.length > 0);
   const currentIndex = Math.min(indexByVenue[venue] || 0, Math.max(0, venueMarkets.length - 1));
+  const selectedIndexes = useMemo(() => {
+    const raw = selectedByVenue[venue] || [];
+    const unique = [...new Set(raw.filter((index) => index >= 0 && index < venueMarkets.length))];
+    if (venueMarkets.length && !unique.includes(currentIndex)) unique.unshift(currentIndex);
+    return unique.length ? unique : venueMarkets.length ? [currentIndex] : [];
+  }, [selectedByVenue, venue, venueMarkets.length, currentIndex]);
   const listedMarket = awaitingContractPick ? null : venueMarkets[currentIndex] || null;
+  const compareMarkets = useMemo(
+    () =>
+      awaitingContractPick
+        ? []
+        : selectedIndexes
+            .filter((index) => index !== currentIndex)
+            .map((index) => venueMarkets[index])
+            .filter((row): row is SocialRelatedMarket => Boolean(row)),
+    [awaitingContractPick, selectedIndexes, currentIndex, venueMarkets],
+  );
   const baseMarket = overrideMarket || listedMarket;
   const marketStatus = baseMarket ? statusById[marketIdentity(baseMarket)] : null;
   const market = useMemo(
@@ -1214,6 +1245,7 @@ export function SocialSignalPopup({
           kalshi: next.kalshi[0]?.eventId || "",
         });
         setIndexByVenue({ polymarket: 0, kalshi: 0 });
+        setSelectedByVenue({ polymarket: [0], kalshi: [0] });
         setSeriesWindow(null);
         setSeriesPayload(null);
         setSeriesBrowseOpen(false);
@@ -1474,6 +1506,28 @@ export function SocialSignalPopup({
     setEventMenuOpen(false);
     setMarketMenuOpen(false);
     setIndexByVenue((prev) => ({ ...prev, [venue]: index }));
+    setSelectedByVenue((prev) => ({ ...prev, [venue]: [index] }));
+  };
+
+  const toggleMarket = (index: number) => {
+    if (index < 0 || index >= venueMarkets.length) return;
+    const selected = selectedIndexes.includes(index);
+    if (selected && selectedIndexes.length === 1) return;
+    setOverrideMarket(null);
+    setAwaitingContractPick(false);
+    setEventMenuOpen(false);
+    if (!selected) {
+      bumpSelection();
+      setIndexByVenue((prev) => ({ ...prev, [venue]: index }));
+      setSelectedByVenue((prev) => ({ ...prev, [venue]: [...selectedIndexes, index] }));
+      return;
+    }
+    const next = selectedIndexes.filter((row) => row !== index);
+    setSelectedByVenue((prev) => ({ ...prev, [venue]: next }));
+    if (index === currentIndex) {
+      bumpSelection();
+      setIndexByVenue((prev) => ({ ...prev, [venue]: next[next.length - 1] ?? 0 }));
+    }
   };
 
   const selectVenue = (next: Venue) => {
@@ -1501,6 +1555,7 @@ export function SocialSignalPopup({
     setMarketMenuOpen(false);
     setEventIdByVenue((prev) => ({ ...prev, [venue]: eventId }));
     setIndexByVenue((prev) => ({ ...prev, [venue]: 0 }));
+    setSelectedByVenue((prev) => ({ ...prev, [venue]: [0] }));
   };
 
   const loadSeriesBrowse = () => {
@@ -1545,6 +1600,7 @@ export function SocialSignalPopup({
     setMarketMenuOpen(false);
     setSeriesBrowseOpen(false);
     setIndexByVenue((prev) => ({ ...prev, [venue]: 0 }));
+    setSelectedByVenue((prev) => ({ ...prev, [venue]: [0] }));
     if (window.markets.length > 1) {
       const equivalent = market ? equivalentSeriesContract(market, window.markets) : null;
       if (!equivalent) {
@@ -1553,7 +1609,9 @@ export function SocialSignalPopup({
         return;
       }
       const index = window.markets.findIndex((row) => marketIdentity(row) === marketIdentity(equivalent as SocialRelatedMarket));
-      setIndexByVenue((prev) => ({ ...prev, [venue]: Math.max(0, index) }));
+      const nextIndex = Math.max(0, index);
+      setIndexByVenue((prev) => ({ ...prev, [venue]: nextIndex }));
+      setSelectedByVenue((prev) => ({ ...prev, [venue]: [nextIndex] }));
     }
   };
 
@@ -1568,14 +1626,17 @@ export function SocialSignalPopup({
       setAwaitingContractPick(true);
       setMarketMenuOpen(true);
       setIndexByVenue((prev) => ({ ...prev, [venue]: 0 }));
+      setSelectedByVenue((prev) => ({ ...prev, [venue]: [0] }));
       return;
     }
     const index = nextWindow.markets.findIndex(
       (row) => marketIdentity(row) === marketIdentity(equivalent as SocialRelatedMarket),
     );
+    const nextIndex = Math.max(0, index);
     setAwaitingContractPick(false);
     setMarketMenuOpen(false);
-    setIndexByVenue((prev) => ({ ...prev, [venue]: Math.max(0, index) }));
+    setIndexByVenue((prev) => ({ ...prev, [venue]: nextIndex }));
+    setSelectedByVenue((prev) => ({ ...prev, [venue]: [nextIndex] }));
   };
 
   const loadSimilarIntoPopup = (next: SocialRelatedMarket) => {
@@ -1590,6 +1651,7 @@ export function SocialSignalPopup({
       if (found >= 0) {
         setEventIdByVenue((prev) => ({ ...prev, [next.venue]: group.eventId }));
         setIndexByVenue((prev) => ({ ...prev, [next.venue]: found }));
+        setSelectedByVenue((prev) => ({ ...prev, [next.venue]: [found] }));
         setOverrideMarket(null);
         break;
       }
@@ -1843,6 +1905,11 @@ export function SocialSignalPopup({
                                   }}
                                 >
                                   <PopupStrikeMark strike={titleStrike} />
+                                  {selectedIndexes.length > 1 ? (
+                                    <span className="ml-1 text-[11px] font-medium" data-popup-selected-extra="">
+                                      +{selectedIndexes.length - 1}
+                                    </span>
+                                  ) : null}
                                 </button>
                               </span>
                             ) : (
@@ -1941,8 +2008,8 @@ export function SocialSignalPopup({
                   {titleFilled && marketMenuOpen && strikeMenuOffset ? (
                     <StrikeMarketMenu
                       markets={venueMarkets}
-                      currentIndex={currentIndex}
-                      onSelect={selectMarket}
+                      selectedIndexes={selectedIndexes}
+                      onSelect={toggleMarket}
                       left={strikeMenuOffset.left}
                       top={strikeMenuOffset.top}
                     />
@@ -1965,12 +2032,17 @@ export function SocialSignalPopup({
                         }}
                       >
                         <PopupStrikeMark strike={titleStrike} beside />
+                        {selectedIndexes.length > 1 ? (
+                          <span className="ml-1 text-[11px] font-medium" data-popup-selected-extra="">
+                            +{selectedIndexes.length - 1}
+                          </span>
+                        ) : null}
                       </button>
                       {marketMenuOpen && strikeMenuOffset ? (
                         <StrikeMarketMenu
                           markets={venueMarkets}
-                          currentIndex={currentIndex}
-                          onSelect={selectMarket}
+                          selectedIndexes={selectedIndexes}
+                          onSelect={toggleMarket}
                           left={strikeMenuOffset.left}
                           top={strikeMenuOffset.top}
                         />
@@ -2108,10 +2180,31 @@ export function SocialSignalPopup({
                     {formatClose(market.closeAt)}
                   </span>
                 </span>
-                <span className="shrink-0 tabular-nums" data-popup-slide-count="">
-                  {currentIndex + 1} / {venueMarkets.length}
-                </span>
               </p>
+              {selectedIndexes.length > 1 ? (
+                <div className="mb-2 flex flex-wrap items-center gap-2" data-popup-series-legend="">
+                  {selectedIndexes.map((index) => {
+                    const row = venueMarkets[index];
+                    if (!row) return null;
+                    const label = marketMenuLabel(row).amount || row.question || `Market ${index + 1}`;
+                    const compareIndex = selectedIndexes.filter((item) => item !== currentIndex).indexOf(index);
+                    const color =
+                      index === currentIndex
+                        ? "#f6339a"
+                        : ["#3aa0ff", "#e0a100", "#2fbf71", "#8b7cf6", "#ff7a45"][Math.max(0, compareIndex) % 5];
+                    return (
+                      <span
+                        key={marketIdentity(row) || String(index)}
+                        className="inline-flex items-center gap-1 text-[11px] text-[#5c554c] dark:text-[#c8c0b6]"
+                        data-popup-series-legend-item={marketIdentity(row)}
+                      >
+                        <span className="size-2 rounded-full" style={{ backgroundColor: color }} aria-hidden />
+                        <span className="max-w-[12rem] truncate">{label}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              ) : null}
               {overlays.loading.length ? (
                 <div className="mb-2 space-y-1.5" data-overlay-progress="">
                   {overlays.loading.map((row) => {
@@ -2170,6 +2263,7 @@ export function SocialSignalPopup({
                   <SignalMarketLiveChart
                     key={`${marketIdentity(market)}:${chartOutcome}`}
                     market={market}
+                    compareMarkets={compareMarkets}
                     outcome={chartOutcome}
                     liveEnabled={!marketEnded && lifecycle?.phase !== "upcoming"}
                     onLivePrice={onChartPrice}
