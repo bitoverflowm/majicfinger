@@ -176,7 +176,20 @@ export function normalizeKalshiRelatedMarket(market, event) {
     outcomes: ["Yes", "No"],
     icon,
     imageUrl: icon,
+    closed: /^(closed|resolved|finalized|settled)$/i.test(String(market?.status || "")),
+    closeAt: market?.close_time || market?.closeTime || event?.close_time || null,
+    volume: finiteOrNull(market?.volume_fp ?? market?.volume),
+    volume24h: finiteOrNull(market?.volume_24h_fp ?? market?.volume_24h ?? market?.volume24h),
+    openInterest: finiteOrNull(market?.open_interest_fp ?? market?.open_interest ?? market?.openInterest),
+    bestBid: yesBid,
+    bestAsk: yesAsk,
   };
+}
+
+function finiteOrNull(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
 function chunkTickers(tickers, size) {

@@ -169,9 +169,17 @@ export function similarMarketToRelated(row: Record<string, unknown> | null | und
       seriesTicker: String(row.seriesTicker || "").trim() || null,
       yesPrice: Number.isFinite(yesPrice) ? yesPrice : null,
       noPrice: Number.isFinite(noPrice) ? noPrice : null,
-      volume: Number(row.volume) || null,
+      volume: finiteMarketNumber(row.volume),
+      volume24h: finiteMarketNumber(row.volume24h),
+      liquidity: finiteMarketNumber(row.liquidity),
+      openInterest: finiteMarketNumber(row.openInterest),
+      bestBid: finiteMarketNumber(row.bestBid ?? row.yesBid),
+      bestAsk: finiteMarketNumber(row.bestAsk ?? row.yesAsk),
+      change24h: finiteMarketNumber(row.change24h),
       imageUrl: String(row.imageUrl || row.icon || "").trim() || null,
       tags: marketTagLabels(row.tags),
+      outcomes: outcomeLabels(row),
+      closed: row.closed === true,
     };
   }
   const conditionId = String(row.conditionId || "").trim();
@@ -193,12 +201,36 @@ export function similarMarketToRelated(row: Record<string, unknown> | null | und
     slug: slug || null,
     yesPrice: Number.isFinite(yesPrice) ? yesPrice : null,
     noPrice: Number.isFinite(noPrice) ? noPrice : null,
-    volume: Number(row.volume) || null,
+    volume: finiteMarketNumber(row.volume),
+    volume24h: finiteMarketNumber(row.volume24h),
+    liquidity: finiteMarketNumber(row.liquidity),
+    openInterest: finiteMarketNumber(row.openInterest),
+    bestBid: finiteMarketNumber(row.bestBid),
+    bestAsk: finiteMarketNumber(row.bestAsk),
+    change24h: finiteMarketNumber(row.change24h),
     imageUrl: String(row.imageUrl || row.icon || "").trim() || null,
     tokenId: String(row.tokenId || tokenIds[0] || "").trim() || null,
     noTokenId: String(row.noTokenId || tokenIds[1] || "").trim() || null,
     tags: marketTagLabels(row.tags),
+    outcomes: outcomeLabels(row),
+    closed: row.closed === true,
   };
+}
+
+function finiteMarketNumber(value: unknown) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function outcomeLabels(row: Record<string, unknown>) {
+  const raw = Array.isArray(row.outcomes) ? row.outcomes : [];
+  const labels = raw.map((value) => String(value || "").trim()).filter(Boolean);
+  if (labels.length) return labels;
+  const yes = String(row.yesSubtitle || "").trim();
+  const no = String(row.noSubtitle || "").trim();
+  if (yes || no) return [yes || "Yes", no || "No"];
+  return ["Yes", "No"];
 }
 
 export function marketTickerLabel(market: SocialRelatedMarket | null | undefined) {

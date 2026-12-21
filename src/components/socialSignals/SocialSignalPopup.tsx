@@ -18,8 +18,9 @@ import {
 import { resolveThesisAsset } from "@/lib/socialSignals/thesisAsset";
 import { cn } from "@/lib/utils";
 import { AssetThesisDrawer } from "@/components/socialSignals/AssetThesisDrawer";
-import { RelatedMarketCard, type SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
-import { POPUP_CHART_LINE_OKLCH, SignalMarketLiveChart } from "@/components/socialSignals/SignalMarketLiveChart";
+import { type SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
+import { SimilarMarketCard } from "@/components/socialSignals/SimilarMarketCard";
+import { SignalMarketLiveChart } from "@/components/socialSignals/SignalMarketLiveChart";
 import { useChartOverlays, type OverlayToggles } from "@/components/socialSignals/useChartOverlays";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { FeedItem, SignalEnrichment } from "@/components/socialSignals/SocialSignalCard";
@@ -901,7 +902,7 @@ export function SocialSignalPopup({
                     }}
                     data-similar-market-card=""
                   >
-                    <RelatedMarketCard market={row} compact lineColor={POPUP_CHART_LINE_OKLCH} />
+                    <SimilarMarketCard market={row} />
                   </div>
                 ))}
               </div>

@@ -28,10 +28,18 @@ export type SocialRelatedMarket = {
   yesPrice?: number | null;
   noPrice?: number | null;
   volume?: number | null;
+  volume24h?: number | null;
+  liquidity?: number | null;
+  openInterest?: number | null;
+  bestBid?: number | null;
+  bestAsk?: number | null;
+  change24h?: number | null;
   imageUrl?: string | null;
   tokenId?: string | null;
   noTokenId?: string | null;
   tags?: unknown;
+  outcomes?: string[] | null;
+  closed?: boolean;
   eventTicker?: string | null;
 };
 
