@@ -166,7 +166,7 @@ function TelegramIcon({ className }: { className?: string }) {
     <svg viewBox="0 0 24 24" className={className} aria-hidden>
       <circle cx="12" cy="12" r="12" fill="currentColor" />
       <path
-        fill="#1a1714"
+        className="fill-[#f7f4ef] dark:fill-[#1c1916]"
         d="M5.4 11.7 16.9 7.3c.5-.2 1 .1.8.9l-2 9.2c-.1.6-.5.8-1 .5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2 0-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.2-.9Z"
       />
     </svg>
@@ -649,7 +649,7 @@ export function SocialSignalCard({
               title={designation}
               aria-label={designation}
             >
-              {kind === "telegram" ? <TelegramIcon className="size-3.5" /> : null}
+              {kind === "telegram" ? <TelegramIcon className="size-3" /> : null}
               {kind === "x" ? <XLogo className="size-3" /> : null}
               {kind === "x" || kind === "telegram" ? <span className="sr-only">{designation}</span> : designation}
             </span>
