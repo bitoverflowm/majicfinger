@@ -10,17 +10,17 @@ import { thesisResponseIsCurrent } from "@/lib/socialSignals/thesisAsset";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const SKELETON_TONE = "bg-[#D6DEE7] dark:bg-[#2B3746]";
+const SKELETON_TONE = "bg-[#e4ddd4] dark:bg-[#2a2622]";
 const CLIENT_CACHE_TTL_MS = 25_000;
 const TABS = ["positioning", "theses", "traders"] as const;
 type ResearchTab = (typeof TABS)[number];
 
-const SHELL = "bg-[#EDF1F5] text-[#17212E] dark:bg-[#171E27] dark:text-[#E6EDF5]";
-const INSET = "bg-[#F8FAFC] dark:bg-[#202A36]";
-const DIVIDER = "border-[#D6DEE7] dark:border-[#2B3746]";
-const SECONDARY = "text-[#526174] dark:text-[#A7B4C4]";
+const SHELL = "bg-white text-[#1c1916] dark:bg-[#0B0A09] dark:text-[#f4efe8]";
+const INSET = "bg-[#f7f4ef] dark:bg-[#161310]";
+const DIVIDER = "border-[#e4ddd4] dark:border-[#2c2824]";
+const SECONDARY = "text-[#5c554c] dark:text-[#c8c0b6]";
 const FOCUS =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17212E] dark:focus-visible:outline-[#E6EDF5]";
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1c1916] dark:focus-visible:outline-[#f4efe8]";
 
 type ThesisAsset = {
   id: number;
@@ -166,7 +166,7 @@ function Paragraphs({ parts }: { parts?: string[] }) {
   return (
     <div className="space-y-3">
       {parts.map((part, index) => (
-        <p key={`${index}-${part.slice(0, 24)}`} className="text-[14px] leading-[21px] text-[#17212E] dark:text-[#E6EDF5]">
+        <p key={`${index}-${part.slice(0, 24)}`} className="text-[14px] leading-[21px] text-[#1c1916] dark:text-[#f4efe8]">
           {part}
         </p>
       ))}
@@ -187,8 +187,8 @@ function NetScale({ value }: { value: number }) {
   const clamped = Math.max(-100, Math.min(100, value));
   const left = ((clamped + 100) / 200) * 100;
   return (
-    <div className="relative mt-2 h-2 rounded-full bg-[#D6DEE7] dark:bg-[#2B3746]" aria-hidden>
-      <div className="absolute left-1/2 top-0 h-full w-px bg-[#526174] dark:bg-[#A7B4C4]" />
+    <div className="relative mt-2 h-2 rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" aria-hidden>
+      <div className="absolute left-1/2 top-0 h-full w-px bg-[#5c554c] dark:bg-[#c8c0b6]" />
       <div
         className={cn(
           "absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
@@ -276,7 +276,7 @@ function StatusBlock({
 }) {
   return (
     <div data-research-status={tone}>
-      <p className="text-[14px] leading-[21px] text-[#17212E] dark:text-[#E6EDF5]">{message}</p>
+      <p className="text-[14px] leading-[21px] text-[#1c1916] dark:text-[#f4efe8]">{message}</p>
       {retry ? (
         <button
           type="button"
@@ -600,7 +600,7 @@ export function AssetThesisDrawer({
                 className={cn(
                   "inline-flex h-7 items-center rounded-full border px-2.5 text-[12px] font-medium",
                   FOCUS,
-                  active ? cn(INSET, "border-[#17212E] text-[#17212E] dark:border-[#E6EDF5] dark:text-[#E6EDF5]") : cn(DIVIDER, SECONDARY),
+                  active ? cn(INSET, "border-[#1c1916] text-[#1c1916] dark:border-[#f4efe8] dark:text-[#f4efe8]") : cn(DIVIDER, SECONDARY),
                 )}
                 onClick={() => onSelectAsset(row.id)}
                 data-thesis-asset-option={row.id}
@@ -612,7 +612,7 @@ export function AssetThesisDrawer({
         </div>
       ) : null}
 
-      <div className={cn("mt-4 grid h-9 grid-cols-3 rounded-full border p-0.5", DIVIDER, "bg-[#EDF1F5] dark:bg-[#171E27]")} role="tablist" aria-label="Asset research" data-research-tabs="">
+      <div className={cn("mt-4 grid h-9 grid-cols-3 rounded-full border p-0.5", DIVIDER, "bg-white dark:bg-[#0B0A09]")} role="tablist" aria-label="Asset research" data-research-tabs="">
         {TABS.map((id, index) => {
           const selected = tab === id;
           const label = id === "positioning" ? "Positioning" : id === "theses" ? "Theses" : "Traders";
@@ -631,7 +631,7 @@ export function AssetThesisDrawer({
               className={cn(
                 "h-8 rounded-full text-[13px] font-medium",
                 FOCUS,
-                selected ? cn(INSET, "text-[#17212E] dark:text-[#E6EDF5]") : SECONDARY,
+                selected ? cn(INSET, "text-[#1c1916] dark:text-[#f4efe8]") : SECONDARY,
               )}
               onClick={() => setTab(id)}
               onKeyDown={(event) => {
@@ -697,7 +697,7 @@ export function AssetThesisDrawer({
                     Short {formatPct(positioning.data.shortPercentage)}
                   </p>
                 </div>
-                <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-[#D6DEE7] dark:bg-[#2B3746]" aria-hidden>
+                <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" aria-hidden>
                   <div
                     className="bg-emerald-600 dark:bg-emerald-400"
                     style={{ width: `${Math.max(0, Math.min(100, positioning.data.longPercentage || 0))}%` }}
