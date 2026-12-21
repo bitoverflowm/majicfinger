@@ -229,14 +229,19 @@ function StrikeMarketMenu({
 
 function PopupCardSkeleton({ text }: { text: string }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-popup-skeleton="" aria-busy="true" aria-live="polite">
-      <div className="relative flex h-8 items-center justify-between gap-3">
+    <div className="flex min-h-0 w-full flex-1 flex-col lg:flex-row" data-popup-skeleton="" aria-busy="true" aria-live="polite">
+      <div className="hidden min-h-0 w-[clamp(260px,19%,340px)] shrink-0 flex-col border-r border-[#e4ddd4] bg-white p-4 lg:flex dark:border-[#2c2824] dark:bg-[#0B0A09]" data-popup-rail-skeleton="">
         <Skeleton className={cn("h-8 w-[4.25rem] rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("mt-3 h-28 w-full rounded-lg", SKELETON_TONE)} />
+      </div>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:p-5">
+      <div className="relative flex h-8 items-center justify-between gap-3">
+        <Skeleton className={cn("h-8 w-[4.25rem] rounded-full lg:hidden", SKELETON_TONE)} />
         <Skeleton className={cn("absolute left-1/2 top-1/2 h-[1.875rem] w-[9.25rem] -translate-x-1/2 -translate-y-1/2 rounded-full", SKELETON_TONE)} />
-        <Skeleton className={cn("h-8 w-[7.25rem] rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("ml-auto h-8 w-[7.25rem] rounded-full", SKELETON_TONE)} />
       </div>
 
-      <div className="mt-3 flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[clamp(260px,19%,340px)_minmax(0,1fr)]" data-popup-body="">
+      <div className="mt-3 flex min-h-0 flex-1 flex-col" data-popup-body="">
       <div className="mb-3 lg:hidden">
         <div className="relative">
           <p className="invisible text-[13px] leading-5" aria-hidden>
@@ -248,10 +253,7 @@ function PopupCardSkeleton({ text }: { text: string }) {
           </div>
         </div>
       </div>
-      <div className="hidden min-h-0 border-r border-[#D6DEE7] p-4 lg:block dark:border-[#2B3746]" data-popup-rail-skeleton="">
-        <Skeleton className={cn("h-28 w-full rounded-lg", SKELETON_TONE)} />
-      </div>
-      <div className="flex min-w-0 flex-col px-4 sm:px-12 lg:min-h-0 lg:flex-1" data-popup-central="">
+      <div className="flex min-w-0 flex-col px-4 sm:px-12 lg:min-h-0 lg:flex-1 lg:px-0" data-popup-central="">
       <div className="mt-1 flex min-h-0 flex-1 flex-col">
         <div className="relative mb-2">
           <p className="invisible truncate text-[14px] font-medium" aria-hidden>
@@ -323,6 +325,7 @@ function PopupCardSkeleton({ text }: { text: string }) {
           <Skeleton className={cn("h-7 w-[4.75rem] rounded-full", SKELETON_TONE)} />
           <Skeleton className={cn("size-7 rounded-full", SKELETON_TONE)} />
         </div>
+      </div>
       </div>
     </div>
   );
@@ -666,7 +669,7 @@ function RelatedSignalRow({
       role="button"
       tabIndex={0}
       className="flex w-full min-w-0 flex-col gap-1 rounded-none border-0 border-b border-[#D6DEE7] bg-transparent py-2.5 text-left shadow-none last:border-b-0 dark:border-[#2B3746]"
-      style={{ backgroundColor: dark ? "#171E27" : "#EDF1F5", borderRadius: 0, boxShadow: "none" }}
+      style={{ backgroundColor: dark ? "#0B0A09" : "#FFFFFF", borderRadius: 0, boxShadow: "none" }}
       onClick={onToggle}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -1722,7 +1725,7 @@ export function SocialSignalPopup({
         >
         <div
           className={cn(
-            "relative flex h-full max-h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto rounded-[22px] border border-[#e4ddd4] bg-[#f7f4ef] p-4 text-[#1c1916] shadow-2xl dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8] sm:p-5 lg:overflow-hidden",
+            "relative flex h-full max-h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto rounded-[22px] border border-[#e4ddd4] bg-[#f7f4ef] p-4 text-[#1c1916] shadow-2xl dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8] sm:p-5 lg:flex-row lg:overflow-hidden lg:p-0",
             thesisOpen && thesisBeside ? "min-w-0 flex-1" : "w-full",
           )}
           data-popup-card=""
@@ -1731,11 +1734,37 @@ export function SocialSignalPopup({
             <PopupCardSkeleton text={text} />
           ) : (
           <>
+          <aside
+            className="hidden min-h-0 w-[clamp(260px,19%,340px)] shrink-0 flex-col border-r border-[#e4ddd4] bg-white p-4 text-[#17212E] lg:flex dark:border-[#2c2824] dark:bg-[#0B0A09] dark:text-[#E6EDF5]"
+            style={{ backgroundColor: railDark ? "#0B0A09" : "#FFFFFF" }}
+            data-popup-rail=""
+          >
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-8 w-fit items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-3 text-[12px] font-medium text-[#1c1916] hover:bg-[#e7dfd4] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8] dark:hover:bg-[#2a2520]"
+              data-popup-back=""
+            >
+              Back
+            </button>
+            <div className="mt-3 min-h-0 max-h-[58%] shrink overflow-y-auto overflow-x-hidden overscroll-contain" data-popup-pin-scroll="">
+              <PinnedSignalCard
+                item={item}
+                assetId={railAsset?.id ?? null}
+                expanded={pinExpanded}
+                onToggle={() => setPinExpanded((open) => !open)}
+              />
+            </div>
+            <div className="mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-popup-rail-scroll="">
+              {relatedPanel()}
+            </div>
+          </aside>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:p-5">
           <div className="relative flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex h-8 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-3 text-[12px] font-medium text-[#1c1916] hover:bg-[#e7dfd4] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8] dark:hover:bg-[#2a2520]"
+              className="inline-flex h-8 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-3 text-[12px] font-medium text-[#1c1916] hover:bg-[#e7dfd4] lg:hidden dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8] dark:hover:bg-[#2a2520]"
               data-popup-back=""
             >
               Back
@@ -1782,7 +1811,7 @@ export function SocialSignalPopup({
             <button
               ref={thesisButtonRef}
               type="button"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#eae8e6] px-3.5 text-[13px] font-medium text-[#0f0f0f] hover:bg-[#e2e0de] dark:bg-[#2a2622] dark:text-[#f4efe8] dark:hover:bg-[#322e2a]"
+              className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-full bg-[#eae8e6] px-3.5 text-[13px] font-medium text-[#0f0f0f] hover:bg-[#e2e0de] dark:bg-[#2a2622] dark:text-[#f4efe8] dark:hover:bg-[#322e2a]"
               data-popup-view-thesis=""
               onClick={() => setThesisOpen(true)}
             >
@@ -1792,7 +1821,7 @@ export function SocialSignalPopup({
           </div>
 
           <div
-            className="mt-3 flex min-w-0 flex-col lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:grid lg:grid-cols-[clamp(260px,19%,340px)_minmax(0,1fr)]"
+            className="mt-3 flex min-w-0 flex-col lg:min-h-0 lg:flex-1 lg:overflow-hidden"
             data-popup-body=""
           >
           <div className="mb-3 max-h-[40vh] min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain lg:hidden" data-popup-pin-narrow="" data-popup-pin-scroll="">
@@ -1803,24 +1832,7 @@ export function SocialSignalPopup({
               onToggle={() => setPinExpanded((open) => !open)}
             />
           </div>
-          <aside
-            className="hidden min-h-0 min-w-0 flex-col border-r border-[#D6DEE7] bg-[#EDF1F5] p-4 text-[#17212E] lg:flex dark:border-[#2B3746] dark:bg-[#171E27] dark:text-[#E6EDF5]"
-            style={{ backgroundColor: railDark ? "#171E27" : "#EDF1F5" }}
-            data-popup-rail=""
-          >
-            <div className="min-h-0 max-h-[58%] shrink overflow-y-auto overflow-x-hidden overscroll-contain" data-popup-pin-scroll="">
-              <PinnedSignalCard
-                item={item}
-                assetId={railAsset?.id ?? null}
-                expanded={pinExpanded}
-                onToggle={() => setPinExpanded((open) => !open)}
-              />
-            </div>
-            <div className="mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-popup-rail-scroll="">
-              {relatedPanel()}
-            </div>
-          </aside>
-          <div className="flex min-w-0 flex-col px-4 sm:px-12 lg:min-h-0 lg:flex-1" data-popup-central="">
+          <div className="flex min-w-0 flex-col px-4 sm:px-12 lg:min-h-0 lg:flex-1 lg:px-0" data-popup-central="">
           {awaitingContractPick ? (
             <div className="mt-1 flex min-w-0 flex-col" data-popup-market="" data-popup-awaiting-contract="true" data-popup-event-id={selectedEvent?.eventId || ""}>
               <p className="text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
@@ -2316,7 +2328,7 @@ export function SocialSignalPopup({
           <div className="mt-3 min-w-0 lg:hidden" data-popup-more-signals="">
             <button
               type="button"
-              className="flex w-full items-center justify-between rounded-lg border border-[#D6DEE7] bg-[#EDF1F5] px-3 py-2 text-left text-[12px] font-medium text-[#17212E] dark:border-[#2B3746] dark:bg-[#171E27] dark:text-[#E6EDF5]"
+              className="flex w-full items-center justify-between rounded-lg border border-[#e4ddd4] bg-white px-3 py-2 text-left text-[12px] font-medium text-[#17212E] dark:border-[#2c2824] dark:bg-[#0B0A09] dark:text-[#E6EDF5]"
               aria-expanded={narrowSignalsOpen}
               onClick={() => setNarrowSignalsOpen((open) => !open)}
               data-popup-more-signals-toggle=""
@@ -2324,7 +2336,7 @@ export function SocialSignalPopup({
               More {assetLabel(railAsset) || "asset"} signals
             </button>
             {narrowSignalsOpen ? (
-              <div className="mt-2 min-w-0 overflow-x-hidden rounded-lg bg-[#EDF1F5] p-4 text-[#17212E] dark:bg-[#171E27] dark:text-[#E6EDF5]" style={{ backgroundColor: railDark ? "#171E27" : "#EDF1F5" }} data-popup-more-signals-panel="">
+              <div className="mt-2 min-w-0 overflow-x-hidden rounded-lg bg-white p-4 text-[#17212E] dark:bg-[#0B0A09] dark:text-[#E6EDF5]" style={{ backgroundColor: railDark ? "#0B0A09" : "#FFFFFF" }} data-popup-more-signals-panel="">
                 {relatedPanel()}
               </div>
             ) : null}
@@ -2332,7 +2344,7 @@ export function SocialSignalPopup({
           </div>
           </div>
 
-          <div className="mt-4 flex shrink-0 flex-wrap items-center gap-2 border-t border-[#e4ddd4] pt-3 dark:border-[#2c2824]">
+          <div className="mt-4 flex shrink-0 flex-wrap items-center gap-2 border-t border-[#e4ddd4] pt-3 dark:border-[#2c2824]" data-popup-trader-row="">
             <div className="flex min-w-0 items-center gap-2" data-popup-trader="">
               <div className="size-12 shrink-0 overflow-hidden rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" data-popup-trader-avatar="">
                 {avatar ? (
@@ -2410,6 +2422,7 @@ export function SocialSignalPopup({
                 <MoreHorizontal className="size-4" />
               </button>
             </div>
+          </div>
           </div>
           </>
           )}
