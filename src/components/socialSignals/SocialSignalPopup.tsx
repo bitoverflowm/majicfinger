@@ -1881,55 +1881,59 @@ export function SocialSignalPopup({
                     </button>
                   ) : titleFilled ? (
                     <div className="line-clamp-2 min-w-0 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
-                      {displayTitle.split("__").map((part, index, parts) => (
-                        <span key={`${index}-${part}`}>
-                          {canPickEvent ? (
-                            <button
-                              type="button"
-                              className="rounded-md px-0.5 text-left hover:bg-[#e4d3bf] hover:underline dark:hover:bg-[#322c27]"
-                              aria-expanded={eventMenuOpen}
-                              aria-haspopup="listbox"
-                              data-popup-event-title-toggle=""
-                              onClick={() => {
-                                setMarketMenuOpen(false);
-                                setEventMenuOpen((open) => !open);
-                              }}
-                            >
-                              {part}
-                            </button>
-                          ) : (
-                            part
-                          )}
-                          {index < parts.length - 1 ? (
-                            canPickMarket ? (
-                              <span className="relative inline-flex align-middle">
-                                <button
-                                  ref={strikePillRef}
-                                  type="button"
-                                  className="inline-flex items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] py-0.5 pl-2 pr-3 hover:bg-[#e4d3bf] dark:border-[#3a342e] dark:bg-[#221e1a] dark:hover:bg-[#322c27]"
-                                  aria-expanded={marketMenuOpen}
-                                  aria-haspopup="listbox"
-                                  data-popup-strike-toggle=""
-                                  data-popup-strike-pill=""
-                                  onClick={() => {
-                                    setEventMenuOpen(false);
-                                    setMarketMenuOpen((open) => !open);
-                                  }}
-                                >
-                                  <PopupStrikeMark strike={titleStrike} />
-                                  {selectedIndexes.length > 1 ? (
-                                    <span className="ml-1 text-[11px] font-medium" data-popup-selected-extra="">
-                                      +{selectedIndexes.length - 1}
-                                    </span>
-                                  ) : null}
-                                </button>
-                              </span>
+                      {displayTitle.split("__").map((raw, index, parts) => {
+                        const withoutLead = index > 0 ? raw.replace(/^_+/, "") : raw;
+                        const part = index < parts.length - 1 ? withoutLead.replace(/_+$/, "") : withoutLead;
+                        return (
+                          <span key={`${index}-${part}`}>
+                            {canPickEvent ? (
+                              <button
+                                type="button"
+                                className="rounded-md px-0.5 text-left hover:bg-[#e4d3bf] hover:underline dark:hover:bg-[#322c27]"
+                                aria-expanded={eventMenuOpen}
+                                aria-haspopup="listbox"
+                                data-popup-event-title-toggle=""
+                                onClick={() => {
+                                  setMarketMenuOpen(false);
+                                  setEventMenuOpen((open) => !open);
+                                }}
+                              >
+                                {part}
+                              </button>
                             ) : (
-                              <PopupStrikeMark strike={titleStrike} />
-                            )
-                          ) : null}
-                        </span>
-                      ))}
+                              part
+                            )}
+                            {index < parts.length - 1 ? (
+                              canPickMarket ? (
+                                <span className="relative inline-flex align-middle">
+                                  <button
+                                    ref={strikePillRef}
+                                    type="button"
+                                    className="inline-flex items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] py-0.5 pl-2 pr-3 hover:bg-[#e4d3bf] dark:border-[#3a342e] dark:bg-[#221e1a] dark:hover:bg-[#322c27]"
+                                    aria-expanded={marketMenuOpen}
+                                    aria-haspopup="listbox"
+                                    data-popup-strike-toggle=""
+                                    data-popup-strike-pill=""
+                                    onClick={() => {
+                                      setEventMenuOpen(false);
+                                      setMarketMenuOpen((open) => !open);
+                                    }}
+                                  >
+                                    <PopupStrikeMark strike={titleStrike} />
+                                    {selectedIndexes.length > 1 ? (
+                                      <span className="ml-1 text-[11px] font-medium" data-popup-selected-extra="">
+                                        +{selectedIndexes.length - 1}
+                                      </span>
+                                    ) : null}
+                                  </button>
+                                </span>
+                              ) : (
+                                <PopupStrikeMark strike={titleStrike} />
+                              )
+                            ) : null}
+                          </span>
+                        );
+                      })}
                     </div>
                   ) : (
                     <p className="line-clamp-2 min-w-0 text-[14px] font-medium text-[#1c1916] dark:text-[#f4efe8]" data-popup-event-title="">
