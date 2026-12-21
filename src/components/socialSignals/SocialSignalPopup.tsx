@@ -1851,7 +1851,7 @@ export function SocialSignalPopup({
               data-popup-contract={market.venue === "kalshi" ? market.ticker || "" : market.conditionId || ""}
             >
               <div className="relative flex flex-wrap items-center gap-x-2 gap-y-1.5" ref={titleMenuRef}>
-                <div className="relative min-w-0 flex-1" ref={titleBlockRef}>
+                <div className="relative flex min-w-0 flex-1 items-center gap-2" ref={titleBlockRef}>
                   {canPickEvent && !titleFilled ? (
                     <button
                       type="button"
@@ -2014,44 +2014,44 @@ export function SocialSignalPopup({
                       top={strikeMenuOffset.top}
                     />
                   ) : null}
-                </div>
-                {showTitleStrike ? (
-                  canPickMarket ? (
-                    <span className="relative inline-flex shrink-0" ref={strikeWrapRef}>
-                      <button
-                        ref={strikePillRef}
-                        type="button"
-                        className="inline-flex items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] py-0.5 pl-2 pr-3 hover:bg-[#e4d3bf] dark:border-[#3a342e] dark:bg-[#221e1a] dark:hover:bg-[#322c27]"
-                        aria-expanded={marketMenuOpen}
-                        aria-haspopup="listbox"
-                        data-popup-strike-toggle=""
-                        data-popup-strike-pill=""
-                        onClick={() => {
-                          setEventMenuOpen(false);
-                          setMarketMenuOpen((open) => !open);
-                        }}
-                      >
-                        <PopupStrikeMark strike={titleStrike} beside />
-                        {selectedIndexes.length > 1 ? (
-                          <span className="ml-1 text-[11px] font-medium" data-popup-selected-extra="">
-                            +{selectedIndexes.length - 1}
-                          </span>
+                  {showTitleStrike ? (
+                    canPickMarket ? (
+                      <span className="relative inline-flex shrink-0" ref={strikeWrapRef}>
+                        <button
+                          ref={strikePillRef}
+                          type="button"
+                          className="inline-flex items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] py-0.5 pl-2 pr-3 hover:bg-[#e4d3bf] dark:border-[#3a342e] dark:bg-[#221e1a] dark:hover:bg-[#322c27]"
+                          aria-expanded={marketMenuOpen}
+                          aria-haspopup="listbox"
+                          data-popup-strike-toggle=""
+                          data-popup-strike-pill=""
+                          onClick={() => {
+                            setEventMenuOpen(false);
+                            setMarketMenuOpen((open) => !open);
+                          }}
+                        >
+                          <PopupStrikeMark strike={titleStrike} beside />
+                          {selectedIndexes.length > 1 ? (
+                            <span className="ml-1 text-[11px] font-medium" data-popup-selected-extra="">
+                              +{selectedIndexes.length - 1}
+                            </span>
+                          ) : null}
+                        </button>
+                        {marketMenuOpen && strikeMenuOffset ? (
+                          <StrikeMarketMenu
+                            markets={venueMarkets}
+                            selectedIndexes={selectedIndexes}
+                            onSelect={toggleMarket}
+                            left={strikeMenuOffset.left}
+                            top={strikeMenuOffset.top}
+                          />
                         ) : null}
-                      </button>
-                      {marketMenuOpen && strikeMenuOffset ? (
-                        <StrikeMarketMenu
-                          markets={venueMarkets}
-                          selectedIndexes={selectedIndexes}
-                          onSelect={toggleMarket}
-                          left={strikeMenuOffset.left}
-                          top={strikeMenuOffset.top}
-                        />
-                      ) : null}
-                    </span>
-                  ) : (
-                    <PopupStrikeMark strike={titleStrike} beside />
-                  )
-                ) : null}
+                      </span>
+                    ) : (
+                      <PopupStrikeMark strike={titleStrike} beside />
+                    )
+                  ) : null}
+                </div>
                 <div className="ml-auto flex shrink-0 items-center gap-2" data-popup-title-controls="">
                   <div className="flex items-center gap-1.5" data-popup-overlay-chips="">
                     {(
