@@ -160,7 +160,7 @@ export function PostContext({
           className={cn(
             "mt-2 rounded-md border px-2 py-1.5",
             variant === "grid"
-              ? "border-[#e4ddd4] bg-[#f7f4ef] dark:border-[#2c2824] dark:bg-[#161310]"
+              ? "shrink-0 border-[#e4ddd4] bg-[#f7f4ef] dark:border-[#2c2824] dark:bg-[#161310]"
               : "border-[#D6DEE7] bg-[#F8FAFC] dark:border-[#2B3746] dark:bg-[#202A36]",
           )}
           data-post-quote={quote.available ? "available" : "unavailable"}
@@ -204,7 +204,7 @@ export function PostContext({
         </span>
       ) : null}
       {showImages ? (
-        <div className="mt-2 flex items-end gap-1.5" data-post-media="">
+        <div className={cn("mt-2 flex items-end gap-1.5", variant === "grid" && "shrink-0")} data-post-media="">
           <button
             type="button"
             className={cn("relative block w-full overflow-hidden rounded-md bg-[#f3efe8] dark:bg-[#161310]", frameClass)}

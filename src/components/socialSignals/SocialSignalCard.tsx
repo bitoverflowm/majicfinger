@@ -573,17 +573,32 @@ export function SocialSignalCard({
       const styles = getComputedStyle(box);
       const pad = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
       const lineHeight = parseFloat(getComputedStyle(node).lineHeight) || 18;
-      const available = Math.max(0, box.clientHeight - pad);
-      const nextClamp = Math.max(6, Math.floor(available / lineHeight));
+      const reserved = [...box.querySelectorAll<HTMLElement>("[data-post-reply], [data-post-quote], [data-post-media], [data-post-image-chip]")].reduce(
+        (sum, extra) => {
+          const extraStyle = getComputedStyle(extra);
+          return (
+            sum +
+            extra.getBoundingClientRect().height +
+            (parseFloat(extraStyle.marginTop) || 0) +
+            (parseFloat(extraStyle.marginBottom) || 0)
+          );
+        },
+        0,
+      );
+      const available = Math.max(lineHeight, box.clientHeight - pad - reserved);
+      const nextClamp = Math.max(1, Math.floor(available / lineHeight));
       setLineClamp((current) => (current === nextClamp ? current : nextClamp));
-      setClamped(node.scrollHeight > node.clientHeight + 1);
+      const fullHeight = node.scrollHeight;
+      setClamped(fullHeight > nextClamp * lineHeight + 1 || node.scrollHeight > node.clientHeight + 1);
     };
     measure();
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
     observer?.observe(box);
     observer?.observe(node);
+    const context = box.querySelector("[data-post-context]");
+    if (context) observer?.observe(context);
     return () => observer?.disconnect();
-  }, [text, lineClamp]);
+  }, [text, lineClamp, item.source]);
 
   const openDetail = () => setDetailOpen(true);
   const openFromCard = () => {
@@ -606,7 +621,7 @@ export function SocialSignalCard({
       data-has-rank={traderRank != null ? "true" : "false"}
     >
       <article
-        className="flex min-h-[22.5rem] flex-1 cursor-pointer flex-col rounded-[18px] border border-[#e4ddd4] bg-white px-4 pb-3.5 pt-3.5 dark:border-[#2c2824] dark:bg-[#1c1916]"
+        className="flex h-[31.25rem] cursor-pointer flex-col overflow-hidden rounded-[18px] border border-[#e4ddd4] bg-white px-4 pb-3.5 pt-3.5 dark:border-[#2c2824] dark:bg-[#1c1916]"
         data-signal-tile=""
         onClick={openFromCard}
         onKeyDown={(event) => {
@@ -647,7 +662,7 @@ export function SocialSignalCard({
           />
         </div>
 
-        <div ref={textBoxRef} className="flex min-h-0 flex-1 flex-col justify-center py-5" data-signal-text="">
+        <div ref={textBoxRef} className="flex min-h-0 flex-1 flex-col justify-center overflow-hidden py-5" data-signal-text="">
           <PostContext
             source={item.source}
             variant="grid"
