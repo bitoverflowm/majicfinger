@@ -495,7 +495,35 @@ export function whaleOddsForChart(marker, chartOutcome) {
   return Math.round(shown * 10000) / 10000;
 }
 
-/** Keep simultaneous whale buys as separate avatars instead of a count badge. */
+/** Chart odds at a trade time, from the visible prediction-market series. */
+export function chartValueAtTime(points, time, currentValue) {
+  const rows = [];
+  for (const point of points || []) {
+    const t = Number(point?.time);
+    const value = Number(point?.value);
+    if (!Number.isFinite(t) || !Number.isFinite(value)) continue;
+    rows.push({ time: t, value });
+  }
+  const at = Number(time);
+  if (!Number.isFinite(at) || !rows.length) {
+    const current = Number(currentValue);
+    return Number.isFinite(current) ? current : null;
+  }
+  rows.sort((a, b) => a.time - b.time);
+  if (at <= rows[0].time) return rows[0].value;
+  for (let index = 1; index < rows.length; index += 1) {
+    const next = rows[index];
+    if (next.time < at) continue;
+    const prev = rows[index - 1];
+    const span = next.time - prev.time;
+    const mix = span === 0 ? 1 : (at - prev.time) / span;
+    return prev.value + (next.value - prev.value) * mix;
+  }
+  const current = Number(currentValue);
+  return Number.isFinite(current) ? current : rows[rows.length - 1].value;
+}
+
+/** Keep simultaneous trade avatars separate instead of a count badge. */
 export function spreadWhaleMarkers(placed, gap = 22) {
   const groups = [];
   for (const marker of placed) {

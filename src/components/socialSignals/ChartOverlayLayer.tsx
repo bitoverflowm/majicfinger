@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { OverlayMarker } from "@/components/socialSignals/useChartOverlays";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import { clusterMarkers, placeOverlayCard, spreadWhaleMarkers, whaleOddsForChart } from "@/lib/socialSignals/chartOverlays";
+import { chartValueAtTime, clusterMarkers, placeOverlayCard, spreadWhaleMarkers, whaleOddsForChart } from "@/lib/socialSignals/chartOverlays";
 import { LIVELINE_PAD, livelineLineLayout } from "@/lib/socialSignals/livelineProjection";
 import { cn } from "@/lib/utils";
 
@@ -300,6 +300,7 @@ export function ChartOverlayLayer({
     if (!layout) return [];
     const placed: Array<OverlayMarker & { x: number; y: number }> = [];
     const whales: Array<OverlayMarker & { x: number; y: number }> = [];
+    const centaurTrades: Array<OverlayMarker & { x: number; y: number }> = [];
     for (const marker of markers) {
       if (!layout.inWindow(marker.time)) continue;
       const x = layout.toX(marker.time);
@@ -310,12 +311,18 @@ export function ChartOverlayLayer({
         whales.push({ ...marker, x, y: layout.toY(odds) });
         continue;
       }
+      if (marker.layer === "centaur" && marker.detail?.kind === "centaur") {
+        const odds = chartValueAtTime(points, marker.time, currentValue);
+        if (odds == null || !Number.isFinite(odds)) continue;
+        centaurTrades.push({ ...marker, x, y: layout.toY(odds) });
+        continue;
+      }
       const useRail = marker.rail || marker.odds == null || !Number.isFinite(marker.odds);
       const y = useRail ? layout.railY() : layout.toY(Number(marker.odds));
       placed.push({ ...marker, x, y });
     }
-    return [...clusterMarkers(placed, 16), ...spreadWhaleMarkers(whales, 22)];
-  }, [layout, markers, chartOutcome]);
+    return [...clusterMarkers(placed, 16), ...spreadWhaleMarkers(whales, 22), ...spreadWhaleMarkers(centaurTrades, 22)];
+  }, [layout, markers, chartOutcome, points, currentValue]);
 
   const openId = pinnedId || previewId;
   const openCluster = clusters.find((cluster) => cluster.id === openId || cluster.markers.some((marker) => marker.id === openId));
@@ -383,10 +390,10 @@ export function ChartOverlayLayer({
           >
             {count > 1 ? (
               <span>{count}</span>
-            ) : lead.layer === "whales" ? (
+            ) : lead.layer === "whales" || lead.layer === "centaur" ? (
               <UserAvatar
                 src={lead.avatarUrl}
-                handle={String(lead.detail?.wallet || lead.id)}
+                handle={String(lead.detail?.wallet || lead.traderId || lead.id)}
                 name={lead.label}
                 size={24}
                 className="size-full"

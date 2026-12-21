@@ -17,6 +17,7 @@ import {
   qualifyWhaleVolume,
   recordedUsdVolume,
   seedCentaurTrades,
+  chartValueAtTime,
   selectContractNews,
   spreadWhaleMarkers,
   whaleOddsForChart,
@@ -288,6 +289,21 @@ const spread = spreadWhaleMarkers(
 assert.equal(spread.length, 3);
 assert.equal(spread.every((cluster) => cluster.markers.length === 1), true);
 assert.equal(new Set(spread.map((cluster) => cluster.x)).size, 3);
+
+assert.equal(
+  chartValueAtTime(
+    [
+      { time: 100, value: 0.2 },
+      { time: 200, value: 0.6 },
+    ],
+    150,
+    0.9,
+  ),
+  0.4,
+);
+assert.equal(chartValueAtTime([{ time: 100, value: 0.2 }], 40, 0.9), 0.2);
+assert.equal(chartValueAtTime([], 150, 0.55), 0.55);
+assert.notEqual(chartValueAtTime([{ time: 100, value: 0.33 }], 100, 0.9), trade.underlyingPrice);
 
 assert.equal(whaleRequestAllowed("kalshi", "0xcond"), false);
 assert.equal(whaleRequestAllowed("polymarket", "0xcond"), true);
