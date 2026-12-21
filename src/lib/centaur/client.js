@@ -769,3 +769,93 @@ export async function fetchCentaurAssetThesisBundle(opts) {
     requestId: detail?.requestId || listed.requestId,
   };
 }
+
+const POSITIONING_CACHE_TTL_MS = 30_000;
+const positioningCache = new Map();
+const positioningInflight = new Map();
+
+/**
+ * One exact asset. Positioning is the split of eligible open positions.
+ * @param {{ assetId: number, signal?: AbortSignal }} opts
+ */
+export async function fetchCentaurAssetPositioning(opts) {
+  const assetId = Number(opts?.assetId);
+  if (!Number.isSafeInteger(assetId) || assetId <= 0) {
+    throw new CentaurApiError(400, "INVALID_ASSET_ID", "assetId must be a positive Centaur asset ID.");
+  }
+  const cached = positioningCache.get(assetId);
+  if (cached && Date.now() - cached.at < POSITIONING_CACHE_TTL_MS) return cached.value;
+  const pending = positioningInflight.get(assetId);
+  if (pending) return pending;
+
+  const work = (async () => {
+    const params = new URLSearchParams({ assetIds: String(assetId) });
+    const body = await centaurGet("/v2/assets/positioning", params, opts.signal);
+    const value = { body, requestId: body?.requestId || null };
+    positioningCache.set(assetId, { at: Date.now(), value });
+    return value;
+  })().finally(() => {
+    positioningInflight.delete(assetId);
+  });
+  positioningInflight.set(assetId, work);
+  return work;
+}
+
+const SMART_MONEY_CACHE_TTL_MS = 60_000;
+let smartMoneyCache = null;
+let smartMoneyInflight = null;
+
+/**
+ * Shared Smart Money ranking. Upstream does not accept assetIds.
+ * @param {{ signal?: AbortSignal }} [opts]
+ */
+export async function fetchCentaurSmartMoney(opts = {}) {
+  if (smartMoneyCache && Date.now() - smartMoneyCache.at < SMART_MONEY_CACHE_TTL_MS) {
+    return smartMoneyCache.value;
+  }
+  if (smartMoneyInflight) return smartMoneyInflight;
+  const work = (async () => {
+    const params = new URLSearchParams({ limit: "50" });
+    const body = await centaurGet("/v2/signals/smart-money", params, opts.signal);
+    const value = { body, requestId: body?.requestId || null };
+    smartMoneyCache = { at: Date.now(), value };
+    return value;
+  })().finally(() => {
+    smartMoneyInflight = null;
+  });
+  smartMoneyInflight = work;
+  return work;
+}
+
+const identityCache = new Map();
+
+/**
+ * Bounded identity lookup for ranked traders. At most five IDs.
+ * @param {{ traderIds: number[], signal?: AbortSignal }} opts
+ */
+export async function fetchCentaurTraderIdentities(opts) {
+  const traderIds = uniquePositiveIds(opts?.traderIds).slice(0, 5);
+  if (!traderIds.length) return { results: [], requestId: null };
+  const missing = traderIds.filter((id) => {
+    const cached = identityCache.get(id);
+    return !cached || Date.now() - cached.at >= RANKING_CACHE_TTL_MS;
+  });
+  let requestId = null;
+  if (missing.length) {
+    const params = new URLSearchParams({
+      traderIds: missing.join(","),
+      limit: String(missing.length),
+    });
+    const body = await centaurGet("/v2/traders", params, opts.signal);
+    requestId = body?.requestId || null;
+    const rows = Array.isArray(body?.data?.results) ? body.data.results : [];
+    for (const id of missing) {
+      const row = rows.find((item) => Number(item?.id) === id) || null;
+      identityCache.set(id, { at: Date.now(), value: row });
+    }
+  }
+  return {
+    results: traderIds.map((id) => identityCache.get(id)?.value).filter(Boolean),
+    requestId,
+  };
+}

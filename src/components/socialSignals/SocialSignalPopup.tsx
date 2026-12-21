@@ -1069,11 +1069,21 @@ export function SocialSignalPopup({
   }, [moreOpen, similarLoading, similar.length]);
 
   useEffect(() => {
-    const media = window.matchMedia("(min-width: 1100px)");
-    const sync = () => setThesisBeside(media.matches);
+    const sync = () => {
+      const viewport = window.innerWidth;
+      if (viewport < 1100) {
+        setThesisBeside(false);
+        return;
+      }
+      const pair = Math.min(viewport - 32, 1536);
+      const drawer = Math.min(400, pair * 0.36);
+      const rail = viewport >= 1024 ? Math.min(340, Math.max(260, pair * 0.19)) : 0;
+      const chart = pair - drawer - 12 - rail - 40;
+      setThesisBeside(chart >= 420);
+    };
     sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
   }, []);
 
   useEffect(() => {
@@ -1714,7 +1724,7 @@ export function SocialSignalPopup({
               data-popup-view-thesis=""
               onClick={() => setThesisOpen(true)}
             >
-              View thesis
+              Asset research
               <ArrowRight className="size-3.5" aria-hidden />
             </button>
           </div>
