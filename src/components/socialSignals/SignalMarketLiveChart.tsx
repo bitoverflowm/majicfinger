@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Liveline } from "liveline";
 
 import type { SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
@@ -343,6 +343,7 @@ export function SignalMarketLiveChart({
   const [compareSeries, setCompareSeries] = useState<Record<string, LivePoint[]>>({});
   const [hiddenSeries, setHiddenSeries] = useState<Set<string>>(() => new Set());
   const primarySeriesId = marketSeriesId(market);
+  const livelineHostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setHiddenSeries(new Set());
@@ -404,6 +405,30 @@ export function SignalMarketLiveChart({
       }),
     ];
   }, [chartData, compareMarkets, compareSeries, market, value]);
+  const seriesPills = useMemo(() => {
+    if (!chartSeries?.length) return [];
+    return chartSeries.map((row) => ({
+      id: row.id,
+      label: row.label || row.id,
+      color: row.color,
+    }));
+  }, [chartSeries]);
+  useLayoutEffect(() => {
+    const host = livelineHostRef.current;
+    if (!host || seriesPills.length < 2) return undefined;
+    const hideLegend = () => {
+      for (const child of host.children) {
+        if (!(child instanceof HTMLElement)) continue;
+        if (child.hasAttribute("data-chart-overlays") || child.hasAttribute("data-popup-chart-skeleton")) continue;
+        if (child.querySelector("canvas")) continue;
+        if (child.querySelector("button")) child.style.display = "none";
+      }
+    };
+    hideLegend();
+    const observer = new MutationObserver(hideLegend);
+    observer.observe(host, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [seriesPills.length, chartData.length, loading]);
   const color = POPUP_CHART_LINE;
   const surface = dark ? POPUP_CARD_SURFACE.dark : POPUP_CARD_SURFACE.light;
   const onVisibleWindowRef = useRef(onVisibleWindow);
@@ -429,7 +454,7 @@ export function SignalMarketLiveChart({
 
   return (
     <div
-      className="absolute inset-0 overflow-hidden bg-[#f7f4ef] dark:bg-[#161310]"
+      className="absolute inset-0 flex flex-col overflow-hidden bg-[#f7f4ef] dark:bg-[#161310]"
       data-popup-chart=""
       data-chart-venue={market.venue}
       data-chart-live={chartData.length ? "true" : "false"}
@@ -446,53 +471,81 @@ export function SignalMarketLiveChart({
       data-chart-line={POPUP_CHART_LINE_OKLCH}
       data-chart-degen="true"
     >
-      {loading && !chartData.length ? (
-        <Skeleton
-          className="absolute inset-0 rounded-none bg-[#e4ddd4] dark:bg-[#2a2622]"
-          data-popup-chart-skeleton=""
-        />
-      ) : (
-        <Liveline
-          data={chartData}
-          value={value}
-          series={chartSeries}
-          theme={dark ? "dark" : "light"}
-          color={color}
-          momentum
-          degen
-          window={viewWindow}
-          scrub
-          badge
-          badgeVariant="default"
-          loading={false}
-          emptyText="Price history unavailable"
-          formatValue={formatProb}
-          formatTime={(t) => formatAxisTime(t, viewWindow)}
-          padding={LIVELINE_PAD}
-          onSeriesToggle={(id, visible) => {
-            setHiddenSeries((prev) => {
-              const next = new Set(prev);
-              if (visible) next.delete(id);
-              else next.add(id);
-              return next;
-            });
-          }}
-          className="h-full min-h-0 w-full"
-          style={{ backgroundColor: surface, height: "100%", width: "100%" }}
-        />
-      )}
-      {visibleOverlays.length && chartData.length ? (
-        <ChartOverlayLayer
-          markers={visibleOverlays}
-          points={chartData}
-          windowSecs={viewWindow}
-          currentValue={value}
-          chartOutcome={outcome}
-          hiddenSeries={hiddenSeries}
-          onInspectTrader={onInspectTrader}
-          onResearchHolder={onResearchHolder}
-        />
+      {seriesPills.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-1.5 px-2 pt-2" data-popup-hit-pills="">
+          {seriesPills.map((pill) => {
+            const hidden = hiddenSeries.has(pill.id);
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                className="inline-flex items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 py-0.5 text-[11px] font-medium text-[#1c1916] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8]"
+                style={{ opacity: hidden ? 0.45 : 1, borderColor: hidden ? undefined : pill.color }}
+                data-popup-hit-pill={pill.id}
+                aria-pressed={!hidden}
+                onClick={() => {
+                  const host = livelineHostRef.current;
+                  const button = [...(host?.querySelectorAll("button") || [])].find(
+                    (el) => !el.closest("[data-chart-overlays]") && (el.textContent || "").replace(/\s+/g, " ").trim() === pill.label,
+                  );
+                  button?.click();
+                }}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
+        </div>
       ) : null}
+      <div ref={livelineHostRef} className="relative min-h-0 flex-1" data-popup-liveline="">
+        {loading && !chartData.length ? (
+          <Skeleton
+            className="absolute inset-0 rounded-none bg-[#e4ddd4] dark:bg-[#2a2622]"
+            data-popup-chart-skeleton=""
+          />
+        ) : (
+          <Liveline
+            data={chartData}
+            value={value}
+            series={chartSeries}
+            theme={dark ? "dark" : "light"}
+            color={color}
+            momentum
+            degen
+            window={viewWindow}
+            scrub
+            badge
+            badgeVariant="default"
+            loading={false}
+            emptyText="Price history unavailable"
+            formatValue={formatProb}
+            formatTime={(t) => formatAxisTime(t, viewWindow)}
+            padding={LIVELINE_PAD}
+            onSeriesToggle={(id, visible) => {
+              setHiddenSeries((prev) => {
+                const next = new Set(prev);
+                if (visible) next.delete(id);
+                else next.add(id);
+                return next;
+              });
+            }}
+            className="h-full min-h-0 w-full"
+            style={{ backgroundColor: surface, height: "100%", width: "100%" }}
+          />
+        )}
+        {visibleOverlays.length && chartData.length ? (
+          <ChartOverlayLayer
+            markers={visibleOverlays}
+            points={chartData}
+            windowSecs={viewWindow}
+            currentValue={value}
+            chartOutcome={outcome}
+            hiddenSeries={hiddenSeries}
+            onInspectTrader={onInspectTrader}
+            onResearchHolder={onResearchHolder}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }
