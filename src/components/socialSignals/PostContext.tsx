@@ -117,7 +117,7 @@ export function PostContext({
   };
 
   return (
-    <div className={cn("min-w-0", variant === "grid" && "flex min-h-0 flex-col")} data-post-context={variant}>
+    <div className={cn("min-w-0", variant === "grid" && "flex shrink-0 flex-col")} data-post-context={variant}>
       {images.map((url) => (
         // eslint-disable-next-line @next/next/no-img-element
         <img

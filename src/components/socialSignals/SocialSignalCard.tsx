@@ -621,7 +621,7 @@ export function SocialSignalCard({
       data-has-rank={traderRank != null ? "true" : "false"}
     >
       <article
-        className="flex h-[67rem] cursor-pointer flex-col overflow-hidden rounded-[18px] border border-[#e4ddd4] bg-white px-4 pb-3.5 pt-3.5 dark:border-[#2c2824] dark:bg-[#1c1916]"
+        className="flex h-[31.25rem] cursor-pointer flex-col overflow-hidden rounded-[18px] border border-[#e4ddd4] bg-white px-4 pb-3.5 pt-3.5 dark:border-[#2c2824] dark:bg-[#1c1916]"
         data-signal-tile=""
         onClick={openFromCard}
         onKeyDown={(event) => {
@@ -662,7 +662,14 @@ export function SocialSignalCard({
           />
         </div>
 
-        <div ref={textBoxRef} className="flex min-h-0 flex-1 flex-col justify-start overflow-hidden pt-3 pb-2" data-signal-text="">
+        <div
+          ref={textBoxRef}
+          className="flex min-h-0 flex-1 flex-col justify-start overflow-x-hidden overflow-y-auto overscroll-contain pt-3 pb-2"
+          data-signal-text=""
+          onWheel={(event) => {
+            if (event.currentTarget.scrollHeight > event.currentTarget.clientHeight + 1) event.stopPropagation();
+          }}
+        >
           <PostContext
             source={item.source}
             variant="grid"
