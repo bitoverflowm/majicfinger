@@ -318,7 +318,7 @@ function PopupCardSkeleton({ text }: { text: string }) {
             </div>
           </div>
         </div>
-        <Skeleton className={cn("h-6 w-[min(100%,22rem)] rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("ml-2 h-6 w-[min(100%,22rem)] rounded-full", SKELETON_TONE)} />
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <Skeleton className={cn("h-7 w-[6.75rem] rounded-full", SKELETON_TONE)} />
           <Skeleton className={cn("h-7 w-[7.5rem] rounded-full", SKELETON_TONE)} />
