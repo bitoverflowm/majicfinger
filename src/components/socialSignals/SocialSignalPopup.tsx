@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowUpRight, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { ArrowDown, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 
 import { sourceText } from "@/lib/centaur/sourceText";
 import { kalshiContractLabel, polymarketContractLabel, shouldRetryRelatedLookup } from "@/lib/socialSignals/eventGroups";
@@ -15,7 +15,9 @@ import {
   similarMarketToRelated,
   type RelatedMarketLookup,
 } from "@/lib/socialSignals/popupMarkets";
+import { resolveThesisAsset } from "@/lib/socialSignals/thesisAsset";
 import { cn } from "@/lib/utils";
+import { AssetThesisDrawer } from "@/components/socialSignals/AssetThesisDrawer";
 import { RelatedMarketCard, type SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
 import { POPUP_CHART_LINE_OKLCH, SignalMarketLiveChart } from "@/components/socialSignals/SignalMarketLiveChart";
 import { useChartOverlays, type OverlayToggles } from "@/components/socialSignals/useChartOverlays";
@@ -189,6 +191,12 @@ export function SocialSignalPopup({
   const [mounted, setMounted] = useState(false);
   const [overlayOn, setOverlayOn] = useState<OverlayToggles>({ news: false, centaur: false, whales: false });
   const [chartWindow, setChartWindow] = useState<{ startMs: number; endMs: number } | null>(null);
+  const [thesisOpen, setThesisOpen] = useState(false);
+  const [thesisAssetId, setThesisAssetId] = useState<number | null>(null);
+  const [thesisBeside, setThesisBeside] = useState(false);
+  const thesisButtonRef = useRef<HTMLButtonElement | null>(null);
+  const popupRootRef = useRef<HTMLDivElement | null>(null);
+  const chartInstanceRef = useRef({ key: "", id: 0 });
 
   const groupedEvents = useMemo(() => groupRelatedEvents(lookup), [lookup]);
   const venueEvents = venue === "polymarket" ? groupedEvents.polymarket : groupedEvents.kalshi;
@@ -240,13 +248,75 @@ export function SocialSignalPopup({
     enabled: overlayOn,
     windowMs: chartWindow,
   });
+  const thesisResolution = useMemo(
+    () =>
+      resolveThesisAsset({
+        item,
+        market,
+        lookup,
+        selectedAssetId: thesisAssetId,
+      }),
+    [item, market, lookup, thesisAssetId],
+  );
+  const thesisAsset = thesisResolution.asset;
+  if (market) {
+    const chartKey = marketIdentity(market);
+    if (chartInstanceRef.current.key !== chartKey) {
+      chartInstanceRef.current = { key: chartKey, id: chartInstanceRef.current.id + 1 };
+    }
+  }
 
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
+    const media = window.matchMedia("(min-width: 1100px)");
+    const sync = () => setThesisBeside(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    setThesisOpen(false);
+    setThesisAssetId(null);
+  }, [item]);
+
+  const closeThesis = () => {
+    setThesisOpen(false);
+    window.setTimeout(() => thesisButtonRef.current?.focus(), 0);
+  };
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Tab" && popupRootRef.current && !aboutOpen && !document.querySelector("[data-inspect-trader-modal]")) {
+        const scope =
+          thesisOpen && !thesisBeside
+            ? popupRootRef.current.querySelector<HTMLElement>("[data-thesis-drawer]") || popupRootRef.current
+            : popupRootRef.current;
+        const focusable = [
+          ...scope.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])',
+          ),
+        ].filter((node) => !node.hasAttribute("disabled") && node.tabIndex !== -1 && node.getClientRects().length > 0);
+        if (focusable.length) {
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+      }
       if (event.key !== "Escape") return;
       if (aboutOpen || overlayTrader || document.querySelector("[data-inspect-trader-modal]") || document.querySelector("[data-overlay-card]")) return;
+      if (thesisOpen) {
+        event.preventDefault();
+        closeThesis();
+        return;
+      }
       onClose();
     };
     window.addEventListener("keydown", onKey);
@@ -256,7 +326,7 @@ export function SocialSignalPopup({
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
     };
-  }, [aboutOpen, overlayTrader, onClose]);
+  }, [aboutOpen, overlayTrader, onClose, thesisBeside, thesisOpen]);
 
   useEffect(() => {
     const assets = collectSignalAssets(item);
@@ -399,13 +469,32 @@ export function SocialSignalPopup({
 
   return createPortal(
     <div
+      ref={popupRootRef}
       className="fixed inset-0 z-[60] overflow-y-auto bg-black/70 px-[3vw] py-[3vh]"
       data-signal-popup=""
+      role="dialog"
+      aria-modal="true"
       onClick={onClose}
     >
-      <div className="mx-auto flex w-[94vw] max-w-none flex-col items-center" onClick={(event) => event.stopPropagation()}>
+      <div
+        className={cn(
+          "mx-auto flex max-w-none flex-col items-center",
+          thesisOpen && thesisBeside ? "w-[min(98vw,calc(94vw+412px))]" : "w-[94vw]",
+        )}
+        onClick={(event) => event.stopPropagation()}
+      >
         <div
-          className="flex min-h-[80vh] w-full flex-col rounded-[22px] border border-[#e4ddd4] bg-[#f7f4ef] p-4 text-[#1c1916] shadow-2xl dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8] sm:p-5"
+          className={cn(
+            "flex w-full items-stretch justify-center",
+            thesisOpen && thesisBeside ? "gap-3" : "",
+          )}
+          data-popup-thesis-pair=""
+        >
+        <div
+          className={cn(
+            "relative flex min-h-[80vh] flex-col rounded-[22px] border border-[#e4ddd4] bg-[#f7f4ef] p-4 text-[#1c1916] shadow-2xl dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8] sm:p-5",
+            thesisOpen && thesisBeside ? "max-h-[min(80vh,calc(100dvh-6vh))] min-w-0 flex-1 overflow-y-auto" : "w-full",
+          )}
           data-popup-card=""
         >
           {lookup == null ? (
@@ -452,20 +541,15 @@ export function SocialSignalPopup({
             ) : (
               <div className="flex-1" />
             )}
-            {postUrl ? (
-              <a
-                href={postUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-8 items-center gap-1 text-[12px] font-medium text-[#1c1916] hover:underline dark:text-[#f4efe8]"
-                data-popup-view-thesis=""
-              >
-                View thesis
-                <ArrowUpRight className="size-3.5" aria-hidden />
-              </a>
-            ) : (
-              <span className="inline-flex h-8 w-[5.5rem]" />
-            )}
+            <button
+              ref={thesisButtonRef}
+              type="button"
+              className="inline-flex h-8 items-center text-[12px] font-medium text-[#1c1916] hover:underline dark:text-[#f4efe8]"
+              data-popup-view-thesis=""
+              onClick={() => setThesisOpen(true)}
+            >
+              View thesis
+            </button>
           </div>
 
           <p className="mt-4 text-[13px] leading-5 text-[#3f3832] dark:text-[#d8d0c6]" data-popup-signal="">
@@ -587,7 +671,11 @@ export function SocialSignalPopup({
                 >
                   <ChevronLeft className="size-4" />
                 </button>
-                <div className="relative min-h-[22rem] min-w-0 flex-1 self-stretch">
+                <div
+                  className="relative min-h-[22rem] min-w-0 flex-1 self-stretch"
+                  data-popup-chart-host=""
+                  data-popup-chart-instance={chartInstanceRef.current.id}
+                >
                   <SignalMarketLiveChart
                     key={marketIdentity(market)}
                     market={market}
@@ -731,6 +819,33 @@ export function SocialSignalPopup({
           </div>
           </>
           )}
+          {thesisOpen && !thesisBeside ? (
+            <AssetThesisDrawer
+              open={thesisOpen}
+              asset={thesisAsset}
+              candidates={thesisResolution.candidates}
+              needsSelector={thesisResolution.needsSelector}
+              selectedAssetId={thesisAsset?.id ?? thesisAssetId}
+              onSelectAsset={setThesisAssetId}
+              postUrl={postUrl}
+              stacked
+              onClose={closeThesis}
+            />
+          ) : null}
+        </div>
+        {thesisOpen && thesisBeside ? (
+          <AssetThesisDrawer
+            open={thesisOpen}
+            asset={thesisAsset}
+            candidates={thesisResolution.candidates}
+            needsSelector={thesisResolution.needsSelector}
+            selectedAssetId={thesisAsset?.id ?? thesisAssetId}
+            onSelectAsset={setThesisAssetId}
+            postUrl={postUrl}
+            stacked={false}
+            onClose={closeThesis}
+          />
+        ) : null}
         </div>
 
         <style>{`

@@ -3,6 +3,7 @@ import {
   isCentaurAssetClass,
   resolveCentaurRestConfig,
 } from "@/lib/centaur/config";
+import { normalizeAssetTheses, normalizeThesisDetail } from "@/lib/centaur/theses";
 import { buildSignalEnrichment, uniquePositiveIds } from "@/lib/socialSignals/enrichment";
 
 export class CentaurApiError extends Error {
@@ -584,4 +585,128 @@ export async function fetchCentaurSignalEnrichment(opts = {}) {
   };
   enrichCache.set(cacheKey, { at: Date.now(), value });
   return value;
+}
+
+const THESIS_CACHE_TTL_MS = 30_000;
+/** @type {Map<string, { at: number, value: object }>} */
+const thesisCache = new Map();
+
+function thesisCacheGet(key) {
+  const hit = thesisCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > THESIS_CACHE_TTL_MS) {
+    thesisCache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+function thesisCacheSet(key, value) {
+  thesisCache.set(key, { at: Date.now(), value });
+  if (thesisCache.size > 80) {
+    const first = thesisCache.keys().next().value;
+    if (first) thesisCache.delete(first);
+  }
+}
+
+/**
+ * GET /v2/assets/{assetId}/theses — theses on one Centaur asset.
+ * Documented at https://docs.centaur.io/api-reference/v2/theses/list-the-theses-on-one-asset
+ * Requires theses.read. Server-side only.
+ * @param {{ assetId: number, limit?: number, state?: string, signal?: AbortSignal }} opts
+ */
+export async function fetchCentaurAssetTheses(opts) {
+  const assetId = Number(opts?.assetId);
+  if (!Number.isSafeInteger(assetId) || assetId <= 0 || assetId > 2147483647) {
+    throw new CentaurApiError(400, "INVALID_ASSET_ID", "assetId must be a positive Centaur asset ID.");
+  }
+  const limit = Number.isFinite(opts.limit) ? Math.min(50, Math.max(1, Math.floor(opts.limit))) : 8;
+  const state = String(opts.state || "live").trim().toLowerCase() === "ended" ? "ended" : "live";
+  const cacheKey = `list|${assetId}|${limit}|${state}`;
+  const cached = thesisCacheGet(cacheKey);
+  if (cached) return cached;
+
+  const params = new URLSearchParams({ limit: String(limit), state });
+  const body = await centaurGet(`/v2/assets/${assetId}/theses`, params, opts.signal);
+  const value = {
+    ...normalizeAssetTheses(body?.data, assetId),
+    requestId: body?.requestId || null,
+  };
+  thesisCacheSet(cacheKey, value);
+  return value;
+}
+
+/**
+ * GET /v2/theses/{thesisId} — one thesis with backers.
+ * Documented at https://docs.centaur.io/api-reference/v2/theses/get-one-thesis-with-its-backers
+ * @param {{ thesisId: number, assetId: number, backerLimit?: number, signal?: AbortSignal }} opts
+ */
+export async function fetchCentaurThesisDetail(opts) {
+  const thesisId = Number(opts?.thesisId);
+  const assetId = Number(opts?.assetId);
+  if (!Number.isSafeInteger(thesisId) || thesisId <= 0) {
+    throw new CentaurApiError(400, "INVALID_THESIS_ID", "thesisId must be a positive Centaur thesis ID.");
+  }
+  if (!Number.isSafeInteger(assetId) || assetId <= 0) {
+    throw new CentaurApiError(400, "INVALID_ASSET_ID", "assetId must be a positive Centaur asset ID.");
+  }
+  const backerLimit = Number.isFinite(opts.backerLimit)
+    ? Math.min(50, Math.max(1, Math.floor(opts.backerLimit)))
+    : 8;
+  const cacheKey = `detail|${assetId}|${thesisId}|${backerLimit}`;
+  const cached = thesisCacheGet(cacheKey);
+  if (cached) return cached;
+
+  const params = new URLSearchParams({ backerLimit: String(backerLimit), limit: "10" });
+  const body = await centaurGet(`/v2/theses/${thesisId}`, params, opts.signal);
+  const value = {
+    ...normalizeThesisDetail(body?.data, assetId),
+    requestId: body?.requestId || null,
+  };
+  thesisCacheSet(cacheKey, value);
+  return value;
+}
+
+/**
+ * Live theses for one asset, plus backers for the leading thesis when present.
+ * @param {{ assetId: number, signal?: AbortSignal }} opts
+ */
+export async function fetchCentaurAssetThesisBundle(opts) {
+  const listed = await fetchCentaurAssetTheses({
+    assetId: opts.assetId,
+    limit: 8,
+    state: "live",
+    signal: opts.signal,
+  });
+  const lead = listed.theses[0] || null;
+  let detail = null;
+  if (lead?.id) {
+    try {
+      detail = await fetchCentaurThesisDetail({
+        thesisId: lead.id,
+        assetId: listed.assetId,
+        signal: opts.signal,
+      });
+    } catch (error) {
+      if (error instanceof CentaurApiError && (error.status === 404 || error.status === 422)) {
+        detail = null;
+      } else {
+        throw error;
+      }
+    }
+  }
+  return {
+    assetId: listed.assetId,
+    mismatch: listed.mismatch,
+    generation: {
+      ...(listed.generation || {}),
+      ...(detail?.generation || {}),
+      asOfDay: listed.generation?.asOfDay || detail?.generation?.asOfDay || null,
+    },
+    theses: listed.theses,
+    lead: detail?.thesis || lead,
+    backers: detail?.backers || [],
+    contextNote: detail?.contextNote || null,
+    requestId: detail?.requestId || listed.requestId,
+  };
 }
