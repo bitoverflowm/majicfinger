@@ -201,7 +201,7 @@ export function ChartOverlayLayer({
 
   const clusters = useMemo(() => {
     if (!layout) return [];
-    const placed = [];
+    const placed: Array<OverlayMarker & { x: number; y: number }> = [];
     for (const marker of markers) {
       if (!layout.inWindow(marker.time)) continue;
       const x = layout.toX(marker.time);
