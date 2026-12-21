@@ -318,7 +318,7 @@ function PopupCardSkeleton({ text }: { text: string }) {
             </div>
           </div>
         </div>
-        <Skeleton className={cn("ml-2 h-6 w-[min(100%,22rem)] rounded-full", SKELETON_TONE)} />
+        <Skeleton className={cn("ml-4 h-6 w-[min(100%,22rem)] rounded-full", SKELETON_TONE)} />
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <Skeleton className={cn("h-7 w-[6.75rem] rounded-full", SKELETON_TONE)} />
           <Skeleton className={cn("h-7 w-[7.5rem] rounded-full", SKELETON_TONE)} />
@@ -2381,7 +2381,7 @@ export function SocialSignalPopup({
             </div>
             {ticker ? (
               <span
-                className="inline-flex h-6 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 font-mono text-[10px] text-[#5c554c] dark:border-[#34302b] dark:bg-[#24201c] dark:text-[#c8c0b6]"
+                className="ml-4 inline-flex h-6 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-2 font-mono text-[10px] text-[#5c554c] dark:border-[#34302b] dark:bg-[#24201c] dark:text-[#c8c0b6]"
                 data-popup-ticker=""
               >
                 {ticker}
