@@ -664,7 +664,7 @@ export function SocialSignalCard({
 
         <div
           ref={textBoxRef}
-          className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain pt-3 pb-2"
+          className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain pt-3"
           data-signal-text=""
           onWheel={(event) => {
             if (event.currentTarget.scrollHeight > event.currentTarget.clientHeight + 1) event.stopPropagation();
@@ -684,6 +684,7 @@ export function SocialSignalCard({
             />
           </div>
         </div>
+        <div className="h-4 shrink-0" data-signal-trade-gap="" aria-hidden />
 
         <div className="mt-auto min-h-[3.25rem]" data-signal-trade-slot="">
           {leadEvent ? (

@@ -149,7 +149,7 @@ function SignalSkeleton() {
           <Skeleton className="ml-auto h-6 w-14 rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
           <Skeleton className="h-6 w-16 rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
         </div>
-        <div className="flex flex-1 items-center pt-3 pb-2">
+        <div className="flex flex-1 items-center pt-3">
           <div className="w-full space-y-2">
             <Skeleton className="h-3 w-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
             <Skeleton className="h-3 w-11/12 bg-[#e4ddd4] dark:bg-[#2a2622]" />
@@ -159,6 +159,7 @@ function SignalSkeleton() {
             <Skeleton className="h-3 w-2/3 bg-[#e4ddd4] dark:bg-[#2a2622]" />
           </div>
         </div>
+        <div className="h-4 shrink-0" aria-hidden />
         <div className="min-h-[3.25rem] space-y-2">
           <Skeleton className="h-3 w-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
           <Skeleton className="h-3 w-2/3 bg-[#e4ddd4] dark:bg-[#2a2622]" />
