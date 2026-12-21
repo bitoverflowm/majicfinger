@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import {
+  acceptOverlayResponse,
+  articleMatchesContract,
+  centaurCoverage,
+  clusterMarkers,
+  collectCentaurTrades,
+  contractNewsPlan,
+  isProtocolOrBurnWallet,
+  mapCentaurTradeEvent,
+  mapWhaleBuy,
+  overlayResultKey,
+  plannedOverlayRequests,
+  qualifyWhaleVolume,
+  recordedUsdVolume,
+  seedCentaurTrades,
+  selectContractNews,
+  whaleRequestAllowed,
+} from "./chartOverlays.js";
+import { livelineLineLayout } from "./livelineProjection.js";
+
+const plan = contractNewsPlan(
+  "Will Bitcoin hit $95,000 by December 31, 2026?",
+  "What price will Bitcoin hit in 2026?",
+  "$95,000",
+);
+assert.equal(plan.searchable, true);
+assert.equal(plan.entity, "Bitcoin");
+assert.ok(plan.searchTerms.length >= 2);
+assert.equal(plan.subjects.includes("what"), false);
+assert.equal(plan.strikes.includes("95000"), true);
+assert.equal(plan.strikes.includes("2026"), false);
+assert.equal(plan.searchTerms.includes("95,000"), true);
+
+assert.equal(
+  articleMatchesContract({ title: "Fed holds rates steady after policy meeting" }, plan),
+  false,
+  "unrelated headline is rejected",
+);
+assert.equal(articleMatchesContract({ title: "Bitcoin miners expand capacity in Texas" }, plan), false);
+assert.equal(articleMatchesContract({ title: "Bitcoin could hit $95,000 before the end of 2026" }, plan), true);
+assert.equal(articleMatchesContract({ title: "Bitcoin could hit $95 , 000 before the end of 2026" }, plan), true);
+assert.equal(articleMatchesContract({ title: "Bitcoin rally in 2024 surprised traders" }, plan), false);
+assert.equal(
+  articleMatchesContract({ title: "Best Crypto Casinos in 2026 - Top Bitcoin Casinos Reviewed by Experts" }, plan),
+  false,
+  "year-only Bitcoin headline is not this contract",
+);
+assert.equal(
+  articleMatchesContract({ title: "Bitcoin Approaches $60,000 as ETF Outflows Surpass $2.5 Billion in 2026" }, plan),
+  false,
+);
+
+const kept = selectContractNews(
+  [
+    { title: "Bitcoin could hit $95,000 before the end of 2026", url: "https://a.example/1", t: 1_700_000_000_000, precision: "seen", provider: "gdelt" },
+    { title: "Bitcoin could hit $95,000 before the end of 2026", url: "https://b.example/1", t: 1_700_000_100_000, precision: "seen", provider: "gdelt" },
+    { title: "Fed holds rates steady after policy meeting", url: "https://c.example/1", t: 1_700_000_200_000, precision: "seen", provider: "gdelt" },
+  ],
+  plan,
+);
+assert.equal(kept.length, 1);
+
+const tickerOnly = contractNewsPlan("Bitcoin", "", "BTC");
+assert.equal(tickerOnly.searchable, false);
+
+const trade = mapCentaurTradeEvent(
+  {
+    id: 44,
+    type: "open",
+    direction: "long",
+    price: 97250.5,
+    priceStatus: "provisional",
+    quoteSymbol: "USD",
+    assetId: 1,
+    traderId: 9,
+    positionId: 3,
+    timeOfEvent: "2026-12-01T12:00:00Z",
+  },
+  { writtenAt: "2026-12-01T12:05:00Z", trader: { id: 9, name: "Ada" }, source: { url: "https://t.example/p" } },
+  1,
+);
+assert.equal(trade.rail, true);
+assert.equal(trade.odds, null);
+assert.equal(trade.underlyingPrice, 97250.5);
+assert.equal(trade.detail.action, "Opened");
+assert.equal(trade.detail.direction, "Long");
+assert.equal(trade.detail.timeLabel, "Event time");
+assert.match(trade.detail.venueNote, /not a Kalshi or Polymarket fill/);
+
+const posted = mapCentaurTradeEvent(
+  { id: 45, type: "close", assetId: 1, traderId: 9 },
+  { writtenAt: "2026-12-01T12:05:00Z", trader: { name: "Ada" } },
+  1,
+);
+assert.equal(posted.detail.timeLabel, "Posted");
+
+assert.equal(
+  mapCentaurTradeEvent({ id: 46, type: "open", assetId: 2, price: 1 }, { writtenAt: "2026-12-01T12:05:00Z" }, 1),
+  null,
+);
+
+const seeded = seedCentaurTrades(
+  {
+    writtenAt: "2026-12-01T12:05:00Z",
+    trader: { id: 9, name: "Ada" },
+    events: [
+      { id: 44, type: "open", assetId: 1, direction: "long", price: 100, timeOfEvent: "2026-12-01T12:00:00Z" },
+      { id: 47, type: "open", assetId: 8, direction: "short", price: 20, timeOfEvent: "2026-12-01T12:00:00Z" },
+    ],
+    views: [{ id: 1, assetId: 1, direction: "long" }],
+  },
+  1,
+);
+assert.deepEqual(
+  seeded.map((row) => row.id),
+  ["centaur:44"],
+);
+
+const collected = collectCentaurTrades(
+  [
+    {
+      writtenAt: "2026-12-01T12:05:00Z",
+      events: [
+        { id: 44, type: "open", assetId: 1, timeOfEvent: "2026-12-01T12:00:00Z" },
+        { id: 44, type: "open", assetId: 1, timeOfEvent: "2026-12-01T12:00:00Z" },
+      ],
+    },
+  ],
+  1,
+);
+assert.equal(collected.length, 1);
+
+const yesBuy = mapWhaleBuy(
+  {
+    proxy_wallet: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    condition_id: "0xcond",
+    asset: "yes-token",
+    side: "BUY",
+    outcome: "Yes",
+    size: 120,
+    price: 0.42,
+    timestamp: 1_700_000_000,
+    transaction_hash: "0xhash",
+  },
+  {
+    wallet: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    conditionId: "0xcond",
+    yesTokenId: "yes-token",
+    noTokenId: "no-token",
+  },
+);
+assert.equal(yesBuy.detail.outcome, "YES");
+assert.equal(yesBuy.odds, 0.42);
+assert.equal(yesBuy.rail, false);
+
+const noBuy = mapWhaleBuy(
+  {
+    proxy_wallet: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    condition_id: "0xcond",
+    asset: "no-token",
+    side: "BUY",
+    outcome: "No",
+    size: 80,
+    price: 0.61,
+    timestamp: 1_700_000_100,
+    transaction_hash: "0xhash",
+  },
+  {
+    wallet: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    conditionId: "0xcond",
+    yesTokenId: "yes-token",
+    noTokenId: "no-token",
+  },
+);
+assert.equal(noBuy.detail.outcome, "NO");
+assert.equal(noBuy.detail.outcomeLabel, "NO bought");
+assert.equal(noBuy.odds, null);
+assert.equal(noBuy.rail, true);
+assert.notEqual(noBuy.id, yesBuy.id);
+
+assert.equal(whaleRequestAllowed("kalshi", "0xcond"), false);
+assert.equal(whaleRequestAllowed("polymarket", "0xcond"), true);
+assert.equal(whaleRequestAllowed("polymarket", ""), false);
+
+assert.deepEqual(plannedOverlayRequests({ news: false, centaur: false, whales: false }), []);
+assert.deepEqual(plannedOverlayRequests({ news: true, centaur: false, whales: true }), ["news", "whales"]);
+
+const keyA = overlayResultKey({ contract: "polymarket:aaa", layer: "news", context: "btc", window: "1:2" });
+const keyB = overlayResultKey({ contract: "polymarket:bbb", layer: "news", context: "btc", window: "1:2" });
+assert.equal(acceptOverlayResponse(keyB, keyA), false);
+assert.equal(acceptOverlayResponse(keyA, keyA), true);
+
+assert.equal(recordedUsdVolume({ data: { volume: 5_000_000 } }), null);
+assert.equal(recordedUsdVolume({ data: { volume_usdc: 1_250_000 } }), 1_250_000);
+assert.deepEqual(qualifyWhaleVolume(null), { qualifies: false, status: "unknown" });
+assert.equal(qualifyWhaleVolume(1_000_000).qualifies, true);
+assert.equal(qualifyWhaleVolume(999_999).qualifies, false);
+
+assert.equal(isProtocolOrBurnWallet("0x4bfb41d5b3570defd03c39a9a4d8de6bd8b8982e"), true);
+assert.equal(isProtocolOrBurnWallet("0x000000000000000000000000000000000000dead"), true);
+assert.equal(isProtocolOrBurnWallet("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), false);
+
+const layout = livelineLineLayout({
+  width: 400,
+  height: 240,
+  windowSecs: 3600,
+  nowSec: 1_700_003_600,
+  momentum: true,
+  points: [
+    { time: 1_700_000_000, value: 0.2 },
+    { time: 1_700_003_500, value: 0.8 },
+  ],
+  currentValue: 0.8,
+});
+const mid = (layout.leftEdge + layout.rightEdge) / 2;
+assert.ok(Math.abs(layout.toX(mid) - (layout.pad.left + layout.chartW / 2)) < 1e-6);
+assert.equal(layout.inWindow(layout.leftEdge - 10), false);
+assert.equal(layout.inWindow(layout.now), true);
+const guessed = 10 + ((1_700_001_800 - 1_700_000_000) / (1_700_003_500 - 1_700_000_000)) * 340;
+assert.notEqual(Math.round(layout.toX(1_700_001_800)), Math.round(guessed));
+
+const clusters = clusterMarkers(
+  [
+    { id: "a", x: 40, y: 40 },
+    { id: "b", x: 44, y: 42 },
+    { id: "c", x: 120, y: 40 },
+  ],
+  16,
+);
+assert.equal(clusters.length, 2);
+assert.equal(clusters[0].markers.length, 2);
+
+const coverage = centaurCoverage({
+  windowStartMs: Date.now() - 30 * 24 * 60 * 60_000,
+  oldestWrittenAtMs: Date.now() - 2 * 24 * 60 * 60_000,
+  hasMore: true,
+  pages: 4,
+  pageCap: 4,
+});
+assert.equal(coverage.partial, true);
+
+console.log("chartOverlays.node.test.js ok");

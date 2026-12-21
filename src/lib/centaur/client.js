@@ -29,6 +29,8 @@ export class CentaurApiError extends Error {
  *   kinds?: string,
  *   assetIds?: number[],
  *   traderIds?: number[],
+ *   startTime?: string | null,
+ *   endTime?: string | null,
  *   signal?: AbortSignal,
  * }} [opts]
  */
@@ -73,6 +75,11 @@ export async function fetchCentaurPartnerFeed(opts = {}) {
 
   const cursor = String(opts.cursor || "").trim();
   if (cursor) url.searchParams.set("cursor", cursor);
+
+  const startTime = String(opts.startTime || "").trim();
+  if (startTime) url.searchParams.set("startTime", startTime);
+  const endTime = String(opts.endTime || "").trim();
+  if (endTime) url.searchParams.set("endTime", endTime);
 
   const timeout = AbortSignal.timeout(12_000);
   const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;

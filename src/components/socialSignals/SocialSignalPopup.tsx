@@ -17,11 +17,13 @@ import {
 } from "@/lib/socialSignals/popupMarkets";
 import { cn } from "@/lib/utils";
 import { RelatedMarketCard, type SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
-import { SignalMarketLiveChart } from "@/components/socialSignals/SignalMarketLiveChart";
+import { POPUP_CHART_LINE_OKLCH, SignalMarketLiveChart } from "@/components/socialSignals/SignalMarketLiveChart";
+import { useChartOverlays, type OverlayToggles } from "@/components/socialSignals/useChartOverlays";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { FeedItem, SignalEnrichment } from "@/components/socialSignals/SocialSignalCard";
 import { InspectTraderDialog } from "@/components/socialSignals/InspectTraderDialog";
 import { fetchRelatedMarketsForVenue } from "@/lib/relatedMarkets";
+import { whaleRequestAllowed } from "@/lib/socialSignals/chartOverlays";
 
 type Venue = "polymarket" | "kalshi";
 
@@ -182,8 +184,11 @@ export function SocialSignalPopup({
   const [similarLoading, setSimilarLoading] = useState(false);
   const [similarError, setSimilarError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [overlayTrader, setOverlayTrader] = useState<{ id: number; name: string } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [overlayOn, setOverlayOn] = useState<OverlayToggles>({ news: false, centaur: false, whales: false });
+  const [chartWindow, setChartWindow] = useState<{ startMs: number; endMs: number } | null>(null);
 
   const groupedEvents = useMemo(() => groupRelatedEvents(lookup), [lookup]);
   const venueEvents = venue === "polymarket" ? groupedEvents.polymarket : groupedEvents.kalshi;
@@ -207,13 +212,41 @@ export function SocialSignalPopup({
   ).trim();
   const tags = marketTagLabels(market?.tags).slice(0, 6);
   const ticker = marketTickerLabel(market);
+  const linkedAssetId = useMemo(() => {
+    if (!market || !lookup) return null;
+    const identity = marketIdentity(market);
+    for (const row of lookup) {
+      const groups = market.venue === "kalshi" ? row.kalshi?.events : row.polymarket?.events;
+      for (const group of groups || []) {
+        if ((group.markets || []).some((entry) => marketIdentity({ ...entry, venue: market.venue }) === identity)) {
+          const id = Number(row.asset?.id);
+          if (Number.isSafeInteger(id) && id > 0) return id;
+        }
+      }
+    }
+    const assets = collectSignalAssets(item);
+    if (assets.length === 1) {
+      const id = Number(assets[0]?.id);
+      return Number.isSafeInteger(id) && id > 0 ? id : null;
+    }
+    return null;
+  }, [lookup, market, item]);
+  const overlays = useChartOverlays({
+    market,
+    item,
+    assetId: linkedAssetId,
+    eventTitle,
+    contractLabel,
+    enabled: overlayOn,
+    windowMs: chartWindow,
+  });
 
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (aboutOpen || document.querySelector("[data-inspect-trader-modal]")) return;
+      if (aboutOpen || overlayTrader || document.querySelector("[data-inspect-trader-modal]") || document.querySelector("[data-overlay-card]")) return;
       onClose();
     };
     window.addEventListener("keydown", onKey);
@@ -223,7 +256,7 @@ export function SocialSignalPopup({
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
     };
-  }, [aboutOpen, onClose]);
+  }, [aboutOpen, overlayTrader, onClose]);
 
   useEffect(() => {
     const assets = collectSignalAssets(item);
@@ -278,7 +311,12 @@ export function SocialSignalPopup({
 
   useEffect(() => {
     setLiveYes(market?.yesPrice ?? null);
+    setChartWindow(null);
   }, [market]);
+
+  useEffect(() => {
+    if (venue === "kalshi" && overlayOn.whales) setOverlayOn((prev) => ({ ...prev, whales: false }));
+  }, [venue, overlayOn.whales]);
 
   const loadSimilar = async (seed: SocialRelatedMarket) => {
     setSimilarLoading(true);
@@ -499,6 +537,45 @@ export function SocialSignalPopup({
                   {currentIndex + 1} / {venueMarkets.length}
                 </span>
               </p>
+              <div className="mb-2 flex flex-wrap items-center gap-1.5" data-popup-overlay-chips="">
+                {(
+                  [
+                    ["news", "News"],
+                    ["centaur", "Centaur Trades"],
+                    ["whales", "Whale Buys"],
+                  ] as const
+                )
+                  .filter(([id]) => id !== "whales" || whaleRequestAllowed(market.venue, market.conditionId))
+                  .map(([id, label]) => {
+                    const on = overlayOn[id];
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={on}
+                        data-overlay-chip={id}
+                        className={cn(
+                          "inline-flex h-7 items-center rounded-full border px-2.5 text-[11px] font-medium",
+                          on
+                            ? "border-[#1c1916] bg-[#1c1916] text-[#f7f4ef] dark:border-[#f4efe8] dark:bg-[#f4efe8] dark:text-[#161310]"
+                            : "border-[#ddd4c8] bg-[#efe8df] text-[#3f3832] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#d8d0c6]",
+                        )}
+                        onClick={() => setOverlayOn((prev) => ({ ...prev, [id]: !prev[id] }))}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+              </div>
+              {overlays.notes.length ? (
+                <div className="mb-2 space-y-0.5" data-popup-overlay-note="">
+                  {overlays.notes.map((note) => (
+                    <p key={note} className="text-[11px] leading-4 text-[#6f675e] dark:text-[#9a9288]">
+                      {note}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
               <div className="flex min-h-[22rem] flex-1 items-stretch gap-2">
                 <button
                   type="button"
@@ -511,7 +588,26 @@ export function SocialSignalPopup({
                   <ChevronLeft className="size-4" />
                 </button>
                 <div className="relative min-h-[22rem] min-w-0 flex-1 self-stretch">
-                  <SignalMarketLiveChart key={marketIdentity(market)} market={market} onLivePrice={setLiveYes} />
+                  <SignalMarketLiveChart
+                    key={marketIdentity(market)}
+                    market={market}
+                    onLivePrice={setLiveYes}
+                    onVisibleWindow={(next) =>
+                      setChartWindow((prev) => {
+                        if (
+                          prev &&
+                          Math.floor(prev.startMs / 60_000) === Math.floor(next.startMs / 60_000) &&
+                          Math.ceil(prev.endMs / 60_000) === Math.ceil(next.endMs / 60_000)
+                        ) {
+                          return prev;
+                        }
+                        return { startMs: next.startMs, endMs: next.endMs };
+                      })
+                    }
+                    overlays={overlays.markers}
+                    onInspectTrader={(id, name) => setOverlayTrader({ id, name })}
+                    onResearchHolder={market.venue === "polymarket" && market.conditionId ? () => onResearchHolder?.(market) : undefined}
+                  />
                 </div>
                 <button
                   type="button"
@@ -690,7 +786,7 @@ export function SocialSignalPopup({
                     }}
                     data-similar-market-card=""
                   >
-                    <RelatedMarketCard market={row} compact />
+                    <RelatedMarketCard market={row} compact lineColor={POPUP_CHART_LINE_OKLCH} />
                   </div>
                 ))}
               </div>
@@ -700,11 +796,16 @@ export function SocialSignalPopup({
       </div>
 
       <InspectTraderDialog
-        open={aboutOpen}
-        onOpenChange={setAboutOpen}
-        traderId={item.trader?.id}
-        fallbackName={traderName}
-        rankSnapshot={stats}
+        open={aboutOpen || Boolean(overlayTrader)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAboutOpen(false);
+            setOverlayTrader(null);
+          }
+        }}
+        traderId={overlayTrader?.id ?? item.trader?.id}
+        fallbackName={overlayTrader?.name || traderName}
+        rankSnapshot={overlayTrader ? null : stats}
         elevated
       />
     </div>,

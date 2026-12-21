@@ -41,6 +41,8 @@ export type FeedEvent = {
   traderId?: number;
   assetId?: number;
   asset?: FeedAsset | null;
+  /** Curated feed event time. Distinct from the group's writtenAt post time. */
+  timeOfEvent?: string | null;
 };
 
 export type FeedView = {

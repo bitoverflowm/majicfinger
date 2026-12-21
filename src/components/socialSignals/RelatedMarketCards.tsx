@@ -122,11 +122,13 @@ function StaticPriceChart({
   no,
   label,
   yesStroke,
+  noStroke = NO_STROKE,
 }: {
   yes: HistoryPoint[];
   no: HistoryPoint[];
   label: string;
   yesStroke: string;
+  noStroke?: string;
 }) {
   if (yes.length < 2 && no.length < 2) return null;
   const width = 320;
@@ -160,7 +162,7 @@ function StaticPriceChart({
         <path
           d={seriesPath(no, width, height, minT, maxT, lo, hi)}
           fill="none"
-          stroke={NO_STROKE}
+          stroke={noStroke}
           strokeWidth="2.5"
           strokeLinejoin="round"
           strokeLinecap="round"
@@ -268,7 +270,15 @@ async function loadKalshiHistory(ticker: string, signal: AbortSignal) {
   return series;
 }
 
-function MarketImageArea({ market, compact = false }: { market: SocialRelatedMarket; compact?: boolean }) {
+function MarketImageArea({
+  market,
+  compact = false,
+  lineColor,
+}: {
+  market: SocialRelatedMarket;
+  compact?: boolean;
+  lineColor?: string;
+}) {
   const yesTokenId = market.venue === "polymarket" ? String(market.tokenId || "").trim() : "";
   const noTokenId = market.venue === "polymarket" ? String(market.noTokenId || "").trim() : "";
   const ticker = market.venue === "kalshi" ? String(market.ticker || "").trim() : "";
@@ -320,11 +330,14 @@ function MarketImageArea({ market, compact = false }: { market: SocialRelatedMar
             yes={series.yes}
             no={series.no}
             label={market.venue === "polymarket" ? "Polymarket price history" : "Kalshi price history"}
-            yesStroke={market.venue === "polymarket" ? YES_STROKE : KALSHI_STROKE}
+            yesStroke={lineColor || (market.venue === "polymarket" ? YES_STROKE : KALSHI_STROKE)}
+            noStroke={lineColor || NO_STROKE}
           />
           <div className="pointer-events-none absolute bottom-1.5 left-2 flex gap-2 text-[9px] font-medium uppercase tracking-wide">
-            {series.yes.length >= 2 ? <span style={{ color: market.venue === "polymarket" ? YES_STROKE : KALSHI_STROKE }}>Yes</span> : null}
-            {series.no.length >= 2 ? <span style={{ color: NO_STROKE }}>No</span> : null}
+            {series.yes.length >= 2 ? (
+              <span style={{ color: lineColor || (market.venue === "polymarket" ? YES_STROKE : KALSHI_STROKE) }}>Yes</span>
+            ) : null}
+            {series.no.length >= 2 ? <span style={{ color: lineColor || NO_STROKE }}>No</span> : null}
           </div>
         </div>
       ) : compact ? (
@@ -366,12 +379,14 @@ function insightsFor(market: SocialRelatedMarket): Insight[] {
 export function RelatedMarketCard({
   market,
   compact = false,
+  lineColor,
   onExploreMarket,
   onResearchHolder,
   onCompareKalshi,
 }: {
   market: SocialRelatedMarket;
   compact?: boolean;
+  lineColor?: string;
   onExploreMarket?: (market: SocialRelatedMarket) => void;
   onResearchHolder?: (market: SocialRelatedMarket) => void;
   onCompareKalshi?: (market: SocialRelatedMarket) => void;
@@ -387,7 +402,7 @@ export function RelatedMarketCard({
       data-venue={market.venue}
       data-ticker={market.ticker || market.conditionId || undefined}
     >
-      <MarketImageArea market={market} compact={compact} />
+      <MarketImageArea market={market} compact={compact} lineColor={lineColor} />
       <CardHeader className="gap-0.5 p-3 pb-1.5">
         <CardDescription className="text-[10px] font-semibold uppercase tracking-[0.12em]">
           {venueLabel}

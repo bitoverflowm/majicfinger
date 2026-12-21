@@ -4,9 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Liveline } from "liveline";
 
 import type { SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
+import { ChartOverlayLayer } from "@/components/socialSignals/ChartOverlayLayer";
+import type { OverlayMarker } from "@/components/socialSignals/useChartOverlays";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHtmlDarkClass } from "@/hooks/use-html-dark-class";
 import { openPolymarketMarketFeed } from "@/lib/polymarketLive/openPolymarketMarketSocket";
+import { LIVELINE_PAD } from "@/lib/socialSignals/livelineProjection";
 
 /** Same surfaces as the Social Signals popup card. */
 export const POPUP_CARD_SURFACE = {
@@ -16,8 +19,9 @@ export const POPUP_CARD_SURFACE = {
 
 type LivePoint = { time: number; value: number };
 
-const YES_STROKE = "#7aa2ff";
-const KALSHI_STROKE = "#28CC95";
+/** Requested popup line color. Liveline only parses hex/rgb, so the stroke uses the sRGB equivalent. */
+export const POPUP_CHART_LINE_OKLCH = "oklch(65.6% 0.241 354.308)";
+export const POPUP_CHART_LINE = "#f6339a";
 
 function asProb(raw: unknown): number | null {
   const n = Number(raw);
@@ -168,9 +172,17 @@ function mergeLive(seed: LivePoint[], extra: LivePoint[]) {
 export function SignalMarketLiveChart({
   market,
   onLivePrice,
+  onVisibleWindow,
+  overlays,
+  onInspectTrader,
+  onResearchHolder,
 }: {
   market: SocialRelatedMarket;
   onLivePrice?: (price: number | null) => void;
+  onVisibleWindow?: (window: { startMs: number; endMs: number; viewWindow: number }) => void;
+  overlays?: OverlayMarker[];
+  onInspectTrader?: (traderId: number, name: string) => void;
+  onResearchHolder?: () => void;
 }) {
   const [points, setPoints] = useState<LivePoint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -280,8 +292,28 @@ export function SignalMarketLiveChart({
   const chartData = useMemo(() => points, [points]);
   const value = livePrice ?? chartData[chartData.length - 1]?.value ?? 0;
   const viewWindow = windowForData(chartData);
-  const color = market.venue === "kalshi" ? (dark ? KALSHI_STROKE : "#0f8f68") : dark ? YES_STROKE : "#2563eb";
+  const color = POPUP_CHART_LINE;
   const surface = dark ? POPUP_CARD_SURFACE.dark : POPUP_CARD_SURFACE.light;
+  const onVisibleWindowRef = useRef(onVisibleWindow);
+  onVisibleWindowRef.current = onVisibleWindow;
+  const publishedWindowRef = useRef("");
+
+  useEffect(() => {
+    publishedWindowRef.current = "";
+  }, [market.venue, tokenId, ticker]);
+
+  useEffect(() => {
+    if (loading || !chartData.length || publishedWindowRef.current) return;
+    // Publish once the history for this market has loaded. Later live ticks
+    // must not move the overlay window or abort an in-flight news lookup.
+    publishedWindowRef.current = "ready";
+    const endMs = Date.now();
+    onVisibleWindowRef.current?.({
+      startMs: endMs - viewWindow * 1000,
+      endMs,
+      viewWindow,
+    });
+  }, [loading, chartData.length, viewWindow, market.venue, tokenId, ticker]);
 
   return (
     <div
@@ -291,6 +323,8 @@ export function SignalMarketLiveChart({
       data-chart-live={chartData.length ? "true" : "false"}
       data-chart-loading={loading && !chartData.length ? "true" : "false"}
       data-chart-surface={surface}
+      data-chart-line={POPUP_CHART_LINE_OKLCH}
+      data-chart-degen="true"
     >
       {loading && !chartData.length ? (
         <Skeleton
@@ -304,6 +338,7 @@ export function SignalMarketLiveChart({
           theme={dark ? "dark" : "light"}
           color={color}
           momentum
+          degen
           window={viewWindow}
           scrub
           badge
@@ -312,11 +347,21 @@ export function SignalMarketLiveChart({
           emptyText="Price history unavailable"
           formatValue={formatProb}
           formatTime={(t) => formatAxisTime(t, viewWindow)}
-          padding={{ top: 20, right: 48, bottom: 28, left: 10 }}
+          padding={LIVELINE_PAD}
           className="h-full min-h-0 w-full"
           style={{ backgroundColor: surface, height: "100%", width: "100%" }}
         />
       )}
+      {overlays?.length && chartData.length ? (
+        <ChartOverlayLayer
+          markers={overlays}
+          points={chartData}
+          windowSecs={viewWindow}
+          currentValue={value}
+          onInspectTrader={onInspectTrader}
+          onResearchHolder={onResearchHolder}
+        />
+      ) : null}
     </div>
   );
 }
