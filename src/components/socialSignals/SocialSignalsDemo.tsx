@@ -142,14 +142,14 @@ type FeedState =
 function SignalSkeleton() {
   return (
     <div className="flex h-full min-w-0 flex-col" data-signal-skeleton="">
-      <div className="flex h-[31.25rem] flex-col rounded-[18px] border border-[#e4ddd4] bg-white px-4 pb-3.5 pt-3.5 dark:border-[#2c2824] dark:bg-[#1c1916]">
+      <div className="flex h-[67rem] flex-col rounded-[18px] border border-[#e4ddd4] bg-white px-4 pb-3.5 pt-3.5 dark:border-[#2c2824] dark:bg-[#1c1916]">
         <div className="flex items-center gap-1.5">
           <Skeleton className="h-6 w-16 rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
           <Skeleton className="h-6 w-8 rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
           <Skeleton className="ml-auto h-6 w-14 rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
           <Skeleton className="h-6 w-16 rounded-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
         </div>
-        <div className="flex flex-1 items-center py-5">
+        <div className="flex flex-1 items-start pt-3 pb-2">
           <div className="w-full space-y-2">
             <Skeleton className="h-3 w-full bg-[#e4ddd4] dark:bg-[#2a2622]" />
             <Skeleton className="h-3 w-11/12 bg-[#e4ddd4] dark:bg-[#2a2622]" />

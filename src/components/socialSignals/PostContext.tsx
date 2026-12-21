@@ -80,7 +80,7 @@ export function PostContext({
       ? "h-16"
       : variant === "rail"
         ? "h-20"
-        : "h-28";
+        : "h-auto";
   const tone =
     variant === "grid"
       ? "text-[#1c1916] dark:text-[#f7f3ee]"
@@ -117,7 +117,7 @@ export function PostContext({
   };
 
   return (
-    <div className="min-w-0" data-post-context={variant}>
+    <div className={cn("min-w-0", variant === "grid" && "flex min-h-0 flex-col")} data-post-context={variant}>
       {images.map((url) => (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -173,7 +173,14 @@ export function PostContext({
                 {quote.handle ? <span className={cn("ml-1 font-normal", muted)}>@{quote.handle}</span> : null}
               </p>
               {quote.excerpt ? (
-                <p className={cn("mt-0.5 line-clamp-2 text-[12px] leading-4", muted)} data-post-quote-excerpt="">
+                <p
+                  className={cn(
+                    "mt-0.5 text-[12px] leading-4",
+                    variant === "grid" ? "whitespace-pre-wrap break-words" : "line-clamp-2",
+                    muted,
+                  )}
+                  data-post-quote-excerpt=""
+                >
                   {quote.excerpt}
                 </p>
               ) : null}
@@ -221,7 +228,7 @@ export function PostContext({
             <img
               src={images[0]}
               alt=""
-              className="h-full w-full object-contain"
+              className={variant === "grid" ? "h-auto w-full object-contain" : "h-full w-full object-contain"}
               onLoad={() => markLoaded(images[0])}
               onError={() => markFailed(images[0])}
             />
