@@ -1,6 +1,7 @@
 import { runXJarvisCronTick } from "@/lib/mcp/xJarvis/cronTick";
 import { xJarvisEnvStatus } from "@/lib/mcp/xJarvis/xClient";
 import { authorizeJarvisCron } from "@/lib/mcp/xJarvis/cronAuth";
+import { xJarvisAutoRepliesPaused, xJarvisRepliesPauseNote } from "@/lib/mcp/xJarvis/replyPause";
 
 // Each mention runs several model calls (~20s), so a tick needs well over the default function limit.
 export const config = { maxDuration: 300 };
@@ -38,7 +39,23 @@ export default async function handler(req, res) {
 
   const q = req.method === "GET" ? req.query : { ...req.query, ...(req.body || {}) };
   if (q.status === "1" || q.status === "true") {
-    return res.status(200).json({ success: true, data: { env: xJarvisEnvStatus() } });
+    return res.status(200).json({
+      success: true,
+      data: { env: xJarvisEnvStatus(), paused: xJarvisAutoRepliesPaused() },
+    });
+  }
+
+  if (xJarvisAutoRepliesPaused()) {
+    const data = {
+      ok: true,
+      paused: true,
+      live: false,
+      fetched: 0,
+      results: [],
+      note: xJarvisRepliesPauseNote(),
+    };
+    console.log("[x-jarvis/cron] paused", { host: gate.host });
+    return res.status(200).json({ success: true, data });
   }
 
   // Vercel Cron ticks default to live intent; posting still requires X_JARVIS_LIVE=1 + OAuth.

@@ -174,6 +174,16 @@ assert.ok(findFlow("trader_deep_dive")?.steps.some((s) => /lookup_wallet/.test(s
 
 import { groupPositionsByEvent, rankProfileHits } from "../src/lib/mcp/data/walletLookup.js";
 import { authorizeJarvisCron } from "../src/lib/mcp/xJarvis/cronAuth.js";
+import { xJarvisAutoRepliesPaused } from "../src/lib/mcp/xJarvis/replyPause.js";
+{
+  const prev = process.env.X_JARVIS_AUTO_REPLIES;
+  delete process.env.X_JARVIS_AUTO_REPLIES;
+  assert.equal(xJarvisAutoRepliesPaused(), true);
+  process.env.X_JARVIS_AUTO_REPLIES = "1";
+  assert.equal(xJarvisAutoRepliesPaused(), false);
+  if (prev === undefined) delete process.env.X_JARVIS_AUTO_REPLIES;
+  else process.env.X_JARVIS_AUTO_REPLIES = prev;
+}
 {
   const prevJ = process.env.X_JARVIS_CRON_SECRET;
   const prevC = process.env.CRON_SECRET;

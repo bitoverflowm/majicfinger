@@ -4,6 +4,7 @@ import { runXJarvisJob } from "@/lib/mcp/xJarvis/runJob";
 import { postPublicReply } from "@/lib/mcp/xJarvis/deliver";
 import { xJarvisEnvStatus } from "@/lib/mcp/xJarvis/xClient";
 import { authorizeJarvisCron } from "@/lib/mcp/xJarvis/cronAuth";
+import { xJarvisAutoRepliesPaused, xJarvisRepliesPauseNote } from "@/lib/mcp/xJarvis/replyPause";
 
 export const config = { maxDuration: 300 };
 
@@ -21,12 +22,29 @@ export default async function handler(req, res) {
     return res.status(401).json({ success: false, message: "Unauthorized" });
   }
 
+  const env = xJarvisEnvStatus();
+  if (xJarvisAutoRepliesPaused()) {
+    return res.status(200).json({
+      success: true,
+      data: {
+        paused: true,
+        live: false,
+        env: {
+          can_post_replies: env.can_post_replies,
+          live_flag: env.live_flag,
+          replies_paused: true,
+        },
+        results: [],
+        note: xJarvisRepliesPauseNote(),
+      },
+    });
+  }
+
   const mentions = Array.isArray(req.body?.mentions) ? req.body.mentions : [];
   if (!mentions.length) {
     return res.status(400).json({ success: false, message: "mentions[] required" });
   }
 
-  const env = xJarvisEnvStatus();
   const wantLive = req.body?.live === true && env.live_flag;
   await dbConnect();
   const results = [];

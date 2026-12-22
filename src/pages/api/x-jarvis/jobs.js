@@ -28,6 +28,7 @@ export default async function handler(req, res) {
     success: true,
     data: {
       env: xJarvisEnvStatus(),
+      paused: xJarvisEnvStatus().replies_paused === true,
       cursor: cursor
         ? {
             since_id: cursor.since_id,
