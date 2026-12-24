@@ -27,6 +27,7 @@ export type ActivityRow = {
     price?: number | null;
     fillPrice?: number | null;
     size?: number | null;
+    sizeUnit?: string | null;
     action?: string | null;
     outcome?: string | null;
     traderName?: string | null;
@@ -38,9 +39,9 @@ const YES_COLOR = "oklch(72.3% 0.219 149.579)";
 const NO_COLOR = "oklch(63.7% 0.237 25.331)";
 
 function outcomeTone(outcome: string | null | undefined) {
-  const value = String(outcome || "").toLowerCase();
-  if (value === "yes" || value === "up") return YES_COLOR;
-  if (value === "no" || value === "down") return NO_COLOR;
+  const value = String(outcome || "").trim().toLowerCase();
+  if (value === "yes") return YES_COLOR;
+  if (value === "no") return NO_COLOR;
   return null;
 }
 
@@ -48,9 +49,9 @@ function outcomeWord(outcome: string | null | undefined) {
   const value = String(outcome || "").trim();
   if (!value) return null;
   const lower = value.toLowerCase();
-  if (lower === "yes" || lower === "no" || lower === "up" || lower === "down") {
-    return lower.charAt(0).toUpperCase() + lower.slice(1);
-  }
+  // Yes/No markets keep that wording. Other markets keep the venue outcome.
+  if (lower === "yes") return "Yes";
+  if (lower === "no") return "No";
   return value;
 }
 
@@ -61,11 +62,13 @@ function actionWord(action: string | null | undefined) {
   return null;
 }
 
-function formatContracts(size: number | null | undefined) {
+function formatTradeSize(size: number | null | undefined, unit: string | null | undefined, venue: string | null | undefined) {
   if (size == null || !Number.isFinite(Number(size)) || Number(size) <= 0) return null;
   const n = Number(size);
-  const text = n >= 100 ? Math.round(n).toLocaleString("en-US") : n.toLocaleString("en-US", { maximumFractionDigits: 2 });
-  return `${text} ${n === 1 ? "contract" : "contracts"}`;
+  const text = n.toLocaleString("en-US", { maximumFractionDigits: 6 });
+  const shares = String(unit || "").toLowerCase() === "shares" || String(venue || "").toLowerCase() === "polymarket";
+  const noun = shares ? (n === 1 ? "share" : "shares") : n === 1 ? "contract" : "contracts";
+  return `${text} ${noun}`;
 }
 
 function formatTradePrice(price: number | null | undefined) {
@@ -164,7 +167,7 @@ export function ActivityPane({
           const outcome = named ? outcomeWord(row.data?.outcome) : null;
           const tone = named ? outcomeTone(row.data?.outcome) : null;
           const price = named ? formatTradePrice(row.data?.fillPrice ?? row.data?.price) : null;
-          const contracts = named ? formatContracts(row.data?.size) : null;
+          const contracts = named ? formatTradeSize(row.data?.size, row.data?.sizeUnit, row.venue) : null;
           const rawTrader = named ? String(row.data?.traderName || "").trim() : "";
           const traderName = rawTrader && !/0x[0-9a-fA-F]{4,}/i.test(rawTrader) ? rawTrader : null;
           const avatarUrl = named ? String(row.data?.avatarUrl || "").trim() || null : null;
