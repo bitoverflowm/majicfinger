@@ -1476,7 +1476,7 @@ export function KalshiVsPolymarketFastTrackDialog({
             <DualVenueMarketExplore
               defaultView="cards"
               defaultFeed="volume"
-              height={480}
+              height={embedded ? 816 : 480}
               selectedId={selectedExploreKey}
               onPick={pickExploreMarket}
               className="min-h-0 flex-1"
@@ -1561,7 +1561,10 @@ export function KalshiVsPolymarketFastTrackDialog({
         data-compare-step={step}
         className={
           embedded
-            ? "relative flex h-[min(800px,calc(100dvh-8rem))] min-h-[32rem] w-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-background shadow-sm"
+            ? cn(
+                "relative flex min-h-[32rem] w-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-background shadow-sm",
+                step === "explore" ? "h-auto" : "h-[min(800px,calc(100dvh-8rem))]",
+              )
             : undefined
         }
       >
