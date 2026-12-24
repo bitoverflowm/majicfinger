@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { WarRoomNavigateRequest } from "@/components/warRoom/WarRoomView";
@@ -16,6 +15,7 @@ import {
 import { SocialSignalsDemo, type SocialRelatedMarket } from "@/components/socialSignals/SocialSignalsDemo";
 import { useLandingExploreScrollHandoff } from "@/hooks/useLandingExploreScrollHandoff";
 import { retryImport } from "@/lib/retryImport";
+import { RainbowButtonOilSlick } from "@/components/magicui/rainbow-button-oil-slick";
 import { cn } from "@/lib/utils";
 import {
   WAR_ROOM_MARKET_PICK_EVENT,
@@ -402,12 +402,9 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
               </button>
             );
           })}
-          <Link
-            href="/#pricing"
-            className="ml-auto hidden shrink-0 items-center rounded-full bg-foreground px-4 py-2.5 text-sm font-medium text-background transition hover:bg-foreground/90 lg:inline-flex"
-          >
+          <RainbowButtonOilSlick href="/#pricing" className="ml-auto hidden lg:inline-flex">
             Get full access
-          </Link>
+          </RainbowButtonOilSlick>
         </div>
       </div>
 
