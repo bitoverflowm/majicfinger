@@ -389,12 +389,15 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
                 {badge ? (
                   <span
                     className={cn(
-                      "inline-flex h-[18px] items-center rounded-full border px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em]",
-                      selected
-                        ? "border-background/30 text-background/85"
-                        : "border-foreground/25 text-foreground/70",
+                      "inline-flex h-[18px] items-center rounded-full px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em]",
+                      badge === "New"
+                        ? "bg-[oklch(59.1%_0.293_322.896)] text-white"
+                        : selected
+                          ? "border border-background/30 text-background/85"
+                          : "border border-foreground/25 text-foreground/70",
                     )}
                     aria-label={badge}
+                    data-explore-tab-badge={badge === "New" ? "new" : badge.toLowerCase()}
                   >
                     {badge}
                   </span>
