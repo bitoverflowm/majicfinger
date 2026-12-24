@@ -33,8 +33,7 @@ export function WarRoomHeroSection({ fixture = false }: { fixture?: boolean }) {
             The Ultimate Intelligence Terminal for Predicting the Future
           </h1>
           <p className="mt-4 max-w-[40rem] text-pretty text-[0.9375rem] leading-relaxed text-muted-foreground sm:mt-5 sm:text-lg">
-            Research Kalshi and Polymarket. Monitor real-world signals. Explore markets, trades,
-            investigate wallets, build custom charts and live sharable dashboards. No code. No setup.
+            Research historical and real-time Kalshi + Polymarket data. Monitor real-world OSINT signals. Investigate markets, trades and holders. Build live custom dashboards. No code. No setup.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-8">
             <DemoScrollLink
