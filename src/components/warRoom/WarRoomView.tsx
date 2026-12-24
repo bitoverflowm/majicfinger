@@ -1173,7 +1173,10 @@ export function WarRoomView({
   const viewStatsOverlay = (
     <div
       aria-label="World view stats"
-      className="pointer-events-none absolute right-3 top-3 z-20 flex flex-col items-end gap-1 text-right"
+      className={cn(
+        "pointer-events-none absolute right-3 z-20 flex flex-col items-end gap-1 text-right",
+        embedded ? "bottom-3" : "top-3",
+      )}
     >
       {(
         [
