@@ -1059,7 +1059,7 @@ export function WarRoomView({
   const categoryBar = (
     <div
       className={cn(
-        "pointer-events-auto absolute left-1/2 top-3 z-20 flex w-[min(calc(100%-1.5rem),68rem)] -translate-x-1/2 flex-col gap-1 rounded-2xl border px-1.5 py-1.5 backdrop-blur-md",
+        "pointer-events-auto absolute left-1/2 top-3 z-20 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col gap-1 rounded-2xl border px-1.5 py-1.5 backdrop-blur-md",
         dark
           ? "border-white/10 bg-black/70 shadow-[0_8px_32px_rgba(0,0,0,0.45)]"
           : "border-black/10 bg-[#f3f2f1] shadow-[0_8px_28px_rgba(15,23,42,0.12)]",
