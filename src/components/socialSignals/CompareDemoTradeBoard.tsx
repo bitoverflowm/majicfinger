@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import "@glideapps/glide-data-grid/dist/index.css";
 
@@ -9,6 +9,10 @@ import { resolveCrossVenueTradeMarkets, pullCrossVenueRecentTrades } from "@/com
 import { resolveSummaryForVenue } from "@/components/dashboardComposer/resolveCrossVenueSummary";
 import { HubKalshiLiveDemoTradesLiveline } from "@/components/hubs/kalshiLiveDemo/HubKalshiLiveDemoTradesLiveline";
 import { glideThemeFor } from "@/components/dashboardComposer/glideTheme";
+
+/** Dashboard Kalshi vs Polymarket Place: trade-line charts 460px, trade sheets 520px, gap 28px. */
+const PLACE_CHART_HEIGHT = 460;
+const PLACE_SHEET_HEIGHT = 520;
 
 const DataEditor = dynamic(
   () => import("@glideapps/glide-data-grid").then((mod) => mod.DataEditor),
@@ -26,7 +30,7 @@ export type ComparePlacePayload = {
 type TradeTape = {
   venue: "kalshi" | "polymarket";
   label: string;
-  columns: { id?: string; name?: string; title?: string }[] | string[];
+  columns: { id?: string; name?: string; title?: string; type?: string }[] | string[];
   rows: Record<string, unknown>[];
   error?: string;
 };
@@ -37,6 +41,24 @@ const POLYMARKET_BLUE = "#2E5CFF";
 function columnId(column: TradeTape["columns"][number]) {
   if (typeof column === "string") return column;
   return String(column.id || column.name || column.title || "").trim();
+}
+
+function columnTitle(column: TradeTape["columns"][number], id: string) {
+  if (typeof column === "string") return column;
+  return String(column.title || column.name || column.id || id).trim() || id;
+}
+
+function columnType(column: TradeTape["columns"][number]) {
+  if (!column || typeof column === "string") return "";
+  return String(column.type || "").trim();
+}
+
+/** Same default widths as dashboard Place Glide sheets. */
+function columnWidth(column: TradeTape["columns"][number], id: string) {
+  if (id === "title" || id === "question" || id === "market_title") return 240;
+  if (columnType(column) === "date") return 168;
+  if (/(_at|_time|timestamp|created_time|observed_at)$/i.test(id) || id === "time") return 168;
+  return 128;
 }
 
 function cellText(value: unknown) {
@@ -74,35 +96,70 @@ function chartRows(tape: TradeTape) {
 }
 
 function TradeGrid({ tape }: { tape: TradeTape }) {
-  const columns = tape.columns.map(columnId).filter(Boolean).slice(0, 8);
-  const rows = tape.rows.slice(0, 40);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: PLACE_SHEET_HEIGHT });
+  const columns = tape.columns
+    .map((column) => {
+      const id = columnId(column);
+      if (!id) return null;
+      return { id, title: columnTitle(column, id), width: columnWidth(column, id) };
+    })
+    .filter((column): column is { id: string; title: string; width: number } => Boolean(column));
+  const rows = tape.rows;
   const theme = useMemo(() => glideThemeFor(false, "Inter, sans-serif"), []);
+
+  useLayoutEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const apply = () => {
+      setSize({
+        width: Math.max(0, Math.round(el.clientWidth)),
+        height: Math.max(0, Math.round(el.clientHeight)),
+      });
+    };
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   if (!columns.length) {
     return <p className="px-3 py-4 text-[12px] text-muted-foreground">No trade columns yet.</p>;
   }
   return (
-    <div className="h-56 overflow-hidden" data-compare-trades={tape.venue}>
-      <DataEditor
-        columns={columns.map((id) => ({ id, title: id, width: 120 }))}
-        rows={rows.length}
-        getCellContent={([col, row]) => {
-          const id = columns[col] || "";
-          const text = cellText(rows[row]?.[id]);
-          return {
-            kind: "text" as never,
-            data: text,
-            displayData: text,
-            allowOverlay: false,
-            readonly: true,
-          };
-        }}
-        width="100%"
-        height={224}
-        rowMarkers="none"
-        smoothScrollX
-        smoothScrollY
-        theme={theme}
-      />
+    <div
+      ref={hostRef}
+      className="overflow-hidden"
+      style={{ height: PLACE_SHEET_HEIGHT }}
+      data-compare-trades={tape.venue}
+    >
+      {size.width > 0 && size.height > 0 ? (
+        <DataEditor
+          columns={columns}
+          rows={rows.length}
+          getCellContent={([col, row]) => {
+            const id = columns[col]?.id || "";
+            const text = cellText(rows[row]?.[id]);
+            return {
+              kind: "text" as never,
+              data: text,
+              displayData: text,
+              allowOverlay: false,
+              readonly: true,
+            };
+          }}
+          width={size.width}
+          height={size.height}
+          rowMarkers="number"
+          headerHeight={32}
+          rowHeight={28}
+          minColumnWidth={64}
+          maxColumnWidth={1600}
+          smoothScrollX
+          smoothScrollY
+          theme={theme}
+        />
+      ) : null}
     </div>
   );
 }
@@ -191,9 +248,9 @@ export function CompareDemoTradeBoard({ place }: { place: ComparePlacePayload })
     place.sourceVenue === "polymarket" ? ["polymarket", "kalshi"] : ["kalshi", "polymarket"];
 
   return (
-    <div className="flex min-h-[32rem] flex-col gap-3" data-compare-demo-board="" data-compare-board-status={status}>
+    <div className="flex min-h-[32rem] flex-col gap-7" data-compare-demo-board="" data-compare-board-status={status}>
       <p className="text-[12px] text-muted-foreground">{error || status}</p>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-7 lg:grid-cols-2">
         {order.map((venue) => (
           <section
             key={`summary-${venue}`}
@@ -211,7 +268,7 @@ export function CompareDemoTradeBoard({ place }: { place: ComparePlacePayload })
           </section>
         ))}
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-7 lg:grid-cols-2">
         {order.map((venue) => {
           const tape = tapes.find((item) => item.venue === venue);
           return (
@@ -223,7 +280,7 @@ export function CompareDemoTradeBoard({ place }: { place: ComparePlacePayload })
               <p className="border-b border-border/70 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 {venue === "kalshi" ? "Kalshi" : "Polymarket"} · trades chart
               </p>
-              <div className="h-52 px-2 py-2">
+              <div className="px-2 py-2" style={{ height: PLACE_CHART_HEIGHT }}>
                 <HubKalshiLiveDemoTradesLiveline
                   series={[
                     {
@@ -246,7 +303,7 @@ export function CompareDemoTradeBoard({ place }: { place: ComparePlacePayload })
           );
         })}
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-7 lg:grid-cols-2">
         {order.map((venue) => {
           const tape = tapes.find((item) => item.venue === venue);
           return (
