@@ -8,7 +8,8 @@ import { CrossVenueMarketSummaryCard } from "@/components/dashboardComposer/cros
 import { resolveCrossVenueTradeMarkets, pullCrossVenueRecentTrades } from "@/components/dashboardComposer/crossVenueTradesPull";
 import { resolveSummaryForVenue } from "@/components/dashboardComposer/resolveCrossVenueSummary";
 import { HubKalshiLiveDemoTradesLiveline } from "@/components/hubs/kalshiLiveDemo/HubKalshiLiveDemoTradesLiveline";
-import { glideThemeFor } from "@/components/dashboardComposer/glideTheme";
+import { bodyFontFamily, glideThemeFor } from "@/components/dashboardComposer/glideTheme";
+import { useHtmlDarkClass } from "@/hooks/use-html-dark-class";
 
 /** Dashboard Kalshi vs Polymarket Place: trade-line charts 460px, trade sheets 520px, gap 28px. */
 const PLACE_CHART_HEIGHT = 460;
@@ -106,7 +107,8 @@ function TradeGrid({ tape }: { tape: TradeTape }) {
     })
     .filter((column): column is { id: string; title: string; width: number } => Boolean(column));
   const rows = tape.rows;
-  const theme = useMemo(() => glideThemeFor(false, "Inter, sans-serif"), []);
+  const dark = useHtmlDarkClass();
+  const theme = useMemo(() => glideThemeFor(dark, bodyFontFamily()), [dark]);
 
   useLayoutEffect(() => {
     const el = hostRef.current;
