@@ -26,6 +26,38 @@ function toNum(raw) {
   return Number.isFinite(n) ? n : null;
 }
 
+function publicOutcome(raw) {
+  const value = String(raw || "").trim();
+  return value || null;
+}
+
+function looksLikeWallet(value) {
+  return /0x[0-9a-fA-F]{4,}/i.test(String(value || ""));
+}
+
+function publicTraderName(nameRaw, pseudonymRaw, walletRaw) {
+  const wallet = String(walletRaw || "")
+    .trim()
+    .toLowerCase();
+  const name = String(nameRaw || "").trim();
+  const pseudonym = String(pseudonymRaw || "").trim();
+  const usable = (value) => {
+    if (!value) return false;
+    if (looksLikeWallet(value)) return false;
+    if (wallet && value.toLowerCase() === wallet) return false;
+    return true;
+  };
+  if (usable(name)) return name;
+  if (usable(pseudonym)) return pseudonym;
+  return null;
+}
+
+function publicAvatarUrl(raw) {
+  const url = String(raw || "").trim();
+  if (!/^https?:\/\//i.test(url)) return null;
+  return url;
+}
+
 function isoMaybe(value, fallback) {
   const n = Date.parse(String(value || ""));
   return Number.isFinite(n) ? new Date(n).toISOString() : fallback;
@@ -47,15 +79,21 @@ async function fetchJson(url, label) {
  */
 async function fetchPolymarketTrades(observedTs) {
   const body = await fetchJson(
-    `${POLY_DATA_API}/trades?${new URLSearchParams({ limit: String(TRADE_ACTIVITY_CAP) })}`,
+    `${POLY_DATA_API}/v2/trades?${new URLSearchParams({ limit: String(TRADE_ACTIVITY_CAP) })}`,
     "polymarket-trades",
   );
-  const rows = Array.isArray(body) ? body : Array.isArray(body?.trades) ? body.trades : [];
+  const rows = Array.isArray(body)
+    ? body
+    : Array.isArray(body?.data)
+      ? body.data
+      : Array.isArray(body?.trades)
+        ? body.trades
+        : [];
   /** @type {Array<Record<string, unknown>>} */
   const out = [];
   for (const row of rows) {
     const conditionId = String(row.conditionId || row.condition_id || "").trim();
-    const tx = String(row.transactionHash || row.id || row.proxyWallet || "").trim();
+    const tx = String(row.transactionHash || row.transaction_hash || row.id || row.proxyWallet || row.proxy_wallet || "").trim();
     if (!conditionId || !tx) continue;
     const title = String(row.title || row.slug || "Polymarket trade");
     const price = toNum(row.price);
@@ -63,6 +101,11 @@ async function fetchPolymarketTrades(observedTs) {
     const notional =
       price != null && size != null ? Number((price * size).toFixed(2)) : toNum(row.usdAmount) || toNum(row.amount);
     const side = String(row.side || row.type || "").toLowerCase();
+    const action = side === "sell" || side === "ask" ? "sell" : side === "buy" || side === "bid" ? "buy" : null;
+    const outcome = publicOutcome(row.outcome);
+    const wallet = String(row.proxyWallet || row.proxy_wallet || row.maker_address || row.taker_address || "").trim();
+    const traderName = publicTraderName(row.name, row.pseudonym, wallet);
+    const avatarUrl = publicAvatarUrl(row.profile_image_optimized || row.profileImageOptimized || row.profile_image || row.profileImage);
     const occurredAt = isoMaybe(row.timestamp ? Number(row.timestamp) * 1000 : row.createdAt, observedTs);
     const geo = locateMarket({ title });
     const marketId = warRoomMarketId("polymarket", conditionId);
@@ -88,8 +131,11 @@ async function fetchPolymarketTrades(observedTs) {
         price,
         size,
         side,
-        outcome: row.outcome || null,
-        traderId: String(row.proxyWallet || row.maker_address || row.taker_address || "").trim() || null,
+        action,
+        outcome,
+        traderId: wallet || null,
+        traderName,
+        avatarUrl,
       },
     });
   }
@@ -131,9 +177,16 @@ async function fetchKalshiTrades(markets, observedTs) {
     for (const row of batch.trades) {
       const tradeId = String(row.trade_id || row.id || `${batch.ticker}-${row.created_time}`).trim();
       if (!tradeId) continue;
-      const price = toNum(row.yes_price_dollars ?? row.yes_price) ?? (toNum(row.yes_price) != null ? toNum(row.yes_price) / 100 : null);
+      const yesPrice = toNum(row.yes_price_dollars ?? row.yes_price) ?? (toNum(row.yes_price) != null ? toNum(row.yes_price) / 100 : null);
+      const noPrice = toNum(row.no_price_dollars ?? row.no_price);
+      const outcome = publicOutcome(row.taker_outcome_side || row.taker_side);
+      const book = String(row.taker_book_side || row.taker_action || "").trim().toLowerCase();
+      const action = book === "ask" || book === "sell" ? "sell" : book === "bid" || book === "buy" ? "buy" : null;
+      const fillPrice = outcome === "no" ? (noPrice ?? (yesPrice != null ? Number((1 - yesPrice).toFixed(4)) : null)) : yesPrice;
+      const price = yesPrice;
       const count = toNum(row.count) ?? toNum(row.count_fp);
       const notional = price != null && count != null ? Number((price * count).toFixed(2)) : null;
+      const traderName = publicTraderName(row.taker_nickname || row.nickname, "", "");
       const occurredAt = isoMaybe(row.created_time, observedTs);
       const geometry = market?.geometry || pointGeometry(locateMarket({
         seriesTicker: market?.seriesTicker,
@@ -157,9 +210,14 @@ async function fetchKalshiTrades(markets, observedTs) {
         data: {
           notionalUsd: notional,
           price,
+          fillPrice,
           size: count,
-          side: row.taker_side || null,
+          side: outcome || row.taker_side || null,
+          action,
+          outcome,
           traderId: String(row.taker_user_id || row.maker_user_id || row.user_id || "").trim() || null,
+          traderName,
+          avatarUrl: null,
         },
       });
     }

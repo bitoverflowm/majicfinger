@@ -301,8 +301,11 @@ export function WarRoomView({
     [exploreFeedId, categoryId],
   );
   const activityRailLabel = useMemo(
-    () => exploreActivityLabel({ exploreFeed: exploreFeedId, category: categoryId }),
-    [exploreFeedId, categoryId],
+    () =>
+      embedded
+        ? "real time trades · news"
+        : exploreActivityLabel({ exploreFeed: exploreFeedId, category: categoryId }),
+    [embedded, exploreFeedId, categoryId],
   );
 
   const clearSelectionChrome = useCallback(() => {
@@ -1344,7 +1347,12 @@ export function WarRoomView({
           {coldStart ? (
             <WarRoomRailSkeleton rows={7} />
           ) : (
-            <ActivityPane rows={activity} selectedId={activityId} onSelect={selectActivity} />
+            <ActivityPane
+              rows={activity}
+              selectedId={activityId}
+              onSelect={selectActivity}
+              namedTrades={embedded}
+            />
           )}
         </div>
       </div>

@@ -24,7 +24,59 @@ export type ActivityRow = {
     markets?: Array<Record<string, unknown>>;
     snippet?: string | null;
     traderId?: string | null;
+    price?: number | null;
+    fillPrice?: number | null;
+    size?: number | null;
+    action?: string | null;
+    outcome?: string | null;
+    traderName?: string | null;
+    avatarUrl?: string | null;
   } | null;
+}
+
+const YES_COLOR = "oklch(72.3% 0.219 149.579)";
+const NO_COLOR = "oklch(63.7% 0.237 25.331)";
+
+function outcomeTone(outcome: string | null | undefined) {
+  const value = String(outcome || "").toLowerCase();
+  if (value === "yes" || value === "up") return YES_COLOR;
+  if (value === "no" || value === "down") return NO_COLOR;
+  return null;
+}
+
+function outcomeWord(outcome: string | null | undefined) {
+  const value = String(outcome || "").trim();
+  if (!value) return null;
+  const lower = value.toLowerCase();
+  if (lower === "yes" || lower === "no" || lower === "up" || lower === "down") {
+    return lower.charAt(0).toUpperCase() + lower.slice(1);
+  }
+  return value;
+}
+
+function actionWord(action: string | null | undefined) {
+  const value = String(action || "").trim().toLowerCase();
+  if (value === "buy") return "Buy";
+  if (value === "sell") return "Sell";
+  return null;
+}
+
+function formatContracts(size: number | null | undefined) {
+  if (size == null || !Number.isFinite(Number(size)) || Number(size) <= 0) return null;
+  const n = Number(size);
+  const text = n >= 100 ? Math.round(n).toLocaleString("en-US") : n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  return `${text} ${n === 1 ? "contract" : "contracts"}`;
+}
+
+function formatTradePrice(price: number | null | undefined) {
+  if (price == null || !Number.isFinite(Number(price))) return null;
+  return `${Math.round(Number(price) * 100)}¢`;
+}
+
+function traderInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const letters = (parts[0]?.[0] || "") + (parts[1]?.[0] || "");
+  return (letters || name.slice(0, 2)).toUpperCase();
 };
 
 function KindBadge({ kind, dark }: { kind: string; dark: boolean }) {
@@ -51,10 +103,13 @@ export function ActivityPane({
   rows,
   selectedId,
   onSelect,
+  namedTrades = false,
 }: {
   rows: ActivityRow[];
   selectedId?: string | null;
   onSelect: (row: ActivityRow) => void;
+  /** Homepage demo: buy/sell + yes/no, contracts, trader name. Standalone War Room keeps the TRADE row. */
+  namedTrades?: boolean;
 }) {
   const { dark } = useWarRoomTheme();
   const seenRef = useRef<Set<string>>(new Set());
@@ -104,6 +159,15 @@ export function ActivityPane({
           const tradeSummary =
             isTrade && row.summary && row.summary !== row.title ? row.summary : null;
           const primary = isTrade ? row.title : row.summary || row.title;
+          const named = namedTrades && isTrade;
+          const action = named ? actionWord(row.data?.action) : null;
+          const outcome = named ? outcomeWord(row.data?.outcome) : null;
+          const tone = named ? outcomeTone(row.data?.outcome) : null;
+          const price = named ? formatTradePrice(row.data?.fillPrice ?? row.data?.price) : null;
+          const contracts = named ? formatContracts(row.data?.size) : null;
+          const rawTrader = named ? String(row.data?.traderName || "").trim() : "";
+          const traderName = rawTrader && !/0x[0-9a-fA-F]{4,}/i.test(rawTrader) ? rawTrader : null;
+          const avatarUrl = named ? String(row.data?.avatarUrl || "").trim() || null : null;
           return (
             <li key={row.id}>
               <button
@@ -126,7 +190,22 @@ export function ActivityPane({
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <KindBadge kind={row.kind} dark={dark} />
+                    {named ? (
+                      action || outcome ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold tracking-wide">
+                          {action ? (
+                            <span className={dark ? "text-slate-200" : "text-foreground"}>{action}</span>
+                          ) : null}
+                          {outcome ? (
+                            <span style={tone ? { color: tone } : undefined} className={tone ? undefined : dark ? "text-slate-300" : "text-foreground"}>
+                              {outcome}
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : null
+                    ) : (
+                      <KindBadge kind={row.kind} dark={dark} />
+                    )}
                     <span
                       className={cn(
                         "truncate text-[11px] font-medium leading-tight",
@@ -142,23 +221,65 @@ export function ActivityPane({
                       dark ? "text-slate-500" : "text-muted-foreground",
                     )}
                   >
-                    {tradeSummary ? (
+                    {named ? (
                       <>
-                        <span className={cn("truncate", dark ? "text-slate-400" : "text-muted-foreground")}>
-                          {tradeSummary}
-                        </span>
+                        {price ? <span className={dark ? "text-slate-300" : "text-foreground"}>{price}</span> : null}
+                        {price && contracts ? <span>·</span> : null}
+                        {contracts ? <span>{contracts}</span> : null}
                         <span>·</span>
+                        <span>{venueLabel(row.venue)}</span>
+                        {row.occurredAt ? (
+                          <>
+                            <span>·</span>
+                            <span>{formatAge(row.occurredAt)}</span>
+                          </>
+                        ) : null}
                       </>
-                    ) : null}
-                    <span>{venueLabel(row.venue)}</span>
-                    {row.region ? (
+                    ) : (
                       <>
-                        <span>·</span>
-                        <span className="truncate">{row.region}</span>
+                        {tradeSummary ? (
+                          <>
+                            <span className={cn("truncate", dark ? "text-slate-400" : "text-muted-foreground")}>
+                              {tradeSummary}
+                            </span>
+                            <span>·</span>
+                          </>
+                        ) : null}
+                        <span>{venueLabel(row.venue)}</span>
+                        {row.region ? (
+                          <>
+                            <span>·</span>
+                            <span className="truncate">{row.region}</span>
+                          </>
+                        ) : null}
+                        {row.occurredAt ? <span>{formatAge(row.occurredAt)}</span> : null}
                       </>
-                    ) : null}
-                    {row.occurredAt ? <span>{formatAge(row.occurredAt)}</span> : null}
+                    )}
                   </div>
+                  {traderName ? (
+                    <div
+                      className={cn(
+                        "mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px]",
+                        dark ? "text-slate-400" : "text-muted-foreground",
+                      )}
+                    >
+                      {avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={avatarUrl} alt="" className="size-3.5 shrink-0 rounded-full object-cover" />
+                      ) : (
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "inline-flex size-3.5 shrink-0 items-center justify-center rounded-full text-[7px] font-semibold",
+                            dark ? "bg-white/10 text-slate-200" : "bg-muted text-foreground",
+                          )}
+                        >
+                          {traderInitials(traderName)}
+                        </span>
+                      )}
+                      <span className="truncate font-medium">{traderName}</span>
+                    </div>
+                  ) : null}
                 </div>
               </button>
             </li>
