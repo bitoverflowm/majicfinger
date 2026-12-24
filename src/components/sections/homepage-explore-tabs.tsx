@@ -366,7 +366,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
             const selected = tab === item.id;
             const badge =
               item.id === "war-room"
-                ? "Alpha"
+                ? "Beta"
                 : item.id === "kalshi-polymarket" || item.id === "social-signals"
                   ? "New"
                   : null;
