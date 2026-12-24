@@ -347,7 +347,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
 
   return (
     <section id="demo" className="w-full pb-16">
-      <div className="relative left-1/2 w-screen max-w-[100vw] -translate-x-1/2 bg-background px-3 pt-7 pb-1.5 sm:px-4 sm:pt-8 sm:pb-2">
+      <div className="relative left-1/2 w-screen max-w-[100vw] -translate-x-1/2 bg-background px-3 pt-7 pb-1 sm:px-4 sm:pt-8 sm:pb-1.5">
         {/*
           Mobile: swipeable explore pills only (hero already has See plans).
           Desktop (lg+): every tab stays on one line, and Get full access sits at the right margin.
@@ -412,7 +412,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
       </div>
 
       {/* Tight gap under the pills — match details.so-style proximity to the demo. */}
-      <div className="mt-1.5 lg:mt-4" ref={stageRef}>
+      <div className="mt-1 lg:mt-2" ref={stageRef}>
         {tab === "war-room" ? (
           <div className={WAR_ROOM_STAGE_CLASS} data-landing-explore="" {...WAR_ROOM_STAGE_ATTR}>
             {mountWarRoom ? (
