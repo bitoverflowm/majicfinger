@@ -69,7 +69,7 @@ export function Navbar({ productsNav }: { productsNav: ProductsNavData }) {
               className="ml-1 inline-flex h-full items-center gap-1.5 px-3 text-sm font-medium text-primary/70 transition-colors hover:text-primary"
             >
               MCP
-              <span className="rounded-full bg-orange-500 px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-white">
+              <span className="rounded-full bg-[oklch(59.1%_0.293_322.896)] px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-white">
                 New
               </span>
             </Link>
@@ -149,7 +149,7 @@ export function Navbar({ productsNav }: { productsNav: ProductsNavData }) {
                 <li className="border-b border-border p-3">
                   <Link href="/jarvis" onClick={closeDrawer} className="inline-flex items-center gap-2 text-sm font-medium">
                     MCP
-                    <span className="rounded-full bg-orange-500 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">
+                    <span className="rounded-full bg-[oklch(59.1%_0.293_322.896)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">
                       New
                     </span>
                   </Link>
