@@ -8,7 +8,6 @@ import { useCompactScreen } from "@/lib/desktopOnly";
 import {
   CATEGORIES,
   EXPLORE_FEEDS,
-  EXPLORE_TOP_FEEDS,
   exploreActivityLabel,
   exploreMarketsByVolumeLabel,
 } from "@/lib/markets/exploreCategories";
@@ -1016,7 +1015,7 @@ export function WarRoomView({
 
   const chipClass = (selected: boolean) =>
     cn(
-      "shrink-0 rounded-full px-2.5 py-1 text-[11px] transition-colors",
+      "shrink-0 rounded-full px-2 py-0.5 text-[10px] transition-colors",
       selected
         ? dark
           ? "bg-white font-medium text-slate-950"
@@ -1029,7 +1028,7 @@ export function WarRoomView({
   /** Compact strip Toggle — same density as the feed chips above. */
   const stripToggleClass = (selected: boolean) =>
     cn(
-      "h-auto min-h-0 shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium shadow-none ring-offset-0",
+      "h-auto min-h-0 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium shadow-none ring-offset-0",
       "hover:bg-transparent focus-visible:ring-1 focus-visible:ring-offset-0",
       "data-[state=on]:bg-transparent",
       selected
@@ -1045,7 +1044,7 @@ export function WarRoomView({
   /** Venue toggles: VenueTag brand fills when on; same blank chip as categories when off. */
   const venueStripToggleClass = (id: VenueId, selected: boolean) =>
     cn(
-      "h-auto min-h-0 shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium shadow-none ring-offset-0",
+      "h-auto min-h-0 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium shadow-none ring-offset-0",
       "focus-visible:ring-1 focus-visible:ring-offset-0",
       selected
         ? id === "kalshi"
@@ -1057,28 +1056,17 @@ export function WarRoomView({
           : "bg-transparent text-slate-600 hover:bg-black/[0.06] hover:text-slate-900 data-[state=on]:bg-transparent",
     );
 
-  const exploreFeedGroups = useMemo(() => {
-    const groups: Array<{ label: string; feeds: typeof EXPLORE_FEEDS }> = [];
-    for (const item of EXPLORE_FEEDS) {
-      const label = EXPLORE_TOP_FEEDS.has(item.id) ? "Sort markets by" : "";
-      const last = groups[groups.length - 1];
-      if (last && last.label === label) last.feeds.push(item);
-      else groups.push({ label, feeds: [item] });
-    }
-    return groups;
-  }, []);
-
   const categoryBar = (
     <div
       className={cn(
-        "pointer-events-auto absolute left-1/2 top-3 z-20 flex max-w-[min(100%,56rem)] -translate-x-1/2 flex-col gap-1 rounded-2xl border px-1.5 py-1.5 backdrop-blur-md",
+        "pointer-events-auto absolute left-1/2 top-3 z-20 flex w-[min(calc(100%-1.5rem),68rem)] -translate-x-1/2 flex-col gap-1 rounded-2xl border px-1.5 py-1.5 backdrop-blur-md",
         dark
           ? "border-white/10 bg-black/70 shadow-[0_8px_32px_rgba(0,0,0,0.45)]"
           : "border-black/10 bg-[#f3f2f1] shadow-[0_8px_28px_rgba(15,23,42,0.12)]",
       )}
     >
-      <div className="flex max-w-full items-center gap-1 overflow-x-auto">
-        <div aria-label="Venues" className="flex shrink-0 items-center gap-1">
+      <div className="flex max-w-full flex-wrap items-center gap-1">
+        <div aria-label="Venues" className="flex shrink-0 flex-wrap items-center gap-1">
           {VENUE_OPTIONS.map((option) => {
             const selected = venueToggles[option.id];
             return (
@@ -1097,62 +1085,7 @@ export function WarRoomView({
             );
           })}
         </div>
-        <div
-          role="tablist"
-          aria-label="Markets to show"
-          className="flex min-w-0 flex-1 items-center gap-1"
-        >
-          {exploreFeedGroups.map((group) =>
-            group.label ? (
-              <div
-                key={group.label}
-                role="group"
-                aria-label={group.label}
-                className="flex shrink-0 items-center gap-1"
-              >
-                {group.feeds.map((feed) => {
-                  const selected = !categoryId && exploreFeedId === feed.id;
-                  return (
-                    <button
-                      key={feed.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      onClick={() => pickExploreFeed(feed.id)}
-                      className={chipClass(selected)}
-                    >
-                      {feed.label}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              group.feeds.map((feed) => {
-                const selected = !categoryId && exploreFeedId === feed.id;
-                return (
-                  <button
-                    key={feed.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => pickExploreFeed(feed.id)}
-                    className={chipClass(selected)}
-                  >
-                    {feed.label}
-                  </button>
-                );
-              })
-            ),
-          )}
-        </div>
-      </div>
-      <div
-        className={cn(
-          "flex max-w-full items-center gap-1 overflow-x-auto border-t pt-1",
-          dark ? "border-white/10" : "border-black/10",
-        )}
-      >
-        <div aria-label="Categories" className="flex min-w-0 flex-1 items-center gap-1">
+        <div aria-label="Categories" className="flex min-w-0 flex-wrap items-center gap-1">
           {CATEGORIES.map((category) => {
             const selected = categoryId === category.id;
             return (
@@ -1166,6 +1099,42 @@ export function WarRoomView({
               >
                 {category.label}
               </Toggle>
+            );
+          })}
+        </div>
+      </div>
+      <div
+        className={cn(
+          "flex max-w-full flex-wrap items-center gap-1 border-t pt-1",
+          dark ? "border-white/10" : "border-black/10",
+        )}
+      >
+        <span
+          className={cn(
+            "shrink-0 px-1 text-[10px] font-semibold uppercase tracking-[0.12em]",
+            dark ? "text-slate-400" : "text-slate-500",
+          )}
+        >
+          Sort
+        </span>
+        <div
+          role="tablist"
+          aria-label="Markets to show"
+          className="flex min-w-0 flex-wrap items-center gap-1"
+        >
+          {EXPLORE_FEEDS.map((feed) => {
+            const selected = !categoryId && exploreFeedId === feed.id;
+            return (
+              <button
+                key={feed.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => pickExploreFeed(feed.id)}
+                className={chipClass(selected)}
+              >
+                {feed.label}
+              </button>
             );
           })}
         </div>
