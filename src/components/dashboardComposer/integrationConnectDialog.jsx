@@ -162,7 +162,7 @@ const HISTORICAL_NEWS_ROW = {
   name: "Historical News",
   description:
     "News headlines since 2019 — add keywords, pick a date range, and land matching articles in a sheet.",
-  listCaption: "Headlines from 2019 to now",
+  listCaption: "Every headline from 2019 - now from major news outlets",
   listCaptionKey: null,
   logoPath: null,
   available: true,
