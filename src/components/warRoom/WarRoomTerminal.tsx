@@ -25,6 +25,7 @@ import { relatedMarketToConnectPick } from "@/lib/relatedMarkets/relatedMarketTo
 import { useWarRoomResearchDemo } from "./useWarRoomResearchDemo";
 import { useWarRoomTheme } from "./useWarRoomTheme";
 import { WarRoomView, type WarRoomNavigateRequest } from "./WarRoomView";
+import { useProjectLaunchReady } from "@/components/projects/projectLaunchLoading";
 
 const TABS = [
   { id: "war-room", label: "War Room" },
@@ -66,6 +67,7 @@ const BARE_DEMO_SECTION_CLASS = "relative z-30 m-0 h-full w-full p-0";
  * homepage demo: stay on this screen, select Holders or Markets, expand with context.
  */
 export function WarRoomTerminal() {
+  useProjectLaunchReady({ ready: true, path: "/war-room" });
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();

@@ -82,8 +82,11 @@ async function execute(token) {
     current.navigate(href, { retry: launch.retrying });
   } catch (error) {
     if (current?.token !== token) return;
-    const message = error?.message || "Could not create the project.";
-    update(token, { phase: "error", error: message, status: error?.status });
+    const message =
+      error instanceof TypeError && /fetch|network|load failed/i.test(error.message)
+        ? "Could not connect to the server. Check your connection and try again."
+        : error?.message || "Could not create the project.";
+    update(token, { phase: "error", error: message, status: error?.status, retrying: false });
     current.onFailure?.({ message, status: error?.status });
   }
 }

@@ -56,6 +56,7 @@ import { forgetWorkspaceProject, rememberWorkspaceProject } from "@/lib/workspac
 import { dashboardUrlForProject, PROJECTS_PATH } from "@/components/projects/workspaceProjectContext";
 import { ENTRY_PARAM } from "@/lib/workspaceEntry";
 import { startProjectLaunch } from "@/components/projects/projectLaunchLoading";
+import { clearPreviousShellBoot } from "@/lib/projectsShellLaunch";
 import { cn } from "@/lib/utils";
 
 const VIEW_KEY = "lycheeProjectsView";
@@ -329,6 +330,13 @@ export default function ProjectsView({ user }) {
 
   useEffect(() => setView(readView()), []);
 
+  // Production only: Next.js disables router prefetching in development.
+  const projectsLoaded = projects !== null;
+  useEffect(() => {
+    if (!projectsLoaded) return;
+    router.prefetch("/dashboard");
+  }, [projectsLoaded, router]);
+
   const load = useCallback(async () => {
     const result = await listWorkspaceProjects();
     if (result.unauthorized) {
@@ -425,6 +433,7 @@ export default function ProjectsView({ user }) {
         const created = await createWorkspaceProject({ name: "Untitled", kind: "dashboard" });
         if (!created.ok) return created;
         rememberWorkspaceProject(userId, { id: created.data.id, scope: created.data.localScope });
+        clearPreviousShellBoot("dashboard");
         return { ok: true, href: dashboardUrlForProject(created.data.id) };
       },
       navigate: (href, { retry } = {}) => {
