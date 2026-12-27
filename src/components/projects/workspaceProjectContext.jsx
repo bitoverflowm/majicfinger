@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { clearProjectLaunch } from "@/components/projects/projectLaunchLoading";
 import { loadWorkspaceProjectHead } from "@/lib/workspaceDashboardClient";
 import {
   readLastWorkspaceProject,
@@ -85,6 +86,7 @@ function useResolvedProject(userId, urlProject) {
       loadWorkspaceProjectHead(id).then((head) => {
         if (!mountedRef.current || projectRef.current?.id !== id || !head.ok) return;
         if (!head.data) {
+          clearProjectLaunch();
           router.replace(PROJECTS_PATH);
           return;
         }
@@ -108,6 +110,7 @@ function useResolvedProject(userId, urlProject) {
         loadWorkspaceProjectHead(urlProject).then((head) => {
           if (cancel) return;
           if (head.ok && !head.data) {
+            clearProjectLaunch();
             router.replace(PROJECTS_PATH);
             return;
           }

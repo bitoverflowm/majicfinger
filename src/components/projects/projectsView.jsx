@@ -55,6 +55,7 @@ import {
 import { forgetWorkspaceProject, rememberWorkspaceProject } from "@/lib/workspaceProjectScope";
 import { dashboardUrlForProject, PROJECTS_PATH } from "@/components/projects/workspaceProjectContext";
 import { ENTRY_PARAM } from "@/lib/workspaceEntry";
+import { startProjectLaunch } from "@/components/projects/projectLaunchLoading";
 import { cn } from "@/lib/utils";
 
 const VIEW_KEY = "lycheeProjectsView";
@@ -321,7 +322,6 @@ export default function ProjectsView({ user }) {
   const [section, setSection] = useState("recents");
   const [kind, setKind] = useState("all");
   const [view, setView] = useState("grid");
-  const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [deleting, setDeleting] = useState(null);
@@ -418,17 +418,23 @@ export default function ProjectsView({ user }) {
     toast.success(`Deleted “${project.name}”`);
   };
 
-  const createDashboard = async () => {
-    if (creating) return;
-    setCreating(true);
-    const created = await createWorkspaceProject({ name: "Untitled", kind: "dashboard" });
-    setCreating(false);
-    if (!created.ok) {
-      if (created.status === 402) membershipToast(created.message);
-      else toast.error(created.message);
-      return;
-    }
-    open(created.data);
+  const createDashboard = () => {
+    startProjectLaunch({
+      id: "dashboard",
+      prepare: async () => {
+        const created = await createWorkspaceProject({ name: "Untitled", kind: "dashboard" });
+        if (!created.ok) return created;
+        rememberWorkspaceProject(userId, { id: created.data.id, scope: created.data.localScope });
+        return { ok: true, href: dashboardUrlForProject(created.data.id) };
+      },
+      navigate: (href, { retry } = {}) => {
+        if (retry && window.location.pathname === "/dashboard") window.location.assign(href);
+        else router.push(href);
+      },
+      onFailure: ({ message, status }) => {
+        if (status === 402) membershipToast(message);
+      },
+    });
   };
 
   const actionsFor = (project) => ({
@@ -483,8 +489,8 @@ export default function ProjectsView({ user }) {
           <div className="md:hidden">
             <ProjectsAlertsBell user={user} />
           </div>
-          <Button size="sm" onClick={createDashboard} disabled={creating} className="h-8 gap-1.5 bg-[#0d99ff] text-[13px] text-white hover:bg-[#0b87e0]">
-            {creating ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
+          <Button size="sm" onClick={createDashboard} className="h-8 gap-1.5 bg-[#0d99ff] text-[13px] text-white hover:bg-[#0b87e0]">
+            <Plus className="size-3.5" aria-hidden />
             New dashboard
           </Button>
         </header>

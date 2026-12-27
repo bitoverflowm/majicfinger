@@ -2,11 +2,13 @@
 
 import { useEffect } from "react";
 import { isChunkLoadError, reloadForStaleBuild } from "@/lib/retryImport";
+import { clearProjectLaunch } from "@/components/projects/projectLaunchLoading";
 
 /** Anything a page throws lands here instead of Next's blank "Application error". */
 export default function AppError({ error, reset }) {
   const stale = isChunkLoadError(error);
   useEffect(() => {
+    clearProjectLaunch();
     if (reloadForStaleBuild(error)) return;
     console.error(error);
   }, [error]);

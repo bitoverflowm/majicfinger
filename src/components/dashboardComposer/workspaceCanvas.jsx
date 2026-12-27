@@ -2,6 +2,7 @@
 
 import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { failProjectLaunch, useProjectLaunchReady } from "@/components/projects/projectLaunchLoading";
 import dynamic from "next/dynamic";
 import { BarChart3, Copy, Database, Download, Maximize2, MoreVertical, Pencil, Play, Square, Table2, X } from "lucide-react";
 import { TypingAnimation } from "@/components/magicui/typing-animation";
@@ -663,10 +664,19 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     (async () => {
       const landingTab = loadWorkspaceStartTabs(owner).activeId || "welcome";
       const projectId = projectIdRef.current;
-      const loaded = readOnly
-        ? await loadWorkspaceDashboardPreview({ project: projectId })
-        : await loadCurrentWorkspaceDashboard(landingTab, { project: projectId });
+      let loaded;
+      try {
+        loaded = readOnly
+          ? await loadWorkspaceDashboardPreview({ project: projectId })
+          : await loadCurrentWorkspaceDashboard(landingTab, { project: projectId });
+      } catch (error) {
+        if (!cancel) failProjectLaunch({ projectId, message: "Could not load the dashboard. Check your connection and try again." });
+        throw error;
+      }
       if (cancel) return;
+      if (!loaded.ok) {
+        failProjectLaunch({ projectId, message: loaded.message || "Could not load the dashboard." });
+      }
       let doc = loaded.ok ? loaded.data : null;
       if (!readOnly && loaded.ok && !doc && projectId) {
         // Deleted, or not this account's. The project resolver sends the user to their files.
@@ -834,6 +844,18 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   }, []);
 
   const viewedTabId = tabIdFromPage(pageId);
+  const launchTerminalTab = tabs.find((tab) => tab.id === viewedTabId);
+  const launchTerminalPending =
+    !!launchTerminalTab?.terminal &&
+    !launchTerminalTab.terminalLayout?.edited &&
+    !(blocksByPage[pageId] || []).length;
+  useProjectLaunchReady({
+    ready: !!project?.id && !publishedDoc && ready && !pendingTabs.includes(viewedTabId) && !launchTerminalPending && !projectMissingRef.current,
+    projectId: project?.id || "",
+    path: "/dashboard",
+    part: "main",
+    requiredKey: ctx?.viewing === "integrations" ? "main,integrations" : "main",
+  });
   useEffect(() => {
     if (readOnly || !ready || !pendingTabs.includes(viewedTabId)) return;
     fetchPendingTab(viewedTabId);
