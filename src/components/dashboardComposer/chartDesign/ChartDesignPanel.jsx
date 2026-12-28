@@ -230,7 +230,7 @@ function MappingControl({ field, columns, value, onChange, hasSource }) {
               }
             }}
           >
-            <option value="">{!hasSource ? "Select data first" : !columns.length ? "Select columns on the left" : choices.length ? "None" : "No compatible columns"}</option>
+            <option value="">{!hasSource ? "Select data first" : !columns.length ? "Select columns or rows on the left" : choices.length ? "None" : "No compatible columns"}</option>
             {choices.map((c) => <option key={c.index} value={c.index}>{c.title}</option>)}
           </select>
         </Row>
@@ -270,7 +270,7 @@ function MappingControl({ field, columns, value, onChange, hasSource }) {
           value={value === "" || value == null ? "" : String(value)}
           onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))}
         >
-          <option value="">{!hasSource ? "Select data first" : !columns.length ? "Select columns on the left" : !choices.length ? "No compatible columns" : "None"}</option>
+          <option value="">{!hasSource ? "Select data first" : !columns.length ? "Select columns or rows on the left" : !choices.length ? "No compatible columns" : "None"}</option>
           {choices.map((c) => <option key={c.index} value={c.index}>{c.title}</option>)}
         </select>
       </Row>
@@ -457,7 +457,7 @@ export default function ChartDesignPanel({
                 : "Select data from this dashboard, another project, or a new integration to add real data to this chart."}
             </p>
           ) : hasSource && !columns.length ? (
-            <p className={MUTED}>Select one or more columns or rows on the left. Only those columns appear here.</p>
+            <p className={MUTED}>Select one or more columns or rows on the left. Only those columns and rows appear here.</p>
           ) : null}
           <div
             ref={mappingRef}

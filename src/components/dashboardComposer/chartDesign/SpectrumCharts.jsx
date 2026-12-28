@@ -214,7 +214,7 @@ function prepare(model) {
   if (type === "calendar") {
     const days = new Map();
     for (const r of rows) {
-      const t = parseDate(r.cells[m.x], model.titleOf(m.x));
+      const t = parseDate(model.labelOf(r), model.titleOf(m.x));
       const v = val(r, "y");
       if (t == null || v == null) continue;
       const day = Math.floor(t / DAY) * DAY;

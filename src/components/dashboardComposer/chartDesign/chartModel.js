@@ -1,6 +1,6 @@
 import {
-  DAY, aggregate, describeColumns, getChartStyle, getChartType, parseDate, parseNumber,
-  chartMappingColumns, resolveMapping, resolveOptions, selectedRows,
+  DAY, aggregate, chartRowLabel, describeColumns, getChartStyle, getChartType, isRowMapIndex,
+  parseDate, parseNumber, chartMappingColumns, resolveMapping, resolveOptions,
 } from "@/lib/chartDesign";
 
 const END = Date.UTC(2026, 7, 21);
@@ -138,11 +138,33 @@ export function buildChartModel(design, sheet, selection) {
   const columns = sample ? describeColumns(source, chosen) : chartMappingColumns(source, chosen, design);
   // Sample charts always use their own automatic mapping.
   const mapping = resolveMapping(sample ? { ...design, mapping: {} } : design, columns);
-  const titleOf = (index) => source.columns[index]?.title || "";
+  const titleOf = (index) => columns.find((c) => c.index === index)?.title || source.columns[index]?.title || "";
   const x = mapping.x;
   const xColumn = columns.find((c) => c.index === x);
+  const numericMaps = def.fields.flatMap((field) => {
+    if (field.accepts !== "number") return [];
+    const value = mapping[field.key];
+    return Array.isArray(value) ? value : hasIndex(value) ? [value] : [];
+  });
+  const rowSeries = !sample && numericMaps.some(isRowMapIndex) && numericMaps.every(isRowMapIndex);
 
-  let rows = selectedRows(source, chosen).map((cells, index) => ({ cells, index }));
+  let rows;
+  if (rowSeries) {
+    const scope = chosen?.columns?.length ? chosen.columns : source.columns.map((_, index) => index);
+    rows = scope.map((col) => {
+      const cells = [];
+      for (const field of columns) {
+        if (field.kind === "row") cells[field.index] = source.rows[field.row]?.[col] ?? "";
+      }
+      return { cells, index: col, label: source.columns[col]?.title || `Column ${col + 1}` };
+    });
+  } else {
+    const sourceRows = source.rows || [];
+    const picked = chosen?.rows?.length ? new Set(chosen.rows) : null;
+    rows = sourceRows
+      .map((cells, index) => ({ cells, index, rowLabel: chartRowLabel(source, index) }))
+      .filter((row) => !picked || picked.has(row.index));
+  }
   const primary = Array.isArray(mapping.y) ? mapping.y : hasIndex(mapping.y) ? [mapping.y] : [];
 
   const numericFields = def.fields.filter((f) => f.accepts === "number" && f.key !== "x");
@@ -170,7 +192,7 @@ export function buildChartModel(design, sheet, selection) {
     const groups = new Map();
     for (const row of rows) {
       const group = hasIndex(mapping.group) ? row.cells[mapping.group] : "";
-      const key = JSON.stringify([row.cells[x] ?? "", group ?? ""]);
+      const key = JSON.stringify([row.label || (isRowMapIndex(x) ? row.rowLabel : row.cells[x]) || "", group ?? ""]);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(row);
     }
@@ -185,7 +207,7 @@ export function buildChartModel(design, sheet, selection) {
         const result = aggregate(list.map((r) => parseNumber(r.cells[i])), options.aggregation);
         cells[i] = result == null ? "" : String(result);
       }
-      return { cells, index: list[0].index };
+      return { cells, index: list[0].index, label: list[0].label, rowLabel: list[0].rowLabel };
     });
   }
 
@@ -193,8 +215,8 @@ export function buildChartModel(design, sheet, selection) {
   const sort = options.sort !== "none" ? options.sort : chronological && xColumn?.type === "date" ? "xAsc" : "none";
   if (sort !== "none") {
     const compareX = (a, b) => {
-      const av = a.cells[x] ?? "";
-      const bv = b.cells[x] ?? "";
+      const av = a.label || (isRowMapIndex(x) ? a.rowLabel : a.cells[x]) || "";
+      const bv = b.label || (isRowMapIndex(x) ? b.rowLabel : b.cells[x]) || "";
       if (xColumn?.type === "date") return (parseDate(av, xColumn.title) ?? 0) - (parseDate(bv, xColumn.title) ?? 0);
       if (xColumn?.type === "number") return (parseNumber(av) ?? 0) - (parseNumber(bv) ?? 0);
       return String(av).localeCompare(String(bv), undefined, { numeric: true });
@@ -209,10 +231,16 @@ export function buildChartModel(design, sheet, selection) {
   }
   if (options.limit > 0) rows = rows.slice(0, options.limit);
 
-  const labelOf = (row) => (hasIndex(x) ? String(row.cells[x] ?? "") : String(row.index + 1));
+  const labelOf = (row) => {
+    if (row.label) return String(row.label);
+    if (isRowMapIndex(x)) return String(row.rowLabel || row.index + 1);
+    if (hasIndex(x)) return String(row.cells[x] ?? "");
+    return String(row.index + 1);
+  };
   const timeOf = (row, i) => {
-    if (hasIndex(x)) {
-      const t = parseDate(row.cells[x], titleOf(x));
+    const raw = isRowMapIndex(x) ? row.rowLabel : row.cells[x];
+    if (hasIndex(x) || row.label) {
+      const t = parseDate(row.label || raw, titleOf(x));
       if (t != null) return t;
     }
     return END - (rows.length - 1 - i) * DAY;

@@ -230,7 +230,7 @@ function SheetList({ sheets, projectId = "", data, onSelect, onData, showTabs })
                 ) : null}
                 {sheet.columns.length && sheet.rows.length ? (
                   <>
-                    <p className={MUTED}>Select one or more columns or rows. Only those columns appear in chart mapping.</p>
+                    <p className={MUTED}>Select one or more columns or rows. Only those columns and rows appear in chart mapping.</p>
                     <ChartSourceGrid
                       sheet={sheet}
                       columns={data.columns}
@@ -541,7 +541,7 @@ export default function ChartCreationMode({
   const [tipStep, setTipStep] = useState("data");
   const onCatalog = useCallback((open) => setCatalogOpen(open), []);
   const hasSelection = !!data.selected;
-  const mappingComplete = data.columns.length > 0 || Object.keys(design?.mapping || {}).length > 0;
+  const mappingComplete = data.columns.length > 0 || data.rows.length > 0 || Object.keys(design?.mapping || {}).length > 0;
   const showDataTip = focused && !!design && !catalogOpen && !hasSelection && tipStep === "data";
   const showSourceTip = focused && !!design && !catalogOpen && !hasSelection && tipStep === "sources";
   const showMappingTip = focused && !!design && !catalogOpen && hasSelection && data.selected?.kind === "sheet" && !mappingComplete && tipStep !== "done";

@@ -636,22 +636,61 @@ export function selectedRows(sheet, selection) {
   return rows;
 }
 
+/** Row mapping ids sit above column indexes so a saved mapping can name either one. */
+export const ROW_MAP_BASE = 1000;
+
+export function isRowMapIndex(index) {
+  return Number.isInteger(index) && index >= ROW_MAP_BASE && index < ROW_MAP_BASE + 1000;
+}
+
+export function chartRowLabel(sheet, rowIndex) {
+  const row = sheet?.rows?.[rowIndex] || [];
+  const label = row.find((value) => value != null && String(value).trim() !== "");
+  const text = label == null ? "" : String(label).trim();
+  return text ? `Row ${rowIndex + 1} · ${text}` : `Row ${rowIndex + 1}`;
+}
+
+function describeMappedRows(sheet, selection) {
+  if (!sheet || !selection?.rows?.length) return [];
+  const scope = selection.columns?.length ? selection.columns : sheet.columns.map((_, index) => index);
+  return selection.rows
+    .filter((rowIndex) => Number.isInteger(rowIndex) && rowIndex >= 0 && rowIndex < (sheet.rows || []).length)
+    .map((rowIndex) => {
+      const values = scope.map((col) => sheet.rows[rowIndex]?.[col]).filter((value) => value != null && value !== "");
+      const labelCell = (sheet.rows[rowIndex] || []).find((value) => value != null && String(value).trim() !== "");
+      const numeric = values.some((value) => parseNumber(value) != null);
+      const dated = labelCell != null && parseDate(labelCell, "") != null;
+      return {
+        index: ROW_MAP_BASE + rowIndex,
+        id: `row-${rowIndex}`,
+        title: chartRowLabel(sheet, rowIndex),
+        type: numeric ? "number" : dated ? "date" : "text",
+        kind: "row",
+        row: rowIndex,
+        numeric,
+        dated,
+      };
+    });
+}
+
 /**
- * Columns the chart can map.
- * New selections only expose columns the user picked on the left.
- * Older charts saved a mapping without a column selection, so those keep every column.
+ * Fields the chart can map.
+ * New selections only expose columns and rows the user picked on the left.
+ * Older charts saved a mapping without a column or row selection, so those keep every column.
  */
 export function chartMappingColumns(sheet, selection, design = null) {
   if (!sheet) return [];
-  if (selection?.columns?.length) return describeColumns(sheet, selection);
+  const rows = describeMappedRows(sheet, selection);
+  if (selection?.columns?.length) return [...describeColumns(sheet, selection), ...rows];
+  if (rows.length) return rows;
   const mapped = design?.mapping && Object.keys(design.mapping).length;
   if (mapped) return describeColumns(sheet, selection ? { ...selection, columns: [] } : null);
   return [];
 }
 
 export function compatibleColumns(f, columns) {
-  if (f.accepts === "number") return columns.filter((c) => c.type === "number");
-  if (f.accepts === "date") return columns.filter((c) => c.type === "date");
+  if (f.accepts === "number") return columns.filter((c) => c.type === "number" || c.numeric);
+  if (f.accepts === "date") return columns.filter((c) => c.type === "date" || c.dated);
   return columns;
 }
 
@@ -686,6 +725,19 @@ function words(title) {
 export function autoMapping(design, columns) {
   const def = getChartType(design?.type);
   if (!def) return {};
+  // Selected rows are series. Keep every numeric row available instead of spending one on the axis.
+  if (columns.length && columns.every((column) => column.kind === "row")) {
+    const numeric = columns.filter((column) => column.numeric || column.type === "number");
+    const axis = columns.find((column) => column.dated) || columns[0];
+    const out = {};
+    for (const field of def.fields) {
+      if (field.key === "x") out.x = axis?.index ?? "";
+      else if (field.accepts === "number" && field.multi) out[field.key] = numeric.map((column) => column.index);
+      else if (field.accepts === "number" && !field.optional) out[field.key] = numeric[0]?.index ?? "";
+      else out[field.key] = "";
+    }
+    return out;
+  }
   const style = getChartStyle(def.id, design.style);
   const out = {};
   const used = new Set();

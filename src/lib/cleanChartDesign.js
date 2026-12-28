@@ -2,7 +2,7 @@
 export function cleanSavedChartDesign(value) {
   if (!value || typeof value !== "object" || typeof value.type !== "string" || !value.type) return null;
   const safeKey = (key) => /^[a-zA-Z][a-zA-Z0-9]{0,39}$/.test(key) && !["constructor", "prototype"].includes(key);
-  const index = (v) => Number.isInteger(v) && v >= 0 && v < 80;
+  const index = (v) => Number.isInteger(v) && v >= 0 && v < 2000;
   const mapping = {};
   for (const [key, v] of Object.entries(value.mapping && typeof value.mapping === "object" ? value.mapping : {}).slice(0, 40)) {
     if (!safeKey(key)) continue;
