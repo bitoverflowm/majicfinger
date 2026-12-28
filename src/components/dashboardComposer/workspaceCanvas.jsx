@@ -3460,7 +3460,8 @@ function ChartCreationBlockBody({ block, onChange }) {
           tabIndex={0}
           aria-label={`Open ${block.title || "Chart"}`}
           data-open-chart-creation=""
-          onClick={() => {
+          onClick={(event) => {
+            if (event.target.closest?.("button, input, select, [role='tab'], .recharts-brush")) return;
             if (canvas?.tool !== "hand") canvas?.openChartCreation?.(block.id);
           }}
           onKeyDown={(event) => {
@@ -3490,12 +3491,8 @@ function ChartCreationBlockBody({ block, onChange }) {
             chartPointer.current = null;
             clearTimeout(chartClickTimer.current);
           }}
-          onClickCapture={(event) => {
+          onClickCapture={() => {
             clearTimeout(chartClickTimer.current);
-            // Let controls inside a saved chart, such as its time range, work on the dashboard.
-            if (block.chartDesign && event.target.closest?.("button, input, select, [role='tab'], .recharts-brush")) {
-              event.stopPropagation();
-            }
           }}
           className="flex min-h-0 flex-1 cursor-pointer flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0d99ff]"
         >
@@ -4253,6 +4250,15 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
             >
               <Maximize2 className="size-4 text-muted-foreground" />
               Full screen
+            </DropdownMenuItem>
+          ) : null}
+          {isChartCreationBlock(block) && !readOnly ? (
+            <DropdownMenuItem
+              className="gap-2.5 rounded-md px-2 py-2 text-[13px]"
+              onSelect={() => canvas?.openChartCreation?.(block.id)}
+            >
+              <Pencil className="size-4 text-muted-foreground" />
+              Edit chart
             </DropdownMenuItem>
           ) : null}
           {block.type === "sheet" ? (

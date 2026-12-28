@@ -39,6 +39,52 @@ function Message({ children }) {
   );
 }
 
+function hexLuminance(value) {
+  const hex = String(value || "").trim();
+  const full = /^#([0-9a-f]{6})$/i.exec(hex);
+  const short = /^#([0-9a-f]{3})$/i.exec(hex);
+  if (!full && !short) return null;
+  const raw = full ? full[1] : short[1].split("").map((c) => c + c).join("");
+  const channel = (part) => {
+    const s = parseInt(part, 16) / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(raw.slice(0, 2)) + 0.7152 * channel(raw.slice(2, 4)) + 0.0722 * channel(raw.slice(4, 6));
+}
+
+function useDarkTheme() {
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => setDark(root.classList.contains("dark"));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+  return dark;
+}
+
+const CHART_INK_CSS = `
+.chart-design-render[data-chart-ink="dark"] [data-spectrum-root] :is(.dark\\:text-white, .dark\\:text-neutral-100, .dark\\:text-neutral-200, .dark\\:text-neutral-300, .text-neutral-950, .text-neutral-900):not([style*="color"]):not([role="tab"]) {
+  color: #171717;
+}
+.chart-design-render[data-chart-ink="dark"] [data-spectrum-root] :is(.dark\\:text-neutral-400, .dark\\:text-neutral-500, .text-neutral-500, .text-neutral-400, .text-neutral-600):not([role="tab"]) {
+  color: #525252;
+}
+.chart-design-render[data-chart-ink="dark"] [data-spectrum-root] button.dark\\:text-white {
+  color: #171717;
+  background-color: #fff;
+  border-color: rgba(0, 0, 0, 0.1);
+}
+.chart-design-render[data-chart-ink="light"] [data-spectrum-root] :is(.text-neutral-950, .text-neutral-900, .dark\\:text-white, .dark\\:text-neutral-100):not([style*="color"]):not([role="tab"]) {
+  color: #f8f4ef;
+}
+.chart-design-render[data-chart-ink="light"] [data-spectrum-root] :is(.text-neutral-500, .text-neutral-400, .text-neutral-600, .dark\\:text-neutral-400, .dark\\:text-neutral-500):not([role="tab"]) {
+  color: #d4d4d4;
+}
+`;
+
 export default function ChartDesignRenderer({ design, sheet, selection, loadingData = false, error = "", compact = false }) {
   const [ref, size] = useSize();
   const [reduced, setReduced] = useState(false);
@@ -51,6 +97,7 @@ export default function ChartDesignRenderer({ design, sheet, selection, loadingD
   }, []);
 
   const model = useMemo(() => buildChartModel(design, sheet, selection), [design, sheet, selection]);
+  const darkTheme = useDarkTheme();
   if (!model) return null;
   const o = model.options;
   const palette = chartPalette(o);
@@ -103,14 +150,23 @@ export default function ChartDesignRenderer({ design, sheet, selection, loadingD
   });
 
   const resetKey = JSON.stringify(design);
+  const backgroundLuma = o.background ? hexLuminance(o.background) : null;
+  const ink = backgroundLuma == null ? (darkTheme ? "light" : "dark") : backgroundLuma > 0.45 ? "dark" : "light";
+  if (o.background) {
+    vars.color = ink === "dark" ? "#1c1916" : "#f4efe8";
+    vars["--chart-design-muted"] = ink === "dark" ? "#526174" : "#A7B4C4";
+    vars["--chart-design-grid"] = ink === "dark" ? "#e4ddd4" : "#3a342e";
+  }
   return (
     <div
       ref={ref}
       data-chart-design-render={type}
       data-chart-design-style={design.style}
+      data-chart-ink={ink}
       className="chart-design-render relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl bg-[#f7f4ef] text-[#1c1916] [--chart-design-grid:#e4ddd4] [--chart-design-muted:#526174] [--chart-design-surface:#f7f4ef] dark:bg-[#161310] dark:text-[#f4efe8] dark:[--chart-design-grid:#3a342e] dark:[--chart-design-muted:#A7B4C4] dark:[--chart-design-surface:#161310]"
       style={vars}
     >
+      {o.background ? <style>{CHART_INK_CSS}</style> : null}
       {(o.title || o.subtitle) && o.showHeader ? (
         <div className="shrink-0 px-1 pb-2">
           {o.title ? <div className={compact ? "truncate text-[12px] font-medium" : "truncate text-[16px] font-medium"}>{o.title}</div> : null}

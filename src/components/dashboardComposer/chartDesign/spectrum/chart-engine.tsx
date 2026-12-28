@@ -405,6 +405,46 @@ export function RollingNumber({
   );
 }
 
+function rgbFromCss(value: string) {
+  const match = value.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
+  if (!match) return null;
+  return { r: Number(match[1]), g: Number(match[2]), b: Number(match[3]), a: match[4] == null ? 1 : Number(match[4]) };
+}
+
+function surfaceIsLight(from: Element | null) {
+  let node: Element | null = from?.closest('[data-chart-design-render]') ?? from;
+  while (node) {
+    const rgb = rgbFromCss(getComputedStyle(node).backgroundColor);
+    if (rgb && rgb.a > 0.2) {
+      const channel = (c: number) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b) > 0.45;
+    }
+    node = node.parentElement;
+  }
+  return !document.documentElement.classList.contains('dark');
+}
+
+function useChartSurfaceLight(ref: React.RefObject<HTMLElement | null>) {
+  const [light, setLight] = React.useState(true);
+  React.useLayoutEffect(() => {
+    const sync = () => setLight(surfaceIsLight(ref.current));
+    sync();
+    const host = ref.current?.closest('[data-chart-design-render]');
+    const surface = host ? new MutationObserver(sync) : null;
+    if (host) surface?.observe(host, { attributes: true, attributeFilter: ['style', 'class', 'data-chart-ink'] });
+    const theme = new MutationObserver(sync);
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => {
+      surface?.disconnect();
+      theme.disconnect();
+    };
+  }, [ref]);
+  return light;
+}
+
 export function RangeSelector({
   ranges,
   value,
@@ -418,16 +458,25 @@ export function RangeSelector({
 }) {
   const index = Math.max(0, ranges.findIndex((r) => r.label === value));
   const width = 100 / ranges.length;
+  const ref = React.useRef<HTMLDivElement>(null);
+  const light = useChartSurfaceLight(ref);
 
   return (
     <div
+      ref={ref}
       role="tablist"
       aria-label="Time range"
-      className="relative inline-flex items-center rounded-full bg-black/[0.045] p-0.5 dark:bg-white/[0.07]"
+      className={cn(
+        'relative inline-flex items-center rounded-full p-0.5',
+        light ? 'bg-black/[0.06]' : 'bg-white/10',
+      )}
     >
       <span
         aria-hidden
-        className="absolute inset-y-0.5 left-0.5 rounded-full bg-white shadow-sm ring-1 ring-black/[0.06] dark:bg-white/12 dark:ring-white/10"
+        className={cn(
+          'absolute inset-y-0.5 left-0.5 rounded-full shadow-sm ring-1',
+          light ? 'bg-white ring-black/[0.06]' : 'bg-[#3a342e] ring-white/10',
+        )}
         style={{
           width: `calc(${width}% - 4px)`,
           transform: `translateX(calc(${index * 100}% + ${index * 4}px))`,
@@ -445,10 +494,10 @@ export function RangeSelector({
             onClick={() => onChange(range.label)}
             className={cn(
               'relative z-10 rounded-full px-2.5 py-1 font-mono text-[11px] leading-none tracking-wide transition-colors duration-200',
-              'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/25',
+              light ? 'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-black/20' : 'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white/25',
               active
-                ? 'text-neutral-950 dark:text-white'
-                : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
+                ? light ? 'text-neutral-950' : 'text-[#f8f4ef]'
+                : light ? 'text-neutral-600 hover:text-neutral-900' : 'text-neutral-200 hover:text-white',
             )}
             style={{ flex: `0 0 ${width}%` }}
           >
