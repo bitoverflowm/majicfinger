@@ -1,0 +1,722 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
+import { Check, ChevronDown, Database, FolderOpen, Newspaper, Table2, X } from "lucide-react";
+import "@glideapps/glide-data-grid/dist/index.css";
+import { buildIntegrationPickerRows } from "@/lib/connectIntegrationPickerRows";
+import { chartSheetsFromTabs } from "@/lib/chartSources";
+import { retryImport } from "@/lib/retryImport";
+import { cn } from "@/lib/utils";
+import { EmptyChartAxes } from "@/components/dashboardComposer/emptyChartAxes";
+
+const ChartSourceGrid = dynamic(
+  () => retryImport(() => import("@/components/dashboardComposer/chartSourceGridInner")),
+  { ssr: false, loading: () => <div className="h-24 rounded-lg bg-black/5 dark:bg-white/5" /> },
+);
+
+const MUTED = "text-[12px] leading-4 text-[#526174] dark:text-[#A7B4C4]";
+const HEADING = "text-[12px] font-medium text-[#17212E] dark:text-[#E6EDF5]";
+const PANEL = "min-h-0 min-w-0 rounded-[22px] border border-[#e4ddd4] shadow-2xl dark:border-[#2c2824]";
+const SIDE = "bg-white text-[#17212E] dark:bg-[#0B0A09] dark:text-[#E6EDF5]";
+const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0d99ff]";
+const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+const EMPTY_DATA = { projects: [], selected: null, columns: [], rows: [] };
+
+const HISTORICAL = ["kalshiHistorical", "kalshiHistoricalV2", "polymarketHistorical", "historicalNews"];
+const PRESENT = ["kalshiLive", "polymarket", "chainlink", "binance", "newsLive"];
+const NEWS = [
+  {
+    id: "historicalNews",
+    name: "Historical News",
+    description: "Every headline from 2019 - now from major news outlets",
+    available: true,
+    news: true,
+  },
+  {
+    id: "newsLive",
+    name: "News Live",
+    description: "Live headlines with keyword filters",
+    available: true,
+    news: true,
+  },
+];
+
+function integrationGroups() {
+  const all = [...buildIntegrationPickerRows(), ...NEWS].filter((item) => item.available);
+  const pick = (ids) => ids.map((id) => all.find((item) => item.id === id)).filter(Boolean);
+  return [
+    { id: "historical", label: "Historical", items: pick(HISTORICAL) },
+    { id: "present", label: "The Present", items: pick(PRESENT) },
+    {
+      id: "other",
+      label: "Other integrations",
+      items: all.filter((item) => !HISTORICAL.includes(item.id) && !PRESENT.includes(item.id)),
+    },
+  ].filter((group) => group.items.length > 0);
+}
+
+function reducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+function findChart(id) {
+  if (typeof document === "undefined") return null;
+  return (
+    [...document.querySelectorAll(`[data-block-id="${CSS.escape(id)}"]`)].find(
+      (el) => el.getClientRects().length > 0,
+    ) || null
+  );
+}
+
+function scrollChartIntoView(el) {
+  if (!el) return;
+  let scroller = el.parentElement;
+  while (scroller && scroller !== document.body) {
+    const style = window.getComputedStyle(scroller);
+    if (/(auto|scroll)/.test(style.overflowY) && scroller.scrollHeight > scroller.clientHeight) break;
+    scroller = scroller.parentElement;
+  }
+  if (!scroller || scroller === document.body) return;
+  const rect = el.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  const topLimit = view.top + 56;
+  const bottomLimit = view.bottom - 80;
+  if (rect.top < topLimit || rect.bottom > bottomLimit) {
+    const offset = Math.max(56, (view.height - rect.height) / 2);
+    scroller.scrollTop += rect.top - view.top - offset;
+  }
+  if (rect.left < view.left || rect.right > view.right) {
+    scroller.scrollLeft += rect.left - view.left - 24;
+  }
+}
+
+function transformToSource(source, target) {
+  if (!source || !target || !target.width || !target.height) return "none";
+  return `translate(${source.left - target.left}px, ${source.top - target.top}px) scale(${source.width / target.width}, ${source.height / target.height})`;
+}
+
+async function getJson(url, signal) {
+  const response = await fetch(url, { credentials: "same-origin", cache: "no-store", signal });
+  const json = await response.json().catch(() => null);
+  if (!response.ok || !json?.success) {
+    throw new Error(json?.message || "Could not load data.");
+  }
+  return json.data;
+}
+
+function useRemote(url) {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState({ url: null, data: null, error: "", loading: !!url });
+  useEffect(() => {
+    if (!url) {
+      setState({ url: null, data: null, error: "", loading: false });
+      return undefined;
+    }
+    const controller = new AbortController();
+    setState({ url, data: null, error: "", loading: true });
+    getJson(url, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setState({ url, data, error: "", loading: false });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setState({ url, data: null, error: error.message || "Could not load data.", loading: false });
+        }
+      });
+    return () => controller.abort();
+  }, [url, attempt]);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const current = state.url === url ? state : { data: null, error: "", loading: !!url };
+  return { ...current, retry };
+}
+
+function ErrorLine({ message, onRetry }) {
+  return (
+    <div role="alert" className={cn(MUTED, "py-2")}>
+      {message}{" "}
+      <button type="button" onClick={onRetry} className={cn("font-medium underline underline-offset-2", FOCUS)}>
+        Retry
+      </button>
+    </div>
+  );
+}
+
+function toggle(list, value) {
+  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value].sort((a, b) => a - b);
+}
+
+function sameSelection(a, b) {
+  return !!a && !!b && a.kind === b.kind && a.id === b.id && (a.projectId || "") === (b.projectId || "") && (a.tabId || "") === (b.tabId || "");
+}
+
+function SheetList({ sheets, projectId = "", data, onSelect, onData, showTabs }) {
+  return (
+    <div>
+      {sheets.map((sheet) => {
+        const selection = {
+          kind: "sheet",
+          id: sheet.id,
+          ...(projectId ? { projectId } : {}),
+          ...(sheet.tabId ? { tabId: sheet.tabId } : {}),
+        };
+        const selected = sameSelection(data.selected, selection);
+        return (
+          <div
+            key={`${sheet.tabId}:${sheet.id}`}
+            className="border-b border-[#D6DEE7] last:border-b-0 dark:border-[#2B3746]"
+            data-chart-sheet={sheet.id}
+          >
+            <button
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onSelect(selected ? null : selection)}
+              className={cn(
+                "my-1 flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors",
+                FOCUS,
+                selected
+                  ? "bg-[#e8f1ec] dark:bg-[#1b2b24]"
+                  : "hover:bg-[#f7f4ef] dark:hover:bg-[#1c1916]",
+              )}
+            >
+              <Table2 className="size-3.5 shrink-0 text-[#526174] dark:text-[#A7B4C4]" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12px] font-medium" title={sheet.title}>{sheet.title}</span>
+                <span className={cn(MUTED, "block truncate text-[11px]")}>
+                  {showTabs && sheet.tabName ? `${sheet.tabName} · ` : ""}
+                  {sheet.rowCount} {sheet.rowCount === 1 ? "row" : "rows"} · {sheet.columns.length}{" "}
+                  {sheet.columns.length === 1 ? "column" : "columns"}
+                </span>
+              </span>
+              {selected ? <Check className="size-3.5 shrink-0 text-[#0f7a58] dark:text-[#9ee0c4]" aria-hidden /> : null}
+            </button>
+            {selected ? (
+              <div className="flex flex-col gap-2 px-1 pb-2.5 pt-1" data-chart-sheet-details="">
+                {sheet.columns.length ? (
+                  <div className="flex flex-wrap gap-1" role="group" aria-label={`Columns in ${sheet.title}`}>
+                    {sheet.columns.map((column, index) => {
+                      const active = data.columns.includes(index);
+                      return (
+                        <button
+                          key={`${index}-${column.id}`}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onData({ ...data, columns: toggle(data.columns, index) })}
+                          className={cn(
+                            "max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                            FOCUS,
+                            active
+                              ? "border-[#17212E] bg-[#17212E] text-[#F8FAFC] dark:border-[#E6EDF5] dark:bg-[#E6EDF5] dark:text-[#171E27]"
+                              : "border-[#D6DEE7] text-[#526174] dark:border-[#2B3746] dark:text-[#A7B4C4]",
+                          )}
+                        >
+                          {column.title}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                {sheet.columns.length && sheet.rows.length ? (
+                  <ChartSourceGrid
+                    sheet={sheet}
+                    columns={data.columns}
+                    rows={data.rows}
+                    onToggleColumn={(index) => onData({ ...data, columns: toggle(data.columns, index) })}
+                    onToggleRow={(index) => onData({ ...data, rows: toggle(data.rows, index) })}
+                  />
+                ) : (
+                  <p className={MUTED}>This sheet has no data yet.</p>
+                )}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function ConnectedProject({ id, name, data, onSelect, onData, onRemove }) {
+  const remote = useRemote(`/api/workspace-dashboards/chart-sources?project=${encodeURIComponent(id)}`);
+  const title = remote.data?.name || name || "Project";
+  const sheets = remote.data?.sheets || [];
+  return (
+    <div className="mt-2 rounded-lg border border-[#e4ddd4] p-2 dark:border-[#2c2824]" data-chart-project={id}>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <FolderOpen className="size-3.5 shrink-0 text-[#526174] dark:text-[#A7B4C4]" aria-hidden />
+        <span className={cn(HEADING, "min-w-0 flex-1 truncate")} title={title}>{title}</span>
+        <button
+          type="button"
+          aria-label={`Remove project ${title}`}
+          onClick={onRemove}
+          className={cn("inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[#526174] hover:bg-[#efe8df] dark:text-[#A7B4C4] dark:hover:bg-[#221e1a]", FOCUS)}
+        >
+          <X className="size-3" aria-hidden />
+        </button>
+      </div>
+      {remote.loading ? <p className={cn(MUTED, "py-2")}>Loading data sheets…</p> : null}
+      {remote.error ? <ErrorLine message={remote.error} onRetry={remote.retry} /> : null}
+      {!remote.loading && !remote.error ? (
+        sheets.length ? (
+          <SheetList
+            sheets={sheets}
+            projectId={id}
+            data={data}
+            onSelect={onSelect}
+            onData={onData}
+            showTabs={new Set(sheets.map((sheet) => sheet.tabId)).size > 1}
+          />
+        ) : (
+          <p className={cn(MUTED, "py-2")}>No data sheets in this project.</p>
+        )
+      ) : null}
+    </div>
+  );
+}
+
+export default function ChartCreationMode({
+  chart,
+  initial,
+  startedAt,
+  projectId,
+  pages,
+  tabs,
+  tables,
+  loadingSheets,
+  onChange,
+  onClosed,
+}) {
+  const [focused, setFocused] = useState(!initial);
+  const chartId = chart.id;
+  const rootRef = useRef(null);
+  const centerRef = useRef(null);
+  const backdropRef = useRef(null);
+  const closingRef = useRef(false);
+  const hiddenRef = useRef(null);
+  const onClosedRef = useRef(onClosed);
+  onClosedRef.current = onClosed;
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef(null);
+  const dropdownButtonRef = useRef(null);
+
+  const data = useMemo(
+    () => ({
+      projects: chart.chartData?.projects || EMPTY_DATA.projects,
+      selected: chart.chartData?.selected || null,
+      columns: chart.chartData?.columns || EMPTY_DATA.columns,
+      rows: chart.chartData?.rows || EMPTY_DATA.rows,
+    }),
+    [chart.chartData],
+  );
+  const onSelect = useCallback(
+    (selected) => onChange({ ...data, selected, columns: [], rows: [] }),
+    [data, onChange],
+  );
+
+  // Let the new container finish appearing on the dashboard before moving it to the center.
+  useEffect(() => {
+    if (focused) return undefined;
+    let frame = 0;
+    let timer = 0;
+    const start = Date.now();
+    const wait = () => {
+      const el = findChart(chartId);
+      if (!el && Date.now() - start < 3000) {
+        frame = window.requestAnimationFrame(wait);
+        return;
+      }
+      scrollChartIntoView(el);
+      const duration = reducedMotion() ? 0 : 850;
+      const elapsed = startedAt ? Date.now() - startedAt : 0;
+      // Start counting once the container is visible; a slow first render should still show the pop.
+      const delay = el ? Math.max(duration - Math.min(elapsed, 200), reducedMotion() ? 0 : 650) : 0;
+      timer = window.setTimeout(() => setFocused(true), delay);
+    };
+    frame = window.requestAnimationFrame(wait);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [chartId, focused, startedAt]);
+
+  const restoreChart = useCallback(() => {
+    if (hiddenRef.current) {
+      hiddenRef.current.el.style.visibility = hiddenRef.current.visibility;
+      hiddenRef.current = null;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!focused) return undefined;
+    const previousFocus = document.activeElement;
+    const source = findChart(chartId);
+    scrollChartIntoView(source);
+    const target = centerRef.current;
+    const animations = [];
+    if (source) {
+      hiddenRef.current = { el: source, visibility: source.style.visibility };
+      source.style.visibility = "hidden";
+    }
+    if (!reducedMotion()) {
+      if (target) {
+        const from = transformToSource(source?.getBoundingClientRect(), target.getBoundingClientRect());
+        animations.push(
+          target.animate(
+            source
+              ? [
+                  { transform: from, opacity: 1 },
+                  { transform: "none", opacity: 1 },
+                ]
+              : [
+                  { transform: "scale(0.96)", opacity: 0 },
+                  { transform: "none", opacity: 1 },
+                ],
+            { duration: 520, easing: EASE },
+          ),
+        );
+      }
+      if (backdropRef.current) {
+        animations.push(backdropRef.current.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: "ease-out" }));
+      }
+      rootRef.current?.querySelectorAll("[data-chart-panel]").forEach((panel) => {
+        const side = panel.getAttribute("data-chart-panel");
+        if (side === "center") return;
+        const x = side === "left" ? -16 : side === "right" ? 16 : 0;
+        animations.push(
+          panel.animate(
+            [
+              { opacity: 0, transform: `translateX(${x}px)` },
+              { opacity: 1, transform: "none" },
+            ],
+            { duration: 420, delay: 100, easing: EASE, fill: "backwards" },
+          ),
+        );
+      });
+    }
+    rootRef.current?.focus({ preventScroll: true });
+    return () => {
+      animations.forEach((animation) => animation.cancel());
+      restoreChart();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [chartId, focused, restoreChart]);
+
+  const close = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setDropdownOpen(false);
+    const target = centerRef.current;
+    const source = findChart(chartId);
+    if (reducedMotion() || !target) {
+      onClosedRef.current();
+      return;
+    }
+    const to = transformToSource(source?.getBoundingClientRect(), target.getBoundingClientRect());
+    const current = window.getComputedStyle(target).transform;
+    target.getAnimations().forEach((animation) => animation.cancel());
+    const options = { duration: 380, easing: EASE, fill: "forwards" };
+    target.animate(
+      [
+        { transform: current === "none" ? "none" : current, opacity: 1 },
+        { transform: source ? to : "scale(0.96)", opacity: source ? 1 : 0 },
+      ],
+      options,
+    );
+    backdropRef.current?.animate([{ opacity: 1 }, { opacity: 0 }], options);
+    rootRef.current?.querySelectorAll("[data-chart-panel]").forEach((panel) => {
+      panel.animate([{ opacity: window.getComputedStyle(panel).opacity }, { opacity: 0 }], {
+        duration: 240,
+        easing: "ease-out",
+        fill: "forwards",
+      });
+    });
+    window.setTimeout(() => onClosedRef.current(), 390);
+  }, [chartId]);
+
+  useEffect(() => {
+    if (!focused) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (dropdownOpen) {
+          setDropdownOpen(false);
+          dropdownButtonRef.current?.focus();
+        } else {
+          close();
+        }
+        return;
+      }
+      if (event.key === "Tab") {
+        const items = [
+          ...(rootRef.current?.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ) || []),
+        ].filter((el) => el.getClientRects().length > 0);
+        if (!items.length) {
+          event.preventDefault();
+          return;
+        }
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === rootRef.current)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !rootRef.current?.contains(document.activeElement))) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [close, dropdownOpen, focused]);
+
+  useEffect(() => {
+    if (!dropdownOpen) return undefined;
+    const onDown = (event) => {
+      if (!dropdownRef.current?.contains(event.target)) setDropdownOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [dropdownOpen]);
+
+  const projects = useRemote("/api/workspace-dashboards/chart-sources");
+  const otherProjects = useMemo(
+    () => (projects.data || []).filter((project) => String(project.id) !== String(projectId || "")),
+    [projects.data, projectId],
+  );
+  const availableProjects = otherProjects.filter((project) => !data.projects.includes(project.id));
+  const sheets = useMemo(() => chartSheetsFromTabs(pages, tabs, tables), [pages, tabs, tables]);
+  const groups = useMemo(() => integrationGroups(), []);
+
+  if (!focused || typeof document === "undefined") return null;
+
+  const stop = (event) => event.stopPropagation();
+
+  return createPortal(
+    <div
+      ref={rootRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Create chart"
+      tabIndex={-1}
+      data-chart-creation=""
+      className="fixed inset-0 z-[650] overflow-y-auto p-3 outline-none sm:p-4"
+      onPointerDown={stop}
+      onMouseDown={stop}
+      onClick={stop}
+      onDoubleClick={stop}
+    >
+      <div ref={backdropRef} className="fixed inset-0 bg-black/70" onClick={close} aria-hidden="true" />
+      <div className="relative mx-auto grid w-full max-w-[96rem] grid-cols-1 gap-3 lg:h-[calc(100dvh-2rem)] lg:grid-cols-[clamp(260px,22%,340px)_minmax(0,1fr)_clamp(260px,22%,340px)]">
+        <aside
+          aria-label="Data sources"
+          data-chart-panel="left"
+          className={cn(PANEL, SIDE, "order-2 flex flex-col p-4 lg:order-none")}
+        >
+          <button
+            type="button"
+            onClick={close}
+            className={cn(
+              "hidden h-8 w-fit shrink-0 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-3 text-[12px] font-medium text-[#1c1916] hover:bg-[#e7dfd4] lg:inline-flex dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8] dark:hover:bg-[#2a2520]",
+              FOCUS,
+            )}
+          >
+            Back
+          </button>
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain lg:mt-4" data-visual-scroll="">
+            <section aria-label="This dashboard" data-chart-section="current">
+              <h3 className={cn(HEADING, "mb-1")}>This dashboard</h3>
+              {sheets.length ? (
+                <SheetList
+                  sheets={sheets}
+                  data={data}
+                  onSelect={onSelect}
+                  onData={onChange}
+                  showTabs={tabs.length > 1}
+                />
+              ) : !loadingSheets ? (
+                <p className={cn(MUTED, "py-2")}>No data sheets on this dashboard.</p>
+              ) : null}
+              {loadingSheets ? <p className={cn(MUTED, "py-2")}>Loading data sheets…</p> : null}
+            </section>
+
+            <section aria-label="Other projects" data-chart-section="projects" className="mt-3 border-t border-[#D6DEE7] pt-3 dark:border-[#2B3746]">
+              <h3 className={cn(HEADING, "mb-2")}>Other projects</h3>
+              <div ref={dropdownRef} className="relative">
+                <button
+                  ref={dropdownButtonRef}
+                  type="button"
+                  aria-label="Other projects"
+                  aria-expanded={dropdownOpen}
+                  aria-controls="chart-other-projects"
+                  onClick={() => setDropdownOpen((open) => !open)}
+                  className={cn(
+                    "flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-[#D6DEE7] bg-white px-2.5 text-left text-[12px] hover:bg-[#f7f4ef] dark:border-[#2B3746] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
+                    FOCUS,
+                  )}
+                >
+                  <span className="truncate">
+                    {projects.loading
+                      ? "Loading projects…"
+                      : data.projects.length
+                        ? "Add another project"
+                        : "Choose a project"}
+                  </span>
+                  <ChevronDown className={cn("size-3.5 shrink-0 transition-transform", dropdownOpen && "rotate-180")} aria-hidden />
+                </button>
+                {dropdownOpen ? (
+                  <div
+                    id="chart-other-projects"
+                    className="absolute inset-x-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-lg border border-[#e4ddd4] bg-white p-1 shadow-lg dark:border-[#2c2824] dark:bg-[#161310]"
+                  >
+                    {projects.loading ? <p className={cn(MUTED, "p-2")}>Loading projects…</p> : null}
+                    {projects.error ? <div className="px-2"><ErrorLine message={projects.error} onRetry={projects.retry} /></div> : null}
+                    {!projects.loading && !projects.error && !availableProjects.length ? (
+                      <p className={cn(MUTED, "p-2")}>
+                        {otherProjects.length ? "All other projects are connected." : "No other projects."}
+                      </p>
+                    ) : null}
+                    {availableProjects.map((project) => (
+                      <button
+                        key={project.id}
+                        type="button"
+                        data-chart-project-option={project.id}
+                        onClick={() => {
+                          onChange({ ...data, projects: [...data.projects, project.id] });
+                          setDropdownOpen(false);
+                          dropdownButtonRef.current?.focus();
+                        }}
+                        className={cn(
+                          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-[#f7f4ef] dark:hover:bg-[#221e1a]",
+                          FOCUS,
+                        )}
+                      >
+                        <FolderOpen className="size-3.5 shrink-0 text-[#526174] dark:text-[#A7B4C4]" aria-hidden />
+                        <span className="truncate">{project.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+              {projects.error && !dropdownOpen ? <ErrorLine message={projects.error} onRetry={projects.retry} /> : null}
+              {data.projects
+                .filter((id) => String(id) !== String(projectId || ""))
+                .map((id) => (
+                  <ConnectedProject
+                    key={id}
+                    id={id}
+                    name={otherProjects.find((project) => project.id === id)?.name}
+                    data={data}
+                    onSelect={onSelect}
+                    onData={onChange}
+                    onRemove={() => {
+                      const removedSelection = data.selected?.projectId === id;
+                      onChange({
+                        ...data,
+                        projects: data.projects.filter((item) => item !== id),
+                        ...(removedSelection ? { selected: null, columns: [], rows: [] } : {}),
+                      });
+                    }}
+                  />
+                ))}
+            </section>
+
+            <section aria-label="New integration" data-chart-section="integrations" className="mt-3 border-t border-[#D6DEE7] pt-3 dark:border-[#2B3746]">
+              <h3 className={HEADING}>New integration</h3>
+              {groups.map((group) => (
+                <div key={group.id} className="mt-2.5" data-chart-integration-group={group.id}>
+                  <h4 className="mb-0.5 text-[11px] font-medium text-[#526174] dark:text-[#A7B4C4]">{group.label}</h4>
+                  {group.items.map((item) => {
+                    const selection = { kind: "integration", id: item.id };
+                    const selected = sameSelection(data.selected, selection);
+                    return (
+                      <div key={item.id} className="border-b border-[#D6DEE7] last:border-b-0 dark:border-[#2B3746]">
+                        <button
+                          type="button"
+                          aria-pressed={selected}
+                          data-chart-integration={item.id}
+                          onClick={() => onSelect(selected ? null : selection)}
+                          className={cn(
+                            "flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors",
+                            FOCUS,
+                            selected ? "bg-[#e8f1ec] dark:bg-[#1b2b24]" : "hover:bg-[#f7f4ef] dark:hover:bg-[#1c1916]",
+                          )}
+                        >
+                          <span
+                            className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#f7f4ef] text-[#526174] dark:bg-[#221e1a] dark:text-[#A7B4C4]"
+                            style={
+                              item.id.startsWith("kalshi")
+                                ? { backgroundColor: "#28CC95" }
+                                : item.id === "chainlink"
+                                  ? { backgroundColor: "#375BD2" }
+                                  : undefined
+                            }
+                          >
+                            {item.logoPath ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={item.logoPath} alt="" className="size-full object-contain" />
+                            ) : item.news ? (
+                              <Newspaper className="size-3.5" aria-hidden />
+                            ) : (
+                              <Database className="size-3.5" aria-hidden />
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[12px] font-medium">{item.name}</span>
+                            {selected ? (
+                              <span className={cn(MUTED, "mt-0.5 block")}>{item.description}</span>
+                            ) : null}
+                          </span>
+                          {selected ? <Check className="size-3.5 shrink-0 text-[#0f7a58] dark:text-[#9ee0c4]" aria-hidden /> : null}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </section>
+          </div>
+        </aside>
+
+        <main
+          aria-label="Chart"
+          data-chart-panel="center"
+          className={cn(PANEL, "order-1 flex h-[60dvh] flex-col bg-[#f7f4ef] p-4 text-[#1c1916] dark:bg-[#161310] dark:text-[#f4efe8] sm:p-5 lg:order-none lg:h-auto")}
+        >
+          <div className="mb-3 flex shrink-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={close}
+              className={cn(
+                "inline-flex h-8 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-3 text-[12px] font-medium text-[#1c1916] hover:bg-[#e7dfd4] lg:hidden dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8]",
+                FOCUS,
+              )}
+            >
+              Back
+            </button>
+            <h2 className="truncate text-[14px] font-medium">{chart.title || "Chart"}</h2>
+          </div>
+          <div
+            ref={centerRef}
+            data-chart-focus=""
+            className="min-h-0 flex-1 rounded-xl bg-[#f7f4ef] dark:bg-[#161310]"
+            style={{ transformOrigin: "0 0" }}
+          >
+            <EmptyChartAxes large />
+          </div>
+        </main>
+
+        <aside aria-label="Chart design" data-chart-panel="right" className={cn(PANEL, SIDE, "order-3 p-4 lg:order-none")}>
+          <h3 className="text-[14px] font-medium">Chart design</h3>
+          <p className={cn(MUTED, "mt-2")}>Chart design options will be available here.</p>
+        </aside>
+      </div>
+    </div>,
+    document.body,
+  );
+}

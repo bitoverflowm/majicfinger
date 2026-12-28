@@ -5,6 +5,7 @@ import { isSavedChartView } from "@/lib/visualizations/presetRegistry";
 import { tabMarginsField } from "@/lib/workspaceTabMargins";
 import { terminalTabField } from "@/lib/workspaceTerminals";
 import { defaultStartTab } from "@/lib/workspaceStartTabs";
+import { cleanChartData } from "@/lib/chartSources";
 import { cleanFormulaModes } from "@/lib/sheetFormulaRuntime/formulaModes";
 
 /** Shape of the dashboard project the editor saves. Tabs share one document. */
@@ -563,6 +564,9 @@ function cleanBlock(block) {
     ...(provenance ? { provenance } : {}),
     ...(enrichment ? { enrichment } : {}),
     ...(chart ? { chart } : {}),
+    ...(type === "chart" && block.source === "chart-creation" && cleanChartData(block.chartData)
+      ? { chartData: cleanChartData(block.chartData) }
+      : {}),
     ...(block.presentation === "visual" ||
     block.presentation === "sheet" ||
     block.presentation === "market-card"

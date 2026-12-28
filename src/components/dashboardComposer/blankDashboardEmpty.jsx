@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/tooltip";
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { useUser } from "@/lib/hooks";
-import { connectHomeAnySheetHasData } from "@/lib/connectHomePullDestination";
 import { isLandingExploreSurface } from "@/lib/landingDemoExplore";
 import { launchShellProduct } from "@/lib/projectsShellLaunch";
 import { SHELL_PRODUCT_TABS } from "@/components/projects/projectsShellProducts";
@@ -20,7 +19,6 @@ import { useIntegrationConnect } from "@/components/dashboardComposer/integratio
 import { openKalshiVsPolymarketFastTrackOnBlankCanvas } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
 import { WorkspaceStartTabs } from "@/components/dashboardComposer/workspaceStartTabBar";
 
-const CHART_LOCKED_TIP = "Upload or connect data before adding a chart.";
 const TEXT_COMING_SOON_TIP = "Coming soon";
 
 /** Same size/pill chrome as terminal shortcuts; black-and-white (filled = dark primary). */
@@ -118,8 +116,6 @@ export function BlankDashboardEmpty() {
   const user = useUser();
   const userId = user?.userId || "";
   const [busyId, setBusyId] = useState("");
-  const canChart = connectHomeAnySheetHasData(ctx?.dataSheets, ctx?.connectedData);
-
   // Homepage `#demo` explore is a closed loop — never offer freeform Add sheet / Chart / Integration.
   if (ctx?.landingDemo && isLandingExploreSurface(ctx?.landingDemoSurface)) return null;
   if (!canvas?.ready || canvas?.runFeed || (canvas?.blocks || []).length > 0) return null;
@@ -201,9 +197,8 @@ export function BlankDashboardEmpty() {
                 <ActionButton
                   icon={BarChart3}
                   label="Chart"
-                  disabled={!canChart}
-                  tip={canChart ? undefined : CHART_LOCKED_TIP}
-                  onClick={() => canvas?.addBlock?.("chart")}
+                  disabled={!!canvas?.readOnly}
+                  onClick={() => canvas?.createChart?.()}
                 />
               </div>
             </section>

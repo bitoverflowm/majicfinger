@@ -77,6 +77,7 @@ import {
   CLIP,
   TAB_BAR_CLEARANCE,
   canvasGridMetrics,
+  findChartPlacement,
   packClippedBlocks,
   packReadingOrder,
   relayoutForMargins,
@@ -189,6 +190,11 @@ import {
   tradeToAlertRecord,
 } from "@/components/dashboardComposer/sheetTradeAlertsLogic";
 import { cn } from "@/lib/utils";
+import { CHART_CREATION_SOURCE, isChartCreationBlock } from "@/lib/chartSources";
+import { EmptyChartAxes } from "@/components/dashboardComposer/emptyChartAxes";
+
+const loadChartCreation = () => import("@/components/dashboardComposer/chartCreationMode");
+const ChartCreationMode = dynamic(() => retryImport(loadChartCreation), { ssr: false, loading: () => null });
 
 // Charts pull in recharts, liveline and the spectrum chart engine; an empty canvas doesn't need them.
 const SheetBlockChart = dynamic(
@@ -224,8 +230,14 @@ const SHEET_ARRIVE_CSS = `
   45% { transform: translateY(-1.5px); }
 }
 .lychee-play-nudge { animation: lychee-play-nudge 1.4s ease-in-out infinite; }
+@keyframes lychee-chart-pop {
+  0% { opacity: 0; transform: scale(0.88); }
+  65% { opacity: 1; transform: scale(1.025); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.lychee-chart-pop { animation: lychee-chart-pop 480ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 @media (prefers-reduced-motion: reduce) {
-  .lychee-sheet-arrive, .lychee-sheet-branch, .lychee-sheet-fill, .lychee-sheet-pulse, .lychee-play-nudge { animation: none; }
+  .lychee-sheet-arrive, .lychee-sheet-branch, .lychee-sheet-fill, .lychee-sheet-pulse, .lychee-play-nudge, .lychee-chart-pop { animation: none; }
 }
 `;
 
@@ -541,6 +553,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const [previewTabs, setPreviewTabs] = useState([]);
   const [previewActiveId, setPreviewActiveId] = useState("");
   const [selectedId, setSelectedId] = useState(null);
+  const [chartCreation, setChartCreation] = useState(null);
+  const chartCreationRef = useRef(null);
+  chartCreationRef.current = chartCreation;
   const [sheetRowFocus, setSheetRowFocus] = useState(null);
   const [renameId, setRenameId] = useState(null);
   const [runFeed, setRunFeed] = useState(null);
@@ -1718,6 +1733,47 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     [armFormulaIntro, ctx?.landingDemo, ctx?.landingDemoSurface, pageId],
   );
 
+  const createChart = useCallback(() => {
+    if (readOnly || !ready || chartCreationRef.current) return;
+    if (pendingTabs.includes(tabIdFromPage(pageId))) return;
+    if (ctx?.landingDemo && isLandingExploreSurface(ctx?.landingDemoSurface)) return;
+    if (projectIdRef.current) noteFreshDashboardActivity(projectIdRef.current);
+    void loadChartCreation().catch(() => {});
+    const id = newId();
+    setBlocksByPage((prev) => {
+      const list = prev[pageId] || [];
+      const block = {
+        id,
+        type: "chart",
+        source: CHART_CREATION_SOURCE,
+        ...findChartPlacement(list),
+        title: "Chart",
+        body: "",
+      };
+      return { ...prev, [pageId]: [...list, block] };
+    });
+    const session = { id, pageId, initial: true, startedAt: Date.now() };
+    chartCreationRef.current = session;
+    setChartCreation(session);
+    setSelectedId(id);
+    setTool("select");
+  }, [ctx?.landingDemo, ctx?.landingDemoSurface, pageId, pendingTabs, readOnly, ready]);
+
+  const openChartCreation = useCallback(
+    (id) => {
+      if (readOnly || chartCreationRef.current) return;
+      const session = { id, pageId, initial: false, startedAt: Date.now() };
+      chartCreationRef.current = session;
+      setChartCreation(session);
+    },
+    [pageId, readOnly],
+  );
+
+  const closeChartCreation = useCallback(() => {
+    chartCreationRef.current = null;
+    setChartCreation(null);
+  }, []);
+
   /** Queue + coalesce Alerts panel writes so high-volume fills do not thrash blocksByPage. */
   const alertAppendQueueRef = useRef(/** @type {{ trade: object, meta: object }[]} */ ([]));
   const alertAppendTimerRef = useRef(0);
@@ -2623,6 +2679,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       renameId,
       setRenameId,
       addBlock,
+      createChart,
+      openChartCreation,
+      chartCreationId: chartCreation?.id || null,
+      chartCreationInitial: !!chartCreation?.initial,
       addTradeAlertsPanel,
       appendTradeAlerts,
       acknowledgeTradeAlerts,
@@ -2663,13 +2723,24 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [chartCreation, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
     <WorkspaceCanvasContext.Provider value={value}>
       <style>{SHEET_ARRIVE_CSS}</style>
       {children}
+      {chartCreation ? (
+        <ChartCreationHost
+          key={chartCreation.id}
+          session={chartCreation}
+          projectId={project?.id || projectIdRef.current || ""}
+          onClose={closeChartCreation}
+          pendingTabs={pendingTabs}
+          fetchPendingTab={fetchPendingTab}
+          setBlocksByPage={setBlocksByPage}
+        />
+      ) : null}
       <RealtimePlaceDialog
         open={Boolean(realtimePlacePrompt?.feeds?.length)}
         feeds={realtimePlacePrompt?.feeds || []}
@@ -2893,6 +2964,75 @@ function liveBlock(block, canvas) {
   }
   if (!session?.liveCells) return block;
   return { ...block, cells: session.liveCells, records: null };
+}
+
+function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPendingTab, setBlocksByPage }) {
+  const canvas = useWorkspaceCanvas();
+  const { blocksByPage, tabs, tables, pageId } = canvas;
+  const chart = (blocksByPage[session.pageId] || []).find((block) => block.id === session.id);
+
+  useEffect(() => {
+    pendingTabs.forEach((tabId) => fetchPendingTab(tabId));
+  }, [fetchPendingTab, pendingTabs]);
+
+  const missing = !chart;
+  useEffect(() => {
+    if (missing || pageId !== session.pageId) onClose();
+  }, [missing, onClose, pageId, session.pageId]);
+
+  const pages = useMemo(() => {
+    const out = {};
+    for (const [page, list] of Object.entries(blocksByPage || {})) {
+      if (!Array.isArray(list)) continue;
+      out[tabIdFromPage(page)] = list.map((block) => {
+        if (block?.type !== "sheet") return block;
+        const datasetId = String(block.datasetId || "").trim();
+        if (datasetId) {
+          const count = liveTradeDatasetStore.selectCount(datasetId);
+          if (count > 0) {
+            const records = [];
+            for (let i = 0; i < Math.min(count, 50); i += 1) {
+              const row = liveTradeDatasetStore.getRowAt(datasetId, i);
+              if (row) records.push(row);
+            }
+            if (records.length) return { ...block, records, rowCount: Math.max(Number(block.rowCount) || 0, count) };
+          }
+        }
+        return liveBlock(block, { ...canvas, pageId: page });
+      });
+    }
+    return out;
+    // Live data is read when the canvas changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocksByPage, canvas?.realtimeById]);
+
+  const onChange = useCallback(
+    (chartData) => {
+      setBlocksByPage((prev) => ({
+        ...prev,
+        [session.pageId]: (prev[session.pageId] || []).map((block) =>
+          block.id === session.id ? { ...block, chartData } : block,
+        ),
+      }));
+    },
+    [session.id, session.pageId, setBlocksByPage],
+  );
+
+  if (!chart || pageId !== session.pageId) return null;
+  return (
+    <ChartCreationMode
+      chart={chart}
+      initial={session.initial}
+      startedAt={session.startedAt}
+      projectId={projectId}
+      pages={pages}
+      tabs={tabs}
+      tables={tables}
+      loadingSheets={pendingTabs.length > 0}
+      onChange={onChange}
+      onClosed={onClose}
+    />
+  );
 }
 
 const rememberedMarkets = new Set();
@@ -3233,7 +3373,47 @@ function BlockBody({ block, onChange, booting, liveSig: _liveSig }) {
     );
   }
 
+  if (isChartCreationBlock(block)) return <ChartCreationBlockBody block={block} onChange={onChange} />;
   return <ChartBlockBody block={block} onChange={onChange} booting={booting} />;
+}
+
+function ChartCreationBlockBody({ block, onChange }) {
+  const canvas = useWorkspaceCanvas();
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-[#f7f4ef] dark:bg-[#161310]">
+      <div className="flex items-center gap-2 px-3 py-2 pr-9">
+        <BarChart3 className="size-3.5 text-muted-foreground" aria-hidden />
+        <EditableText
+          value={block.title}
+          placeholder="Chart"
+          onChange={(title) => onChange({ title })}
+          className="min-w-0 flex-1 text-[13px] font-semibold text-foreground"
+        />
+      </div>
+      {canvas?.readOnly ? (
+        <EmptyChartAxes />
+      ) : (
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={`Open ${block.title || "Chart"}`}
+          data-open-chart-creation=""
+          onClick={() => {
+            if (canvas?.tool !== "hand") canvas?.openChartCreation?.(block.id);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              canvas?.openChartCreation?.(block.id);
+            }
+          }}
+          className="flex min-h-0 flex-1 cursor-pointer flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0d99ff]"
+        >
+          <EmptyChartAxes />
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -3909,6 +4089,7 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
           : "overflow-hidden rounded-xl border bg-background shadow-sm",
         locked ? "pointer-events-none select-none blur-[6px] saturate-[0.85]" : "pointer-events-auto",
         block.arrive && (block.branch ? "lychee-sheet-branch" : "lychee-sheet-arrive"),
+        canvas?.chartCreationInitial && canvas?.chartCreationId === block.id && "lychee-chart-pop",
         // Homepage `#demo` keeps a quiet border but still needs `group/block` so the ⋮ menu
         // reveals on hover like the full dashboard (conversion CTAs come later).
         !framelessSearch && (readOnly ? "border-border/70" : "group/block"),
@@ -4136,6 +4317,15 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
       ) : null}
       {fullscreen && block.type === "sheet" && !readOnly ? (
         <SheetFullscreen block={block} onChange={onChange} onClose={() => setFullscreen(false)} />
+      ) : fullscreen && isChartCreationBlock(block) && !readOnly ? (
+        <FullscreenFrame
+          icon={<BarChart3 className="size-4 text-muted-foreground" aria-hidden />}
+          title={block.title || "Chart"}
+          caption={<span className="min-w-0 flex-1" />}
+          onClose={() => setFullscreen(false)}
+        >
+          <EmptyChartAxes large />
+        </FullscreenFrame>
       ) : fullscreen && block.type === "chart" && !readOnly ? (
         <ChartFullscreen block={block} onChange={onChange} onClose={() => setFullscreen(false)} booting={booting} />
       ) : fullscreen && terminalPanel ? (
