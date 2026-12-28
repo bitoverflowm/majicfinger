@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { Check, ChevronDown, Database, FolderOpen, Newspaper, Table2, X } from "lucide-react";
+import { FeatureTip } from "@/components/ui/feature-tip";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { buildIntegrationPickerRows } from "@/lib/connectIntegrationPickerRows";
 import { chartSheetsFromTabs } from "@/lib/chartSources";
@@ -228,13 +229,16 @@ function SheetList({ sheets, projectId = "", data, onSelect, onData, showTabs })
                   </div>
                 ) : null}
                 {sheet.columns.length && sheet.rows.length ? (
-                  <ChartSourceGrid
-                    sheet={sheet}
-                    columns={data.columns}
-                    rows={data.rows}
-                    onToggleColumn={(index) => onData({ ...data, columns: toggle(data.columns, index) })}
-                    onToggleRow={(index) => onData({ ...data, rows: toggle(data.rows, index) })}
-                  />
+                  <>
+                    <p className={MUTED}>Select one or more columns or rows. Only those columns appear in chart mapping.</p>
+                    <ChartSourceGrid
+                      sheet={sheet}
+                      columns={data.columns}
+                      rows={data.rows}
+                      onToggleColumn={(index) => onData({ ...data, columns: toggle(data.columns, index) })}
+                      onToggleRow={(index) => onData({ ...data, rows: toggle(data.rows, index) })}
+                    />
+                  </>
                 ) : (
                   <p className={MUTED}>This sheet has no data yet.</p>
                 )}
@@ -339,9 +343,11 @@ export default function ChartCreationMode({
     [data, onChange, resetMapping],
   );
   const onSheetData = useCallback((next) => {
-    if (JSON.stringify(next.columns) !== JSON.stringify(data.columns)) resetMapping();
+    if (JSON.stringify(next.columns) !== JSON.stringify(data.columns) || JSON.stringify(next.rows) !== JSON.stringify(data.rows)) {
+      resetMapping();
+    }
     onChange(next);
-  }, [data.columns, onChange, resetMapping]);
+  }, [data.columns, data.rows, onChange, resetMapping]);
 
   // Let the new container finish appearing on the dashboard before moving it to the center.
   useEffect(() => {
@@ -471,6 +477,11 @@ export default function ChartCreationMode({
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (tipOpenRef.current) {
+          const step = tipStepRef.current;
+          setTipStep(step === "data" ? "sources" : step === "sources" ? "sources-done" : "done");
+          return;
+        }
         if (dropdownOpen) {
           setDropdownOpen(false);
           dropdownButtonRef.current?.focus();
@@ -480,6 +491,7 @@ export default function ChartCreationMode({
         return;
       }
       if (event.key === "Tab") {
+        if (document.activeElement?.closest?.("[data-radix-popper-content-wrapper]")) return;
         const items = [
           ...(rootRef.current?.querySelectorAll(
             'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -521,11 +533,36 @@ export default function ChartCreationMode({
   const availableProjects = otherProjects.filter((project) => !data.projects.includes(project.id));
   const sheets = useMemo(() => chartSheetsFromTabs(pages, tabs, tables), [pages, tabs, tables]);
   const groups = useMemo(() => integrationGroups(), []);
-  const selectedData = useChartSheet(design ? data : null, pages, tables, "");
+  const selectedData = useChartSheet(design ? data : null, pages, tables, projectId || "");
+  const leftRef = useRef(null);
+  const dataSectionRef = useRef(null);
+  const mappingRef = useRef(null);
+  const [catalogOpen, setCatalogOpen] = useState(!design);
+  const [tipStep, setTipStep] = useState("data");
+  const onCatalog = useCallback((open) => setCatalogOpen(open), []);
+  const hasSelection = !!data.selected;
+  const mappingComplete = data.columns.length > 0 || Object.keys(design?.mapping || {}).length > 0;
+  const showDataTip = focused && !!design && !catalogOpen && !hasSelection && tipStep === "data";
+  const showSourceTip = focused && !!design && !catalogOpen && !hasSelection && tipStep === "sources";
+  const showMappingTip = focused && !!design && !catalogOpen && hasSelection && data.selected?.kind === "sheet" && !mappingComplete && tipStep !== "done";
+  const tipOpen = showDataTip || showSourceTip || showMappingTip;
+  const tipOpenRef = useRef(tipOpen);
+  const tipStepRef = useRef(tipStep);
+  tipOpenRef.current = tipOpen;
+  tipStepRef.current = tipStep;
+  useEffect(() => {
+    if (!hasSelection && tipStep === "mapping") setTipStep("sources");
+    if (hasSelection && tipStep !== "done" && tipStep !== "mapping") setTipStep("mapping");
+    if (mappingComplete && tipStep === "mapping") setTipStep("done");
+  }, [hasSelection, mappingComplete, tipStep]);
 
   if (!focused || typeof document === "undefined") return null;
 
-  const stop = (event) => event.stopPropagation();
+  const stop = (event) => {
+    // Glide listens for mousedown on window. Stopping that event here blocks row and column picks.
+    if (event.target instanceof Element && event.target.closest("[data-chart-source-grid]")) return;
+    event.stopPropagation();
+  };
 
   return createPortal(
     <div
@@ -544,9 +581,10 @@ export default function ChartCreationMode({
       <div ref={backdropRef} className="fixed inset-0 bg-black/70" onClick={close} aria-hidden="true" />
       <div className="relative mx-auto grid w-full max-w-[96rem] grid-cols-1 gap-3 lg:h-[calc(100dvh-2rem)] lg:grid-cols-[clamp(260px,22%,340px)_minmax(0,1fr)_clamp(260px,22%,340px)]">
         <aside
+          ref={leftRef}
           aria-label="Data sources"
           data-chart-panel="left"
-          className={cn(PANEL, SIDE, "order-2 flex flex-col p-4 lg:order-none")}
+          className={cn(PANEL, SIDE, "order-2 flex flex-col p-4 lg:order-none", showSourceTip && "ring-2 ring-[#f6339a]")}
         >
           <button
             type="button"
@@ -751,9 +789,61 @@ export default function ChartCreationMode({
             sheet={selectedData.sheet}
             selection={data}
             loadingData={selectedData.loadingData}
+            tip={showDataTip ? "data" : showMappingTip ? "mapping" : ""}
+            dataSectionRef={dataSectionRef}
+            mappingRef={mappingRef}
+            onCatalog={onCatalog}
           />
         </aside>
       </div>
+      {showDataTip ? (
+        <FeatureTip
+          anchorRef={dataSectionRef}
+          side="left"
+          align="start"
+          open
+          persist={false}
+          updatePositionStrategy="always"
+          contentClassName="z-[720]"
+          title="Add data to this chart"
+          description="Select data from this dashboard, another project, or a new integration to add real data to this chart."
+          action={{ label: "OK", onClick: () => setTipStep("sources") }}
+          closeOnAction
+          onDismiss={() => setTipStep("sources")}
+        />
+      ) : null}
+      {showSourceTip ? (
+        <FeatureTip
+          anchorRef={leftRef}
+          side="right"
+          align="start"
+          open
+          persist={false}
+          updatePositionStrategy="always"
+          contentClassName="z-[720]"
+          title="Choose the data"
+          description="Pick a data sheet on this dashboard, add another project, or select a new integration. Then select the columns or rows this chart should use."
+          action={{ label: "OK", onClick: () => setTipStep("sources-done") }}
+          closeOnAction
+          onDismiss={() => setTipStep("sources-done")}
+        />
+      ) : null}
+      {showMappingTip ? (
+        <FeatureTip
+          anchorRef={mappingRef}
+          side="left"
+          align="start"
+          open
+          persist={false}
+          updatePositionStrategy="always"
+          contentClassName="z-[720]"
+          title="Map the selected data"
+          description="Select the column or row to use. Only the columns and rows you chose on the left are listed here."
+          action={{ label: "OK", onClick: () => setTipStep("done") }}
+          closeOnAction
+          onDismiss={() => setTipStep("done")}
+        />
+      ) : null}
     </div>,
     document.body,
   );

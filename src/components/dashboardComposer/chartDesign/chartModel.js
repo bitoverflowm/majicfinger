@@ -1,6 +1,6 @@
 import {
   DAY, aggregate, describeColumns, getChartStyle, getChartType, parseDate, parseNumber,
-  resolveMapping, resolveOptions, selectedRows,
+  chartMappingColumns, resolveMapping, resolveOptions, selectedRows,
 } from "@/lib/chartDesign";
 
 const END = Date.UTC(2026, 7, 21);
@@ -135,7 +135,7 @@ export function buildChartModel(design, sheet, selection) {
   const source = sample ? sampleSheet(design) : sheet;
   if (!source) return { def, options, sample, columns: [], mapping: {}, rows: [], source: null };
   const chosen = sample ? null : selection;
-  const columns = describeColumns(source, chosen);
+  const columns = sample ? describeColumns(source, chosen) : chartMappingColumns(source, chosen, design);
   // Sample charts always use their own automatic mapping.
   const mapping = resolveMapping(sample ? { ...design, mapping: {} } : design, columns);
   const titleOf = (index) => source.columns[index]?.title || "";

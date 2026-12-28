@@ -636,6 +636,19 @@ export function selectedRows(sheet, selection) {
   return rows;
 }
 
+/**
+ * Columns the chart can map.
+ * New selections only expose columns the user picked on the left.
+ * Older charts saved a mapping without a column selection, so those keep every column.
+ */
+export function chartMappingColumns(sheet, selection, design = null) {
+  if (!sheet) return [];
+  if (selection?.columns?.length) return describeColumns(sheet, selection);
+  const mapped = design?.mapping && Object.keys(design.mapping).length;
+  if (mapped) return describeColumns(sheet, selection ? { ...selection, columns: [] } : null);
+  return [];
+}
+
 export function compatibleColumns(f, columns) {
   if (f.accepts === "number") return columns.filter((c) => c.type === "number");
   if (f.accepts === "date") return columns.filter((c) => c.type === "date");

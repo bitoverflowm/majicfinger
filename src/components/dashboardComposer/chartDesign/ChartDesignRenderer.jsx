@@ -69,7 +69,9 @@ export default function ChartDesignRenderer({ design, sheet, selection, loadingD
       const v = model.mapping[f.key];
       return Array.isArray(v) ? !v.length : !hasIndex(v);
     });
-    if (missing.length) {
+    if (!model.sample && !model.columns.length) {
+      body = <Message>Select one or more columns or rows on the left, then choose which column each chart field uses.</Message>;
+    } else if (missing.length) {
       body = <Message>Select a compatible column for {missing.map((f) => f.label).join(", ")}.</Message>;
     } else if (!model.rows.length) {
       body = <Message>The selected data has no rows that can be displayed in this chart.</Message>;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   Activity, AreaChart, ArrowLeft, BarChart2, BarChart3, CalendarDays, CandlestickChart,
   ChevronDown, CircleGauge, Grid3x3, LayoutGrid, LineChart, ListOrdered, PieChart, Radar,
@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import {
   CHART_BASE_COLOR, CHART_CATEGORIES, CHART_TYPES, chartOptions, chartPalette, compatibleColumns,
-  describeColumns, getChartStyle, getChartType, resolveMapping, resolveOptions,
+  chartMappingColumns, getChartStyle, getChartType, resolveMapping, resolveOptions,
 } from "@/lib/chartDesign";
 import { cn } from "@/lib/utils";
 
@@ -230,7 +230,7 @@ function MappingControl({ field, columns, value, onChange, hasSource }) {
               }
             }}
           >
-            <option value="">{hasSource ? (choices.length ? "None" : "No compatible columns") : "Select data first"}</option>
+            <option value="">{!hasSource ? "Select data first" : !columns.length ? "Select columns on the left" : choices.length ? "None" : "No compatible columns"}</option>
             {choices.map((c) => <option key={c.index} value={c.index}>{c.title}</option>)}
           </select>
         </Row>
@@ -270,7 +270,7 @@ function MappingControl({ field, columns, value, onChange, hasSource }) {
           value={value === "" || value == null ? "" : String(value)}
           onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))}
         >
-          <option value="">{!hasSource ? "Select data first" : !choices.length ? "No compatible columns" : "None"}</option>
+          <option value="">{!hasSource ? "Select data first" : !columns.length ? "Select columns on the left" : !choices.length ? "No compatible columns" : "None"}</option>
           {choices.map((c) => <option key={c.index} value={c.index}>{c.title}</option>)}
         </select>
       </Row>
@@ -282,14 +282,20 @@ const PRESERVE_ON_STYLE = new Set([
   "title", "subtitle", "color", "color2", "color3", "color4", "color5", "color6", "palette", "background",
 ]);
 
-export default function ChartDesignPanel({ design, onChange, sheet, selection, loadingData = false }) {
+export default function ChartDesignPanel({
+  design, onChange, sheet, selection, loadingData = false,
+  tip = "", dataSectionRef, mappingRef, onCatalog,
+}) {
   const [catalog, setCatalog] = useState(!design);
+  useEffect(() => {
+    onCatalog?.(catalog || !getChartType(design?.type));
+  }, [catalog, design?.type, onCatalog]);
   const [search, setSearch] = useState("");
   const styleId = useId();
   const def = getChartType(design?.type);
   const columns = useMemo(
-    () => (selection?.selected?.kind === "sheet" ? describeColumns(sheet, selection) : []),
-    [sheet, selection],
+    () => (selection?.selected?.kind === "sheet" ? chartMappingColumns(sheet, selection, design) : []),
+    [sheet, selection, design],
   );
   const options = useMemo(() => resolveOptions(design), [design]);
   const mapping = useMemo(() => (def ? resolveMapping(design, columns) : {}), [def, design, columns]);
@@ -439,13 +445,25 @@ export default function ChartDesignPanel({ design, onChange, sheet, selection, l
         </div>
 
         <Section title="Data" defaultOpen key={`${def.id}-data`}>
+          <div
+            ref={dataSectionRef}
+            data-chart-data-section=""
+            className={cn(tip === "data" && "rounded-lg ring-2 ring-[#f6339a] ring-offset-2 ring-offset-white dark:ring-offset-[#0B0A09]")}
+          >
           {!hasSource ? (
             <p className={MUTED}>
               {loadingData ? "Loading data…" : selection?.selected?.kind === "integration"
                 ? "This integration has not provided chart data yet. Select a data sheet to map its columns."
-                : "Select a data sheet on the left to map its columns. The chart currently shows sample data."}
+                : "Select data from this dashboard, another project, or a new integration to add real data to this chart."}
             </p>
+          ) : hasSource && !columns.length ? (
+            <p className={MUTED}>Select one or more columns or rows on the left. Only those columns appear here.</p>
           ) : null}
+          <div
+            ref={mappingRef}
+            data-chart-mapping-list=""
+            className={cn("flex flex-col gap-2.5", tip === "mapping" && "rounded-lg p-1 ring-2 ring-[#f6339a]")}
+          >
           {def.fields.map((f) => (
             <MappingControl
               key={f.key}
@@ -456,6 +474,8 @@ export default function ChartDesignPanel({ design, onChange, sheet, selection, l
               hasSource={hasSource}
             />
           ))}
+          </div>
+          </div>
           {hasSource ? (
             <div className="flex items-center justify-between gap-2">
               <span className={cn(MUTED, "truncate")}>{sheet.title}</span>
