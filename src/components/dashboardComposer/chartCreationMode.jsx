@@ -10,10 +10,20 @@ import { chartSheetsFromTabs } from "@/lib/chartSources";
 import { retryImport } from "@/lib/retryImport";
 import { cn } from "@/lib/utils";
 import { EmptyChartAxes } from "@/components/dashboardComposer/emptyChartAxes";
+import { useChartSheet } from "@/components/dashboardComposer/chartDesign/useChartSheet";
 
 const ChartSourceGrid = dynamic(
   () => retryImport(() => import("@/components/dashboardComposer/chartSourceGridInner")),
   { ssr: false, loading: () => <div className="h-24 rounded-lg bg-black/5 dark:bg-white/5" /> },
+);
+
+const ChartDesignPanel = dynamic(
+  () => retryImport(() => import("@/components/dashboardComposer/chartDesign/ChartDesignPanel")),
+  { ssr: false, loading: () => <div className="text-[12px] text-muted-foreground">Loading chart types…</div> },
+);
+const ChartDesignRenderer = dynamic(
+  () => retryImport(() => import("@/components/dashboardComposer/chartDesign/ChartDesignRenderer")),
+  { ssr: false, loading: () => <div className="h-full w-full" aria-busy="true" /> },
 );
 
 const MUTED = "text-[12px] leading-4 text-[#526174] dark:text-[#A7B4C4]";
@@ -285,6 +295,7 @@ export default function ChartCreationMode({
   tables,
   loadingSheets,
   onChange,
+  onDesignChange,
   onClosed,
 }) {
   const [focused, setFocused] = useState(!initial);
@@ -309,10 +320,28 @@ export default function ChartCreationMode({
     }),
     [chart.chartData],
   );
+  const design = chart.chartDesign || null;
+  const designRef = useRef(design);
+  designRef.current = design;
+  const resetMapping = useCallback(() => {
+    const current = designRef.current;
+    if (current && (Object.keys(current.mapping || {}).length || current.options?.tooltipColumns?.length)) {
+      const options = { ...(current.options || {}) };
+      delete options.tooltipColumns;
+      onDesignChange?.({ ...current, mapping: {}, options });
+    }
+  }, [onDesignChange]);
   const onSelect = useCallback(
-    (selected) => onChange({ ...data, selected, columns: [], rows: [] }),
-    [data, onChange],
+    (selected) => {
+      resetMapping();
+      onChange({ ...data, selected, columns: [], rows: [] });
+    },
+    [data, onChange, resetMapping],
   );
+  const onSheetData = useCallback((next) => {
+    if (JSON.stringify(next.columns) !== JSON.stringify(data.columns)) resetMapping();
+    onChange(next);
+  }, [data.columns, onChange, resetMapping]);
 
   // Let the new container finish appearing on the dashboard before moving it to the center.
   useEffect(() => {
@@ -492,6 +521,7 @@ export default function ChartCreationMode({
   const availableProjects = otherProjects.filter((project) => !data.projects.includes(project.id));
   const sheets = useMemo(() => chartSheetsFromTabs(pages, tabs, tables), [pages, tabs, tables]);
   const groups = useMemo(() => integrationGroups(), []);
+  const selectedData = useChartSheet(design ? data : null, pages, tables, "");
 
   if (!focused || typeof document === "undefined") return null;
 
@@ -536,7 +566,7 @@ export default function ChartCreationMode({
                   sheets={sheets}
                   data={data}
                   onSelect={onSelect}
-                  onData={onChange}
+                  onData={onSheetData}
                   showTabs={tabs.length > 1}
                 />
               ) : !loadingSheets ? (
@@ -613,9 +643,10 @@ export default function ChartCreationMode({
                     name={otherProjects.find((project) => project.id === id)?.name}
                     data={data}
                     onSelect={onSelect}
-                    onData={onChange}
+                    onData={onSheetData}
                     onRemove={() => {
                       const removedSelection = data.selected?.projectId === id;
+                      if (removedSelection) resetMapping();
                       onChange({
                         ...data,
                         projects: data.projects.filter((item) => item !== id),
@@ -707,13 +738,20 @@ export default function ChartCreationMode({
             className="min-h-0 flex-1 rounded-xl bg-[#f7f4ef] dark:bg-[#161310]"
             style={{ transformOrigin: "0 0" }}
           >
-            <EmptyChartAxes large />
+            {design ? (
+              <ChartDesignRenderer design={design} selection={data} {...selectedData} />
+            ) : <EmptyChartAxes large />}
           </div>
         </main>
 
-        <aside aria-label="Chart design" data-chart-panel="right" className={cn(PANEL, SIDE, "order-3 p-4 lg:order-none")}>
-          <h3 className="text-[14px] font-medium">Chart design</h3>
-          <p className={cn(MUTED, "mt-2")}>Chart design options will be available here.</p>
+        <aside aria-label="Chart design" data-chart-panel="right" className={cn(PANEL, SIDE, "order-3 h-[70dvh] p-4 lg:order-none lg:h-auto")}>
+          <ChartDesignPanel
+            design={design}
+            onChange={(next) => onDesignChange?.(next)}
+            sheet={selectedData.sheet}
+            selection={data}
+            loadingData={selectedData.loadingData}
+          />
         </aside>
       </div>
     </div>,

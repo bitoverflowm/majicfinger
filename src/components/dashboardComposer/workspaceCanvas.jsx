@@ -194,6 +194,10 @@ import { CHART_CREATION_SOURCE, isChartCreationBlock } from "@/lib/chartSources"
 import { EmptyChartAxes } from "@/components/dashboardComposer/emptyChartAxes";
 
 const loadChartCreation = () => import("@/components/dashboardComposer/chartCreationMode");
+const DashboardDesignedChart = dynamic(
+  () => retryImport(() => import("@/components/dashboardComposer/chartDesign/DashboardChart")),
+  { ssr: false, loading: () => <div className="h-full w-full" aria-busy="true" /> },
+);
 const ChartCreationMode = dynamic(() => retryImport(loadChartCreation), { ssr: false, loading: () => null });
 
 // Charts pull in recharts, liveline and the spectrum chart engine; an empty canvas doesn't need them.
@@ -2656,6 +2660,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       previewActiveId,
       blocks,
       blocksByPage,
+      chartProjectId: project?.id || projectIdRef.current || "",
       tables,
       selectedId,
       setSelectedId,
@@ -3018,6 +3023,18 @@ function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPend
     [session.id, session.pageId, setBlocksByPage],
   );
 
+  const onDesignChange = useCallback(
+    (chartDesign) => {
+      setBlocksByPage((prev) => ({
+        ...prev,
+        [session.pageId]: (prev[session.pageId] || []).map((block) =>
+          block.id === session.id ? { ...block, chartDesign } : block,
+        ),
+      }));
+    },
+    [session.id, session.pageId, setBlocksByPage],
+  );
+
   if (!chart || pageId !== session.pageId) return null;
   return (
     <ChartCreationMode
@@ -3030,6 +3047,7 @@ function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPend
       tables={tables}
       loadingSheets={pendingTabs.length > 0}
       onChange={onChange}
+      onDesignChange={onDesignChange}
       onClosed={onClose}
     />
   );
@@ -3377,8 +3395,52 @@ function BlockBody({ block, onChange, booting, liveSig: _liveSig }) {
   return <ChartBlockBody block={block} onChange={onChange} booting={booting} />;
 }
 
+function SavedChartDesign({ block, compact = true }) {
+  const canvas = useWorkspaceCanvas();
+  const pages = useMemo(() => {
+    const selected = block.chartData?.selected;
+    if (!selected || selected.kind !== "sheet" || selected.projectId) return {};
+    const out = {};
+    for (const [page, list] of Object.entries(canvas?.blocksByPage || {})) {
+      if (!Array.isArray(list)) continue;
+      const tab = tabIdFromPage(page);
+      if (selected.tabId && String(selected.tabId) !== String(tab)) continue;
+      const found = list.find((item) => item?.type === "sheet" && String(item.id) === String(selected.id));
+      if (!found) continue;
+      const datasetId = String(found.datasetId || "").trim();
+      let sheet = found;
+      if (datasetId && liveTradeDatasetStore.selectCount(datasetId) > 0) {
+        const count = liveTradeDatasetStore.selectCount(datasetId);
+        const records = [];
+        for (let i = 0; i < Math.min(count, 1000); i += 1) {
+          const row = liveTradeDatasetStore.getRowAt(datasetId, i);
+          if (row) records.push(row);
+        }
+        if (records.length) sheet = { ...found, records, rowCount: Math.max(Number(found.rowCount) || 0, count) };
+      } else {
+        sheet = liveBlock(found, { ...canvas, pageId: page });
+      }
+      out[tab] = [sheet];
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [block.chartData, canvas?.blocksByPage, canvas?.realtimeById]);
+  return (
+    <DashboardDesignedChart
+      block={block}
+      pages={pages}
+      tables={canvas?.tables}
+      projectId={canvas?.chartProjectId || ""}
+      compact={compact}
+    />
+  );
+}
+
 function ChartCreationBlockBody({ block, onChange }) {
   const canvas = useWorkspaceCanvas();
+  const chartPointer = useRef(null);
+  const chartClickTimer = useRef(null);
+  useEffect(() => () => clearTimeout(chartClickTimer.current), []);
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#f7f4ef] dark:bg-[#161310]">
       <div className="flex items-center gap-2 px-3 py-2 pr-9">
@@ -3391,7 +3453,7 @@ function ChartCreationBlockBody({ block, onChange }) {
         />
       </div>
       {canvas?.readOnly ? (
-        <EmptyChartAxes />
+        block.chartDesign ? <SavedChartDesign block={block} /> : <EmptyChartAxes />
       ) : (
         <div
           role="button"
@@ -3402,14 +3464,42 @@ function ChartCreationBlockBody({ block, onChange }) {
             if (canvas?.tool !== "hand") canvas?.openChartCreation?.(block.id);
           }}
           onKeyDown={(event) => {
+            if (event.target !== event.currentTarget) return;
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
               canvas?.openChartCreation?.(block.id);
             }
           }}
+          onPointerDownCapture={(event) => {
+            clearTimeout(chartClickTimer.current);
+            chartPointer.current = block.chartDesign && event.button === 0 && event.isPrimary
+              && !event.target.closest?.("button, input, select, [role='tab'], .recharts-brush")
+              ? { x: event.clientX, y: event.clientY }
+              : null;
+          }}
+          onPointerUpCapture={(event) => {
+            const start = chartPointer.current;
+            chartPointer.current = null;
+            if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
+            // Hover updates can replace chart elements between press and release, preventing a click.
+            chartClickTimer.current = setTimeout(() => {
+              if (canvas?.tool !== "hand") canvas?.openChartCreation?.(block.id);
+            }, 0);
+          }}
+          onPointerCancelCapture={() => {
+            chartPointer.current = null;
+            clearTimeout(chartClickTimer.current);
+          }}
+          onClickCapture={(event) => {
+            clearTimeout(chartClickTimer.current);
+            // Let controls inside a saved chart, such as its time range, work on the dashboard.
+            if (block.chartDesign && event.target.closest?.("button, input, select, [role='tab'], .recharts-brush")) {
+              event.stopPropagation();
+            }
+          }}
           className="flex min-h-0 flex-1 cursor-pointer flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0d99ff]"
         >
-          <EmptyChartAxes />
+          {block.chartDesign ? <SavedChartDesign block={block} /> : <EmptyChartAxes />}
         </div>
       )}
     </div>
@@ -4324,7 +4414,7 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
           caption={<span className="min-w-0 flex-1" />}
           onClose={() => setFullscreen(false)}
         >
-          <EmptyChartAxes large />
+          {block.chartDesign ? <SavedChartDesign block={block} compact={false} /> : <EmptyChartAxes large />}
         </FullscreenFrame>
       ) : fullscreen && block.type === "chart" && !readOnly ? (
         <ChartFullscreen block={block} onChange={onChange} onClose={() => setFullscreen(false)} booting={booting} />

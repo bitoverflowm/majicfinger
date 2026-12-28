@@ -19,7 +19,7 @@ function text(value) {
 const PREVIEW_ROWS = 50;
 
 /** A read-only view of a sheet: its name, columns, and first rows. */
-export function chartSheetSummary(sheet, tab = null, table = null) {
+export function chartSheetSummary(sheet, tab = null, table = null, limit = PREVIEW_ROWS) {
   const columns = Array.isArray(sheet.columns) && sheet.columns.length
     ? sheet.columns
     : Array.isArray(table?.columns) ? table.columns : [];
@@ -35,12 +35,12 @@ export function chartSheetSummary(sheet, tab = null, table = null) {
     const [col, row] = key.split(",").map(Number);
     if (!Number.isInteger(col) || !Number.isInteger(row) || value == null || value === "") continue;
     cellRows = Math.max(cellRows, row + 1);
-    if (row < PREVIEW_ROWS) {
+    if (row < limit) {
       if (!byRow.has(row)) byRow.set(row, []);
       byRow.get(row)[col] = text(value);
     }
   }
-  const count = records.length ? Math.min(records.length, PREVIEW_ROWS) : Math.min(cellRows, PREVIEW_ROWS);
+  const count = records.length ? Math.min(records.length, limit) : Math.min(cellRows, limit);
   const rows = [];
   for (let row = 0; row < count; row += 1) {
     rows.push(
@@ -74,7 +74,7 @@ export function chartSheetSummary(sheet, tab = null, table = null) {
  * Every data sheet in a dashboard, across its tabs.
  * `pages` maps tab ids to blocks.
  */
-export function chartSheetsFromTabs(pages, tabs = [], tables = []) {
+export function chartSheetsFromTabs(pages, tabs = [], tables = [], limit = PREVIEW_ROWS) {
   const source = pages && typeof pages === "object" ? pages : {};
   const tabList = Array.isArray(tabs) ? tabs : [];
   const tableList = Array.isArray(tables) ? tables : [];
@@ -89,7 +89,7 @@ export function chartSheetsFromTabs(pages, tabs = [], tables = []) {
     for (const block of list) {
       if (!block?.id) continue;
       if (block.type === "sheet") {
-        sheets.push(chartSheetSummary(block, tab, tableById.get(String(block.id))));
+        sheets.push(chartSheetSummary(block, tab, tableById.get(String(block.id)), limit));
       }
     }
   }

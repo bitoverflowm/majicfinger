@@ -1,0 +1,128 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { chartPalette } from "@/lib/chartDesign";
+import { retryImport } from "@/lib/retryImport";
+import { buildChartModel, hasIndex } from "./chartModel";
+import { useSize } from "./shared";
+
+const loading = () => <div className="h-full w-full" aria-busy="true" />;
+const PrimitiveCharts = dynamic(() => retryImport(() => import("./PrimitiveCharts")), { ssr: false, loading });
+const SpectrumCharts = dynamic(() => retryImport(() => import("./SpectrumCharts")), { ssr: false, loading });
+const CustomCharts = dynamic(() => retryImport(() => import("./CustomCharts")), { ssr: false, loading });
+
+class ChartErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidUpdate(prev) {
+    if (this.state.error && prev.resetKey !== this.props.resetKey) this.setState({ error: null });
+  }
+  render() {
+    if (this.state.error) {
+      return <Message>Could not display this chart. Check the selected data and chart options.</Message>;
+    }
+    return this.props.children;
+  }
+}
+
+function Message({ children }) {
+  return (
+    <div className="flex h-full w-full items-center justify-center p-4 text-center text-[12px] text-[#526174] dark:text-[#A7B4C4]" data-chart-message="">
+      {children}
+    </div>
+  );
+}
+
+export default function ChartDesignRenderer({ design, sheet, selection, loadingData = false, error = "", compact = false }) {
+  const [ref, size] = useSize();
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReduced(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
+
+  const model = useMemo(() => buildChartModel(design, sheet, selection), [design, sheet, selection]);
+  if (!model) return null;
+  const o = model.options;
+  const palette = chartPalette(o);
+  const type = model.def.id;
+
+  let body;
+  if (loadingData) body = <Message>Loading data…</Message>;
+  else if (error) body = <Message>{error}</Message>;
+  else if (!model.source) {
+    body = <Message>{selection?.selected?.kind === "integration"
+      ? "This integration has not provided chart data yet. Select a data sheet to map its columns."
+      : "The selected data sheet is unavailable."}</Message>;
+  } else {
+    const missing = model.def.fields.filter((f) => {
+      if (f.optional) return false;
+      const v = model.mapping[f.key];
+      return Array.isArray(v) ? !v.length : !hasIndex(v);
+    });
+    if (missing.length) {
+      body = <Message>Select a compatible column for {missing.map((f) => f.label).join(", ")}.</Message>;
+    } else if (!model.rows.length) {
+      body = <Message>The selected data has no rows that can be displayed in this chart.</Message>;
+    } else {
+      const sized = { ...model, width: size.width, height: size.height };
+      const animate = o.animation && !reduced;
+      if (["area", "bar", "line", "pie", "radar", "radial"].includes(type)) {
+        body = <PrimitiveCharts key={`${type}:${design.style}`} model={sized} animate={animate} />;
+      } else if (["heatmap", "animated"].includes(type)) {
+        body = <CustomCharts key={`${type}:${design.style}`} model={sized} animate={animate} />;
+      } else {
+        body = <SpectrumCharts key={`${type}:${design.style}`} model={sized} design={design} animate={animate} compact={compact} />;
+      }
+    }
+  }
+
+  const directional = o.palette === "directional";
+  const up = directional ? "#2fbf71" : palette[0];
+  const down = directional ? (o.color2 || "#f43f5e") : palette[1];
+  const vars = {
+    "--spectrum-chart-up": up,
+    "--spectrum-chart-down": down,
+    padding: compact ? Math.min(o.padding, 8) : o.padding,
+    ...(o.background ? { backgroundColor: o.background, "--chart-design-surface": o.background } : {}),
+  };
+  palette.forEach((c, i) => {
+    vars[`--spectrum-chart-${i + 1}`] = c;
+    vars[`--spectrum-series-${i + 1}`] = c;
+  });
+
+  const resetKey = JSON.stringify(design);
+  return (
+    <div
+      ref={ref}
+      data-chart-design-render={type}
+      data-chart-design-style={design.style}
+      className="chart-design-render relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl bg-[#f7f4ef] text-[#1c1916] [--chart-design-grid:#e4ddd4] [--chart-design-muted:#526174] [--chart-design-surface:#f7f4ef] dark:bg-[#161310] dark:text-[#f4efe8] dark:[--chart-design-grid:#3a342e] dark:[--chart-design-muted:#A7B4C4] dark:[--chart-design-surface:#161310]"
+      style={vars}
+    >
+      {(o.title || o.subtitle) && o.showHeader ? (
+        <div className="shrink-0 px-1 pb-2">
+          {o.title ? <div className={compact ? "truncate text-[12px] font-medium" : "truncate text-[16px] font-medium"}>{o.title}</div> : null}
+          {o.subtitle ? <div className="truncate text-[11px] text-[#526174] dark:text-[#A7B4C4]">{o.subtitle}</div> : null}
+        </div>
+      ) : null}
+      <div className="min-h-0 flex-1 overflow-auto" style={o.height > 0 ? { flex: "0 0 auto", height: o.height } : undefined}>
+        <ChartErrorBoundary resetKey={resetKey}>{body}</ChartErrorBoundary>
+      </div>
+      {model.sample ? (
+        <div className="shrink-0 pt-1 text-right text-[10px] text-[#526174] dark:text-[#A7B4C4]" data-chart-sample="">
+          Sample data
+        </div>
+      ) : null}
+    </div>
+  );
+}

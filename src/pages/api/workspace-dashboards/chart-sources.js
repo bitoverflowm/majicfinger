@@ -47,7 +47,7 @@ export default async function handler(req, res) {
       data: {
         id: String(doc._id),
         name: String(doc.name || "").trim() || "Untitled",
-        sheets: chartSheetsFromTabs(doc.blocks, doc.tabs, doc.tables),
+        sheets: chartSheetsFromTabs(doc.blocks, doc.tabs, doc.tables, req.query.full === "1" ? 1000 : 50),
       },
     });
   } catch {
