@@ -42,7 +42,7 @@ export function lycheePlatformGuide() {
           "Holder terminal / live build joins trader sheets → market leaves (prices, book, trades, holders, OI) and trader leaves (PnL, activity, profile).",
         mcp_today:
           "MCP lands related sheets side-by-side (pull_market_bundle + pull_trader_bundle). Join graph is documented here; server-side join execute is partial — compose multiple sheets then analyze across them in chat or publish.",
-        lake: "Athena compose supports join presets / CTE joins for historical dumps (prepare_full_pull path expanding).",
+        lake: "pull_historical_data reads Polymarket and Kalshi historical archives and archived venue data, and saves sheets and charts. Athena compose supports join presets / CTE joins.",
       },
       buckets_and_aggs: [
         "Calibration: analyze_calibration bins forecasts into reliability bands.",
