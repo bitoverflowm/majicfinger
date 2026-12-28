@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import Router from "next/router";
 import useSWR, { mutate } from "swr";
+import { currentFreshDashboard } from "@/lib/freshDashboard";
 
 /**
  * Must return the API `user` object directly (or null). Do not wrap — multiple
@@ -13,7 +14,12 @@ export const userSwrFetcher = (url) =>
     .then((data) => data?.user ?? null);
 
 export function useUser({ redirectTo, redirectIfFound, redirectIfNotFound } = {}) {
-  const { data: user, error, isLoading } = useSWR("/api/user", userSwrFetcher);
+  const fresh = currentFreshDashboard();
+  const { data: user, error, isLoading } = useSWR(
+    "/api/user",
+    userSwrFetcher,
+    fresh ? { revalidateOnMount: false, fallbackData: fresh.user } : undefined,
+  );
 
   useEffect(() => {
     if (!redirectTo || isLoading) return;

@@ -1,3 +1,5 @@
+import { useProjectSavedContent, useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
+import { useFreshDashboard } from "@/lib/freshDashboard";
 import { useState, useEffect, useMemo, useRef } from "react"
 import Image from "next/image"
 import Link from "next/link"
@@ -395,7 +397,8 @@ const Nav = () => {
   const [clearWorkspacePromptOpen, setClearWorkspacePromptOpen] = useState(false)
   const pendingNewProjectAfterSaveRef = useRef(false)
 
-  const [isOpen, setIsOpen] = useState(false) 
+  const [isOpen, setIsOpen] = useState(false)
+  useProjectSavedContent(["dataSets", "charts", "chartDashboards"], isOpen)
   const [saveIsOpen, setSaveIsOpen] = useState(false)
   const [saveProjectBusy, setSaveProjectBusy] = useState(false)
   const [saveProjectProgress, setSaveProjectProgress] = useState(0)
@@ -488,8 +491,12 @@ const Nav = () => {
     setLargeProjectUpgradeOpen(true);
   };
 
+  const quotaProject = useWorkspaceProject();
+  const freshQuotaDashboard = useFreshDashboard(quotaProject?.id, user?.userId);
   const workspaceQuotaKey =
-    user && userGetsWorkspaceQuotaMeter(user) ? "/api/user/workspace-storage" : null;
+    user && userGetsWorkspaceQuotaMeter(user) && (!freshQuotaDashboard || showWorkspaceUsageIndicator)
+      ? "/api/user/workspace-storage"
+      : null;
   const {
     data: workspaceQuota,
     isLoading: workspaceQuotaLoading,

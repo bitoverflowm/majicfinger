@@ -74,5 +74,21 @@ export default async function handler(req, res) {
     last_opened_at: new Date(),
     live_tabs: liveTabIds(draft.blocks),
   });
-  return res.status(201).json({ success: true, data: projectListItem(created.toObject()) });
+  const document = created.toObject();
+  const summary = projectListItem(document);
+  const empty =
+    document.kind === "dashboard" &&
+    Object.values(document.blocks || {}).every((list) => !Array.isArray(list) || list.length === 0) &&
+    !(document.tables || []).length &&
+    !(document.charts || []).length;
+  if (req.query?.includeInitial === "1" && empty) {
+    // The new project is already marked as opened by creation; return it so the browser can render it directly.
+    const { thumbnail: _thumbnail, ...initialDocument } = document;
+    return res.status(201).json({
+      success: true,
+      data: summary,
+      initialDocument: { ...initialDocument, blocks: initialDocument.blocks || {}, pending_tabs: [] },
+    });
+  }
+  return res.status(201).json({ success: true, data: summary });
 }

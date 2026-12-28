@@ -2,9 +2,9 @@
 
 import Script from 'next/script'
 
-import { Suspense, useEffect } from "react"
+import { createContext, Suspense, useContext, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import useSWR from "swr"
+import useSWR, { SWRConfig } from "swr"
 
 import { StateProvider } from '@/context/stateContext'
 import { StateProviderV2 } from '@/context/stateContextV2';
@@ -19,6 +19,12 @@ import { SpectrumLoadingState } from "@/components/ui/spectrum-loading-state"
 import { WORKSPACE_PROJECT_PARAM, WorkspaceProjectProvider } from "@/components/projects/workspaceProjectContext"
 
 import { userSwrFetcher } from "@/lib/hooks"
+import {
+    currentFreshDashboard,
+    retainFreshDashboard,
+    startFreshDashboardChecks,
+    useFreshDashboard,
+} from "@/lib/freshDashboard"
 import { rememberTerminalRequest } from "@/lib/terminalRequest"
 import { AuthenticatedJourneyInit } from "@/components/analytics/AuthenticatedJourneyInit"
 import {
@@ -28,7 +34,10 @@ import {
 } from "@/lib/projectsShellLaunch"
 import { ShellKalshiCompareBoot } from "@/components/projects/shellKalshiCompareBoot"
 
-if (typeof window !== "undefined") preloadDashboardViews()
+if (typeof window !== "undefined") {
+    if (currentFreshDashboard()) preloadDashboardViews({ fresh: true })
+    else preloadDashboardViews()
+}
 
 function DashboardLoading() {
     return (
@@ -65,8 +74,36 @@ function shellInitialSettings(surface) {
 function DashboardInner() {
     const router = useRouter()
     const searchParams = useSearchParams()
-    const { data: user, isLoading } = useSWR("/api/user", userSwrFetcher)
+    const urlProject = searchParams.get(WORKSPACE_PROJECT_PARAM) || ""
     const shellSurface = readShellSurfaceParam(searchParams)
+    const storedFresh = useFreshDashboard(urlProject)
+    const candidate = !shellSurface ? storedFresh : null
+    const { data: sessionUser, isLoading: sessionLoading } = useSWR(
+        "/api/user",
+        userSwrFetcher,
+        candidate ? { revalidateOnMount: false, fallbackData: candidate.user } : undefined,
+    )
+    const fresh =
+        candidate &&
+        (!sessionUser || String(sessionUser.userId) === String(candidate.user.userId))
+            ? candidate
+            : null
+    const deferUser = !!fresh && !fresh.started
+    const user = sessionUser === undefined ? fresh?.user : sessionUser
+    const isLoading = sessionLoading && !user
+    const freshId = fresh?.id || ""
+
+    useEffect(() => {
+        if (!freshId) return undefined
+        return retainFreshDashboard(freshId, "page")
+    }, [freshId])
+
+    // Fallback when the canvas cannot report readiness, for example after an error.
+    useEffect(() => {
+        if (!freshId || !deferUser) return undefined
+        const timer = window.setTimeout(() => startFreshDashboardChecks(freshId), 3000)
+        return () => window.clearTimeout(timer)
+    }, [freshId, deferUser])
 
     useEffect(() => {
         if (isLoading) return
@@ -106,10 +143,34 @@ function DashboardInner() {
     )
 }
 
+const FreshUserContext = createContext(null)
+
+const freshUserMiddleware = (next) => (key, fetcher, options) => {
+    const freshUser = useContext(FreshUserContext)
+    return key === "/api/user" && freshUser
+        ? next(key, fetcher, { ...options, revalidateOnMount: false, fallbackData: options?.fallbackData ?? freshUser })
+        : next(key, fetcher, options)
+}
+const DASHBOARD_SWR_CONFIG = { use: [freshUserMiddleware] }
+
+/** Every user lookup on a newly created dashboard shares the one background membership check. */
+function DashboardUserConfig() {
+    const searchParams = useSearchParams()
+    const fresh = useFreshDashboard(searchParams.get(WORKSPACE_PROJECT_PARAM) || "")
+    const freshUser = !readShellSurfaceParam(searchParams) ? fresh?.user || null : null
+    return (
+        <FreshUserContext.Provider value={freshUser}>
+            <SWRConfig value={DASHBOARD_SWR_CONFIG}>
+                <DashboardInner />
+            </SWRConfig>
+        </FreshUserContext.Provider>
+    )
+}
+
 const Dashbaord = () => {
     return (
         <Suspense fallback={<DashboardLoading />}>
-            <DashboardInner />
+            <DashboardUserConfig />
         </Suspense>
     )
 }

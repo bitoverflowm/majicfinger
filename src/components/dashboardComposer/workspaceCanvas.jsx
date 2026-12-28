@@ -52,6 +52,13 @@ import {
 import { defaultMarginsForTab, resolveTabMargins, sameTabMargins, sanitizeTabMargins } from "@/lib/workspaceTabMargins";
 import { clearGuestDemoDashboardStorage, scopedLocalOwner, workspaceProjectScope } from "@/lib/workspaceProjectScope";
 import { useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
+import {
+  discardFreshDocument,
+  getFreshDashboard,
+  noteFreshDashboardActivity,
+  retainFreshDashboard,
+  startFreshDashboardChecks,
+} from "@/lib/freshDashboard";
 import { DashboardSheetGrid } from "@/components/dashboardComposer/dashboardSheetGrid";
 import { ActivityRichTableView } from "@/components/dashboardComposer/activityRichTableView";
 import { AlertsRichTableView } from "@/components/dashboardComposer/alertsRichTableView";
@@ -641,7 +648,16 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     setReady(true);
   }, [publishedDoc]);
 
+  // Initialize a newly created empty dashboard before the browser paints.
+  const [useInitialLoadEffect] = useState(() =>
+    !readOnly && getFreshDashboard(project?.id, user?.userId)?.document ? useLayoutEffect : useEffect,
+  );
   useEffect(() => {
+    if (readOnly || !projectIdRef.current) return undefined;
+    return retainFreshDashboard(projectIdRef.current, "canvas");
+  }, [readOnly]);
+
+  useInitialLoadEffect(() => {
     if (publishedDoc || !owner) return undefined;
     if (owner === "local") {
       // Homepage `#demo` guests must not revive prior anonymous WorkspaceCanvas widgets.
@@ -662,13 +678,18 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     let cancel = false;
     setReady(false);
     (async () => {
-      const landingTab = loadWorkspaceStartTabs(owner).activeId || "welcome";
       const projectId = projectIdRef.current;
+      const fresh = !readOnly ? getFreshDashboard(projectId, owner) : null;
       let loaded;
       try {
-        loaded = readOnly
-          ? await loadWorkspaceDashboardPreview({ project: projectId })
-          : await loadCurrentWorkspaceDashboard(landingTab, { project: projectId });
+        if (fresh?.document) {
+          loaded = { ok: true, data: JSON.parse(JSON.stringify(fresh.document)) };
+        } else {
+          const landingTab = loadWorkspaceStartTabs(owner).activeId || "welcome";
+          loaded = readOnly
+            ? await loadWorkspaceDashboardPreview({ project: projectId })
+            : await loadCurrentWorkspaceDashboard(landingTab, { project: projectId });
+        }
       } catch (error) {
         if (!cancel) failProjectLaunch({ projectId, message: "Could not load the dashboard. Check your connection and try again." });
         throw error;
@@ -856,6 +877,33 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     part: "main",
     requiredKey: ctx?.viewing === "integrations" ? "main,integrations" : "main",
   });
+  const freshProjectId = !readOnly && !publishedDoc ? project?.id || "" : "";
+  useEffect(() => {
+    if (!ready || !freshProjectId) return undefined;
+    const fresh = getFreshDashboard(freshProjectId);
+    if (!fresh || fresh.started) return undefined;
+    let second = 0;
+    const first = window.requestAnimationFrame(() => {
+      second = window.requestAnimationFrame(() => {
+        window.setTimeout(() => startFreshDashboardChecks(freshProjectId), 0);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(first);
+      window.cancelAnimationFrame(second);
+    };
+  }, [freshProjectId, ready]);
+
+  const freshHasContent = Object.values(blocksByPage || {}).some((list) => Array.isArray(list) && list.length > 0);
+  const freshTabsChanged =
+    tabs.length > 1 || (tabs.length === 1 && tabs[0]?.id !== WELCOME_START_TAB_ID);
+  useEffect(() => {
+    if (!ready || !freshProjectId) return;
+    if (freshHasContent || freshTabsChanged || (ctx?.viewing && ctx.viewing !== "welcome")) {
+      noteFreshDashboardActivity(freshProjectId);
+    }
+  }, [ctx?.viewing, freshHasContent, freshProjectId, freshTabsChanged, ready]);
+
   useEffect(() => {
     if (readOnly || !ready || !pendingTabs.includes(viewedTabId)) return;
     fetchPendingTab(viewedTabId);
@@ -1060,6 +1108,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           return rejectTooLarge(patchBytes, patchSig);
         }
         const small = keepalive && patchBytes < 60000;
+        discardFreshDocument(docIdRef.current);
+        noteFreshDashboardActivity(docIdRef.current);
         return patchWorkspaceDashboard(docIdRef.current, result.patch, { keepalive: small }).then((response) => {
           if (response?.tooLarge || response?.status === 413) {
             // Do not mark saved; do not advance baseline; remember this body so we never resend it.
@@ -1627,6 +1677,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     (type) => {
       // Homepage explore: no freeform Add sheet / Chart / Text on the guest canvas.
       if (ctx?.landingDemo && isLandingExploreSurface(ctx?.landingDemoSurface)) return;
+      if (!readOnly && projectIdRef.current) noteFreshDashboardActivity(projectIdRef.current);
       const size = BLOCK_SIZE[type] || BLOCK_SIZE.text;
       const copy = BLOCK_COPY[type] || BLOCK_COPY.text;
       const id = newId();

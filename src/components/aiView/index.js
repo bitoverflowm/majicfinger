@@ -1,3 +1,4 @@
+import { useProjectSavedContent } from "@/components/projects/workspaceProjectContext";
 import { useState, useEffect  } from "react"
 import { useUser } from '@/lib/hooks';
 
@@ -46,6 +47,7 @@ const AiView = ({playView, setPlayView}) => {
     const contextStateV2 = useMyStateV2()
 
     const savedDataSets = contextStateV2?.savedDataSets
+    useProjectSavedContent(["dataSets"]);
     const connectedData = contextStateV2?.connectedData
     const setConnectedData = contextStateV2?.setConnectedData
     const loadedDataMeta = contextStateV2?.loadedDataMeta

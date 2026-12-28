@@ -180,8 +180,8 @@ export async function loadWorkspaceProjectHead(id = "") {
 /**
  * @param {{ name?: string, kind?: "dashboard" | "terminal", tabs?: object[], active_tab_id?: string, welcome_removed?: boolean }} draft
  */
-export async function createWorkspaceProject(draft = {}) {
-  const res = await fetch("/api/workspace-dashboards", {
+export async function createWorkspaceProject(draft = {}, { includeInitial = false } = {}) {
+  const res = await fetch(includeInitial ? "/api/workspace-dashboards?includeInitial=1" : "/api/workspace-dashboards", {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -191,7 +191,9 @@ export async function createWorkspaceProject(draft = {}) {
   if (!res.ok || !json?.success || !json.data) {
     return { ok: false, status: res.status, message: json?.message || "Could not create the project." };
   }
-  return { ok: true, data: json.data };
+  return json.initialDocument
+    ? { ok: true, data: json.data, initialDocument: json.initialDocument }
+    : { ok: true, data: json.data };
 }
 
 /** @param {{ starred?: boolean, kind?: "dashboard" | "terminal", name?: string }} fields */

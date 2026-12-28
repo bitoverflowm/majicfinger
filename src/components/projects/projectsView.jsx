@@ -53,6 +53,7 @@ import {
   workspaceProjectThumbnailUrl,
 } from "@/lib/workspaceDashboardClient";
 import { forgetWorkspaceProject, rememberWorkspaceProject } from "@/lib/workspaceProjectScope";
+import { clearFreshDashboards, forgetFreshDashboard, rememberFreshDashboard } from "@/lib/freshDashboard";
 import { dashboardUrlForProject, PROJECTS_PATH } from "@/components/projects/workspaceProjectContext";
 import { ENTRY_PARAM } from "@/lib/workspaceEntry";
 import { startProjectLaunch } from "@/components/projects/projectLaunchLoading";
@@ -330,6 +331,11 @@ export default function ProjectsView({ user }) {
 
   useEffect(() => setView(readView()), []);
 
+  // Returning to Projects ends the initial opening of any newly created dashboard.
+  useEffect(() => {
+    clearFreshDashboards();
+  }, []);
+
   // Production only: Next.js disables router prefetching in development.
   const projectsLoaded = projects !== null;
   useEffect(() => {
@@ -385,6 +391,7 @@ export default function ProjectsView({ user }) {
   const patchLocal = (id, fields) => setProjects((prev) => (prev || []).map((item) => (item.id === id ? { ...item, ...fields } : item)));
 
   const open = (project) => {
+    forgetFreshDashboard(project.id);
     rememberWorkspaceProject(userId, { id: project.id, scope: project.localScope });
     router.push(dashboardUrlForProject(project.id));
   };
@@ -430,8 +437,11 @@ export default function ProjectsView({ user }) {
     startProjectLaunch({
       id: "dashboard",
       prepare: async () => {
-        const created = await createWorkspaceProject({ name: "Untitled", kind: "dashboard" });
+        const created = await createWorkspaceProject({ name: "Untitled", kind: "dashboard" }, { includeInitial: true });
         if (!created.ok) return created;
+        if (created.initialDocument) {
+          rememberFreshDashboard({ user, profile, document: created.initialDocument });
+        }
         rememberWorkspaceProject(userId, { id: created.data.id, scope: created.data.localScope });
         clearPreviousShellBoot("dashboard");
         return { ok: true, href: dashboardUrlForProject(created.data.id) };

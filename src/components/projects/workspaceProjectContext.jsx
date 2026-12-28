@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from "next/navigation";
 import { clearProjectLaunch } from "@/components/projects/projectLaunchLoading";
 import { loadWorkspaceProjectHead } from "@/lib/workspaceDashboardClient";
+import { discardFreshDocument, forgetFreshDashboard, getFreshDashboard, useFreshDashboard, useSavedContent } from "@/lib/freshDashboard";
 import {
   readLastWorkspaceProject,
   readWorkspaceProjectScope,
@@ -21,6 +22,12 @@ const WorkspaceProjectContext = createContext(null);
  */
 export function useWorkspaceProject() {
   return useContext(WorkspaceProjectContext);
+}
+
+/** Request saved account content when the current view needs it. */
+export function useProjectSavedContent(kinds, enabled = true) {
+  const project = useWorkspaceProject();
+  useSavedContent(project?.id, kinds, enabled);
 }
 
 /** `?project=` already belongs to run-yourself forks, where it names a data set. */
@@ -60,7 +67,19 @@ function fromHead(data) {
  */
 function useResolvedProject(userId, urlProject) {
   const router = useRouter();
-  const [project, setProject] = useState(null);
+  const [project, setProject] = useState(() => {
+    const fresh = getFreshDashboard(urlProject, userId);
+    if (!fresh?.document) return null;
+    const doc = fresh.document;
+    return {
+      id: fresh.id,
+      scope: String(doc.local_scope || ""),
+      kind: doc.kind || "dashboard",
+      name: doc.name || "",
+      thumbnailAt: doc.thumbnail_at || null,
+      key: fresh.id,
+    };
+  });
   const projectRef = useRef(project);
   projectRef.current = project;
   const mountedRef = useRef(true);
@@ -102,6 +121,20 @@ function useResolvedProject(userId, urlProject) {
     };
 
     if (urlProject) {
+      const fresh = getFreshDashboard(urlProject, userId);
+      if (fresh?.document) {
+        const doc = fresh.document;
+        ready({
+          id: fresh.id,
+          scope: String(doc.local_scope || ""),
+          kind: doc.kind || "dashboard",
+          name: doc.name || "",
+          thumbnailAt: doc.thumbnail_at || null,
+        });
+        return () => {
+          cancel = true;
+        };
+      }
       const cached = readWorkspaceProjectScope(userId, urlProject);
       if (cached != null) {
         ready({ id: urlProject, scope: cached });
@@ -136,6 +169,35 @@ function useResolvedProject(userId, urlProject) {
       cancel = true;
     };
   }, [router, urlProject, userId]);
+
+  // A newly created project's existence and scope are known from its creation response.
+  // Check them again only after the user starts working in it.
+  const fresh = useFreshDashboard(project?.id, userId);
+  const freshActivityId = fresh?.activity ? fresh.id : "";
+  const verifiedFreshRef = useRef("");
+  useEffect(() => {
+    if (!freshActivityId || !userId) return;
+    if (verifiedFreshRef.current === freshActivityId) return;
+    verifiedFreshRef.current = freshActivityId;
+    const id = freshActivityId;
+    loadWorkspaceProjectHead(id).then((head) => {
+      if (!mountedRef.current || projectRef.current?.id !== id || !head.ok) return;
+      if (!head.data) {
+        forgetFreshDashboard(id);
+        clearProjectLaunch();
+        router.replace(PROJECTS_PATH);
+        return;
+      }
+      const next = fromHead(head.data);
+      if (projectRef.current.scope !== next.scope) discardFreshDocument(id);
+      rememberWorkspaceProject(userId, next);
+      setProject((prev) => {
+        if (prev?.id !== id) return prev;
+        const key = prev.scope !== next.scope ? `${id}:${next.scope}` : prev.key;
+        return { ...prev, ...next, key };
+      });
+    }).catch(() => {});
+  }, [freshActivityId, router, userId]);
 
   return [project, setProject];
 }
@@ -182,6 +244,7 @@ export function WorkspaceProjectProvider({ userId, urlProject, loading, children
   const open = useCallback(
     (next) => {
       if (!next?.id) return;
+      forgetFreshDashboard(next.id);
       rememberWorkspaceProject(userId, next);
       router.push(dashboardUrlForProject(next.id));
     },
