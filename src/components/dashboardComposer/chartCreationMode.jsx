@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
-import { Check, ChevronDown, Database, FolderOpen, Newspaper, Table2, X } from "lucide-react";
+import {
+  Activity, Check, ChevronDown, ChevronLeft, Database, FolderOpen, Grid3x3, History,
+  LayoutDashboard, Newspaper, Radio, Table2, Users, X,
+} from "lucide-react";
 import { FeatureTip, useFeatureTipDismissal } from "@/components/ui/feature-tip";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { buildIntegrationPickerRows } from "@/lib/connectIntegrationPickerRows";
@@ -16,6 +19,10 @@ import { useChartSheet } from "@/components/dashboardComposer/chartDesign/useCha
 const ChartSourceGrid = dynamic(
   () => retryImport(() => import("@/components/dashboardComposer/chartSourceGridInner")),
   { ssr: false, loading: () => <div className="h-24 rounded-lg bg-black/5 dark:bg-white/5" /> },
+);
+const ChartBlankGrid = dynamic(
+  () => retryImport(() => import("@/components/dashboardComposer/chartBlankGridInner")),
+  { ssr: false, loading: () => <div className="h-40 rounded-lg bg-black/5 dark:bg-white/5" /> },
 );
 
 const ChartDesignPanel = dynamic(
@@ -36,8 +43,19 @@ const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outli
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 const EMPTY_DATA = { projects: [], selected: null, columns: [], rows: [] };
 
-const HISTORICAL = ["kalshiHistorical", "kalshiHistoricalV2", "polymarketHistorical", "historicalNews"];
-const PRESENT = ["kalshiLive", "polymarket", "chainlink", "binance", "newsLive"];
+const HISTORICAL = ["kalshiHistorical", "kalshiHistoricalV2", "polymarketHistorical"];
+const PRESENT = ["kalshiLive", "polymarket", "chainlink", "binance"];
+const NEWS_IDS = ["historicalNews", "newsLive"];
+const SOURCE_OPTIONS = [
+  { id: "dashboard", label: "This dashboard", icon: LayoutDashboard },
+  { id: "projects", label: "Other projects", icon: FolderOpen },
+  { id: "historical", label: "Historical", icon: History },
+  { id: "present", label: "The Present", icon: Radio },
+  { id: "news", label: "News", icon: Newspaper },
+  { id: "holders", label: "Holders", icon: Users },
+  { id: "signal", label: "Signal", icon: Activity },
+  { id: "empty", label: "Empty grid", icon: Grid3x3 },
+];
 const NEWS = [
   {
     id: "historicalNews",
@@ -60,12 +78,8 @@ function integrationGroups() {
   const pick = (ids) => ids.map((id) => all.find((item) => item.id === id)).filter(Boolean);
   return [
     { id: "historical", label: "Historical", items: pick(HISTORICAL) },
-    { id: "present", label: "The Present", items: pick(PRESENT) },
-    {
-      id: "other",
-      label: "Other integrations",
-      items: all.filter((item) => !HISTORICAL.includes(item.id) && !PRESENT.includes(item.id)),
-    },
+    { id: "present", label: "The Present", items: [...pick(PRESENT), ...all.filter((item) => !HISTORICAL.includes(item.id) && !PRESENT.includes(item.id) && !NEWS_IDS.includes(item.id))] },
+    { id: "news", label: "News", items: pick(NEWS_IDS) },
   ].filter((group) => group.items.length > 0);
 }
 
@@ -163,6 +177,32 @@ function sameSelection(a, b) {
   return !!a && !!b && a.kind === b.kind && a.id === b.id && (a.projectId || "") === (b.projectId || "") && (a.tabId || "") === (b.tabId || "");
 }
 
+function sheetHaystack(sheet) {
+  return `${sheet?.title || ""} ${sheet?.table || ""} ${sheet?.integrationId || ""} ${sheet?.provenance?.table || ""}`.toLowerCase();
+}
+
+function isHolderSheet(sheet) {
+  return sheetHaystack(sheet).includes("holder");
+}
+
+function isNewsSheet(sheet) {
+  const text = sheetHaystack(sheet);
+  return NEWS_IDS.includes(sheet?.integrationId) || text.includes("news") || text.includes("headline");
+}
+
+function isSignalSheet(sheet) {
+  return sheetHaystack(sheet).includes("signal");
+}
+
+function findSheetBlock(pages, id) {
+  for (const list of Object.values(pages || {})) {
+    if (!Array.isArray(list)) continue;
+    const block = list.find((item) => item?.type === "sheet" && String(item.id) === String(id));
+    if (block) return block;
+  }
+  return null;
+}
+
 function SheetList({ sheets, projectId = "", data, onSelect, onData, showTabs }) {
   return (
     <div>
@@ -252,6 +292,55 @@ function SheetList({ sheets, projectId = "", data, onSelect, onData, showTabs })
   );
 }
 
+function IntegrationList({ items, data, onSelect }) {
+  return items.map((item) => {
+    const selection = { kind: "integration", id: item.id };
+    const selected = sameSelection(data.selected, selection);
+    return (
+      <div key={item.id} className="border-b border-[#D6DEE7] last:border-b-0 dark:border-[#2B3746]">
+        <button
+          type="button"
+          aria-pressed={selected}
+          data-chart-integration={item.id}
+          onClick={() => onSelect(selected ? null : selection)}
+          className={cn(
+            "flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors",
+            FOCUS,
+            selected ? "bg-[#e8f1ec] dark:bg-[#1b2b24]" : "hover:bg-[#f7f4ef] dark:hover:bg-[#1c1916]",
+          )}
+        >
+          <span
+            className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#f7f4ef] text-[#526174] dark:bg-[#221e1a] dark:text-[#A7B4C4]"
+            style={
+              item.id.startsWith("kalshi")
+                ? { backgroundColor: "#28CC95" }
+                : item.id === "chainlink"
+                  ? { backgroundColor: "#375BD2" }
+                  : undefined
+            }
+          >
+            {item.logoPath ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={item.logoPath} alt="" className="size-full object-contain" />
+            ) : item.news ? (
+              <Newspaper className="size-3.5" aria-hidden />
+            ) : (
+              <Database className="size-3.5" aria-hidden />
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[12px] font-medium">{item.name}</span>
+            {selected ? (
+              <span className={cn(MUTED, "mt-0.5 block")}>{item.description}</span>
+            ) : null}
+          </span>
+          {selected ? <Check className="size-3.5 shrink-0 text-[#0f7a58] dark:text-[#9ee0c4]" aria-hidden /> : null}
+        </button>
+      </div>
+    );
+  });
+}
+
 function ConnectedProject({ id, name, data, onSelect, onData, onRemove }) {
   const remote = useRemote(`/api/workspace-dashboards/chart-sources?project=${encodeURIComponent(id)}`);
   const title = remote.data?.name || name || "Project";
@@ -302,6 +391,8 @@ export default function ChartCreationMode({
   onChange,
   onDesignChange,
   onClosed,
+  onAddBlankSheet,
+  onUpdateBlankSheet,
 }) {
   const [focused, setFocused] = useState(!initial);
   const chartId = chart.id;
@@ -315,6 +406,8 @@ export default function ChartCreationMode({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
   const dropdownButtonRef = useRef(null);
+  const [sourceView, setSourceView] = useState("dashboard");
+  const [blankSheetId, setBlankSheetId] = useState("");
 
   const data = useMemo(
     () => ({
@@ -535,6 +628,29 @@ export default function ChartCreationMode({
   const availableProjects = otherProjects.filter((project) => !data.projects.includes(project.id));
   const sheets = useMemo(() => chartSheetsFromTabs(pages, tabs, tables), [pages, tabs, tables]);
   const groups = useMemo(() => integrationGroups(), []);
+  const groupItems = useCallback((id) => groups.find((group) => group.id === id)?.items || [], [groups]);
+  const blankBlock = blankSheetId ? findSheetBlock(pages, blankSheetId) : null;
+  const blankSheet = blankSheetId ? sheets.find((sheet) => sheet.id === blankSheetId) : null;
+  const openEmptyGrid = useCallback(() => {
+    setSourceView("empty");
+    const existing = blankSheetId && findSheetBlock(pages, blankSheetId);
+    if (existing) return;
+    const id = onAddBlankSheet?.() || "";
+    if (id) setBlankSheetId(id);
+  }, [blankSheetId, onAddBlankSheet, pages]);
+  useEffect(() => {
+    if (sourceView !== "empty" || !blankSheet) return;
+    const selection = {
+      kind: "sheet",
+      id: blankSheet.id,
+      ...(blankSheet.tabId ? { tabId: blankSheet.tabId } : {}),
+    };
+    if (!sameSelection(data.selected, selection)) onSelect(selection);
+  }, [blankSheet, data.selected, onSelect, sourceView]);
+  const holderSheets = useMemo(() => sheets.filter(isHolderSheet), [sheets]);
+  const newsSheets = useMemo(() => sheets.filter(isNewsSheet), [sheets]);
+  const signalSheets = useMemo(() => sheets.filter(isSignalSheet), [sheets]);
+  const sourceLabel = SOURCE_OPTIONS.find((option) => option.id === sourceView)?.label || "This dashboard";
   const selectedData = useChartSheet(design ? data : null, pages, tables, projectId || "");
   const leftRef = useRef(null);
   const dataSectionRef = useRef(null);
@@ -615,158 +731,252 @@ export default function ChartCreationMode({
             Back
           </button>
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain lg:mt-4" data-visual-scroll="">
-            <section aria-label="This dashboard" data-chart-section="current">
-              <h3 className={cn(HEADING, "mb-1")}>This dashboard</h3>
-              {sheets.length ? (
-                <SheetList
-                  sheets={sheets}
-                  data={data}
-                  onSelect={onSelect}
-                  onData={onSheetData}
-                  showTabs={tabs.length > 1}
-                />
-              ) : !loadingSheets ? (
-                <p className={cn(MUTED, "py-2")}>No data sheets on this dashboard.</p>
-              ) : null}
-              {loadingSheets ? <p className={cn(MUTED, "py-2")}>Loading data sheets…</p> : null}
-            </section>
-
-            <section aria-label="Other projects" data-chart-section="projects" className="mt-3 border-t border-[#D6DEE7] pt-3 dark:border-[#2B3746]">
-              <h3 className={cn(HEADING, "mb-2")}>Other projects</h3>
-              <div ref={dropdownRef} className="relative">
+            <h2 className="mb-3 text-[14px] font-medium tracking-[-0.01em]">Select data for this chart</h2>
+            {sourceView === "grid" ? (
+              <div className="grid grid-cols-2 gap-2" data-chart-source-options="">
+                {SOURCE_OPTIONS.map((option) => {
+                  const Icon = option.icon;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      data-chart-source={option.id}
+                      onClick={() => {
+                        if (option.id === "empty") openEmptyGrid();
+                        else setSourceView(option.id);
+                      }}
+                      className={cn(
+                        "flex aspect-square flex-col items-center justify-center gap-2 rounded-2xl border border-[#e4ddd4] bg-[#f7f4ef] px-2 text-center hover:bg-[#efe8df] dark:border-[#2c2824] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
+                        FOCUS,
+                      )}
+                    >
+                      <Icon className="size-6 text-[#1c1916] dark:text-[#f4efe8]" aria-hidden />
+                      <span className="text-[11px] font-medium leading-4">{option.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div>
                 <button
-                  ref={dropdownButtonRef}
                   type="button"
-                  aria-label="Other projects"
-                  aria-expanded={dropdownOpen}
-                  aria-controls="chart-other-projects"
-                  onClick={() => setDropdownOpen((open) => !open)}
+                  data-chart-source-back=""
+                  onClick={() => setSourceView("grid")}
                   className={cn(
-                    "flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-[#D6DEE7] bg-white px-2.5 text-left text-[12px] hover:bg-[#f7f4ef] dark:border-[#2B3746] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
+                    "mb-3 inline-flex h-8 items-center gap-1 rounded-full border border-[#ddd4c8] bg-[#efe8df] px-3 text-[12px] font-medium text-[#1c1916] hover:bg-[#e7dfd4] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8] dark:hover:bg-[#2a2520]",
                     FOCUS,
                   )}
                 >
-                  <span className="truncate">
-                    {projects.loading
-                      ? "Loading projects…"
-                      : data.projects.length
-                        ? "Add another project"
-                        : "Choose a project"}
-                  </span>
-                  <ChevronDown className={cn("size-3.5 shrink-0 transition-transform", dropdownOpen && "rotate-180")} aria-hidden />
+                  <ChevronLeft className="size-3.5" aria-hidden />
+                  All sources
                 </button>
-                {dropdownOpen ? (
-                  <div
-                    id="chart-other-projects"
-                    className="absolute inset-x-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-lg border border-[#e4ddd4] bg-white p-1 shadow-lg dark:border-[#2c2824] dark:bg-[#161310]"
-                  >
-                    {projects.loading ? <p className={cn(MUTED, "p-2")}>Loading projects…</p> : null}
-                    {projects.error ? <div className="px-2"><ErrorLine message={projects.error} onRetry={projects.retry} /></div> : null}
-                    {!projects.loading && !projects.error && !availableProjects.length ? (
-                      <p className={cn(MUTED, "p-2")}>
-                        {otherProjects.length ? "All other projects are connected." : "No other projects."}
-                      </p>
+
+                {sourceView === "dashboard" ? (
+                  <section aria-label="This dashboard" data-chart-section="current">
+                    <h3 className={cn(HEADING, "mb-1")}>This dashboard</h3>
+                    {sheets.length ? (
+                      <SheetList
+                        sheets={sheets}
+                        data={data}
+                        onSelect={onSelect}
+                        onData={onSheetData}
+                        showTabs={tabs.length > 1}
+                      />
+                    ) : !loadingSheets ? (
+                      <p className={cn(MUTED, "py-2")}>You have no data in the current dashboard yet.</p>
                     ) : null}
-                    {availableProjects.map((project) => (
+                    {loadingSheets ? <p className={cn(MUTED, "py-2")}>Loading data sheets…</p> : null}
+                  </section>
+                ) : null}
+
+                {sourceView === "projects" ? (
+                  <section aria-label="Other projects" data-chart-section="projects">
+                    <h3 className={cn(HEADING, "mb-2")}>Other projects</h3>
+                    <div ref={dropdownRef} className="relative">
                       <button
-                        key={project.id}
+                        ref={dropdownButtonRef}
                         type="button"
-                        data-chart-project-option={project.id}
-                        onClick={() => {
-                          onChange({ ...data, projects: [...data.projects, project.id] });
-                          setDropdownOpen(false);
-                          dropdownButtonRef.current?.focus();
-                        }}
+                        aria-label="Other projects"
+                        aria-expanded={dropdownOpen}
+                        aria-controls="chart-other-projects"
+                        onClick={() => setDropdownOpen((open) => !open)}
                         className={cn(
-                          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-[#f7f4ef] dark:hover:bg-[#221e1a]",
+                          "flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-[#D6DEE7] bg-white px-2.5 text-left text-[12px] hover:bg-[#f7f4ef] dark:border-[#2B3746] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
                           FOCUS,
                         )}
                       >
-                        <FolderOpen className="size-3.5 shrink-0 text-[#526174] dark:text-[#A7B4C4]" aria-hidden />
-                        <span className="truncate">{project.name}</span>
+                        <span className="truncate">
+                          {projects.loading
+                            ? "Loading projects…"
+                            : data.projects.length
+                              ? "Add another project"
+                              : "Choose a project"}
+                        </span>
+                        <ChevronDown className={cn("size-3.5 shrink-0 transition-transform", dropdownOpen && "rotate-180")} aria-hidden />
                       </button>
-                    ))}
-                  </div>
+                      {dropdownOpen ? (
+                        <div
+                          id="chart-other-projects"
+                          className="absolute inset-x-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-lg border border-[#e4ddd4] bg-white p-1 shadow-lg dark:border-[#2c2824] dark:bg-[#161310]"
+                        >
+                          {projects.loading ? <p className={cn(MUTED, "p-2")}>Loading projects…</p> : null}
+                          {projects.error ? <div className="px-2"><ErrorLine message={projects.error} onRetry={projects.retry} /></div> : null}
+                          {!projects.loading && !projects.error && !availableProjects.length ? (
+                            <p className={cn(MUTED, "p-2")}>
+                              {otherProjects.length ? "All other projects are connected." : "No other projects."}
+                            </p>
+                          ) : null}
+                          {availableProjects.map((project) => (
+                            <button
+                              key={project.id}
+                              type="button"
+                              data-chart-project-option={project.id}
+                              onClick={() => {
+                                onChange({ ...data, projects: [...data.projects, project.id] });
+                                setDropdownOpen(false);
+                                dropdownButtonRef.current?.focus();
+                              }}
+                              className={cn(
+                                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-[#f7f4ef] dark:hover:bg-[#221e1a]",
+                                FOCUS,
+                              )}
+                            >
+                              <FolderOpen className="size-3.5 shrink-0 text-[#526174] dark:text-[#A7B4C4]" aria-hidden />
+                              <span className="truncate">{project.name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                    {projects.error && !dropdownOpen ? <ErrorLine message={projects.error} onRetry={projects.retry} /> : null}
+                    {data.projects
+                      .filter((id) => String(id) !== String(projectId || ""))
+                      .map((id) => (
+                        <ConnectedProject
+                          key={id}
+                          id={id}
+                          name={otherProjects.find((project) => project.id === id)?.name}
+                          data={data}
+                          onSelect={onSelect}
+                          onData={onSheetData}
+                          onRemove={() => {
+                            const removedSelection = data.selected?.projectId === id;
+                            if (removedSelection) resetMapping();
+                            onChange({
+                              ...data,
+                              projects: data.projects.filter((item) => item !== id),
+                              ...(removedSelection ? { selected: null, columns: [], rows: [] } : {}),
+                            });
+                          }}
+                        />
+                      ))}
+                  </section>
+                ) : null}
+
+                {sourceView === "historical" || sourceView === "present" || sourceView === "news" ? (
+                  <section aria-label={sourceLabel} data-chart-section="integrations">
+                    <h3 className={cn(HEADING, "mb-1")}>{sourceLabel}</h3>
+                    <div data-chart-integration-group={sourceView}>
+                      <IntegrationList items={groupItems(sourceView)} data={data} onSelect={onSelect} />
+                    </div>
+                    {sourceView === "news" && newsSheets.length ? (
+                      <div className="mt-3">
+                        <h4 className="mb-1 text-[11px] font-medium text-[#526174] dark:text-[#A7B4C4]">On this dashboard</h4>
+                        <SheetList
+                          sheets={newsSheets}
+                          data={data}
+                          onSelect={onSelect}
+                          onData={onSheetData}
+                          showTabs={tabs.length > 1}
+                        />
+                      </div>
+                    ) : null}
+                    {sourceView === "news" && !groupItems("news").length && !newsSheets.length ? (
+                      <p className={cn(MUTED, "py-2")}>No news sources available.</p>
+                    ) : null}
+                  </section>
+                ) : null}
+
+                {sourceView === "holders" ? (
+                  <section aria-label="Holders" data-chart-section="holders">
+                    <h3 className={cn(HEADING, "mb-1")}>Holders</h3>
+                    {holderSheets.length ? (
+                      <SheetList
+                        sheets={holderSheets}
+                        data={data}
+                        onSelect={onSelect}
+                        onData={onSheetData}
+                        showTabs={tabs.length > 1}
+                      />
+                    ) : !loadingSheets ? (
+                      <p className={cn(MUTED, "py-2")}>No holder sheets on this dashboard yet.</p>
+                    ) : null}
+                  </section>
+                ) : null}
+
+                {sourceView === "signal" ? (
+                  <section aria-label="Signal" data-chart-section="signal">
+                    <h3 className={cn(HEADING, "mb-1")}>Signal</h3>
+                    {signalSheets.length ? (
+                      <SheetList
+                        sheets={signalSheets}
+                        data={data}
+                        onSelect={onSelect}
+                        onData={onSheetData}
+                        showTabs={tabs.length > 1}
+                      />
+                    ) : !loadingSheets ? (
+                      <p className={cn(MUTED, "py-2")}>No signal sheets on this dashboard yet.</p>
+                    ) : null}
+                  </section>
+                ) : null}
+
+                {sourceView === "empty" ? (
+                  <section aria-label="Empty grid" data-chart-section="empty">
+                    <h3 className={cn(HEADING, "mb-1")}>Empty grid</h3>
+                    <p className={cn(MUTED, "mb-2")}>Type values into the blank sheet. Click a column header or a row number to use it in the chart.</p>
+                    {blankBlock ? (
+                      <>
+                        {blankSheet?.columns?.length ? (
+                          <div className="mb-2 flex flex-wrap gap-1" role="group" aria-label="Columns in blank sheet">
+                            {blankSheet.columns.map((column, index) => {
+                              const active = data.columns.includes(index);
+                              return (
+                                <button
+                                  key={`${index}-${column.id}`}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => onSheetData({ ...data, columns: toggle(data.columns, index) })}
+                                  className={cn(
+                                    "max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                                    FOCUS,
+                                    active
+                                      ? "border-[#17212E] bg-[#17212E] text-[#F8FAFC] dark:border-[#E6EDF5] dark:bg-[#E6EDF5] dark:text-[#171E27]"
+                                      : "border-[#D6DEE7] text-[#526174] dark:border-[#2B3746] dark:text-[#A7B4C4]",
+                                  )}
+                                >
+                                  {column.title}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                        <ChartBlankGrid
+                          block={blankBlock}
+                          columns={data.columns}
+                          rows={data.rows}
+                          onCells={(cells, rowCount) => onUpdateBlankSheet?.(blankSheetId, cells, rowCount)}
+                          onToggleColumn={(index) => onSheetData({ ...data, columns: toggle(data.columns, index) })}
+                          onToggleRow={(index) => onSheetData({ ...data, rows: toggle(data.rows, index) })}
+                        />
+                      </>
+                    ) : (
+                      <p className={cn(MUTED, "py-2")}>{onAddBlankSheet ? "Adding a blank sheet…" : "Could not add a blank sheet."}</p>
+                    )}
+                  </section>
                 ) : null}
               </div>
-              {projects.error && !dropdownOpen ? <ErrorLine message={projects.error} onRetry={projects.retry} /> : null}
-              {data.projects
-                .filter((id) => String(id) !== String(projectId || ""))
-                .map((id) => (
-                  <ConnectedProject
-                    key={id}
-                    id={id}
-                    name={otherProjects.find((project) => project.id === id)?.name}
-                    data={data}
-                    onSelect={onSelect}
-                    onData={onSheetData}
-                    onRemove={() => {
-                      const removedSelection = data.selected?.projectId === id;
-                      if (removedSelection) resetMapping();
-                      onChange({
-                        ...data,
-                        projects: data.projects.filter((item) => item !== id),
-                        ...(removedSelection ? { selected: null, columns: [], rows: [] } : {}),
-                      });
-                    }}
-                  />
-                ))}
-            </section>
-
-            <section aria-label="New integration" data-chart-section="integrations" className="mt-3 border-t border-[#D6DEE7] pt-3 dark:border-[#2B3746]">
-              <h3 className={HEADING}>New integration</h3>
-              {groups.map((group) => (
-                <div key={group.id} className="mt-2.5" data-chart-integration-group={group.id}>
-                  <h4 className="mb-0.5 text-[11px] font-medium text-[#526174] dark:text-[#A7B4C4]">{group.label}</h4>
-                  {group.items.map((item) => {
-                    const selection = { kind: "integration", id: item.id };
-                    const selected = sameSelection(data.selected, selection);
-                    return (
-                      <div key={item.id} className="border-b border-[#D6DEE7] last:border-b-0 dark:border-[#2B3746]">
-                        <button
-                          type="button"
-                          aria-pressed={selected}
-                          data-chart-integration={item.id}
-                          onClick={() => onSelect(selected ? null : selection)}
-                          className={cn(
-                            "flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors",
-                            FOCUS,
-                            selected ? "bg-[#e8f1ec] dark:bg-[#1b2b24]" : "hover:bg-[#f7f4ef] dark:hover:bg-[#1c1916]",
-                          )}
-                        >
-                          <span
-                            className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#f7f4ef] text-[#526174] dark:bg-[#221e1a] dark:text-[#A7B4C4]"
-                            style={
-                              item.id.startsWith("kalshi")
-                                ? { backgroundColor: "#28CC95" }
-                                : item.id === "chainlink"
-                                  ? { backgroundColor: "#375BD2" }
-                                  : undefined
-                            }
-                          >
-                            {item.logoPath ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={item.logoPath} alt="" className="size-full object-contain" />
-                            ) : item.news ? (
-                              <Newspaper className="size-3.5" aria-hidden />
-                            ) : (
-                              <Database className="size-3.5" aria-hidden />
-                            )}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[12px] font-medium">{item.name}</span>
-                            {selected ? (
-                              <span className={cn(MUTED, "mt-0.5 block")}>{item.description}</span>
-                            ) : null}
-                          </span>
-                          {selected ? <Check className="size-3.5 shrink-0 text-[#0f7a58] dark:text-[#9ee0c4]" aria-hidden /> : null}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </section>
+            )}
           </div>
         </aside>
 

@@ -3035,6 +3035,48 @@ function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPend
     [session.id, session.pageId, setBlocksByPage],
   );
 
+  const onAddBlankSheet = useCallback(() => {
+    const id = newId();
+    const blank = createCalculationSheetFields();
+    setBlocksByPage((prev) => {
+      const list = prev[session.pageId] || [];
+      const bottom = list.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), 0);
+      const block = {
+        id,
+        type: "sheet",
+        x: canvasGridMetrics().x0,
+        y: list.length ? bottom + 24 : 72,
+        w: BLOCK_SIZE.chart.w,
+        h: 280,
+        title: "Data sheet",
+        body: "",
+        columns: blank.columns,
+        cells: {},
+        rowCount: 8,
+      };
+      return { ...prev, [session.pageId]: [...list, block] };
+    });
+    return id;
+  }, [session.pageId, setBlocksByPage]);
+
+  const onUpdateBlankSheet = useCallback(
+    (id, cells, rowCount) => {
+      setBlocksByPage((prev) => {
+        let changed = false;
+        const next = {};
+        for (const [page, list] of Object.entries(prev || {})) {
+          next[page] = (list || []).map((block) => {
+            if (block?.id !== id || block?.type !== "sheet") return block;
+            changed = true;
+            return { ...block, cells, rowCount, records: null };
+          });
+        }
+        return changed ? next : prev;
+      });
+    },
+    [setBlocksByPage],
+  );
+
   if (!chart || pageId !== session.pageId) return null;
   return (
     <ChartCreationMode
@@ -3049,6 +3091,8 @@ function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPend
       onChange={onChange}
       onDesignChange={onDesignChange}
       onClosed={onClose}
+      onAddBlankSheet={onAddBlankSheet}
+      onUpdateBlankSheet={onUpdateBlankSheet}
     />
   );
 }
