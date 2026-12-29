@@ -4,10 +4,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import {
-  Activity, Check, ChevronDown, ChevronLeft, Database, FolderOpen, Grid3x3, History,
-  LayoutDashboard, Newspaper, Radio, Table2, Users, X,
+  Activity, Check, ChevronDown, Database, FolderOpen, Grid3x3, History,
+  LayoutDashboard, Newspaper, PanelLeftClose, PanelLeftOpen, Radio, Table2, Users, X,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { FeatureTip, useFeatureTipDismissal } from "@/components/ui/feature-tip";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { buildIntegrationPickerRows } from "@/lib/connectIntegrationPickerRows";
 import { chartSheetsFromTabs } from "@/lib/chartSources";
@@ -48,13 +50,23 @@ const PRESENT = ["kalshiLive", "polymarket", "chainlink", "binance"];
 const NEWS_IDS = ["historicalNews", "newsLive"];
 const SOURCE_OPTIONS = [
   { id: "dashboard", label: "This dashboard", icon: LayoutDashboard },
+  {
+    id: "empty",
+    label: "Empty grid",
+    icon: Grid3x3,
+    description: "Start with an empty grid, a blank slate, and write your own data to create the chart.",
+  },
   { id: "projects", label: "Other projects", icon: FolderOpen },
   { id: "historical", label: "Historical", icon: History },
   { id: "present", label: "The Present", icon: Radio },
   { id: "news", label: "News", icon: Newspaper },
   { id: "holders", label: "Holders", icon: Users },
   { id: "signal", label: "Signal", icon: Activity },
-  { id: "empty", label: "Empty grid", icon: Grid3x3 },
+];
+const SIGNAL_MARKS = [
+  { id: "x", name: "X", logoPath: "/x.png" },
+  { id: "polymarket", name: "Polymarket", logoPath: "/polymarket.png" },
+  { id: "kalshi", name: "Kalshi", logoPath: "/kalshi.png" },
 ];
 const NEWS = [
   {
@@ -81,6 +93,50 @@ function integrationGroups() {
     { id: "present", label: "The Present", items: [...pick(PRESENT), ...all.filter((item) => !HISTORICAL.includes(item.id) && !PRESENT.includes(item.id) && !NEWS_IDS.includes(item.id))] },
     { id: "news", label: "News", items: pick(NEWS_IDS) },
   ].filter((group) => group.items.length > 0);
+}
+
+function sourceViewForChart(chart) {
+  const selected = chart?.chartData?.selected;
+  if (!selected) return "grid";
+  if (selected.kind === "integration") {
+    if (NEWS_IDS.includes(selected.id)) return "news";
+    if (HISTORICAL.includes(selected.id)) return "historical";
+    return "present";
+  }
+  if (selected.projectId) return "projects";
+  return "dashboard";
+}
+
+function VenueMarks({ items, source }) {
+  if (!items?.length) return null;
+  return (
+    <span className="mt-0.5 flex flex-wrap items-center justify-center gap-1" data-chart-source-venues={source}>
+      {items.map((item) => (
+        <span
+          key={item.id}
+          title={item.name}
+          className="relative flex size-5 items-center justify-center rounded-full bg-white ring-1 ring-[#e4ddd4] dark:ring-[#2c2824]"
+          style={
+            String(item.id).startsWith("kalshi") || item.id === "kalshi"
+              ? { backgroundColor: "#28CC95" }
+              : item.id === "binance" || item.id === "chainlink" || item.id === "x"
+                ? { backgroundColor: "#111111" }
+                : undefined
+          }
+        >
+          {item.logoPath ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={item.logoPath} alt="" className="size-full rounded-full object-contain p-0.5" />
+          ) : (
+            <Database className="size-2.5 text-[#526174]" aria-hidden />
+          )}
+          {item.id === "kalshiHistoricalV2" ? (
+            <span className="absolute -right-0.5 -top-0.5 rounded-full bg-[#17212E] px-0.5 text-[7px] font-semibold leading-3 text-white">2</span>
+          ) : null}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 function reducedMotion() {
@@ -406,7 +462,8 @@ export default function ChartCreationMode({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
   const dropdownButtonRef = useRef(null);
-  const [sourceView, setSourceView] = useState("dashboard");
+  const [sourceView, setSourceView] = useState(() => sourceViewForChart(chart));
+  const [tabsOpen, setTabsOpen] = useState(true);
   const [blankSheetId, setBlankSheetId] = useState("");
 
   const data = useMemo(
@@ -629,6 +686,11 @@ export default function ChartCreationMode({
   const sheets = useMemo(() => chartSheetsFromTabs(pages, tabs, tables), [pages, tabs, tables]);
   const groups = useMemo(() => integrationGroups(), []);
   const groupItems = useCallback((id) => groups.find((group) => group.id === id)?.items || [], [groups]);
+  const sourceMarks = useMemo(() => ({
+    historical: groupItems("historical"),
+    present: groupItems("present"),
+    signal: SIGNAL_MARKS,
+  }), [groupItems]);
   const blankBlock = blankSheetId ? findSheetBlock(pages, blankSheetId) : null;
   const blankSheet = blankSheetId ? sheets.find((sheet) => sheet.id === blankSheetId) : null;
   const openEmptyGrid = useCallback(() => {
@@ -638,6 +700,11 @@ export default function ChartCreationMode({
     const id = onAddBlankSheet?.() || "";
     if (id) setBlankSheetId(id);
   }, [blankSheetId, onAddBlankSheet, pages]);
+  const chooseSource = useCallback((id) => {
+    setTabsOpen(true);
+    if (id === "empty") openEmptyGrid();
+    else setSourceView(id);
+  }, [openEmptyGrid]);
   useEffect(() => {
     if (sourceView !== "empty" || !blankSheet) return;
     const selection = {
@@ -741,35 +808,64 @@ export default function ChartCreationMode({
                       key={option.id}
                       type="button"
                       data-chart-source={option.id}
-                      onClick={() => {
-                        if (option.id === "empty") openEmptyGrid();
-                        else setSourceView(option.id);
-                      }}
+                      onClick={() => chooseSource(option.id)}
                       className={cn(
-                        "flex aspect-square flex-col items-center justify-center gap-2 rounded-2xl border border-[#e4ddd4] bg-[#f7f4ef] px-2 text-center hover:bg-[#efe8df] dark:border-[#2c2824] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
+                        "flex min-h-[118px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#e4ddd4] bg-[#f7f4ef] px-2 py-3 text-center hover:border-[#0d99ff] hover:bg-[#efe8df] dark:border-[#2c2824] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
                         FOCUS,
                       )}
                     >
                       <Icon className="size-6 text-[#1c1916] dark:text-[#f4efe8]" aria-hidden />
                       <span className="text-[11px] font-medium leading-4">{option.label}</span>
+                      <VenueMarks items={sourceMarks[option.id]} source={option.id} />
+                      {option.description ? (
+                        <span className={cn(MUTED, "px-0.5 text-[10px] leading-3")}>{option.description}</span>
+                      ) : null}
                     </button>
                   );
                 })}
               </div>
             ) : (
               <div>
-                <button
-                  type="button"
-                  data-chart-source-back=""
-                  onClick={() => setSourceView("grid")}
-                  className={cn(
-                    "mb-3 inline-flex h-8 items-center gap-1 rounded-full border border-[#ddd4c8] bg-[#efe8df] px-3 text-[12px] font-medium text-[#1c1916] hover:bg-[#e7dfd4] dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8] dark:hover:bg-[#2a2520]",
-                    FOCUS,
+                <div className="mb-3 flex items-start gap-1" data-chart-source-tabs="">
+                  {tabsOpen ? (
+                    <Tabs value={sourceView} onValueChange={chooseSource} className="min-w-0 flex-1">
+                      <TabsList className="grid h-auto w-full grid-cols-4 gap-1 rounded-xl bg-[#f7f4ef] p-1 dark:bg-[#161310]">
+                        {SOURCE_OPTIONS.map((option) => {
+                          const Icon = option.icon;
+                          return (
+                            <TabsTrigger
+                              key={option.id}
+                              value={option.id}
+                              aria-label={option.label}
+                              title={option.label}
+                              data-chart-source-tab={option.id}
+                              className={cn(
+                                "h-8 rounded-lg px-0 text-[#526174] shadow-none data-[state=active]:bg-[#0d99ff] data-[state=active]:text-white data-[state=active]:shadow-none dark:text-[#A7B4C4] dark:data-[state=active]:bg-[#0d99ff] dark:data-[state=active]:text-white",
+                                "focus-visible:ring-[#0d99ff] focus-visible:ring-offset-0",
+                              )}
+                            >
+                              <Icon className="size-3.5" aria-hidden />
+                            </TabsTrigger>
+                          );
+                        })}
+                      </TabsList>
+                    </Tabs>
+                  ) : (
+                    <p className={cn(HEADING, "min-w-0 flex-1 pt-1.5")}>{sourceLabel}</p>
                   )}
-                >
-                  <ChevronLeft className="size-3.5" aria-hidden />
-                  All sources
-                </button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    data-chart-source-tabs-toggle=""
+                    aria-expanded={tabsOpen}
+                    aria-label={tabsOpen ? "Hide source tabs" : "Show source tabs"}
+                    onClick={() => setTabsOpen((open) => !open)}
+                    className="size-8 shrink-0 rounded-lg text-[#526174] hover:bg-[#efe8df] hover:text-[#17212E] focus-visible:ring-[#0d99ff] dark:text-[#A7B4C4] dark:hover:bg-[#221e1a] dark:hover:text-[#E6EDF5]"
+                  >
+                    {tabsOpen ? <PanelLeftClose className="size-3.5" aria-hidden /> : <PanelLeftOpen className="size-3.5" aria-hidden />}
+                  </Button>
+                </div>
 
                 {sourceView === "dashboard" ? (
                   <section aria-label="This dashboard" data-chart-section="current">
