@@ -53,7 +53,7 @@ export default function ChartEditableText({
     <div
       ref={nodeRef}
       data-chart-text={role}
-      className={`${className} outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]`}
+      className={`min-w-0 max-w-full whitespace-normal break-words ${className} outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]`}
       style={textCss(format)}
       contentEditable={editing}
       suppressContentEditableWarning

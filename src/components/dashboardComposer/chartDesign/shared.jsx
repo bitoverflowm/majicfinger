@@ -67,7 +67,7 @@ export function TooltipCard({ model, title, items = [], rows = [], totalBase = n
                   }
                 />
               ) : null}
-              <span className="min-w-0 flex-1 truncate opacity-75">{item.label}</span>
+              <span className="min-w-0 flex-1 break-words opacity-75">{item.label}</span>
               <span className="ml-2 font-mono tabular-nums">
                 {item.formatted ?? format(item.value)}
                 {o.tooltipPercent && base && n != null ? ` (${((n / base) * 100).toFixed(1)}%)` : ""}
@@ -87,7 +87,7 @@ export function TooltipCard({ model, title, items = [], rows = [], totalBase = n
           return (
             <div key={`extra-${index}`} className="flex justify-between gap-3 border-t border-current/10 pt-1">
               <span className="opacity-75">{model.titleOf(index)}</span>
-              <span className="truncate font-mono">{values.slice(0, 3).join(", ")}{values.length > 3 ? "…" : ""}</span>
+              <span className="min-w-0 break-words font-mono">{values.slice(0, 3).join(", ")}{values.length > 3 ? "…" : ""}</span>
             </div>
           );
         })}
