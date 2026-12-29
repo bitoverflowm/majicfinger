@@ -59,6 +59,7 @@ import { ENTRY_PARAM } from "@/lib/workspaceEntry";
 import { startProjectLaunch } from "@/components/projects/projectLaunchLoading";
 import { clearPreviousShellBoot } from "@/lib/projectsShellLaunch";
 import { cn } from "@/lib/utils";
+import { JarvisEntryButton } from "@/components/jarvis/JarvisEntryButton";
 
 const VIEW_KEY = "lycheeProjectsView";
 const KIND_FILTERS = [
@@ -505,6 +506,7 @@ export default function ProjectsView({ user }) {
           <h1 className="hidden shrink-0 text-[15px] font-semibold tracking-[-0.01em] md:block">{title}</h1>
           <div className="min-w-0 flex-1" />
           <ProjectsProductTabs userId={userId} onMembershipRequired={membershipToast} />
+          <JarvisEntryButton />
           <div className="md:hidden">
             <ProjectsAlertsBell user={user} />
           </div>

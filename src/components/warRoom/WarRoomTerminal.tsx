@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { JarvisNavSearch } from "@/components/nav/jarvis-nav-search";
+import { JarvisEntryButton } from "@/components/jarvis/JarvisEntryButton";
 import { DashboardDemoSectionLazy } from "@/components/sections/dashboard-demo-section-lazy";
 import {
   KalshiPolymarketCompareDemo,
@@ -287,6 +288,7 @@ export function WarRoomTerminal() {
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          <JarvisEntryButton compact />
           <div className="min-w-0 w-[min(16rem,42vw)] lg:hidden">
             <JarvisNavSearch className="max-w-none" />
           </div>
