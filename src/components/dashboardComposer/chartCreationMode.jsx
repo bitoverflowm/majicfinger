@@ -378,7 +378,7 @@ function findSheetBlock(pages, id) {
   return null;
 }
 
-function SheetList({ sheets, projectId = "", data, onSelect, onData, showTabs }) {
+function SheetList({ sheets, projectId = "", data, onSelect, onData, onRenameColumn, showTabs }) {
   return (
     <div>
       {sheets.map((sheet) => {
@@ -453,6 +453,7 @@ function SheetList({ sheets, projectId = "", data, onSelect, onData, showTabs })
                       rows={data.rows}
                       onToggleColumn={(index) => onData({ ...data, columns: toggle(data.columns, index) })}
                       onToggleRow={(index) => onData({ ...data, rows: toggle(data.rows, index) })}
+                      onRenameColumn={!projectId && onRenameColumn ? (index, title) => onRenameColumn(sheet.id, index, title) : undefined}
                     />
                   </>
                 ) : (
@@ -568,6 +569,7 @@ export default function ChartCreationMode({
   onClosed,
   onAddBlankSheet,
   onUpdateBlankSheet,
+  onRenameSheetColumn,
 }) {
   const [focused, setFocused] = useState(!initial);
   const chartId = chart.id;
@@ -967,6 +969,7 @@ export default function ChartCreationMode({
                         data={data}
                         onSelect={onSelect}
                         onData={onSheetData}
+                        onRenameColumn={onRenameSheetColumn}
                         showTabs={tabs.length > 1}
                       />
                     ) : !loadingSheets ? (
@@ -1074,6 +1077,7 @@ export default function ChartCreationMode({
                           data={data}
                           onSelect={onSelect}
                           onData={onSheetData}
+                          onRenameColumn={onRenameSheetColumn}
                           showTabs={tabs.length > 1}
                         />
                       </div>
@@ -1093,6 +1097,7 @@ export default function ChartCreationMode({
                         data={data}
                         onSelect={onSelect}
                         onData={onSheetData}
+                        onRenameColumn={onRenameSheetColumn}
                         showTabs={tabs.length > 1}
                       />
                     ) : !loadingSheets ? (
@@ -1110,6 +1115,7 @@ export default function ChartCreationMode({
                         data={data}
                         onSelect={onSelect}
                         onData={onSheetData}
+                        onRenameColumn={onRenameSheetColumn}
                         showTabs={tabs.length > 1}
                       />
                     ) : !loadingSheets ? (
@@ -1121,7 +1127,7 @@ export default function ChartCreationMode({
                 {sourceView === "empty" ? (
                   <section aria-label="Empty grid" data-chart-section="empty">
                     <h3 className={cn(HEADING, "mb-1")}>Empty grid</h3>
-                    <p className={cn(MUTED, "mb-2")}>Type values into the blank sheet. Click a column header or a row number to use it in the chart.</p>
+                    <p className={cn(MUTED, "mb-2")}>Type values into the blank sheet. Click a column header or a row number to use it in the chart. Double-click a column header to rename it.</p>
                     {blankBlock ? (
                       <>
                         <ChartBlankGrid
@@ -1131,6 +1137,7 @@ export default function ChartCreationMode({
                           onCells={(cells, rowCount) => onUpdateBlankSheet?.(blankSheetId, cells, rowCount)}
                           onToggleColumn={(index) => onSheetData({ ...data, columns: toggle(data.columns, index) })}
                           onToggleRow={(index) => onSheetData({ ...data, rows: toggle(data.rows, index) })}
+                          onRenameColumn={onRenameSheetColumn ? (index, title) => onRenameSheetColumn(blankSheetId, index, title) : undefined}
                         />
                       </>
                     ) : (

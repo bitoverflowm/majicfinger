@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DataEditor, GridCellKind } from "@glideapps/glide-data-grid";
 import { useHtmlDarkClass } from "@/hooks/use-html-dark-class";
 import { bodyFontFamily, glideThemeFor } from "@/components/dashboardComposer/glideTheme";
+import { ChartHeaderRename, useChartHeaderClicks } from "@/components/dashboardComposer/chartGridHeaderRename";
 
 const MIN_ROWS = 8;
 
@@ -14,9 +15,12 @@ export default function ChartBlankGridInner({
   onCells,
   onToggleColumn,
   onToggleRow,
+  onRenameColumn,
 }) {
   const dark = useHtmlDarkClass();
   const ref = useRef(null);
+  const gridRef = useRef(null);
+  const { renaming, setRenaming, onHeaderClicked, onHeaderDoubleClick } = useChartHeaderClicks(onToggleColumn, !!onRenameColumn);
   const [width, setWidth] = useState(0);
   const [columnWidths, setColumnWidths] = useState({});
   useEffect(() => {
@@ -139,12 +143,15 @@ export default function ChartBlankGridInner({
   return (
     <div
       ref={ref}
-      className="overflow-hidden rounded-lg border border-[#D6DEE7] dark:border-[#2B3746]"
+      className="relative overflow-hidden rounded-lg border border-[#D6DEE7] dark:border-[#2B3746]"
       data-chart-source-grid=""
       data-chart-blank-grid=""
+      data-chart-selected-columns={selectedColumns.join(",")}
+      onDoubleClick={onHeaderDoubleClick}
     >
       {width > 0 && count > 0 ? (
         <DataEditor
+          ref={gridRef}
           width={width - 2}
           height={height}
           columns={columns}
@@ -166,7 +173,7 @@ export default function ChartBlankGridInner({
             writeCells((edits || []).map((edit) => ({ location: edit.location, value: edit.value?.data })));
             return true;
           }}
-          onHeaderClicked={(index) => onToggleColumn?.(index)}
+          onHeaderClicked={onHeaderClicked}
           onColumnResize={(_column, newSize, colIndex) => {
             const next = Math.max(48, Math.round(newSize));
             setColumnWidths((prev) => (prev[colIndex] === next ? prev : { ...prev, [colIndex]: next }));
@@ -183,6 +190,20 @@ export default function ChartBlankGridInner({
           smoothScrollX
           smoothScrollY
           getCellsForSelection
+        />
+      ) : null}
+      {renaming >= 0 ? (
+        <ChartHeaderRename
+          gridRef={gridRef}
+          hostRef={ref}
+          columns={sheetColumns}
+          index={renaming}
+          dark={dark}
+          onCommit={(title) => {
+            onRenameColumn?.(renaming, title);
+            setRenaming(-1);
+          }}
+          onCancel={() => setRenaming(-1)}
         />
       ) : null}
     </div>

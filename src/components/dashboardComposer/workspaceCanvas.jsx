@@ -3077,6 +3077,39 @@ function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPend
     [setBlocksByPage],
   );
 
+  const onRenameSheetColumn = useCallback(
+    (id, index, title) => {
+      const nextTitle = String(title || "").trim().slice(0, 80);
+      if (!nextTitle || !Number.isInteger(index) || index < 0) return;
+      setBlocksByPage((prev) => {
+        let changed = false;
+        const next = {};
+        for (const [page, list] of Object.entries(prev || {})) {
+          next[page] = (list || []).map((block) => {
+            if (block?.id !== id || block?.type !== "sheet" || !Array.isArray(block.columns)) return block;
+            const column = block.columns[index];
+            if (!column || String(column.title || "") === nextTitle) return block;
+            changed = true;
+            const previous = String(column.title || "");
+            const columns = block.columns.map((item, col) => (col === index ? { ...item, title: nextTitle } : item));
+            let records = block.records;
+            if (Array.isArray(records) && previous) {
+              records = records.map((record) => {
+                if (!record || typeof record !== "object" || Array.isArray(record) || !(previous in record)) return record;
+                const copy = { ...record, [nextTitle]: record[previous] };
+                delete copy[previous];
+                return copy;
+              });
+            }
+            return { ...block, columns, ...(records !== block.records ? { records } : {}) };
+          });
+        }
+        return changed ? next : prev;
+      });
+    },
+    [setBlocksByPage],
+  );
+
   if (!chart || pageId !== session.pageId) return null;
   return (
     <ChartCreationMode
@@ -3093,6 +3126,7 @@ function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPend
       onClosed={onClose}
       onAddBlankSheet={onAddBlankSheet}
       onUpdateBlankSheet={onUpdateBlankSheet}
+      onRenameSheetColumn={onRenameSheetColumn}
     />
   );
 }
