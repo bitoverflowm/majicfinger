@@ -249,6 +249,8 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
               className="truncate"
               onEdit={openTextEdit}
               onCommit={(value) => commitText("title", value)}
+              onClose={() => setTextEdit(null)}
+              open={textEdit?.role === "title"}
             />
           ) : null}
           {o.subtitle || textEdit?.role === "subtitle" ? (
@@ -260,6 +262,8 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
               className="truncate text-[#526174] dark:text-[#A7B4C4]"
               onEdit={openTextEdit}
               onCommit={(value) => commitText("subtitle", value)}
+              onClose={() => setTextEdit(null)}
+              open={textEdit?.role === "subtitle"}
             />
           ) : null}
         </div>
@@ -304,6 +308,8 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
           className={SOURCE_CAPTION}
           onEdit={openTextEdit}
           onCommit={(value) => commitText("sourceCaption", value)}
+          onClose={() => setTextEdit(null)}
+          open={textEdit?.role === "sourceCaption"}
         />
       ) : null}
     </div>

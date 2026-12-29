@@ -11,27 +11,43 @@ export default function ChartEditableText({
   className = "",
   onEdit,
   onCommit,
+  onClose,
+  open = false,
 }) {
   const [editing, setEditing] = useState(false);
   const nodeRef = useRef(null);
   const skipBlur = useRef(false);
+  const textRef = useRef(text);
+  textRef.current = text;
 
   useEffect(() => {
     if (!editing || !nodeRef.current) return;
     const node = nodeRef.current;
-    node.textContent = text;
+    node.textContent = textRef.current;
     node.focus();
     const range = document.createRange();
     range.selectNodeContents(node);
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
-  }, [editing, text]);
+  }, [editing]);
 
   const finish = (value) => {
     setEditing(false);
     onCommit?.(String(value || "").replace(/\s+/g, " ").trim().slice(0, 200));
   };
+
+  useEffect(() => {
+    if (!editing || !nodeRef.current) return;
+    if (document.activeElement === nodeRef.current) return;
+    if (nodeRef.current.textContent !== text) nodeRef.current.textContent = text;
+  }, [editing, text]);
+
+  useEffect(() => {
+    if (open || !editing || !nodeRef.current) return;
+    const node = nodeRef.current;
+    finish(document.activeElement === node ? node.textContent : textRef.current);
+  }, [open, editing]);
 
   return (
     <div
@@ -59,15 +75,11 @@ export default function ChartEditableText({
       }}
       onKeyDown={(event) => {
         if (!editing) return;
-        if (event.key === "Enter") {
+        if (event.key === "Enter" || event.key === "Escape") {
           event.preventDefault();
           skipBlur.current = true;
           finish(event.currentTarget.textContent);
-        } else if (event.key === "Escape") {
-          event.preventDefault();
-          skipBlur.current = true;
-          event.currentTarget.textContent = text;
-          setEditing(false);
+          onClose?.();
         }
       }}
     >

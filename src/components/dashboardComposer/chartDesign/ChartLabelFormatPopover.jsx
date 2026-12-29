@@ -33,6 +33,11 @@ export default function ChartLabelFormatPopover({
         sideOffset={8}
         className="z-[760] max-h-[min(70vh,32rem)] w-72 overflow-y-auto border-[#ddd4c8] bg-[#f7f4ef] p-3 text-[#1c1916] dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8]"
         onOpenAutoFocus={(event) => event.preventDefault()}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== "Escape") return;
+          event.preventDefault();
+          onClose?.();
+        }}
       >
         <div className="mb-2 text-[12px] font-medium">{label || "Text format"}</div>
         {editableText ? (
