@@ -9,6 +9,10 @@ export default function ChartSourceGridInner({ sheet, columns: selectedColumns, 
   const dark = useHtmlDarkClass();
   const ref = useRef(null);
   const [width, setWidth] = useState(0);
+  const [columnWidths, setColumnWidths] = useState({});
+  useEffect(() => {
+    setColumnWidths({});
+  }, [sheet.id]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
@@ -35,7 +39,7 @@ export default function ChartSourceGridInner({ sheet, columns: selectedColumns, 
   const columns = sheet.columns.map((column, index) => ({
     id: `${index}-${column.id}`,
     title: column.title,
-    width: colWidth,
+    width: columnWidths[index] ?? colWidth,
     ...(selectedColumns.includes(index)
       ? { themeOverride: { bgHeader: dark ? "#24382f" : "#e3efe8", textHeader: dark ? "#9ee0c4" : "#0f7a58" } }
       : {}),
@@ -62,6 +66,12 @@ export default function ChartSourceGridInner({ sheet, columns: selectedColumns, 
             };
           }}
           onHeaderClicked={(index) => onToggleColumn(index)}
+          onColumnResize={(_column, newSize, colIndex) => {
+            const next = Math.max(48, Math.round(newSize));
+            setColumnWidths((prev) => (prev[colIndex] === next ? prev : { ...prev, [colIndex]: next }));
+          }}
+          minColumnWidth={48}
+          maxColumnWidth={480}
           rowMarkers="number"
           onCellClicked={([, row]) => {
             if (row < sheet.rows.length) onToggleRow(row);
