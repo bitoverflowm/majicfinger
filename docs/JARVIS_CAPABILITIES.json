@@ -9,7 +9,7 @@
     "integrations": 18,
     "overlays": 12,
     "mcpTools": 53,
-    "terminalControls": 141
+    "terminalControls": 145
   },
   "items": [
     {
@@ -2320,7 +2320,7 @@
       "controller": "markets.set_chart_kind",
       "capabilityId": "terminal.apply_controls",
       "surface": "markets",
-      "unavailableReason": "Markets has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx lays out last price, trades, price, price and news, and holders as simultaneous panels, and src/components/terminals/holder/holderTerminalSheets.js leaves chartView empty.",
+      "unavailableReason": "Markets has no chart-kind switcher. src/components/terminals/holder/browse/holderMarketBrowser.jsx is list, cards, or calendar only. src/components/terminals/holder/holderPanels.jsx lays out last price, trades, price, price and news, and holders as simultaneous panels. src/components/terminals/holder/holderMarketView.jsx renders those charts with no kind control. src/components/dashboardComposer/sheetBlockChart.jsx accepts onViewChange and never calls it, and src/components/spectrumui/charts/market-chart.jsx draws candles or area from the sheet with no switcher.",
       "test": "src/lib/jarvis/terminals/manifest.test.js"
     },
     {
@@ -2345,6 +2345,19 @@
       "controller": "markets.pause_alerts",
       "capabilityId": "terminal.apply_controls",
       "surface": "markets",
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "unavailable",
+      "id": "terminal.control.markets.set_alert_threshold",
+      "family": "alerts",
+      "humanAction": "Set a Markets individual-trade notional alert",
+      "source": "src/components/terminals/holder/holderMarketView.jsx",
+      "productStatus": "unavailable",
+      "controller": "markets.set_alert_threshold",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "markets",
+      "unavailableReason": "The open Markets terminal has no trade-alert control. src/components/terminals/holder/holderMarketView.jsx and src/components/terminals/holder/holderTradesTable.jsx list fills with price and size and do not alert. src/components/terminals/holder/browse/holderMarketBrowser.jsx alerts only when a new market is listed, with pause and resume.",
       "test": "src/lib/jarvis/terminals/manifest.test.js"
     },
     {
@@ -2637,6 +2650,26 @@
     },
     {
       "jarvisStatus": "jarvis_wired",
+      "id": "terminal.control.holders.set_pnl_timeframe",
+      "family": "terminal",
+      "humanAction": "Change the trader PnL chart timeframe",
+      "source": "src/lib/visualizations/pnlPortfolio.js",
+      "productStatus": "product_present",
+      "controller": "holders.set_pnl_timeframe",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "holders",
+      "values": [
+        "1W",
+        "1M",
+        "3M",
+        "6M",
+        "1Y",
+        "ALL"
+      ],
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "jarvis_wired",
       "id": "terminal.control.holders.set_focus_range",
       "family": "terminal",
       "humanAction": "Show a trader's market chart around their moves or across the whole market",
@@ -2661,7 +2694,7 @@
       "controller": "holders.set_chart_kind",
       "capabilityId": "terminal.apply_controls",
       "surface": "holders",
-      "unavailableReason": "Holder Terminal has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx shows the market and trader charts as simultaneous panels.",
+      "unavailableReason": "Holder Terminal has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx shows the market and trader charts as simultaneous panels. src/components/terminals/holder/holderTraderView.jsx renders the PnL chart with no kind control. src/components/dashboardComposer/sheetBlockChart.jsx accepts onViewChange and never calls it.",
       "test": "src/lib/jarvis/terminals/manifest.test.js"
     },
     {
@@ -3452,6 +3485,31 @@
       "controller": "dashboard.read_state",
       "capabilityId": "terminal.read_state",
       "surface": "dashboard",
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "jarvis_wired",
+      "id": "terminal.control.dashboard.pause_trade_alerts",
+      "family": "terminal",
+      "humanAction": "Pause or resume dashboard alerts for each new live trade",
+      "source": "src/components/dashboardComposer/sheetTradeAlerts.jsx",
+      "productStatus": "product_present",
+      "controller": "dashboard.pause_trade_alerts",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "dashboard",
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "unavailable",
+      "id": "terminal.control.dashboard.set_alert_threshold",
+      "family": "alerts",
+      "humanAction": "Set a dashboard individual-trade notional alert",
+      "source": "src/components/dashboardComposer/sheetTradeAlertsLogic.js",
+      "productStatus": "unavailable",
+      "controller": "dashboard.set_alert_threshold",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "dashboard",
+      "unavailableReason": "Dashboard trade alerts watch each new fill and only pause or resume. src/components/dashboardComposer/sheetTradeAlerts.jsx and src/components/dashboardComposer/sheetTradeAlertsLogic.js have no notional threshold.",
       "test": "src/lib/jarvis/terminals/manifest.test.js"
     },
     {

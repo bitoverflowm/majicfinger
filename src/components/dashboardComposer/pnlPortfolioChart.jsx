@@ -7,7 +7,7 @@ import { pnlPortfolioPoints, pnlPortfolioRanges } from "@/lib/visualizations/pnl
 
 const MIN_PLOT_HEIGHT = 200;
 
-export function PnlPortfolioChart({ sheet }) {
+export function PnlPortfolioChart({ sheet, chartTimeframe, onChartTimeframeChange }) {
   const data = useMemo(() => pnlPortfolioPoints(sheet), [sheet]);
   const ranges = useMemo(() => pnlPortfolioRanges(data), [data]);
   const frameRef = useRef(null);
@@ -39,6 +39,8 @@ export function PnlPortfolioChart({ sheet }) {
         label="PnL"
         ranges={ranges}
         defaultRange="ALL"
+        rangeValue={chartTimeframe || undefined}
+        onRangeChange={onChartTimeframeChange}
         showDrawdown
         height={plotHeight}
         status={data.length ? "ready" : "empty"}

@@ -78,6 +78,7 @@ export function defaultHoldersState() {
     heatmapMode: "size",
     entryMetric: "shares",
     focusRange: "moves",
+    pnlTimeframe: "ALL",
     tradeFilter: "all",
     finishedFilter: "all",
     alertsPaused: false,
@@ -126,6 +127,7 @@ export function defaultDashboardState() {
     route: "/dashboard",
     viewing: "connectDataHome",
     landingDemoSurface: "",
+    tradeAlertsPaused: false,
   };
 }
 

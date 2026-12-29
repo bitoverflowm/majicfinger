@@ -391,7 +391,7 @@ export const TERMINAL_CONTROLS = Object.freeze([
     productStatus: "unavailable",
     jarvisStatus: "unavailable",
     unavailableReason:
-      "Markets has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx lays out last price, trades, price, price and news, and holders as simultaneous panels, and src/components/terminals/holder/holderTerminalSheets.js leaves chartView empty.",
+      "Markets has no chart-kind switcher. src/components/terminals/holder/browse/holderMarketBrowser.jsx is list, cards, or calendar only. src/components/terminals/holder/holderPanels.jsx lays out last price, trades, price, price and news, and holders as simultaneous panels. src/components/terminals/holder/holderMarketView.jsx renders those charts with no kind control. src/components/dashboardComposer/sheetBlockChart.jsx accepts onViewChange and never calls it, and src/components/spectrumui/charts/market-chart.jsx draws candles or area from the sheet with no switcher.",
   }),
   control({
     id: "markets.pause_live",
@@ -406,6 +406,18 @@ export const TERMINAL_CONTROLS = Object.freeze([
     humanAction: "Pause or resume new-market alerts",
     source: "src/components/terminals/holder/browse/holderMarketBrowser.jsx",
     controller: "markets.pause_alerts",
+  }),
+  control({
+    id: "markets.set_alert_threshold",
+    surface: "markets",
+    family: "alerts",
+    humanAction: "Set a Markets individual-trade notional alert",
+    source: "src/components/terminals/holder/holderMarketView.jsx",
+    controller: "markets.set_alert_threshold",
+    productStatus: "unavailable",
+    jarvisStatus: "unavailable",
+    unavailableReason:
+      "The open Markets terminal has no trade-alert control. src/components/terminals/holder/holderMarketView.jsx and src/components/terminals/holder/holderTradesTable.jsx list fills with price and size and do not alert. src/components/terminals/holder/browse/holderMarketBrowser.jsx alerts only when a new market is listed, with pause and resume.",
   }),
   control({
     id: "markets.open_related",
@@ -553,6 +565,14 @@ export const TERMINAL_CONTROLS = Object.freeze([
     values: ["shares", "value", "cost"],
   }),
   control({
+    id: "holders.set_pnl_timeframe",
+    surface: "holders",
+    humanAction: "Change the trader PnL chart timeframe",
+    source: "src/lib/visualizations/pnlPortfolio.js",
+    controller: "holders.set_pnl_timeframe",
+    values: ["1W", "1M", "3M", "6M", "1Y", "ALL"],
+  }),
+  control({
     id: "holders.set_focus_range",
     surface: "holders",
     humanAction: "Show a trader's market chart around their moves or across the whole market",
@@ -569,7 +589,7 @@ export const TERMINAL_CONTROLS = Object.freeze([
     productStatus: "unavailable",
     jarvisStatus: "unavailable",
     unavailableReason:
-      "Holder Terminal has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx shows the market and trader charts as simultaneous panels.",
+      "Holder Terminal has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx shows the market and trader charts as simultaneous panels. src/components/terminals/holder/holderTraderView.jsx renders the PnL chart with no kind control. src/components/dashboardComposer/sheetBlockChart.jsx accepts onViewChange and never calls it.",
   }),
   control({
     id: "holders.set_trade_filter",
@@ -868,6 +888,25 @@ export const TERMINAL_CONTROLS = Object.freeze([
     humanAction: "Read dashboard viewing state",
     source: "src/app/dashboard/dashBody.js",
     controller: "dashboard.read_state",
+  }),
+  control({
+    id: "dashboard.pause_trade_alerts",
+    surface: "dashboard",
+    humanAction: "Pause or resume dashboard alerts for each new live trade",
+    source: "src/components/dashboardComposer/sheetTradeAlerts.jsx",
+    controller: "dashboard.pause_trade_alerts",
+  }),
+  control({
+    id: "dashboard.set_alert_threshold",
+    surface: "dashboard",
+    family: "alerts",
+    humanAction: "Set a dashboard individual-trade notional alert",
+    source: "src/components/dashboardComposer/sheetTradeAlertsLogic.js",
+    controller: "dashboard.set_alert_threshold",
+    productStatus: "unavailable",
+    jarvisStatus: "unavailable",
+    unavailableReason:
+      "Dashboard trade alerts watch each new fill and only pause or resume. src/components/dashboardComposer/sheetTradeAlerts.jsx and src/components/dashboardComposer/sheetTradeAlertsLogic.js have no notional threshold.",
   }),
   control({
     id: "projects.open",

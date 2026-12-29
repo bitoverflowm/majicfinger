@@ -129,6 +129,8 @@ test("markets, holders, compare, and social signals apply in place", () => {
   );
   assert.equal(applyTerminalControls({ surface: "holders", control: "set_focus_range", range: "all" }).status, "success");
   assert.equal(holders.read().focusRange, "all");
+  assert.equal(applyTerminalControls({ surface: "holders", control: "set_pnl_timeframe", timeframe: "6m" }).status, "success");
+  assert.equal(holders.read().pnlTimeframe, "6M");
   assert.equal(applyTerminalControls({ surface: "holders", control: "pause_alerts", paused: true }).status, "success");
   assert.equal(holders.read().alertsPaused, true);
   holders.unregister();
@@ -138,6 +140,8 @@ test("markets, holders, compare, and social signals apply in place", () => {
   assert.equal(alert.status, "unavailable");
   assert.match(alert.explanation, /tradesFeedModel\.ts/);
   war.unregister();
+
+  assert.equal(applyTerminalControls({ surface: "markets", control: "set_alert_threshold", usd: 100000 }).status, "unavailable");
 
   const compare = createMemoryTerminalHost("kalshi-vs-polymarket");
   assert.equal(
@@ -204,6 +208,9 @@ test("other product views expose readback", () => {
 
   const dash = createMemoryTerminalHost("dashboard");
   assert.equal(applyTerminalControls({ surface: "dashboard", control: "set_viewing", viewing: "integrations" }).status, "success");
+  assert.equal(applyTerminalControls({ surface: "dashboard", control: "pause_trade_alerts", paused: true }).status, "success");
+  assert.equal(dash.read().tradeAlertsPaused, true);
+  assert.equal(applyTerminalControls({ surface: "dashboard", control: "set_alert_threshold", usd: 100000 }).status, "unavailable");
   dash.unregister();
 
   const integrations = createMemoryTerminalHost("integrations");

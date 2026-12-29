@@ -31,6 +31,7 @@ const OVERLAY_LAYER_IDS = new Set(
 );
 const MARKET_VIEWS = new Set(["list", "cards", "calendar"]);
 const MARKET_TIMEFRAMES = new Set(["1m", "5m", "15m", "1H", "6H", "1D", "1W", "1M", "3M", "1Y", "All"]);
+const PNL_TIMEFRAMES = new Set(["1W", "1M", "3M", "6M", "1Y", "ALL"]);
 const HEATMAP_MODES = new Set(["size", "pnl", "score"]);
 const ENTRY_METRICS = new Set(["shares", "value", "cost"]);
 const MARKET_SORTS = new Set(["newest", "closing", "volume", "liquidity", "movers", "competitive", "resolved"]);
@@ -56,6 +57,14 @@ function normalizeMarketTimeframe(value) {
   const upper = raw.toUpperCase();
   if (MARKET_TIMEFRAMES.has(upper)) return upper;
   return "";
+}
+
+function normalizePnlTimeframe(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (raw.toLowerCase() === "all") return "ALL";
+  const upper = raw.toUpperCase();
+  return PNL_TIMEFRAMES.has(upper) ? upper : "";
 }
 
 function applyOpenMarketChart(next, control, args) {
@@ -402,7 +411,7 @@ function applyMarkets(state, control, args) {
   if (control === "set_chart_kind") {
     return fail(
       "unavailable",
-      "Markets has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx lays out last price, trades, price, price and news, and holders as simultaneous panels, and src/components/terminals/holder/holderTerminalSheets.js leaves chartView empty.",
+      "Markets has no chart-kind switcher. src/components/terminals/holder/browse/holderMarketBrowser.jsx is list, cards, or calendar only. src/components/terminals/holder/holderPanels.jsx lays out last price, trades, price, price and news, and holders as simultaneous panels. src/components/terminals/holder/holderMarketView.jsx renders those charts with no kind control. src/components/dashboardComposer/sheetBlockChart.jsx accepts onViewChange and never calls it, and src/components/spectrumui/charts/market-chart.jsx draws candles or area from the sheet with no switcher.",
     );
   }
   if (control === "pause_live") {
@@ -503,6 +512,13 @@ function applyHolders(state, control, args) {
     const chart = applyOpenMarketChart(next, control, args);
     if (chart) return chart;
   }
+  if (control === "set_pnl_timeframe") {
+    if (!next.selectedWallet) return fail("needs_clarification", "Open a trader before changing the PnL chart timeframe.");
+    const timeframe = normalizePnlTimeframe(args.timeframe || args.value);
+    if (!timeframe) return fail("needs_clarification", "PnL chart timeframe must be 1W, 1M, 3M, 6M, 1Y, or ALL.");
+    next.pnlTimeframe = timeframe;
+    return ok(next, `Trader PnL chart timeframe is ${timeframe}.`);
+  }
   if (control === "set_focus_range") {
     if (!next.selectedWallet) return fail("needs_clarification", "Open a trader before changing the market focus range.");
     const range = String(args.range || args.value || "");
@@ -515,7 +531,7 @@ function applyHolders(state, control, args) {
   if (control === "set_chart_kind") {
     return fail(
       "unavailable",
-      "Holder Terminal has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx shows the market and trader charts as simultaneous panels.",
+      "Holder Terminal has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx shows the market and trader charts as simultaneous panels. src/components/terminals/holder/holderTraderView.jsx renders the PnL chart with no kind control. src/components/dashboardComposer/sheetBlockChart.jsx accepts onViewChange and never calls it.",
     );
   }
   if (control === "set_trade_filter") {
@@ -710,6 +726,17 @@ function applyDashboard(state, control, args) {
     if (!viewing) return fail("needs_clarification", "Provide a dashboard viewing id.");
     next.viewing = viewing;
     return ok(next, `Dashboard viewing is ${viewing}.`);
+  }
+  if (control === "pause_trade_alerts") {
+    next.tradeAlertsPaused = asBool(args.value ?? args.paused, true);
+    return ok(next, next.tradeAlertsPaused ? "Paused live trade alerts." : "Resumed live trade alerts.");
+  }
+  if (control === "set_alert_threshold") {
+    return fail(
+      "unavailable",
+      "Dashboard trade alerts watch each new fill and only pause or resume. src/components/dashboardComposer/sheetTradeAlerts.jsx and src/components/dashboardComposer/sheetTradeAlertsLogic.js have no notional threshold. Quantity and price are shown on the alert line; they are not a user threshold.",
+      { errorCode: "alert_control_absent" },
+    );
   }
   return fail("error", `Unknown dashboard control ${control}.`);
 }

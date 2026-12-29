@@ -99,9 +99,25 @@ const DashBody = ({ user }) => {
     useRegisterTerminalHost("dashboard", {
         clientId: "browser",
         route: "/dashboard",
-        read: () => ({ viewing, landingDemoSurface: contextStateV2?.landingDemoSurface || "" }),
+        read: () => {
+            let tradeAlertsPaused = false
+            try {
+                tradeAlertsPaused = window.localStorage.getItem("lychee:dashboard:pauseSheetTradeAlerts") === "1"
+            } catch {
+                /* storage blocked */
+            }
+            return { viewing, landingDemoSurface: contextStateV2?.landingDemoSurface || "", tradeAlertsPaused }
+        },
         write: (next) => {
             if (next.viewing) setViewing?.(next.viewing)
+            if (typeof next.tradeAlertsPaused === "boolean" && typeof window !== "undefined") {
+                try {
+                    window.localStorage.setItem("lychee:dashboard:pauseSheetTradeAlerts", next.tradeAlertsPaused ? "1" : "0")
+                } catch {
+                    /* storage blocked */
+                }
+                window.dispatchEvent(new CustomEvent("lychee:sheet-trade-alerts-paused", { detail: next.tradeAlertsPaused }))
+            }
         },
     })
     useRegisterTerminalHost("connect-data", {

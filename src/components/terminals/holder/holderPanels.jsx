@@ -246,8 +246,7 @@ export function HolderHost({ tab, customized = false, onTop, selectTab, children
     };
   }, []);
 
-  const hostSurface = subject?.kind === "trader" || subject?.kind === "market" ? (ctx?.landingDemoSurface === "markets" ? "markets" : "holders") : ctx?.landingDemoSurface === "markets" ? "markets" : "holders";
-  useRegisterTerminalHost(hostSurface, {
+  const selectionHost = {
     clientId: "browser",
     read: () => ({
       selectedConditionId: subject?.kind === "market" ? subject.conditionId : "",
@@ -263,7 +262,10 @@ export function HolderHost({ tab, customized = false, onTop, selectTab, children
       }
       if (next.panel) revealHolderPanel(next.panel);
     },
-  });
+  };
+  // Markets and Holders share this terminal, so either surface can select the open contract.
+  useRegisterTerminalHost("markets", selectionHost);
+  useRegisterTerminalHost("holders", selectionHost);
 
   const openTab = (id) => {
     setViewTip(null);

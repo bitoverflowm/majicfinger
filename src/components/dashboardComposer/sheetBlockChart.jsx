@@ -611,7 +611,13 @@ export function SheetBlockChart({
     return <PortfolioTreemap sheet={sheet} dataset={dataset} onOpenRow={onOpenRow} />;
   }
   if (resolved?.view === "portfolio") {
-    return <PnlPortfolioChart sheet={sheet} />;
+    return (
+      <PnlPortfolioChart
+        sheet={sheet}
+        chartTimeframe={chartTimeframe}
+        onChartTimeframeChange={onChartTimeframeChange}
+      />
+    );
   }
   if (resolved?.view === "activity-calendar") {
     return <ActivityCalendarChart sheet={sheet} />;

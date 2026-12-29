@@ -210,7 +210,7 @@ export function TraderStatsPanel() {
 }
 
 export function TraderPnlChartPanel() {
-  const { pnl, pnlSheet, pnlChart } = useHolderSession();
+  const { pnl, pnlSheet, pnlChart, pnlTimeframe, setPnlTimeframe } = useHolderSession();
   const fill = usePanelFill("h-[440px]");
   return (
     <section
@@ -219,7 +219,16 @@ export function TraderPnlChartPanel() {
       data-source-sheet={pnlChart.sourceSheetId}
       className={cn("flex min-w-0 flex-col p-3 pr-8", fill)}
     >
-      {pnl.rows.length ? <SheetBlockChart sheet={pnlSheet} view={pnlChart.chartView} /> : <PanelState part={pnl} empty="No PnL history for this wallet yet." />}
+      {pnl.rows.length ? (
+        <SheetBlockChart
+          sheet={pnlSheet}
+          view={pnlChart.chartView}
+          chartTimeframe={pnlTimeframe}
+          onChartTimeframeChange={setPnlTimeframe}
+        />
+      ) : (
+        <PanelState part={pnl} empty="No PnL history for this wallet yet." />
+      )}
     </section>
   );
 }

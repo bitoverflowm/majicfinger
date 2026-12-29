@@ -83,7 +83,7 @@ function probeArgs(item) {
     return { marketId: "polymarket:0xabc" };
   }
   if (item.controller?.endsWith("set_alert_threshold")) return { usd: 100000 };
-  if (item.controller?.endsWith("set_timeframe")) return { timeframe: item.values[0] };
+  if (item.controller?.endsWith("set_timeframe") || item.controller?.endsWith("set_pnl_timeframe")) return { timeframe: item.values[0] };
   if (item.controller?.endsWith("set_trades_merged")) return { merged: true };
   if (item.controller?.endsWith("set_heatmap_mode")) return { mode: item.values[0] };
   if (item.controller?.endsWith("set_entry_metric")) return { metric: item.values[0] };
@@ -144,13 +144,36 @@ test("open market charts expose outcome and timeframe controls from the product 
   assert.equal(controlById("markets.set_outcome").productStatus, "product_present");
   assert.equal(controlById("holders.set_outcome").productStatus, "product_present");
   assert.equal(controlById("markets.set_chart_kind").productStatus, "unavailable");
-  assert.match(controlById("markets.set_chart_kind").unavailableReason, /holderPanels\.jsx/);
+  assert.match(controlById("markets.set_chart_kind").unavailableReason, /holderMarketBrowser\.jsx/);
+  assert.match(controlById("markets.set_chart_kind").unavailableReason, /sheetBlockChart\.jsx/);
+  assert.equal(controlById("holders.set_chart_kind").productStatus, "unavailable");
+  assert.match(controlById("holders.set_chart_kind").unavailableReason, /holderTraderView\.jsx/);
+  assert.equal(controlById("holders.set_pnl_timeframe").productStatus, "product_present");
+  const pnlRanges = sourceText("src/lib/visualizations/pnlPortfolio.js");
+  for (const label of controlById("holders.set_pnl_timeframe").values) {
+    assert.match(pnlRanges, new RegExp(`"${label}"`));
+  }
+  assert.match(sourceText("src/components/spectrumui/charts/portfolio-chart.jsx"), /RangeSelector/);
+  assert.match(sourceText("src/components/terminals/holder/holderTraderView.jsx"), /chartTimeframe=\{pnlTimeframe\}/);
+  assert.equal(controlById("holders.pause_alerts").productStatus, "product_present");
+  assert.equal(controlById("dashboard.pause_trade_alerts").productStatus, "product_present");
+  assert.match(sourceText("src/components/dashboardComposer/sheetTradeAlerts.jsx"), /Pause or resume sheet trade alerts/);
   assert.equal(controlById("war-room.set_alert_threshold").productStatus, "unavailable");
   assert.match(controlById("war-room.set_alert_threshold").unavailableReason, /WarRoomMarketChart\.tsx/);
-  assert.match(sourceText("src/components/warRoom/tradesFeedModel.ts"), /price.*size|fillPrice/);
+  assert.match(controlById("war-room.set_alert_threshold").unavailableReason, /tradesFeedModel\.ts/);
+  assert.match(sourceText("src/components/warRoom/tradesFeedModel.ts"), /price \* size|fillPrice/);
+  assert.doesNotMatch(sourceText("src/components/warRoom/WarRoomMarketChart.tsx"), /threshold/i);
+  assert.equal(controlById("markets.set_alert_threshold").productStatus, "unavailable");
+  assert.match(controlById("markets.set_alert_threshold").unavailableReason, /holderTradesTable\.jsx/);
+  assert.doesNotMatch(sourceText("src/components/terminals/holder/holderTradesTable.jsx"), /alert/i);
+  assert.equal(controlById("dashboard.set_alert_threshold").productStatus, "unavailable");
+  assert.match(controlById("dashboard.set_alert_threshold").unavailableReason, /sheetTradeAlertsLogic\.js/);
+  assert.doesNotMatch(sourceText("src/components/dashboardComposer/sheetTradeAlertsLogic.js"), /threshold/i);
   assert.match(sourceText("src/components/terminals/holder/traderTradeAlerts.jsx"), /Pause or resume the trade alerts/);
   assert.doesNotMatch(sourceText("src/components/terminals/holder/traderTradeAlerts.jsx"), /threshold/i);
   assert.doesNotMatch(sourceText("src/components/terminals/holder/browse/holderMarketBrowser.jsx"), /notional/i);
+  assert.match(sourceText("src/components/terminals/holder/holderSession.jsx"), /useRegisterTerminalHost\("markets", chartHost\)/);
+  assert.match(sourceText("src/components/terminals/holder/holderSession.jsx"), /useRegisterTerminalHost\("holders", chartHost\)/);
 });
 
 test("every listed surface has open and the family executors exist", () => {

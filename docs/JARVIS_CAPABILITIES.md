@@ -24,7 +24,7 @@ Honesty rules:
 | MCP tools | 53 | `src/lib/mcp/createServer.js` |
 | Connect Data integrations | 18 | `src/components/integrationsView/integrationsConfig.js` |
 | War Room overlay layers | 12 | `src/lib/warRoom/overlayLayers.ts` (all gated) |
-| Inventory rows | 238 | generated JSON |
+| Inventory rows | 379 | generated JSON |
 
 ## Chart types and styles (product present, Jarvis not wired)
 
@@ -120,9 +120,12 @@ Unavailable on purpose:
 - DeskTabs (not mounted; War Room loads desk `all`)
 - Kalshi wallet identity in Holder Terminal
 - A third compare venue
-- Markets and Holder chart-kind switcher. `src/components/terminals/holder/holderPanels.jsx` shows last price, trades, price, and holders as simultaneous panels.
-- War Room trade-notional alert. `src/components/warRoom/WarRoomMarketChart.tsx` only displays BIG. `src/components/warRoom/tradesFeedModel.ts` computes notional as fill price times size and marks BIG at a fixed $2,500. There is no threshold input.
-- Holder trade alerts watch each new trade of the selected wallet (`src/components/terminals/holder/traderTradeAlerts.jsx`) and expose pause/resume only. Markets browse alerts watch newly listed markets (`src/components/terminals/holder/browse/holderMarketBrowser.jsx`), not trade notional.
+- Markets and Holder chart-kind switcher. `src/components/terminals/holder/holderPanels.jsx` shows last price, trades, price, and holders as simultaneous panels. `src/components/terminals/holder/browse/holderMarketBrowser.jsx` has no chart. `src/components/dashboardComposer/sheetBlockChart.jsx` accepts `onViewChange` and never calls it.
+- War Room trade-notional alert. `src/components/warRoom/WarRoomMarketChart.tsx` only displays BIG. `src/components/warRoom/tradesFeedModel.ts` computes notional as fill price times size and marks BIG at a fixed $2,500. There is no threshold input, so $2,500 is a display mark rather than a user threshold the UI can change.
+- Markets open-market tape has no trade alert. `src/components/terminals/holder/holderMarketView.jsx` and `src/components/terminals/holder/holderTradesTable.jsx`. Markets browse alerts watch newly listed markets (`src/components/terminals/holder/browse/holderMarketBrowser.jsx`) and expose pause/resume.
+- Holder trade alerts watch each new trade of the selected wallet (`src/components/terminals/holder/traderTradeAlerts.jsx`) and expose pause/resume only.
+- Dashboard live trade sheets alert on each new fill (`src/components/dashboardComposer/sheetTradeAlerts.jsx`) and expose pause/resume only. `src/components/dashboardComposer/sheetTradeAlertsLogic.js` has no notional threshold.
+- Holder trader PnL timeframe is bound: `src/lib/visualizations/pnlPortfolio.js` ranges 1W, 1M, 3M, 6M, 1Y, ALL.
 
 ## Surfaces identified but control-unaudited
 

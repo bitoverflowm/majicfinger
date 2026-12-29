@@ -203,7 +203,7 @@ export function applyTerminalControls(args = {}) {
     });
   }
   const manifest = controlById(`${surface}.${control}`) || controlById(control);
-  if (manifest?.productStatus === "unavailable" && control !== "toggle_overlay" && control !== "set_alert_threshold") {
+  if (manifest?.productStatus === "unavailable" && control !== "toggle_overlay") {
     return result({
       status: "unavailable",
       capabilityId,
@@ -222,15 +222,6 @@ export function applyTerminalControls(args = {}) {
         data: { layerId: blocked.layerId, overlays: {} },
       });
     }
-  }
-  if (surface === "war-room" && control === "set_alert_threshold") {
-    return result({
-      status: "unavailable",
-      capabilityId,
-      explanation:
-        "War Room cannot set a trade-notional alert. src/components/warRoom/WarRoomMarketChart.tsx only displays the BIG mark. src/components/warRoom/tradesFeedModel.ts computes notional as fill price times size and marks BIG at the fixed $2,500 display threshold. The tape has no threshold input.",
-      errorCode: "alert_control_absent",
-    });
   }
   const host = getTerminalHost(surface, args.clientId);
   const stale = staleClient({ ...args, capabilityId }, host);
