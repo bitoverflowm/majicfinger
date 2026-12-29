@@ -34,7 +34,7 @@ export default function ChartEditableText({
 
   const finish = (value) => {
     setEditing(false);
-    onCommit?.(String(value || "").replace(/\s+/g, " ").trim().slice(0, 200));
+    onCommit?.(String(value || "").replace(/\s+/g, " ").trim().slice(0, 1000));
   };
 
   useEffect(() => {

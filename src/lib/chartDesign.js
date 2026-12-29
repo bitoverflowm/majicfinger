@@ -912,7 +912,7 @@ export function cleanChartDesign(value) {
       else if (typeof v === "number" && Number.isFinite(v)) {
         options[o.key] = Math.min(o.max ?? Infinity, Math.max(o.min ?? -Infinity, v));
       }
-    } else if (o.kind === "text" && typeof v === "string") options[o.key] = v.slice(0, 200);
+    } else if (o.kind === "text" && typeof v === "string") options[o.key] = v.slice(0, 1000);
     else if (o.kind === "color" && (v === "" || (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)))) options[o.key] = v;
     else if (o.kind === "select" && o.choices.some((c) => c.value === v)) options[o.key] = v;
     else if (o.kind === "columns" && Array.isArray(v)) options[o.key] = [...new Set(v.filter(isIndex))].slice(0, 80);

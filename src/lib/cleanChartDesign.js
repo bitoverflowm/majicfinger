@@ -34,7 +34,7 @@ export function cleanSavedChartDesign(value) {
   for (const [key, v] of Object.entries(value.options && typeof value.options === "object" ? value.options : {}).slice(0, 200)) {
     if (!safeKey(key)) continue;
     if (typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) options[key] = v;
-    else if (typeof v === "string") options[key] = v.slice(0, 200);
+    else if (typeof v === "string") options[key] = v.slice(0, key === "title" || key === "subtitle" || key === "sourceCaption" ? 1000 : 200);
     else if (key === "citations" && Array.isArray(v)) options.citations = cleanCitations(v);
     else if (Array.isArray(v)) options[key] = [...new Set(v.filter(index))].slice(0, 80);
   }
