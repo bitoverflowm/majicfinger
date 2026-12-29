@@ -143,6 +143,12 @@ function ColorControl({ id, label, value, fallback, onChange, onReset, canReset 
     onChange(hex);
   };
 
+  const chooseBase = (name) => {
+    setFamilyName(name);
+    const base = TAILWIND_CHART_FAMILIES.find((item) => item.name === name)?.shades?.[500];
+    if (base) onChange(base);
+  };
+
   return (
     <div className="flex min-w-0 flex-col gap-2" data-chart-color={label}>
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-2">
@@ -156,7 +162,7 @@ function ColorControl({ id, label, value, fallback, onChange, onReset, canReset 
             data-chart-color-swatch=""
             onClick={() => {
               setOpen((next) => !next);
-              if (matched) setFamilyName(matched.family);
+              setFamilyName("");
             }}
             className={cn("size-8 shrink-0 cursor-pointer rounded-md", FOCUS)}
             style={{ backgroundColor: current }}
@@ -171,27 +177,19 @@ function ColorControl({ id, label, value, fallback, onChange, onReset, canReset 
       </div>
       {open ? (
         <div className="flex min-w-0 flex-col gap-2" data-chart-color-picker="">
-          <div className="flex flex-wrap gap-1" data-chart-color-bases="" role="listbox" aria-label="Tailwind colors">
-            {TAILWIND_CHART_FAMILIES.map((item) => {
-              const selected = familyName === item.name;
-              return (
-                <button
-                  key={item.name}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  aria-label={item.name}
-                  title={item.name}
-                  data-chart-color-base={item.name}
-                  onClick={() => setFamilyName(item.name)}
-                  className={cn("size-4 shrink-0 rounded-sm", FOCUS, selected && "outline outline-2 outline-offset-1 outline-[#0d99ff]")}
-                  style={{ backgroundColor: item.shades[500] }}
-                />
-              );
-            })}
-          </div>
           {family ? (
-            <div className="flex flex-wrap gap-1" data-chart-color-shades={family.name} role="listbox" aria-label={`${family.name} shades`}>
+            <div className="flex flex-wrap items-center gap-1" data-chart-color-shades={family.name} role="listbox" aria-label={`${family.name} shades`}>
+              <button
+                type="button"
+                data-chart-color-back=""
+                aria-label="Back to colors"
+                title="Back to colors"
+                onClick={() => setFamilyName("")}
+                className={cn("inline-flex h-4 shrink-0 items-center gap-0.5 rounded-sm px-1 text-[10px] font-medium text-[#526174] hover:bg-[#efe8df] dark:text-[#A7B4C4] dark:hover:bg-[#221e1a]", FOCUS)}
+              >
+                <ArrowLeft className="size-3" aria-hidden />
+                Back
+              </button>
               {TAILWIND_CHART_SHADES.map((shade) => {
                 const hex = family.shades[shade];
                 const selected = String(current).toLowerCase() === hex;
@@ -211,7 +209,27 @@ function ColorControl({ id, label, value, fallback, onChange, onReset, canReset 
                 );
               })}
             </div>
-          ) : null}
+          ) : (
+            <div className="flex flex-wrap gap-1" data-chart-color-bases="" role="listbox" aria-label="Tailwind colors">
+              {TAILWIND_CHART_FAMILIES.map((item) => {
+                const selected = matched?.family === item.name;
+                return (
+                  <button
+                    key={item.name}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    aria-label={item.name}
+                    title={item.name}
+                    data-chart-color-base={item.name}
+                    onClick={() => chooseBase(item.name)}
+                    className={cn("size-4 shrink-0 rounded-sm", FOCUS, selected && "outline outline-2 outline-offset-1 outline-[#0d99ff]")}
+                    style={{ backgroundColor: item.shades[500] }}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
       ) : null}
     </div>
