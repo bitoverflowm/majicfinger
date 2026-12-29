@@ -7,6 +7,8 @@ import { readRepoFile } from "./repo.js";
 import { listRegisteredCapabilities } from "../contract/registry.js";
 import { buildCapabilityInventory } from "../inventory/buildInventory.js";
 import { renderCapabilityJson, renderCapabilityMarkdown } from "../inventory/renderDocs.js";
+import { evaluateCapabilitySuccess, ParityExecutionError } from "./execution.js";
+import { inspectBehavioralCoverage } from "./behavioralCoverage.js";
 
 test("extractor reads integrations from integrationsConfig, not a copied list", () => {
   const parsed = extractIntegrationsFromConfig(readRepoFile("src/components/integrationsView/integrationsConfig.js"));
@@ -120,5 +122,233 @@ test("parity gate fails when a supported capability has no behavioral test", () 
     committedJson: renderCapabilityJson(inventory),
     committedMd: renderCapabilityMarkdown(inventory),
   });
-  assert.ok(result.failures.some((failure) => failure.code === "missing_behavioral_test"));
+  assert.ok(result.failures.some((failure) => failure.code === "missing_execution_test"));
+});
+
+test("current unbound checkpoint fails available controls that lack a working executor", () => {
+  const inventory = buildCapabilityInventory();
+  const result = evaluateParityGate({
+    inventory,
+    committedJson: renderCapabilityJson(inventory),
+    committedMd: renderCapabilityMarkdown(inventory),
+  });
+  assert.equal(result.ok, false);
+  assert.ok(result.summary.availableWithoutExecutor > 0);
+  assert.ok(result.failures.some((failure) => failure.code === "available_without_executor"));
+  const rain = result.failures.filter((failure) => failure.controlId === "warroom.overlay.weather.rain");
+  assert.equal(rain.some((failure) => failure.code === "available_without_executor"), false);
+});
+
+test("available control bound to a contract-only capability fails as not wired", () => {
+  const controls = extractProductControls();
+  const available = controls.find((control) => control.productStatus === "product_present");
+  const inventory = buildCapabilityInventory();
+  const registry = listRegisteredCapabilities().map((record, index) =>
+    index === 0
+      ? {
+          ...record,
+          productBindings: [
+            { controlId: available.id, source: available.source, fingerprint: available.fingerprint },
+          ],
+        }
+      : record,
+  );
+  const result = evaluateParityGate({
+    inventory,
+    controls,
+    registry,
+    committedJson: renderCapabilityJson(inventory),
+    committedMd: renderCapabilityMarkdown(inventory),
+  });
+  assert.ok(result.failures.some((failure) => failure.code === "available_capability_not_wired"));
+});
+
+test("a test file that only mentions a capability id is not behavioral coverage", () => {
+  const coverage = inspectBehavioralCoverage({
+    capability: { id: "charts.update_text", availability: "jarvis_wired", executor: "src/lib/jarvis/contract/registry.js" },
+    control: { id: "chart.text.title", family: "charts", kind: "chart_text" },
+    testPath: "src/lib/jarvis/parity/fixtures/mention-only.test.js",
+  });
+  assert.equal(coverage.ok, false);
+  assert.equal(coverage.code, "mention_only_test");
+});
+
+test("wired capability with a mention-only test fails the gate", () => {
+  const controls = extractProductControls();
+  const available = controls.find((control) => control.id === "chart.text.title");
+  const inventory = buildCapabilityInventory();
+  const registry = listRegisteredCapabilities().map((record, index) =>
+    index === 0
+      ? {
+          ...record,
+          id: "charts.update_text",
+          family: "charts",
+          availability: "jarvis_wired",
+          executor: "src/lib/jarvis/contract/registry.js",
+          tests: ["src/lib/jarvis/parity/fixtures/mention-only.test.js"],
+          productBindings: [
+            { controlId: available.id, source: available.source, fingerprint: available.fingerprint },
+          ],
+        }
+      : record,
+  );
+  const result = evaluateParityGate({
+    inventory,
+    controls,
+    registry,
+    committedJson: renderCapabilityJson(inventory),
+    committedMd: renderCapabilityMarkdown(inventory),
+  });
+  assert.ok(result.failures.some((failure) => failure.code === "mention_only_test"));
+});
+
+test("an execution test without authorization, metering, or readback is not coverage", () => {
+  const coverage = inspectBehavioralCoverage({
+    capability: { id: "charts.update_text", availability: "jarvis_wired", executor: "src/lib/jarvis/contract/registry.js" },
+    control: { id: "chart.text.title", family: "charts", kind: "chart_text" },
+    testPath: "src/lib/jarvis/parity/fixtures/incomplete-execution.test.js",
+  });
+  assert.equal(coverage.ok, false);
+  assert.equal(coverage.code, "missing_execution_test");
+});
+
+test("a UI success test without client acknowledgment is not coverage", () => {
+  const coverage = inspectBehavioralCoverage({
+    capability: {
+      id: "terminal.open",
+      availability: "jarvis_wired",
+      executor: "src/lib/jarvis/contract/registry.js",
+      sideEffect: "view",
+      usageCategory: "ui",
+    },
+    control: { id: "shell.war-room", family: "terminal", kind: "shell" },
+    testPath: "src/lib/jarvis/parity/fixtures/ui-success-without-ack.test.js",
+  });
+  assert.equal(coverage.ok, false);
+  assert.equal(coverage.code, "missing_execution_test");
+  assert.equal(coverage.details?.uiRequired, true);
+  assert.equal(coverage.details?.uiAck, false);
+});
+
+test("unwired capability cannot report success", () => {
+  const [capability] = listRegisteredCapabilities();
+  assert.throws(
+    () =>
+      evaluateCapabilitySuccess({
+        capability,
+        control: { id: "chart.text.title", family: "charts", kind: "chart_text" },
+        result: { status: "success", operationId: "op-unwired-1" },
+        authorization: { checked: true, allowed: true },
+        metering: { checked: true, settled: true },
+        readback: { checked: true, matched: true },
+      }),
+    (error) => error instanceof ParityExecutionError && error.code === "unwired_capability",
+  );
+});
+
+test("UI command success without active-client acknowledgment fails", () => {
+  assert.throws(
+    () =>
+      evaluateCapabilitySuccess({
+        capability: {
+          id: "terminal.open",
+          availability: "jarvis_wired",
+          executor: "src/lib/jarvis/contract/registry.js",
+          sideEffect: "view",
+          usageCategory: "ui",
+        },
+        control: { id: "shell.war-room", family: "terminal", kind: "shell" },
+        result: { status: "success", operationId: "op-ui-1" },
+        authorization: { checked: true, allowed: true },
+        metering: { checked: true, settled: true },
+        readback: { checked: true, matched: true },
+      }),
+    (error) => error instanceof ParityExecutionError && error.code === "missing_ui_ack",
+  );
+});
+
+test("UI command with a failed client acknowledgment cannot succeed", () => {
+  assert.throws(
+    () =>
+      evaluateCapabilitySuccess({
+        capability: {
+          id: "terminal.open",
+          availability: "jarvis_wired",
+          executor: "src/lib/jarvis/contract/registry.js",
+          sideEffect: "view",
+          usageCategory: "ui",
+        },
+        control: { id: "shell.war-room", family: "terminal", kind: "shell" },
+        result: { status: "success", operationId: "op-ui-2" },
+        authorization: { checked: true, allowed: true },
+        metering: { checked: true, settled: true },
+        readback: { checked: true, matched: true },
+        uiAck: { type: "ui.ack", applied: false, clientId: "client-1", commandId: "op-ui-2" },
+      }),
+    (error) => error instanceof ParityExecutionError && error.code === "missing_ui_ack",
+  );
+});
+
+test("execution success without metering proof fails", () => {
+  assert.throws(
+    () =>
+      evaluateCapabilitySuccess({
+        capability: {
+          id: "charts.update_text",
+          availability: "jarvis_wired",
+          executor: "src/lib/jarvis/contract/registry.js",
+          sideEffect: "workspace",
+          usageCategory: "compose",
+        },
+        control: { id: "chart.text.title", family: "charts", kind: "chart_text" },
+        result: { status: "success", operationId: "op-chart-2" },
+        authorization: { checked: true, allowed: true },
+        metering: { checked: false },
+        readback: { checked: true, matched: true },
+      }),
+    (error) => error instanceof ParityExecutionError && error.code === "missing_metering_proof",
+  );
+});
+
+test("execution success without actual state readback fails", () => {
+  assert.throws(
+    () =>
+      evaluateCapabilitySuccess({
+        capability: {
+          id: "charts.update_text",
+          availability: "jarvis_wired",
+          executor: "src/lib/jarvis/contract/registry.js",
+          sideEffect: "workspace",
+          usageCategory: "compose",
+        },
+        control: { id: "chart.text.title", family: "charts", kind: "chart_text" },
+        result: { status: "success", operationId: "op-chart-3" },
+        authorization: { checked: true, allowed: true },
+        metering: { checked: true, settled: true },
+        readback: { checked: true, matched: false },
+      }),
+    (error) => error instanceof ParityExecutionError && error.code === "missing_state_readback",
+  );
+});
+
+test("execution success requires authorization, metering, and state readback", () => {
+  const capability = {
+    id: "charts.update_text",
+    availability: "jarvis_wired",
+    executor: "src/lib/jarvis/contract/registry.js",
+    sideEffect: "workspace",
+    usageCategory: "compose",
+  };
+  assert.throws(
+    () =>
+      evaluateCapabilitySuccess({
+        capability,
+        control: { id: "chart.text.title", family: "charts", kind: "chart_text" },
+        result: { status: "success", operationId: "op-chart-1" },
+        authorization: { checked: false },
+        metering: { checked: true, settled: true },
+        readback: { checked: true, matched: true },
+      }),
+    (error) => error instanceof ParityExecutionError && error.code === "missing_authorization",
+  );
 });

@@ -31,8 +31,8 @@ jobs:
       - name: Fail if generated capability docs are stale
         run: git diff --exit-code -- docs/JARVIS_CAPABILITIES.md docs/JARVIS_CAPABILITIES.json
 
-      - name: Run Jarvis parity gate
-        run: npm run jarvis:parity-gate
-
       - name: Run Jarvis contract and parity unit tests
         run: npm run test:jarvis-contract
+
+      - name: Run Jarvis parity gate
+        run: npm run jarvis:parity-gate

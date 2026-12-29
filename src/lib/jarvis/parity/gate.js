@@ -5,6 +5,13 @@ import { buildCapabilityInventory } from "../inventory/buildInventory.js";
 import { renderCapabilityJson, renderCapabilityMarkdown } from "../inventory/renderDocs.js";
 import { extractProductControls } from "./extractProductControls.js";
 import { repoFileExists, repoPath } from "./repo.js";
+import {
+  capabilityIsWorking,
+  isAvailableProductControl,
+  isPermissionGatedProductControl,
+  unavailableExemption,
+} from "./availability.js";
+import { inspectBehavioralCoverage } from "./behavioralCoverage.js";
 
 const DONE_STATUSES = new Set(["implemented", "done", "complete", "completed"]);
 
@@ -15,6 +22,15 @@ function issue(code, message, extra = {}) {
 function readCommitted(relativePath) {
   if (!repoFileExists(relativePath)) return null;
   return readFileSync(repoPath(relativePath), "utf8");
+}
+
+function executorPath(record) {
+  return String(record?.executor || "").split("#")[0];
+}
+
+function executorExists(record) {
+  const path = executorPath(record);
+  return Boolean(path) && repoFileExists(path);
 }
 
 export function evaluateParityGate({
@@ -63,20 +79,16 @@ export function evaluateParityGate({
     if (parsed.availability === "jarvis_wired") {
       if (!parsed.executor) {
         failures.push(issue("missing_executor", `Supported capability ${parsed.id} has no registered executor`, { capabilityId: parsed.id }));
+      } else if (!executorExists(parsed)) {
+        failures.push(issue("missing_executor", `Supported capability ${parsed.id} executor is not a working file: ${parsed.executor}`, { capabilityId: parsed.id }));
       }
       if (!parsed.tests?.length) {
-        failures.push(issue("missing_behavioral_test", `Supported capability ${parsed.id} has no behavioral test`, { capabilityId: parsed.id }));
+        failures.push(issue("missing_execution_test", `Supported capability ${parsed.id} has no execution test`, { capabilityId: parsed.id }));
       } else {
         for (const testPath of parsed.tests) {
-          if (!repoFileExists(testPath)) {
-            failures.push(issue("missing_behavioral_test", `Supported capability ${parsed.id} test file is missing: ${testPath}`, { capabilityId: parsed.id }));
-            continue;
-          }
-          const body = readFileSync(repoPath(testPath), "utf8");
-          if (!body.includes(parsed.id)) {
-            failures.push(
-              issue("missing_behavioral_test", `Supported capability ${parsed.id} is not named in behavioral test ${testPath}`, { capabilityId: parsed.id }),
-            );
+          const coverage = inspectBehavioralCoverage({ capability: parsed, control: null, testPath });
+          if (!coverage.ok) {
+            failures.push(issue(coverage.code, coverage.message, { capabilityId: parsed.id, testPath }));
           }
         }
       }
@@ -128,11 +140,17 @@ export function evaluateParityGate({
   }
 
   for (const control of controls) {
-    if (control.productStatus === "unavailable" || control.productStatus === "permission_gated") {
-      if (!control.unavailableReason) {
-        failures.push(issue("implicit_unavailable", `Control ${control.id} is gated without an explicit reason`, { controlId: control.id }));
-      }
+    const exemption = unavailableExemption(control);
+    if (control.productStatus === "unavailable" && !exemption) {
+      failures.push(issue("implicit_unavailable", `Control ${control.id} is unavailable without an explicit product reason`, { controlId: control.id }));
     }
+    if (isPermissionGatedProductControl(control) && !control.unavailableReason) {
+      failures.push(issue("implicit_unavailable", `Control ${control.id} is permission-gated without an explicit reason`, { controlId: control.id }));
+    }
+    if (control.exemption && isAvailableProductControl(control)) {
+      failures.push(issue("invalid_exemption", `Available control ${control.id} cannot be exempted from Jarvis parity`, { controlId: control.id }));
+    }
+
     const binding = bindingByControl.get(control.id);
     if (!binding) {
       failures.push(
@@ -142,6 +160,40 @@ export function evaluateParityGate({
           productStatus: control.productStatus,
         }),
       );
+    }
+
+    if (exemption) continue;
+
+    const record = binding ? registryById.get(binding.capabilityId) : null;
+    if (isAvailableProductControl(control) || isPermissionGatedProductControl(control)) {
+      if (!record) {
+        const label = isPermissionGatedProductControl(control) ? "Permission-gated" : "Available";
+        failures.push(
+          issue(
+            "available_without_executor",
+            `${label} product control ${control.id} has no working Jarvis executor`,
+            { controlId: control.id, productStatus: control.productStatus },
+          ),
+        );
+        continue;
+      }
+      if (record.availability !== "jarvis_wired" || !capabilityIsWorking(record) || !executorExists(record)) {
+        failures.push(
+          issue(
+            "available_capability_not_wired",
+            `Available product control ${control.id} is bound to ${record.id}, which is ${record.availability} and lacks a working executor`,
+            { controlId: control.id, capabilityId: record.id, availability: record.availability },
+          ),
+        );
+      }
+      if (record.availability === "jarvis_wired") {
+        for (const testPath of record.tests || []) {
+          const coverage = inspectBehavioralCoverage({ capability: record, control, testPath });
+          if (!coverage.ok) {
+            failures.push(issue(coverage.code, coverage.message, { controlId: control.id, capabilityId: record.id, testPath }));
+          }
+        }
+      }
     }
   }
 
@@ -157,16 +209,25 @@ export function evaluateParityGate({
     }
   }
 
+  const count = (code) => failures.filter((item) => item.code === code).length;
   const summary = {
     ok: failures.length === 0,
     failureCount: failures.length,
     productControls: controls.length,
-    unbound: failures.filter((item) => item.code === "missing_binding").length,
-    outdatedBindings: failures.filter((item) => item.code === "outdated_binding").length,
-    missingPermissions: failures.filter((item) => item.code === "missing_permissions").length,
-    missingMetering: failures.filter((item) => item.code === "missing_metering").length,
-    missingTests: failures.filter((item) => item.code === "missing_behavioral_test").length,
-    staleDocs: failures.filter((item) => item.code === "stale_docs").length,
+    unbound: count("missing_binding"),
+    outdatedBindings: count("outdated_binding"),
+    missingPermissions: count("missing_permissions"),
+    missingMetering: count("missing_metering"),
+    missingTests: count("missing_behavioral_test") + count("missing_execution_test") + count("mention_only_test"),
+    staleDocs: count("stale_docs"),
+    availableWithoutExecutor: count("available_without_executor"),
+    availableNotWired: count("available_capability_not_wired"),
+    mentionOnlyTests: count("mention_only_test"),
+    missingExecutionTests: count("missing_execution_test"),
+    invalidExemptions: count("invalid_exemption"),
+    codes: Object.fromEntries(
+      [...new Set(failures.map((item) => item.code))].sort().map((code) => [code, count(code)]),
+    ),
   };
 
   return { ok: summary.ok, summary, failures, generatedJson, generatedMd };
@@ -181,10 +242,21 @@ export function formatGateReport(result) {
     `missing permissions: ${result.summary.missingPermissions}`,
     `missing metering: ${result.summary.missingMetering}`,
     `missing behavioral tests: ${result.summary.missingTests}`,
+    `available without executor: ${result.summary.availableWithoutExecutor}`,
+    `available capability not wired: ${result.summary.availableNotWired}`,
+    `mention-only tests: ${result.summary.mentionOnlyTests}`,
+    `missing execution tests: ${result.summary.missingExecutionTests}`,
+    `invalid exemptions: ${result.summary.invalidExemptions}`,
     `stale docs: ${result.summary.staleDocs}`,
     `failures: ${result.summary.failureCount}`,
   ];
-  const preview = result.failures.slice(0, 40);
+  if (result.summary.codes) {
+    lines.push("failure codes:");
+    for (const [code, n] of Object.entries(result.summary.codes)) {
+      lines.push(`- ${code}: ${n}`);
+    }
+  }
+  const preview = result.failures.slice(0, 20);
   for (const failure of preview) {
     lines.push(`- [${failure.code}] ${failure.message}`);
   }
