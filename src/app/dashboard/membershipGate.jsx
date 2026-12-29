@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 
 import BillingView from "@/components/billing/BillingView";
 import { endAuthenticatedSession } from "@/lib/analytics/authJourneyClient";
 import { useMyStateV2 } from "@/context/stateContextV2";
+import { clearProjectLaunch } from "@/components/projects/projectLaunchLoading";
 import { cn } from "@/lib/utils";
 
 const PILL =
@@ -20,6 +21,9 @@ export function MembershipGate({ user }) {
   const router = useRouter();
   const ctx = useMyStateV2();
   const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (window.location.pathname === "/dashboard") clearProjectLaunch();
+  }, []);
 
   const logout = async () => {
     if (leaving) return;

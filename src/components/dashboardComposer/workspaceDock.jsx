@@ -73,7 +73,7 @@ const TOOLS = [
   { id: "clear", label: "Clear tab", icon: Eraser, action: "clear" },
   { id: "sheet", label: "Add data sheet", icon: Table2, action: "add" },
   { id: "source", label: "Add data source", icon: Database, action: "add" },
-  { id: "chart", label: "Add chart", icon: BarChart3, action: "add", comingSoon: true },
+  { id: "chart", label: "Add chart", icon: BarChart3, action: "add" },
   { id: "text", label: "Add text", icon: Type, action: "add", comingSoon: true },
   { id: "function", label: "Function", icon: FunctionSquare, action: "add" },
   { id: "export", label: "Export and share", icon: Upload, action: "export" },
@@ -115,7 +115,6 @@ export function WorkspaceDock() {
   }, [handTipDue, tool, dismissHandTip]);
 
   if (ctx?.landingDemo && (!ctx?.landingDemoActive || connect?.inlineOpen)) return null;
-  const sheetCount = (canvas?.blocks || []).filter((block) => block.type === "sheet").length;
   const pageRealtime = !!(canvas?.pageId && canvas?.realtimeModeByPage?.[canvas.pageId]);
   const clearBusy = !!(canvas?.blocks || []).length || !!canvas?.runFeed || pageRealtime;
   const clearDisabled = !!canvas?.readOnly || !clearBusy;
@@ -161,7 +160,10 @@ export function WorkspaceDock() {
           {TOOLS.map((item) => {
             const Icon = item.icon;
             const selected = item.action === "tool" && tool === item.tool;
-            const disabled = item.comingSoon || (item.action === "clear" && clearDisabled);
+            const disabled =
+              item.comingSoon ||
+              (item.action === "clear" && clearDisabled) ||
+              (item.id === "chart" && (!canvas?.ready || !!canvas?.readOnly));
             return (
               <div key={item.id} className="flex items-center">
                 {item.id === "sheet" || item.id === "export" ? (
@@ -173,9 +175,6 @@ export function WorkspaceDock() {
                     onOpenShortcut={openProjectShortcut}
                   />
                 ) : null}
-                {item.id === "chart" && sheetCount > 0 && !item.comingSoon ? (
-                  <ChartToolMenu canvas={canvas} />
-                ) : (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
@@ -189,6 +188,7 @@ export function WorkspaceDock() {
                         if (item.action === "tool") canvas?.setTool?.(item.tool);
                         else if (item.action === "clear") setClearPromptOpen(true);
                         else if (item.id === "source") connect?.open?.();
+                        else if (item.id === "chart") canvas?.createChart?.();
                         else if (item.action === "add") {
                           canvas?.addBlock?.(item.id);
                           // Function: blank calc sheet + slide out programmatic equations catalog.
@@ -225,7 +225,6 @@ export function WorkspaceDock() {
                         : item.label}
                   </TooltipContent>
                 </Tooltip>
-                )}
               </div>
             );
           })}
@@ -303,35 +302,6 @@ function ProjectShortcutsMenu({ busyId, onOpenShortcut }) {
             </DropdownMenuItem>
           );
         })}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function ChartToolMenu({ canvas }) {
-  return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="Add chart"
-              className="inline-flex size-8 items-center justify-center rounded-[8px] text-neutral-700 transition-colors hover:bg-black/[0.05] dark:text-neutral-200 dark:hover:bg-white/10"
-            >
-              <BarChart3 className="size-[18px]" strokeWidth={1.75} aria-hidden />
-            </button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={8} className="!z-[520] text-xs">
-          Add chart
-        </TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent side="top" align="center" sideOffset={12} className="z-[520] min-w-64">
-        <DropdownMenuItem onSelect={() => canvas?.addBlock?.("chart")}>Add chart</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => canvas?.generateChartsForSheets?.()}>
-          Generate charts for all your data
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

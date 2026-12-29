@@ -25,6 +25,12 @@ import { useWarRoomTheme } from "./useWarRoomTheme";
 
 type LivePoint = { time: number; value: number };
 
+/** Homepage War Room YES/NO. Hex matches the requested oklch so Liveline can parse the line color. */
+const YES_COLOR = "#00c950";
+const NO_COLOR = "#fb2c36";
+const YES_COLOR_CSS = "oklch(72.3% 0.219 149.579)";
+const NO_COLOR_CSS = "oklch(63.7% 0.237 25.331)";
+
 /** Seed enough history that “All” can show the full line we fetched. */
 const FULL_HISTORY_SECS = 90 * 24 * 3600;
 const MOVE_WINDOW_SECS = 3600;
@@ -279,16 +285,8 @@ function TradesFeed({
               ) : null}
               {outcome ? (
                 <span
-                  className={cn(
-                    "shrink-0 font-semibold tracking-wide",
-                    trade.outcome === "yes"
-                      ? dark
-                        ? "text-sky-300"
-                        : "text-sky-700"
-                      : dark
-                        ? "text-amber-300"
-                        : "text-amber-700",
-                  )}
+                  className="shrink-0 font-semibold tracking-wide"
+                  style={{ color: trade.outcome === "yes" ? YES_COLOR_CSS : NO_COLOR_CSS }}
                 >
                   {outcome}
                 </span>
@@ -421,14 +419,14 @@ function ChartCanvas({
   noSeries?: LivePoint[];
   className?: string;
 }) {
-  const { dark, chartTheme } = useWarRoomTheme();
+  const { chartTheme } = useWarRoomTheme();
   const viewWindow = windowForData(windowSecs, data);
   const chartData = useMemo(() => {
     if (data.length < 2) return data;
     return [...data].sort((a, b) => a.time - b.time);
   }, [data]);
-  const yesColor = dark ? "#60a5fa" : "#2563eb";
-  const noColor = dark ? "#fbbf24" : "#d97706";
+  const yesColor = YES_COLOR;
+  const noColor = NO_COLOR;
   const overlaySeries = useMemo(() => {
     if (!noSeries?.length) return undefined;
     const sorted = [...noSeries].sort((a, b) => a.time - b.time);
@@ -456,7 +454,6 @@ function ChartCanvas({
       value={value}
       series={overlaySeries}
       theme={chartTheme}
-      /* Stronger blue on light so the line reads on a pale canvas. */
       color={yesColor}
       momentum
       /* Controlled window only — no `windows` / `showValue` (those sit above height:100% canvas and clip). */

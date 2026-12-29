@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   Bell,
@@ -31,7 +32,8 @@ import {
   userHasDashboardAccess,
 } from "@/lib/membershipAccess";
 import { fastLogout } from "@/lib/fastLogout";
-import { launchShellProduct } from "@/lib/projectsShellLaunch";
+import { clearPreviousShellBoot, launchShellProduct } from "@/lib/projectsShellLaunch";
+import { startProjectLaunch } from "@/components/projects/projectLaunchLoading";
 import { SHELL_PRODUCT_TABS } from "@/components/projects/projectsShellProducts";
 import { cn } from "@/lib/utils";
 
@@ -213,27 +215,36 @@ export function ProjectsAlertsBell({ user }) {
   );
 }
 
-async function runProductLaunch({ id, userId, onMembershipRequired, setBusyId }) {
-  if (!id) return;
-  setBusyId(id);
-  try {
-    const result = await launchShellProduct({ id, userId });
-    if (!result.ok) {
-      if (result.status === 402) onMembershipRequired?.(result.message);
-      else {
-        const { toast } = await import("sonner");
-        toast.error(result.message || "Could not open that product.");
-      }
-      return;
-    }
-    window.location.assign(result.href);
-  } finally {
-    setBusyId("");
-  }
+function productLoadingSteps(id) {
+  const label = PRODUCT_TABS.find((tab) => tab.id === id)?.label || "dashboard";
+  if (id === "war-room") return ["Preparing War Room", "Loading data tools", "Loading map", "Opening War Room"];
+  if (id === "integrations") return ["Preparing your dashboard", "Loading data tools", "Loading integrations", "Opening Integrations"];
+  return ["Preparing your dashboard", "Loading data tools", "Loading charting", `Opening ${label}`];
 }
 
 export function ProjectsProductTabs({ userId, onMembershipRequired }) {
-  const [busyId, setBusyId] = useState("");
+  const router = useRouter();
+  const launch = (id) => {
+    if (!id) return;
+    startProjectLaunch({
+      id,
+      steps: productLoadingSteps(id),
+      palette: id === "kalshi-vs-polymarket" ? "venues" : "lychee",
+      prepare: async () => {
+        const result = await launchShellProduct({ id, userId });
+        if (result.ok) clearPreviousShellBoot(id);
+        return result;
+      },
+      navigate: (href, { retry } = {}) => {
+        const destination = new URL(href, window.location.origin);
+        if (retry && window.location.pathname === destination.pathname) window.location.assign(href);
+        else router.push(href);
+      },
+      onFailure: ({ message, status }) => {
+        if (status === 402) onMembershipRequired?.(message);
+      },
+    });
+  };
 
   return (
     <>
@@ -244,14 +255,13 @@ export function ProjectsProductTabs({ userId, onMembershipRequired }) {
             <button
               key={tab.id}
               type="button"
-              disabled={!!busyId}
-              onClick={() => void runProductLaunch({ id: tab.id, userId, onMembershipRequired, setBusyId })}
+              onClick={() => launch(tab.id)}
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-black/[0.06] bg-muted/60 px-2.5 text-[12px] font-medium text-foreground shadow-sm transition hover:bg-muted disabled:opacity-60 dark:border-white/10 dark:bg-white/[0.06]"
             >
               <span className={cn("inline-flex size-5 items-center justify-center rounded-md", tab.chip, tab.tint)}>
                 <Icon className="size-3" aria-hidden />
               </span>
-              <span className="whitespace-nowrap">{busyId === tab.id ? "Opening…" : tab.label}</span>
+              <span className="whitespace-nowrap">{tab.label}</span>
             </button>
           );
         })}
@@ -273,17 +283,13 @@ export function ProjectsProductTabs({ userId, onMembershipRequired }) {
             return (
               <DropdownMenuItem
                 key={tab.id}
-                disabled={!!busyId}
                 className="gap-2 text-[13px]"
-                onSelect={(event) => {
-                  event.preventDefault();
-                  void runProductLaunch({ id: tab.id, userId, onMembershipRequired, setBusyId });
-                }}
+                onSelect={() => launch(tab.id)}
               >
                 <span className={cn("inline-flex size-5 items-center justify-center rounded-md", tab.chip, tab.tint)}>
                   <Icon className="size-3" aria-hidden />
                 </span>
-                {busyId === tab.id ? "Opening…" : tab.label}
+                {tab.label}
               </DropdownMenuItem>
             );
           })}

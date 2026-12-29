@@ -1,4 +1,5 @@
 "use client";
+import { useProjectSavedContent } from "@/components/projects/workspaceProjectContext";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMyStateV2 } from "@/context/stateContextV2";
@@ -138,6 +139,7 @@ export default function DashboardComposerPage({ user }) {
   } = ctx;
   const polymarketLiveRealtimeSession =
     ctx.providerValue?.polymarketLiveRealtimeSession || null;
+  useProjectSavedContent(["dataSets", "charts", "chartDashboards"]);
   const setPolymarketLiveDashboardActive =
     ctx.providerValue?.setPolymarketLiveDashboardActive;
 

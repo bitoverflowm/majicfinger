@@ -1,4 +1,5 @@
 "use client";
+import { useProjectSavedContent } from "@/components/projects/workspaceProjectContext";
 
 import { useEffect, useMemo, useState } from "react";
 import { BarChart3, LayoutGrid, Link2, Percent, Plus, Rows3, Table2 } from "lucide-react";
@@ -92,6 +93,7 @@ export function ChartComposerDock({ editorInset = null }) {
     setPageFormatDockTarget,
     dashboardComposerLayoutActions,
   } = useMyStateV2();
+  useProjectSavedContent(["dataSets", "charts"]);
 
   const chartOptions = useMemo(
     () => mapSavedChartsToPickerOptions(savedCharts, savedDataSets, loadedDataMeta),

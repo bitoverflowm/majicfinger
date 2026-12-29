@@ -435,3 +435,34 @@ export function packReadingOrder(blocks) {
   const ordered = [...(blocks || [])].sort((a, b) => (a.y || 0) - (b.y || 0) || (a.x || 0) - (b.x || 0));
   return flowPlace(ordered, metrics().originY);
 }
+
+/** A standard chart is 4 × 4 on a 12-column grid: 8 × 8 cells of this 24-column grid, a square. */
+export const CHART_GRID_SPAN = (CLIP.cols / 12) * 4;
+
+/** The first empty grid position, reading left to right and top to bottom, that fits a standard chart. */
+export function findChartPlacement(blocks) {
+  const list = (blocks || []).filter(Boolean);
+  const { gap, originY, unit, cols } = canvasGridMetrics();
+  const span = CHART_GRID_SPAN;
+  const w = widthForSpan(span);
+  const h = heightForRows(span);
+  const fits = (x, y) =>
+    !list.some((other) => {
+      const ox = other.x || 0;
+      const oy = other.y || 0;
+      const ow = other.w || 0;
+      const oh = other.h || 0;
+      // Keep one grid gap between the chart and its neighbors.
+      return x < ox + ow + gap - 1 && x + w + gap - 1 > ox && y < oy + oh + gap - 1 && y + h + gap - 1 > oy;
+    });
+  const bottom = list.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), originY);
+  const lastRow = Math.max(0, Math.ceil((bottom + gap - originY) / unit));
+  for (let row = 0; row <= lastRow; row += 1) {
+    const y = yForRow(row);
+    for (let col = 0; col <= cols - span; col += 1) {
+      const x = xForCol(col);
+      if (fits(x, y)) return { x, y, w, h };
+    }
+  }
+  return { x: xForCol(0), y: yForRow(lastRow + 1), w, h };
+}

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { useProjectLaunchReady } from "@/components/projects/projectLaunchLoading";
+import { useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -29,6 +31,14 @@ import {
 const tags_categories = [...new Set(integrations_list.flatMap(integration => integration.tags))];
 
 const IntegrationsView = () => {
+  const workspaceProject = useWorkspaceProject();
+  useProjectLaunchReady({
+    ready: !!workspaceProject?.id,
+    projectId: workspaceProject?.id || "",
+    path: "/dashboard",
+    part: "integrations",
+    requiredKey: "main,integrations",
+  });
   const [selectedTag, setSelectedTag] = useState(null);
   const context = useMyStateV2();
   const isDemo = context?.isDemo;

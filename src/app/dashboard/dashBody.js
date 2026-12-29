@@ -2,6 +2,8 @@ import { useEffect, useState, useCallback, useRef, useLayoutEffect } from "react
 import dynamic from "next/dynamic";
 
 import { useMyStateV2  } from '@/context/stateContextV2'
+import { useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
+import { requestSavedContent, useFreshDashboard } from "@/lib/freshDashboard";
 
 import { CONNECT_WORKSPACE } from "@/lib/connectHomeWorkspace";
 
@@ -54,11 +56,19 @@ const BillingView = dynamic(() => import("@/components/billing/BillingView"));
 const MembershipGate = dynamic(() => import("./membershipGate").then((m) => m.MembershipGate));
 
 /** Starts downloading the signed-in views so the dashboard never waits on them after `/api/user`. */
-export function preloadDashboardViews() {
+export function preloadDashboardViews({ fresh = false } = {}) {
   void import("./components/nav");
-  void import("@/components/connectData/ConnectHomeShell");
-  void import("@/components/dataView/dataSheetWithIntegration");
-  void import("./membershipGate");
+  const preloadRest = () => {
+    void import("@/components/connectData/ConnectHomeShell");
+    void import("@/components/dataView/dataSheetWithIntegration");
+    void import("./membershipGate");
+  };
+  if (fresh) {
+    // Let the empty dashboard render before downloading views it does not show yet.
+    window.setTimeout(preloadRest, 1500);
+    return;
+  }
+  preloadRest();
 }
 
 /** Views that show the billing screen (plans, current tier, upgrade/downgrade). */
@@ -72,6 +82,15 @@ function freeRunRequestedInUrl() {
 const DashBody = ({ user }) => {
     const contextStateV2 = useMyStateV2()
     const isDemo = contextStateV2?.isDemo
+    const workspaceProject = useWorkspaceProject()
+    const freshDashboard = useFreshDashboard(workspaceProject?.id, user?.userId)
+    const fresh = !isDemo && !!freshDashboard
+    const freshId = fresh ? freshDashboard.id : ""
+    const loadSavedDataSets = !fresh || freshDashboard.requested.dataSets
+    const loadSavedCharts = !fresh || freshDashboard.requested.charts
+    const loadSavedChartDashboards = !fresh || freshDashboard.requested.chartDashboards
+    const loadSavedPresentations = !fresh || freshDashboard.requested.presentations
+    const freshMembershipDone = !!freshDashboard?.membershipDone
     const setViewing = contextStateV2?.setViewing
     const requestConnectWorkspace = contextStateV2?.requestConnectWorkspace
 
@@ -246,7 +265,28 @@ const DashBody = ({ user }) => {
     }, [viewing, setViewing, requestConnectWorkspace]);
 
     useEffect(() => {
-        if(user && !isDemo && hasDbBackedUserId){
+        if (!freshId) return;
+        const kinds = [];
+        if (refetchData) kinds.push("dataSets");
+        if (refetchChart) kinds.push("charts");
+        if (refetchPresentations) kinds.push("presentations");
+        if (refetchChartDashboardsTick) kinds.push("chartDashboards");
+        if (viewing === "presentation") kinds.push("presentations");
+        if (kinds.length) requestSavedContent(freshId, kinds);
+    }, [freshId, refetchData, refetchChart, refetchPresentations, refetchChartDashboardsTick, viewing]);
+
+    // Completing a fetch resets its refetch flag to 0. On a newly created dashboard that reset
+    // does not need to download the same list again.
+    const savedFetchState = useRef({});
+    const skipSavedReset = (kind, value) => {
+        const previous = savedFetchState.current[kind];
+        savedFetchState.current[kind] = { value, user };
+        return fresh && !!previous && value === 0 && previous.value !== 0 && previous.user === user;
+    };
+
+    useEffect(() => {
+        if(user && !isDemo && hasDbBackedUserId && loadSavedDataSets){
+            if (skipSavedReset("dataSets", refetchData)) return;
             fetch(`/api/dataSets?uid=${user.userId}`, {
                 method: 'GET',
                 credentials: 'include',
@@ -268,10 +308,11 @@ const DashBody = ({ user }) => {
                 setRefetchData(0);
             });
         }
-    }, [user, refetchData, isDemo, hasDbBackedUserId])
+    }, [user, refetchData, isDemo, hasDbBackedUserId, loadSavedDataSets])
 
     useEffect(() => {
-        if(user && !isDemo && hasDbBackedUserId){
+        if(user && !isDemo && hasDbBackedUserId && loadSavedCharts){
+            if (skipSavedReset("charts", refetchChart)) return;
             fetch(`/api/charts?uid=${user.userId}`, {
                 method: 'GET',
                 headers: {
@@ -296,10 +337,10 @@ const DashBody = ({ user }) => {
                 setRefetchChart(0);
             });
         }
-    }, [user, refetchChart, isDemo, hasDbBackedUserId])
+    }, [user, refetchChart, isDemo, hasDbBackedUserId, loadSavedCharts])
 
     useEffect(() => {
-        if (user && !isDemo && hasDbBackedUserId) {
+        if (user && !isDemo && hasDbBackedUserId && loadSavedChartDashboards) {
             fetch(`/api/chart-dashboards?uid=${user.userId}`, {
                 method: 'GET',
                 headers: { 'Content-Type': 'application/json' },
@@ -314,12 +355,13 @@ const DashBody = ({ user }) => {
             })
             .catch(() => setSavedChartDashboards([]));
         }
-    }, [user, isDemo, hasDbBackedUserId, refetchChartDashboardsTick, setSavedChartDashboards])
+    }, [user, isDemo, hasDbBackedUserId, refetchChartDashboardsTick, setSavedChartDashboards, loadSavedChartDashboards])
 
 
 
     useEffect(() => {
-        if(user && !isDemo && hasDbBackedUserId){
+        if(user && !isDemo && hasDbBackedUserId && loadSavedPresentations){
+            if (skipSavedReset("presentations", refetchPresentations)) return;
             fetch(`/api/presentations?uid=${user.userId}`, {
                 method: 'GET',
                 headers: {
@@ -337,33 +379,47 @@ const DashBody = ({ user }) => {
                 setRefetchPresentations(0)
             })
         }
-    }, [user, refetchPresentations, isDemo, hasDbBackedUserId])
+    }, [user, refetchPresentations, isDemo, hasDbBackedUserId, loadSavedPresentations])
 
     useEffect(() => {
         if (!user || isDemo || !hasDbBackedUserId) {
             setUserProfileFetchOk(false);
             return;
         }
-        setUserProfileFetchOk(false);
+        const applyProfile = (profile) => {
+            setUserHandle(profile.user_name);
+            setProfilePic?.(profile.profile_pic);
+            setIsLifeTimeMember(profile.lifetimeMember);
+            setSubscriptionTier(profile.subscriptionTier || null);
+            setBillingCycle(profile.billingCycle || null);
+            setSubscriptionStatus(profile.subscriptionStatus || null);
+            setSubscribedAt(profile.subscribedAt || null);
+            setUserProfileFetchOk(true);
+        };
+        if (fresh && !freshMembershipDone) {
+            if (freshDashboard.profile) applyProfile(freshDashboard.profile);
+            return;
+        }
         let cancelled = false;
-        fetch(`/api/users/${user.userId}`, {
-            method: 'GET',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-        })
-            .then((response) => response.json())
+        let request;
+        if (fresh && freshDashboard.profilePromise && !freshDashboard.profileApplied) {
+            request = freshDashboard.profilePromise;
+        } else {
+            setUserProfileFetchOk(false);
+            request = fetch(`/api/users/${user.userId}`, {
+                method: 'GET',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+            }).then((response) => response.json());
+        }
+        const entry = fresh ? freshDashboard : null;
+        request
             .then((data) => {
                 if (cancelled) return;
+                if (entry) entry.profileApplied = true;
                 if (data.success) {
-                    setUserHandle(data.data.user_name);
-                    setProfilePic?.(data.data.profile_pic);
-                    setIsLifeTimeMember(data.data.lifetimeMember);
-                    setSubscriptionTier(data.data.subscriptionTier || null);
-                    setBillingCycle(data.data.billingCycle || null);
-                    setSubscriptionStatus(data.data.subscriptionStatus || null);
-                    setSubscribedAt(data.data.subscribedAt || null);
-                    setUserProfileFetchOk(true);
+                    applyProfile(data.data);
                 } else {
                     console.error('Failed to fetch user info:', data.message);
                     setUserProfileFetchOk(false);
@@ -376,7 +432,9 @@ const DashBody = ({ user }) => {
         return () => {
             cancelled = true;
         };
-    }, [user, isDemo, hasDbBackedUserId]);
+        // The fresh entry is mutable; its id and completion flag describe the relevant changes.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user, isDemo, hasDbBackedUserId, freshId, freshMembershipDone]);
 
     const checkUsernameAvailability = useCallback(
         debounce((value) => {

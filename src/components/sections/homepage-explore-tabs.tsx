@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { WarRoomNavigateRequest } from "@/components/warRoom/WarRoomView";
@@ -16,6 +15,7 @@ import {
 import { SocialSignalsDemo, type SocialRelatedMarket } from "@/components/socialSignals/SocialSignalsDemo";
 import { useLandingExploreScrollHandoff } from "@/hooks/useLandingExploreScrollHandoff";
 import { retryImport } from "@/lib/retryImport";
+import { RainbowButtonOilSlick } from "@/components/magicui/rainbow-button-oil-slick";
 import { cn } from "@/lib/utils";
 import {
   WAR_ROOM_MARKET_PICK_EVENT,
@@ -347,7 +347,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
 
   return (
     <section id="demo" className="w-full pb-16">
-      <div className="relative left-1/2 w-screen max-w-[100vw] -translate-x-1/2 bg-background px-3 pt-7 pb-1.5 sm:px-4 sm:pt-8 sm:pb-2">
+      <div className="relative left-1/2 w-screen max-w-[100vw] -translate-x-1/2 bg-background px-3 pt-7 pb-1 sm:px-4 sm:pt-8 sm:pb-1.5">
         {/*
           Mobile: swipeable explore pills only (hero already has See plans).
           Desktop (lg+): every tab stays on one line, and Get full access sits at the right margin.
@@ -366,7 +366,7 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
             const selected = tab === item.id;
             const badge =
               item.id === "war-room"
-                ? "Alpha"
+                ? "Beta"
                 : item.id === "kalshi-polymarket" || item.id === "social-signals"
                   ? "New"
                   : null;
@@ -389,12 +389,15 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
                 {badge ? (
                   <span
                     className={cn(
-                      "inline-flex h-[18px] items-center rounded-full border px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em]",
-                      selected
-                        ? "border-background/30 text-background/85"
-                        : "border-foreground/25 text-foreground/70",
+                      "inline-flex h-[18px] items-center rounded-full px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.08em]",
+                      badge === "New"
+                        ? "bg-[oklch(59.1%_0.293_322.896)] text-white"
+                        : selected
+                          ? "border border-background/30 text-background/85"
+                          : "border border-foreground/25 text-foreground/70",
                     )}
                     aria-label={badge}
+                    data-explore-tab-badge={badge === "New" ? "new" : badge.toLowerCase()}
                   >
                     {badge}
                   </span>
@@ -402,17 +405,14 @@ export function HomepageExploreTabs({ fixture = false }: { fixture?: boolean }) 
               </button>
             );
           })}
-          <Link
-            href="/#pricing"
-            className="ml-auto hidden shrink-0 items-center rounded-full bg-foreground px-4 py-2.5 text-sm font-medium text-background transition hover:bg-foreground/90 lg:inline-flex"
-          >
+          <RainbowButtonOilSlick href="/#pricing" className="ml-auto hidden lg:inline-flex">
             Get full access
-          </Link>
+          </RainbowButtonOilSlick>
         </div>
       </div>
 
       {/* Tight gap under the pills — match details.so-style proximity to the demo. */}
-      <div className="mt-1.5 lg:mt-4" ref={stageRef}>
+      <div className="mt-1 lg:mt-2" ref={stageRef}>
         {tab === "war-room" ? (
           <div className={WAR_ROOM_STAGE_CLASS} data-landing-explore="" {...WAR_ROOM_STAGE_ATTR}>
             {mountWarRoom ? (

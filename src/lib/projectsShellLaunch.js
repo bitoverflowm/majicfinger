@@ -165,6 +165,16 @@ export async function launchShellProduct({ id, userId }) {
   return { ok: false, message: "Unknown product." };
 }
 
+/** A newly opened project must not inherit a previous project's unfinished Connect dialog. */
+export function clearPreviousShellBoot(id) {
+  try {
+    if (id !== "historical" && id !== "present") window.sessionStorage.removeItem(CURATED_CONNECT_BOOT_KEY);
+    if (id !== "kalshi-vs-polymarket") window.sessionStorage.removeItem(COMPARE_BOOT_KEY);
+  } catch {
+    /* storage blocked */
+  }
+}
+
 /** Read `?surface=` once for dashboard boot. */
 export function readShellSurfaceParam(searchParams) {
   const value = String(searchParams?.get?.(SHELL_SURFACE_PARAM) || "").trim();
