@@ -849,6 +849,7 @@ export default function ChartCreationMode({
         if (document.querySelector("[data-chart-export][data-state='open']")) return;
         if (document.querySelector("[data-chart-sheet-more][data-state='open']")) return;
         if (document.querySelector("[data-chart-label-format]")) return;
+        if (document.querySelector("[data-chart-cite-menu], [data-chart-cite-dialog]")) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (tipOpenRef.current) {

@@ -1,10 +1,17 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { chartPalette } from "@/lib/chartDesign";
 import ChartEditableText from "./ChartEditableText";
 import ChartLabelFormatPopover from "./ChartLabelFormatPopover";
+import ChartTextCiteControls from "./ChartTextCiteControls";
+import {
+  chartTextSelection,
+  decorateChartCitations,
+  nextCitationNumber,
+  readCitations,
+} from "./chartCitations";
 import {
   CHART_TEXT_FIELDS,
   editableTextRole,
@@ -122,6 +129,49 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
     onDesignChange({ ...design, options });
   };
   const [textEdit, setTextEdit] = useState(null);
+  const [citeMenu, setCiteMenu] = useState(null);
+  const savedCiteSelection = useRef(null);
+  const citations = useMemo(() => readCitations(design?.options), [design?.options]);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return undefined;
+    let observer;
+    const apply = () => {
+      observer?.disconnect();
+      decorateChartCitations(root, citations);
+      observer?.observe(root, { childList: true, subtree: true, characterData: true });
+    };
+    observer = new MutationObserver(apply);
+    apply();
+    return () => observer.disconnect();
+  }, [citations, ref]);
+  const rememberCiteSelection = () => {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return;
+    const range = selection.getRangeAt(0).cloneRange();
+    savedCiteSelection.current = {
+      isCollapsed: false,
+      rangeCount: 1,
+      getRangeAt: () => range,
+      toString: () => range.toString(),
+    };
+  };
+  const openCiteMenu = (event) => {
+    if (!onDesignChange) return;
+    if (event.target instanceof Element && event.target.closest("[data-chart-cite-trigger]")) return;
+    const picked = chartTextSelection(ref.current, savedCiteSelection.current);
+    if (!picked?.role) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setCiteMenu({ ...picked, x: event.clientX, y: event.clientY });
+  };
+  const addCitation = (draft) => {
+    commitOptions({
+      citations: [...citations, { ...draft, n: nextCitationNumber(citations) }],
+    });
+    savedCiteSelection.current = null;
+    window.getSelection()?.removeAllRanges();
+  };
   const textFormats = readTextFormats(design?.options);
   const labelFormat = readLabelFormat(design?.options);
   const commitOptions = (patch) => {
@@ -230,6 +280,8 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
       data-chart-ink={ink}
       className="chart-design-render relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl bg-[#f7f4ef] text-[#1c1916] [--chart-design-grid:#e4ddd4] [--chart-design-muted:#526174] [--chart-design-surface:#f7f4ef] dark:bg-[#161310] dark:text-[#f4efe8] dark:[--chart-design-grid:#3a342e] dark:[--chart-design-muted:#A7B4C4] dark:[--chart-design-surface:#161310]"
       style={vars}
+      onMouseUp={rememberCiteSelection}
+      onContextMenu={openCiteMenu}
       onDoubleClick={(event) => {
         const node = event.target instanceof Element ? event.target.closest("[data-chart-text]") : null;
         const role = node?.getAttribute("data-chart-text");
@@ -311,6 +363,12 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
           open={textEdit?.role === "sourceCaption"}
         />
       ) : null}
+      <ChartTextCiteControls
+        menu={citeMenu}
+        citations={citations}
+        onAdd={addCitation}
+        onCloseMenu={() => setCiteMenu(null)}
+      />
     </div>
   );
 }
