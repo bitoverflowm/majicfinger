@@ -211,6 +211,7 @@ function SourceIconBar({ value, onChange }) {
       role="toolbar"
       aria-label="Chart data sources"
     >
+      <div className="ml-auto flex flex-nowrap items-center justify-end gap-1">
       {visible.map((option) => iconButton(option, option.id === value))}
       {overflow.length ? (
         <DropdownMenu>
@@ -254,6 +255,7 @@ function SourceIconBar({ value, onChange }) {
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
+      </div>
     </div>
   );
 }
@@ -883,7 +885,7 @@ export default function ChartCreationMode({
           data-chart-panel="left"
           className={cn(PANEL, SIDE, "order-2 flex flex-col p-4 lg:order-none", showSourceTip && "ring-2 ring-[#f6339a]")}
         >
-          <div className={cn("flex items-center", sourceView === "grid" ? "" : "gap-3")}>
+          <div className={cn("flex w-full items-center", sourceView === "grid" ? "" : "gap-3")}>
             <button
               type="button"
               onClick={close}
