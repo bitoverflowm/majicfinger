@@ -495,6 +495,30 @@ body {
 }
 
 /*
+ * Glide mounts the cell editor in #portal. Chart creation (z-650) and sheet
+ * fullscreen (z-700) sit above an unstacked portal, so the caret and typed
+ * characters stay hidden until Enter commits the cell.
+ */
+#portal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 780;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+#portal > * {
+  pointer-events: auto;
+}
+
+#portal .gdg-input {
+  caret-color: var(--gdg-text-dark, currentColor);
+}
+
+/*
  * Homepage `#demo` explore stages: nested `overscroll-contain` trapped the page.
  * Restore native chaining so wheels exit the demo at top/bottom without hijacking.
  */

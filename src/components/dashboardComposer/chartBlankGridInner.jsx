@@ -27,6 +27,70 @@ export default function ChartBlankGridInner({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  // Glide lazy-loads the overlay editor. Until that textarea is focused, later
+  // keys still hit the canvas and replace the character that opened the cell.
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return undefined;
+    let queued = "";
+    let waiting = false;
+    let frame = 0;
+    const editor = () => document.querySelector("#portal textarea.gdg-input");
+    const setEditorValue = (input, value) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set;
+      setter?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+      input.setSelectionRange(value.length, value.length);
+    };
+    const flush = () => {
+      const input = editor();
+      if (!input) return false;
+      if (queued) {
+        setEditorValue(input, `${input.value}${queued}`);
+        queued = "";
+      } else if (document.activeElement !== input) {
+        input.focus();
+      }
+      if (document.activeElement !== input) return false;
+      waiting = false;
+      return true;
+    };
+    const waitForEditor = () => {
+      const started = Date.now();
+      const tick = () => {
+        frame = 0;
+        if (flush()) return;
+        if (Date.now() - started < 2000) frame = window.requestAnimationFrame(tick);
+        else {
+          queued = "";
+          waiting = false;
+        }
+      };
+      if (!frame) frame = window.requestAnimationFrame(tick);
+    };
+    const onKeyDown = (event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key.length !== 1 || event.key < " " || event.key > "~") return;
+      const input = editor();
+      if (input && (event.target === input || document.activeElement === input)) return;
+      if (!(event.target instanceof HTMLCanvasElement) || !root.contains(event.target)) return;
+      if (waiting) {
+        event.preventDefault();
+        event.stopPropagation();
+        queued += event.key;
+        waitForEditor();
+        return;
+      }
+      waiting = true;
+      waitForEditor();
+    };
+    root.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      root.removeEventListener("keydown", onKeyDown, true);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, []);
   const theme = useMemo(() => {
     const base = glideThemeFor(dark, bodyFontFamily());
     return {
