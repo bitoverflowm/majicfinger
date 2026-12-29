@@ -1,8 +1,6 @@
-# Jarvis QA coverage (workstream 6)
+# Jarvis QA coverage
 
-Status: checkpoint QA against architecture contract `1.0.0` on `cursor/jarvis-full-platform` at `c9cfbe27`. This branch owns tests and the coverage harness only. Product behavior is unchanged.
-
-Unimplemented Jarvis capabilities are **pending**. They are not marked pass.
+Status: integrated QA on `cursor/jarvis-full-platform`. A section 13 gate passes only after its local story ran on real executors. Gates that still need a live key, microphone, paid pull, or an unavailable product feature stay pending.
 
 ## Commands
 
@@ -13,70 +11,44 @@ npm run jarvis:qa-coverage
 
 Machine-readable report: [`docs/JARVIS_QA_COVERAGE.json`](./JARVIS_QA_COVERAGE.json).
 
-## Checkpoint QA results
-
-Recorded with Node `v24.24.0` after `npm install --legacy-peer-deps`.
-
-| Suite | Result |
-|---|---|
-| `npm run test:jarvis-contract` | PASS 7/7 |
-| `npm run test:jarvis-qa` node tests | PASS 23/23 |
-| Coverage harness honesty | PASS 18 / FAIL 0 / PENDING 98 |
-
-The 23 passing node tests check fixture oracles, schema security, product regressions, and that gates stay pending. A passing honesty test is not a passing section 13 gate.
-
-### Section 13 gates
+## Section 13 gates
 
 | Gate | Status | Why |
 |---|---|---|
-| 1 Live sports | pending | Required research/live/chart/alert executors are not wired |
-| 2 Weather calibration | pending | `data.sample` / `data.aggregate` / sheet / chart executors are not wired. Fixture oracle is 4/5 scored, mean Brier 0.090625 |
-| 3 Full history CSV | pending | Materialize/export executors are not wired. Fixture has 5001 rows, above the 5k sheet cap |
-| 4 Chart exhaustiveness | pending | Chart executors are not wired |
-| 5 Sheet and workspace | pending | Workspace/sheet executors are not wired |
-| 6 Every terminal | pending | Terminal/map executors are not wired. Rain radar remains unavailable in the product inventory |
-| 7 Voice and UX | pending | No Playwright/mic harness on this checkpoint; voice capabilities are unwired |
-| 8 Async worker/alerts | pending | Watch/alert executors are not wired |
-| 9 Metering/security | pending | Runtime denial for forged ids and unauthorized export needs executors |
-| 10 Publish/export | pending | Publish/export executors are not wired. No live publish was attempted |
-| 11 End-to-end stories | pending | Family capabilities remain contract-only / unimplemented |
+| 1 Live sports | pending | Local fixture attach and moneyline chart ran. Live sports search was not executed. `alerts.create` and `watch.create` stay unavailable. Command: `JARVIS_UI_PREVIEW=1 npm run dev`, then search a real game and attach the live feed. |
+| 2 Weather calibration | pass | Fixture sample, Brier, sheet, and chart used eligible pre-cutoff rows. 4/5 scored, mean Brier 0.090625. |
+| 3 Full history CSV | pass | Fixture export kept 5001 rows, denied the other actor, did not recharge continuation, and escaped a formula cell. |
+| 4 Chart exhaustiveness | pass | All 19 chart types were created from real rows, styled, resized, and undone. Empty sheets did not fall back to sample data. The full option matrix is also covered by `npm run test:jarvis-workspace`. |
+| 5 Sheet and workspace | pass | Formula, filter, sort, revision conflict, CSV export, and live attach/stop ran on fixture rows and an injected snapshot. |
+| 6 Every terminal | pass | War Room, markets, holders, compare, and social signals applied with readback. Rain radar and Centaur stayed unavailable. |
+| 7 Voice and UX | pending | Text fallback, duplicate transcript, and panel layout ran. Live microphone, barge-in, and Hey Jarvis still need a browser. Command: `JARVIS_UI_PREVIEW=1 npm run dev`. |
+| 8 Async worker/alerts | pending | Worker lease recovery ran locally. Alert and watch create stay unavailable. Command: `JARVIS_CORE_STORE=memory npm run jarvis:worker`. |
+| 9 Metering/security | pass | Credits refused an overdraw. Forged ids, injection, and unauthorized export were denied. Signed-out MCP stayed denied. CSV formula cells were neutralized. |
+| 10 Publish/export | pass | Preview, confirmation, unpublish, and export ran on the memory store. No live public publish was attempted. Custom domain stayed unavailable. X replies stayed paused. |
+| 11 End-to-end stories | pending | Gates 1, 7, and 8 are still pending, so family stories are not marked complete. Command: `npm run test:jarvis-qa`. |
 
-### Security cases
+## Security and product checks
 
 | Case | Status |
 |---|---|
 | Forged extra identity fields rejected by published schemas | pass |
 | Prompt-injection strings kept as command `args` data | pass |
 | Schema parse is not authorization | pass |
-| Runtime forged user id | pending |
-| Runtime forged project id | pending |
-| Runtime prompt injection treated as data | pending |
-| Runtime unauthorized export | pending |
+| Runtime forged user id | pass |
+| Runtime forged project id | pass |
+| Runtime prompt injection treated as data | pass |
+| Runtime unauthorized export | pass |
 | Signed-out MCP docs denied | pass |
 | Project lookup scoped to session user | pass |
-| CSV formula neutralization on current sheet export | pending |
+| CSV formula neutralization on sheet export | pass |
 
-### Product honesty checks that passed
+## Still pending outside the local gates
 
-- `JARVIS_FULL_PLATFORM_ENABLED` defaults false
-- Inventory marks no Jarvis capability implemented
-- Rain overlay unavailable; `emptyOverlaySelection()` enables none
-- X Jarvis auto-replies paused by default
-- Dashboard and publish handlers bind to `sessionUserId`
+- Live planner and voice need `JARVIS_LLM_API_KEY` or `OPENAI_API_KEY`.
+- Live microphone and Hey Jarvis need a browser.
+- `npm run jarvis:eval` needs `LYCHEE_MCP_TOKEN` and a running MCP server.
+- Paid Athena pulls were not run.
 
 ## Baseline failures recorded separately
 
-These were already documented on the integration branch in `docs/JARVIS_IMPLEMENTATION.md`. They are not QA gate results.
-
-| Command | Result | Kind |
-|---|---|---|
-| `npm ci` | FAIL | pre-existing lockfile/peer resolution |
-| `npm run lint` | FAIL | pre-existing missing ESLint config |
-| `npm run test:workspace` | FAIL | pre-existing War Room geography assertion |
-| `npm run jarvis:eval` | FAIL | environment: no `LYCHEE_MCP_TOKEN` / local MCP |
-| `npm run build` | FAIL | environment: heap OOM |
-| `NODE_OPTIONS=--max-old-space-size=6144 npm run build` | FAIL | pre-existing cohort-chart type error |
-
-## Out of scope for this QA pass
-
-No production data, live publishes, paid pulls, or X posts. Live credential smokes remain pending.
+The QA baseline file still records the earlier checkpoint failures. Those rows are not section 13 results. Current build and lint results belong in `docs/JARVIS_IMPLEMENTATION.md`.

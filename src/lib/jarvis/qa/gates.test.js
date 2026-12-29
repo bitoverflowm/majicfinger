@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SECTION_13_GATES, evaluateGate, weatherFixtureIntegrity } from "./gates.js";
+import { SECTION_13_GATES, evaluateAllGates, weatherFixtureIntegrity } from "./gates.js";
 import { historyExportRowIds } from "./oracle.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -15,13 +15,19 @@ test("section 13 gate catalog covers gates 1 through 11", () => {
   );
 });
 
-for (const gate of SECTION_13_GATES) {
-  test(`gate ${gate.gate} ${gate.id} stays pending until the section 13 story is executed`, () => {
-    const result = evaluateGate(gate);
-    assert.equal(result.status, "pending", result.reason || result.detail);
-    assert.ok(result.reason);
-  });
-}
+test("local section 13 stories pass or stay pending with a recorded reason", async () => {
+  const results = await evaluateAllGates();
+  const byGate = Object.fromEntries(results.map((row) => [row.gate, row]));
+  for (const gateNumber of [2, 3, 4, 5, 6, 9, 10]) {
+    assert.equal(byGate[gateNumber].status, "pass", byGate[gateNumber].reason || byGate[gateNumber].detail);
+    assert.equal(byGate[gateNumber].storyEvidence, true);
+  }
+  for (const gateNumber of [1, 7, 8, 11]) {
+    assert.equal(byGate[gateNumber].status, "pending", byGate[gateNumber].reason || byGate[gateNumber].detail);
+    assert.ok(byGate[gateNumber].reason);
+    assert.ok(byGate[gateNumber].command, `gate ${gateNumber} must record the remaining command`);
+  }
+});
 
 test("gate 2 fixture rejects post-cutoff prints and missing settlement rows", () => {
   const fixture = JSON.parse(readFileSync(join(fixtureDir, "weather-calibration.json"), "utf8"));

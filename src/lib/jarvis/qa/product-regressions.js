@@ -7,6 +7,7 @@ import { mcpDocAccess } from "../../mcp/access.js";
 import { xJarvisAutoRepliesPaused } from "../../mcp/xJarvis/replyPause.js";
 import { emptyOverlaySelection } from "../../warRoom/overlayLayers.ts";
 import { projectLookup, validProjectId } from "../../server/workspaceProjects.js";
+import { csvField } from "../../sheetExportTable.js";
 import { fail, pass } from "./status.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -115,14 +116,18 @@ export function evaluateProductRegressions() {
       : fail("Publish handler does not clearly bind to session user")),
   });
 
-  const csvSource = readRepo("src/components/dashboardComposer/blockExport.js");
-  const csvEscapesFormula = /['"]=['"]|formula injection|startsWith\("="\)/.test(csvSource);
+  const csvSource = readRepo("src/lib/sheetExportTable.js");
+  const csvEscapesFormula =
+    csvSource.includes("CSV_FORMULA_PREFIX") &&
+    csvField("=1+1") === "'=1+1" &&
+    csvField("+cmd") === "'+cmd" &&
+    csvField("@sum") === "'@sum" &&
+    csvField("-1.5") === "-1.5";
   rows.push({
     id: "product.csv-formula-escape-observation",
-    status: "pending",
-    reason: csvEscapesFormula
-      ? "Product CSV helper appears to mention formula escaping; this observation is not a gate pass."
-      : "Current sheet csvField quotes commas/newlines and does not neutralize leading =,+,-,@. CSV injection remains a pending gate 3/9 check, not a pass.",
+    ...(csvEscapesFormula
+      ? pass("Sheet csvField neutralizes leading =,+,-,@ and leaves numeric cells unchanged")
+      : fail("Sheet csvField still writes unescaped formula cells")),
   });
 
   return rows;

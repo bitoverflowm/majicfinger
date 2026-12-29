@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import { DATASETS } from "@/lib/mcp/data/flowsCatalog";
 import dbConnect from "@/lib/dbConnect";
 import User from "@/models/Users";
+import McpCreditAccount from "@/models/McpCreditAccount";
 import McpHistoricalCursor from "@/models/McpHistoricalCursor";
 import JarvisDatasetRef from "@/models/JarvisDatasetRef";
 import JarvisExportArtifact from "@/models/JarvisExportArtifact";
@@ -57,6 +58,22 @@ before(async () => {
     await user.save();
   }
   actor.userId = String(user._id);
+  await McpCreditAccount.findOneAndUpdate(
+    { user_id: actor.userId },
+    {
+      $set: {
+        balance: 2000,
+        unlimited: false,
+        period_key: "",
+      },
+      $setOnInsert: {
+        user_id: actor.userId,
+        lifetime_granted: 2000,
+        lifetime_spent: 0,
+      },
+    },
+    { upsert: true },
+  );
 });
 
 beforeEach(async () => {

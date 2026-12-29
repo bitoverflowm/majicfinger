@@ -76,12 +76,12 @@ function forbidFalsePass(rows) {
 export async function runQaCoverage() {
   const honesty = honestyChecks();
   const fixture = weatherFixtureIntegrity();
-  const gates = evaluateAllGates();
+  const gates = await evaluateAllGates();
   const security = await evaluateSecurityCases();
   const product = evaluateProductRegressions();
 
   const fixtureRow = { id: "fixture.weather-calibration-oracle", ...fixture };
-  const gateFalsePass = gates.filter((gate) => gate.status === "pass");
+  const gateFalsePass = gates.filter((gate) => gate.status === "pass" && gate.storyEvidence !== true);
   const honestyGate = gateFalsePass.length
     ? fail("A section 13 gate was marked pass without executor evidence", {
         id: "honesty.gates-not-false-pass",
@@ -122,7 +122,7 @@ export async function runQaCoverage() {
     checkpoint: "architecture-1",
     branchBase: "cursor/jarvis-full-platform",
     honesty:
-      "Unimplemented Jarvis capabilities are pending. Fixture oracles and contract checks may pass. Gates do not pass without wired executors.",
+      "A section 13 gate passes only after its local story ran on real executors. Gates that still need a live key, microphone, paid pull, or an unavailable product feature stay pending.",
     baseline: JARVIS_QA_BASELINE,
     summary,
     falsePasses,

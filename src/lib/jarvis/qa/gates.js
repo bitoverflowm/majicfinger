@@ -5,6 +5,7 @@ import { familyCapabilityIds } from "../contract/families.js";
 import { allRequiredCapabilitiesWired } from "./invoke.js";
 import { fail, pass, pending } from "./status.js";
 import { weatherCalibrationOracle } from "./oracle.js";
+import { runGateStory } from "./stories.js";
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 
@@ -163,16 +164,8 @@ export const SECTION_13_GATES = Object.freeze([
   },
 ]);
 
-export function evaluateGate(gate) {
+export async function evaluateGate(gate, context = {}) {
   const wiring = allRequiredCapabilitiesWired(gate.requiredCapabilities);
-  if (gate.environmentPending && !wiring.wired) {
-    return pending(gate.environmentPending, {
-      id: gate.id,
-      gate: gate.gate,
-      title: gate.title,
-      requiredCapabilities: gate.requiredCapabilities,
-    });
-  }
   if (!wiring.wired) {
     return pending(wiring.reason, {
       id: gate.id,
@@ -192,18 +185,34 @@ export function evaluateGate(gate) {
       });
     }
   }
-  return pending(
-    `Gate ${gate.gate} capabilities are wired, but this harness has not executed the section 13 story`,
-    {
+  try {
+    const story = await runGateStory(gate, context);
+    return {
       id: gate.id,
       gate: gate.gate,
       title: gate.title,
-    },
-  );
+      requiredCapabilities: gate.requiredCapabilities,
+      ...story,
+    };
+  } catch (error) {
+    return fail(error.message || String(error), {
+      id: gate.id,
+      gate: gate.gate,
+      title: gate.title,
+      storyEvidence: true,
+    });
+  }
 }
 
-export function evaluateAllGates() {
-  return SECTION_13_GATES.map((gate) => evaluateGate(gate));
+export async function evaluateAllGates() {
+  const results = [];
+  for (const gate of SECTION_13_GATES) {
+    if (gate.gate === 11) continue;
+    results.push(await evaluateGate(gate));
+  }
+  const gate11 = SECTION_13_GATES.find((gate) => gate.gate === 11);
+  results.push(await evaluateGate(gate11, { prior: results }));
+  return results;
 }
 
 export function weatherFixtureIntegrity() {

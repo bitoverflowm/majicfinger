@@ -22,7 +22,7 @@ This document tracks the Jarvis full-platform integration branch. Nothing in thi
 - [ ] QA gates 1–11 from the project brief
 - [ ] Owner preview setup (`docs/JARVIS_SETUP.md`)
 
-Capability coverage is in `docs/JARVIS_CAPABILITIES.md` and `docs/JARVIS_CAPABILITIES.json`. The parity gate binds current product controls to wired executors. Section 13 stories are still pending, so no capability is marked done.
+Capability coverage is in `docs/JARVIS_CAPABILITIES.md` and `docs/JARVIS_CAPABILITIES.json`. Owner setup is in `docs/JARVIS_SETUP.md`. The parity gate binds current product controls to wired executors. Local section 13 stories that can run here are recorded in `docs/JARVIS_QA.md`. No capability is marked done.
 
 ## Branch graph
 
@@ -294,18 +294,20 @@ Latest chart code remains `origin/cursor/project-combined` `70c75ff32026a73d3473
 | `npm run test:jarvis-workspace` | PASS, 36/36 |
 | `npm run test:jarvis-terminals` | PASS, 13/13 |
 | `npm run test:jarvis-ui` | PASS, 17/17 |
-| `npm run test:jarvis-qa` | PASS, 23/23; coverage harness pass 23, fail 0, pending 94 |
+| `npm run test:jarvis-qa` | PASS, 13/13; coverage harness pass 31, fail 0, pending 86 |
 | `npm run jarvis:parity-gate` | PASS, 1752 controls, 0 unbound, 0 failures |
 | `npm run jarvis:eval` | PENDING — needs `LYCHEE_MCP_TOKEN` and a running MCP server |
+
+The data fixture credit balance is reset in the data test setup so a repeated local run is not blocked by the monthly allotment.
 
 ### Honest gaps
 
 - No live model key is configured here, so the planner uses the fixture provider script.
 - Live microphone and Hey Jarvis wake word were not exercised in a browser.
-- Section 13 QA gates stay pending because those stories were not executed.
-- CSV formula escaping remains pending.
+- Section 13 gates 2, 3, 4, 5, 6, 9, and 10 passed on local fixtures. Gates 1, 7, 8, and 11 stay pending.
+- Sheet CSV export now neutralizes formula cells. Numeric cells stay unprefixed.
 - Alerts and watches can pause, resume, and list through terminal controls. Create, update, and delete return unavailable.
 - Rain radar stays unavailable. Custom domain publish stays unavailable.
 - MCP tools are bound to equivalent family capabilities. There is no separate full MCP dispatcher inside Jarvis.
-- `docs/JARVIS_SETUP.md` is still missing.
+- `npm run jarvis:eval` still needs `LYCHEE_MCP_TOKEN` and a running MCP server.
 - The QA baseline file still records the earlier checkpoint failures separately from this retest.

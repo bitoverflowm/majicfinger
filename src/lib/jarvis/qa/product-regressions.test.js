@@ -6,12 +6,9 @@ test("existing product security and honesty regressions hold without claiming Ja
   const rows = evaluateProductRegressions();
   const byId = Object.fromEntries(rows.map((row) => [row.id, row]));
   for (const row of rows) {
-    if (row.id === "product.csv-formula-escape-observation") {
-      assert.equal(row.status, "pending");
-      continue;
-    }
     assert.equal(row.status, "pass", `${row.id}: ${row.reason || row.detail}`);
   }
+  assert.equal(byId["product.csv-formula-escape-observation"].status, "pass");
   assert.equal(byId["product.rain-radar-unavailable"].status, "pass");
   assert.equal(byId["product.x-replies-paused"].status, "pass");
   assert.equal(byId["product.mcp-signed-out-denied"].status, "pass");

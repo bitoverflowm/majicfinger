@@ -17,8 +17,8 @@ test("coverage harness reports eleven section 13 gates and never marks them pass
   assert.equal(SECTION_13_GATES.length, 11);
   assert.equal(report.gates.length, 11);
   for (const gate of report.gates) {
-    assert.notEqual(gate.status, "pass", `${gate.id} must not pass without story evidence`);
-    assert.equal(gate.status, "pending");
+    if (gate.status === "pass") assert.equal(gate.storyEvidence, true, `${gate.id} passed without story evidence`);
+    else assert.equal(gate.status, "pending", gate.reason || gate.detail);
   }
   assert.equal(report.falsePasses.length, 0);
   assert.equal(report.summary.fail, 0);

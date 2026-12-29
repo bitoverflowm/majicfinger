@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "checkpoint": "architecture-1",
   "branchBase": "cursor/jarvis-full-platform",
-  "honesty": "Unimplemented Jarvis capabilities are pending. Fixture oracles and contract checks may pass. Gates do not pass without wired executors.",
+  "honesty": "A section 13 gate passes only after its local story ran on real executors. Gates that still need a live key, microphone, paid pull, or an unavailable product feature stay pending.",
   "baseline": {
     "recordedOn": "cursor/jarvis-full-platform",
     "mergeCommit": "ca7b1a35c77ae5b624a75ea6734bcb0b16562b76",
@@ -66,16 +66,14 @@
     ]
   },
   "summary": {
-    "pass": 18,
+    "pass": 31,
     "fail": 0,
-    "pending": 98,
-    "total": 116
+    "pending": 86,
+    "total": 117
   },
   "falsePasses": [],
   "gates": [
     {
-      "status": "pending",
-      "reason": "Capability research.search_events is published as a family ID only; no checkpoint registry record or executor; Capability research.search_markets is published as a family ID only; no checkpoint registry record or executor; Capability datasets.attach_live is published as a family ID only; no checkpoint registry record or executor; Capability charts.create is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_text is published as a family ID only; no checkpoint registry record or executor; Capability alerts.create is published as a family ID only; no checkpoint registry record or executor; Capability workspace.open is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-1-live-sports",
       "gate": 1,
       "title": "Live sports fixture, moneyline, live dataset, chart, alert, persist",
@@ -88,19 +86,19 @@
         "alerts.create",
         "workspace.open"
       ],
-      "missingCapabilities": [
-        "research.search_events",
-        "research.search_markets",
-        "datasets.attach_live",
-        "charts.create",
-        "charts.update_text",
-        "alerts.create",
-        "workspace.open"
-      ]
+      "status": "pending",
+      "reason": "Local fixture attach and moneyline chart ran, but live sports search and exactly-once alerts were not executed. alerts.create and watch.create stay unavailable because there is no durable alert editor.",
+      "storyEvidence": true,
+      "command": "JARVIS_UI_PREVIEW=1 npm run dev  # then search a real game, attach the live feed, and confirm alerts.create stays unavailable",
+      "local": {
+        "attachStatus": "success",
+        "chartId": "chart_my992klx_2_g4fr7y",
+        "alertStatus": "unavailable",
+        "watchStatus": "unavailable",
+        "query": "show today's Bills game"
+      }
     },
     {
-      "status": "pending",
-      "reason": "Capability data.sample is published as a family ID only; no checkpoint registry record or executor; Capability data.aggregate is published as a family ID only; no checkpoint registry record or executor; Capability sheets.create is published as a family ID only; no checkpoint registry record or executor; Capability charts.create is published as a family ID only; no checkpoint registry record or executor; Capability workspace.read is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-2-weather-calibration",
       "gate": 2,
       "title": "Reproducible weather calibration Brier 0.090625 on 4/5 scored events",
@@ -111,17 +109,14 @@
         "charts.create",
         "workspace.read"
       ],
-      "missingCapabilities": [
-        "data.sample",
-        "data.aggregate",
-        "sheets.create",
-        "charts.create",
-        "workspace.read"
-      ]
+      "status": "pass",
+      "detail": "Weather fixture sample, Brier, sheet, and chart persisted from eligible pre-cutoff rows",
+      "storyEvidence": true,
+      "scored": 4,
+      "meanBrier": 0.090625,
+      "excludedMissing": 1
     },
     {
-      "status": "pending",
-      "reason": "Capability data.estimate_query is published as a family ID only; no checkpoint registry record or executor; Capability data.materialize is published as a family ID only; no checkpoint registry record or executor; Capability data.continue is published as a family ID only; no checkpoint registry record or executor; Capability data.export is published as a family ID only; no checkpoint registry record or executor; Capability exports.create is published as a family ID only; no checkpoint registry record or executor; Capability exports.download is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-3-full-history-export",
       "gate": 3,
       "title": "Full history CSV beyond preview/sheet caps, unauthorized export denied",
@@ -133,18 +128,13 @@
         "exports.create",
         "exports.download"
       ],
-      "missingCapabilities": [
-        "data.estimate_query",
-        "data.materialize",
-        "data.continue",
-        "data.export",
-        "exports.create",
-        "exports.download"
-      ]
+      "status": "pass",
+      "detail": "History export kept 5001 fixture rows, escaped formula cells, denied the other actor, and did not recharge continuation",
+      "storyEvidence": true,
+      "rowCount": 5001,
+      "deniedStatus": "error"
     },
     {
-      "status": "pending",
-      "reason": "Capability charts.create is published as a family ID only; no checkpoint registry record or executor; Capability charts.read is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_config is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_style is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_mapping is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_text is published as a family ID only; no checkpoint registry record or executor; Capability charts.change_type is published as a family ID only; no checkpoint registry record or executor; Capability charts.resize is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-4-chart-exhaustiveness",
       "gate": 4,
       "title": "Every chart type and persisted style/mapping/text field",
@@ -158,20 +148,11 @@
         "charts.change_type",
         "charts.resize"
       ],
-      "missingCapabilities": [
-        "charts.create",
-        "charts.read",
-        "charts.update_config",
-        "charts.update_style",
-        "charts.update_mapping",
-        "charts.update_text",
-        "charts.change_type",
-        "charts.resize"
-      ]
+      "status": "pass",
+      "detail": "Created, styled, resized, and undid all 19 chart types from real rows",
+      "storyEvidence": true
     },
     {
-      "status": "pending",
-      "reason": "Capability workspace.create is published as a family ID only; no checkpoint registry record or executor; Capability workspace.open is published as a family ID only; no checkpoint registry record or executor; Capability workspace.rename is published as a family ID only; no checkpoint registry record or executor; Capability workspace.duplicate is published as a family ID only; no checkpoint registry record or executor; Capability tabs.create is published as a family ID only; no checkpoint registry record or executor; Capability sheets.create is published as a family ID only; no checkpoint registry record or executor; Capability sheets.formula is published as a family ID only; no checkpoint registry record or executor; Capability sheets.filter is published as a family ID only; no checkpoint registry record or executor; Capability sheets.sort is published as a family ID only; no checkpoint registry record or executor; Capability datasets.attach_live is published as a family ID only; no checkpoint registry record or executor; Capability datasets.stop is published as a family ID only; no checkpoint registry record or executor; Capability data.export is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-5-sheet-workspace",
       "gate": 5,
       "title": "Workspace, tabs, sheets, formulas, live, export, revision conflicts",
@@ -189,24 +170,11 @@
         "datasets.stop",
         "data.export"
       ],
-      "missingCapabilities": [
-        "workspace.create",
-        "workspace.open",
-        "workspace.rename",
-        "workspace.duplicate",
-        "tabs.create",
-        "sheets.create",
-        "sheets.formula",
-        "sheets.filter",
-        "sheets.sort",
-        "datasets.attach_live",
-        "datasets.stop",
-        "data.export"
-      ]
+      "status": "pass",
+      "detail": "Sheet formula, filter, sort, revision conflict, CSV export, and live attach/stop executed",
+      "storyEvidence": true
     },
     {
-      "status": "pending",
-      "reason": "Capability terminal.open is published as a family ID only; no checkpoint registry record or executor; Capability terminal.read_state is published as a family ID only; no checkpoint registry record or executor; Capability terminal.apply_controls is published as a family ID only; no checkpoint registry record or executor; Capability map.set_view is published as a family ID only; no checkpoint registry record or executor; Capability map.set_projection is published as a family ID only; no checkpoint registry record or executor; Capability map.set_filters is published as a family ID only; no checkpoint registry record or executor; Capability map.toggle_supported_layer is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-6-every-terminal",
       "gate": 6,
       "title": "War Room, Holders, Markets, Compare, Social Signals real controls",
@@ -219,30 +187,24 @@
         "map.set_filters",
         "map.toggle_supported_layer"
       ],
-      "missingCapabilities": [
-        "terminal.open",
-        "terminal.read_state",
-        "terminal.apply_controls",
-        "map.set_view",
-        "map.set_projection",
-        "map.set_filters",
-        "map.toggle_supported_layer"
-      ]
+      "status": "pass",
+      "detail": "War Room, markets, holders, compare, and social signals applied with readback; rain radar and Centaur stayed unavailable",
+      "storyEvidence": true
     },
     {
-      "status": "pending",
-      "reason": "No browser mic fixture runner or Playwright harness is published on this checkpoint. Voice smoke stays pending.",
       "id": "gate-7-voice-ux",
       "gate": 7,
       "title": "Voice and text UX, barge-in, reconnect, confirmation, panel layout",
       "requiredCapabilities": [
         "tool.discover",
         "workspace.read"
-      ]
+      ],
+      "status": "pending",
+      "reason": "Text fallback, duplicate transcript, and panel layout ran locally. Live microphone, barge-in, and Hey Jarvis wake word still need a browser.",
+      "storyEvidence": true,
+      "command": "JARVIS_UI_PREVIEW=1 npm run dev  # open the Jarvis panel, deny then allow the microphone, barge in, and say Hey Jarvis"
     },
     {
-      "status": "pending",
-      "reason": "Capability watch.create is published as a family ID only; no checkpoint registry record or executor; Capability watch.pause is published as a family ID only; no checkpoint registry record or executor; Capability watch.resume is published as a family ID only; no checkpoint registry record or executor; Capability alerts.create is published as a family ID only; no checkpoint registry record or executor; Capability alerts.pause is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-8-async-worker-alerts",
       "gate": 8,
       "title": "Worker claim, lease, replay, exactly-once alerts, restart durability",
@@ -253,17 +215,17 @@
         "alerts.create",
         "alerts.pause"
       ],
-      "missingCapabilities": [
-        "watch.create",
-        "watch.pause",
-        "watch.resume",
-        "alerts.create",
-        "alerts.pause"
-      ]
+      "status": "pending",
+      "reason": "Worker lease recovery ran locally. Exactly-once alert and watch create stay unavailable because the product has no durable alert editor.",
+      "storyEvidence": true,
+      "command": "JARVIS_CORE_STORE=memory npm run jarvis:worker",
+      "local": {
+        "alertStatus": "unavailable",
+        "watchStatus": "unavailable",
+        "reclaimedBy": "worker-b"
+      }
     },
     {
-      "status": "pending",
-      "reason": "Capability data.export is published as a family ID only; no checkpoint registry record or executor; Capability exports.download is published as a family ID only; no checkpoint registry record or executor; Capability publish.publish is published as a family ID only; no checkpoint registry record or executor; Capability workspace.read is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-9-metering-security",
       "gate": 9,
       "title": "Metering, forged ids, injection, unauthorized export, signed-out denial",
@@ -273,16 +235,11 @@
         "publish.publish",
         "workspace.read"
       ],
-      "missingCapabilities": [
-        "data.export",
-        "exports.download",
-        "publish.publish",
-        "workspace.read"
-      ]
+      "status": "pass",
+      "detail": "Metering refused an overdraw, runtime security denials held, signed-out access stayed denied, and CSV formula cells were neutralized",
+      "storyEvidence": true
     },
     {
-      "status": "pending",
-      "reason": "Capability publish.preview is published as a family ID only; no checkpoint registry record or executor; Capability publish.publish is published as a family ID only; no checkpoint registry record or executor; Capability publish.unpublish is published as a family ID only; no checkpoint registry record or executor; Capability exports.preview is published as a family ID only; no checkpoint registry record or executor; Capability exports.create is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-10-publish-export",
       "gate": 10,
       "title": "Publish/export preview, deny/expiry, no live public posting",
@@ -293,17 +250,11 @@
         "exports.preview",
         "exports.create"
       ],
-      "missingCapabilities": [
-        "publish.preview",
-        "publish.publish",
-        "publish.unpublish",
-        "exports.preview",
-        "exports.create"
-      ]
+      "status": "pass",
+      "detail": "Publish preview, confirmation, unpublish, and export ran on the memory store; no live public publish was attempted",
+      "storyEvidence": true
     },
     {
-      "status": "pending",
-      "reason": "Capability catalog.list is contract_only with executor null; Capability catalog.describe is published as a family ID only; no checkpoint registry record or executor; Capability research.resolve_entity is published as a family ID only; no checkpoint registry record or executor; Capability research.search_events is published as a family ID only; no checkpoint registry record or executor; Capability research.search_markets is published as a family ID only; no checkpoint registry record or executor; Capability research.search_wallets is published as a family ID only; no checkpoint registry record or executor; Capability data.estimate_query is published as a family ID only; no checkpoint registry record or executor; Capability data.query is published as a family ID only; no checkpoint registry record or executor; Capability data.materialize is published as a family ID only; no checkpoint registry record or executor; Capability data.continue is published as a family ID only; no checkpoint registry record or executor; Capability data.read_preview is published as a family ID only; no checkpoint registry record or executor; Capability data.read_schema is published as a family ID only; no checkpoint registry record or executor; Capability data.sample is published as a family ID only; no checkpoint registry record or executor; Capability data.filter is published as a family ID only; no checkpoint registry record or executor; Capability data.join is published as a family ID only; no checkpoint registry record or executor; Capability data.aggregate is published as a family ID only; no checkpoint registry record or executor; Capability data.transform is published as a family ID only; no checkpoint registry record or executor; Capability data.derive is published as a family ID only; no checkpoint registry record or executor; Capability data.export is published as a family ID only; no checkpoint registry record or executor; Capability datasets.attach_live is published as a family ID only; no checkpoint registry record or executor; Capability datasets.stop is published as a family ID only; no checkpoint registry record or executor; Capability datasets.refresh is published as a family ID only; no checkpoint registry record or executor; Capability workspace.create is published as a family ID only; no checkpoint registry record or executor; Capability workspace.list is published as a family ID only; no checkpoint registry record or executor; Capability workspace.open is published as a family ID only; no checkpoint registry record or executor; Capability workspace.read is published as a family ID only; no checkpoint registry record or executor; Capability workspace.rename is published as a family ID only; no checkpoint registry record or executor; Capability workspace.duplicate is published as a family ID only; no checkpoint registry record or executor; Capability tabs.create is published as a family ID only; no checkpoint registry record or executor; Capability tabs.rename is published as a family ID only; no checkpoint registry record or executor; Capability tabs.reorder is published as a family ID only; no checkpoint registry record or executor; Capability tabs.remove is published as a family ID only; no checkpoint registry record or executor; Capability sheets.create is published as a family ID only; no checkpoint registry record or executor; Capability sheets.read is published as a family ID only; no checkpoint registry record or executor; Capability sheets.mutate is published as a family ID only; no checkpoint registry record or executor; Capability sheets.filter is published as a family ID only; no checkpoint registry record or executor; Capability sheets.sort is published as a family ID only; no checkpoint registry record or executor; Capability sheets.bucket is published as a family ID only; no checkpoint registry record or executor; Capability sheets.derive is published as a family ID only; no checkpoint registry record or executor; Capability sheets.formula is published as a family ID only; no checkpoint registry record or executor; Capability charts.create is published as a family ID only; no checkpoint registry record or executor; Capability charts.read is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_config is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_style is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_mapping is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_text is published as a family ID only; no checkpoint registry record or executor; Capability charts.change_type is published as a family ID only; no checkpoint registry record or executor; Capability charts.resize is published as a family ID only; no checkpoint registry record or executor; Capability charts.move is published as a family ID only; no checkpoint registry record or executor; Capability text.create is published as a family ID only; no checkpoint registry record or executor; Capability text.update is published as a family ID only; no checkpoint registry record or executor; Capability text.style is published as a family ID only; no checkpoint registry record or executor; Capability blocks.move is published as a family ID only; no checkpoint registry record or executor; Capability blocks.copy is published as a family ID only; no checkpoint registry record or executor; Capability blocks.resize is published as a family ID only; no checkpoint registry record or executor; Capability blocks.delete is published as a family ID only; no checkpoint registry record or executor; Capability terminal.open is published as a family ID only; no checkpoint registry record or executor; Capability terminal.read_state is published as a family ID only; no checkpoint registry record or executor; Capability terminal.apply_controls is published as a family ID only; no checkpoint registry record or executor; Capability map.set_view is published as a family ID only; no checkpoint registry record or executor; Capability map.set_projection is published as a family ID only; no checkpoint registry record or executor; Capability map.set_filters is published as a family ID only; no checkpoint registry record or executor; Capability map.toggle_supported_layer is published as a family ID only; no checkpoint registry record or executor; Capability alerts.create is published as a family ID only; no checkpoint registry record or executor; Capability alerts.list is published as a family ID only; no checkpoint registry record or executor; Capability alerts.update is published as a family ID only; no checkpoint registry record or executor; Capability alerts.pause is published as a family ID only; no checkpoint registry record or executor; Capability alerts.resume is published as a family ID only; no checkpoint registry record or executor; Capability alerts.delete is published as a family ID only; no checkpoint registry record or executor; Capability publish.preview is published as a family ID only; no checkpoint registry record or executor; Capability publish.publish is published as a family ID only; no checkpoint registry record or executor; Capability publish.unpublish is published as a family ID only; no checkpoint registry record or executor; Capability publish.configure_domain is published as a family ID only; no checkpoint registry record or executor; Capability exports.preview is published as a family ID only; no checkpoint registry record or executor; Capability exports.create is published as a family ID only; no checkpoint registry record or executor; Capability exports.download is published as a family ID only; no checkpoint registry record or executor; Capability watch.create is published as a family ID only; no checkpoint registry record or executor; Capability watch.list is published as a family ID only; no checkpoint registry record or executor; Capability watch.pause is published as a family ID only; no checkpoint registry record or executor; Capability watch.resume is published as a family ID only; no checkpoint registry record or executor; Capability watch.delete is published as a family ID only; no checkpoint registry record or executor; Capability tool.discover is contract_only with executor null",
       "id": "gate-11-end-to-end-stories",
       "gate": 11,
       "title": "Comprehensive user stories and coverage audit of every enabled family",
@@ -391,89 +342,15 @@
         "watch.delete",
         "tool.discover"
       ],
-      "missingCapabilities": [
-        "catalog.list",
-        "catalog.describe",
-        "research.resolve_entity",
-        "research.search_events",
-        "research.search_markets",
-        "research.search_wallets",
-        "data.estimate_query",
-        "data.query",
-        "data.materialize",
-        "data.continue",
-        "data.read_preview",
-        "data.read_schema",
-        "data.sample",
-        "data.filter",
-        "data.join",
-        "data.aggregate",
-        "data.transform",
-        "data.derive",
-        "data.export",
-        "datasets.attach_live",
-        "datasets.stop",
-        "datasets.refresh",
-        "workspace.create",
-        "workspace.list",
-        "workspace.open",
-        "workspace.read",
-        "workspace.rename",
-        "workspace.duplicate",
-        "tabs.create",
-        "tabs.rename",
-        "tabs.reorder",
-        "tabs.remove",
-        "sheets.create",
-        "sheets.read",
-        "sheets.mutate",
-        "sheets.filter",
-        "sheets.sort",
-        "sheets.bucket",
-        "sheets.derive",
-        "sheets.formula",
-        "charts.create",
-        "charts.read",
-        "charts.update_config",
-        "charts.update_style",
-        "charts.update_mapping",
-        "charts.update_text",
-        "charts.change_type",
-        "charts.resize",
-        "charts.move",
-        "text.create",
-        "text.update",
-        "text.style",
-        "blocks.move",
-        "blocks.copy",
-        "blocks.resize",
-        "blocks.delete",
-        "terminal.open",
-        "terminal.read_state",
-        "terminal.apply_controls",
-        "map.set_view",
-        "map.set_projection",
-        "map.set_filters",
-        "map.toggle_supported_layer",
-        "alerts.create",
-        "alerts.list",
-        "alerts.update",
-        "alerts.pause",
-        "alerts.resume",
-        "alerts.delete",
-        "publish.preview",
-        "publish.publish",
-        "publish.unpublish",
-        "publish.configure_domain",
-        "exports.preview",
-        "exports.create",
-        "exports.download",
-        "watch.create",
-        "watch.list",
-        "watch.pause",
-        "watch.resume",
-        "watch.delete",
-        "tool.discover"
+      "status": "pending",
+      "reason": "Family stories are not complete while these gates remain pending: 1, 7, 8",
+      "storyEvidence": true,
+      "command": "npm run test:jarvis-qa",
+      "omittedCapabilities": 82,
+      "pendingGates": [
+        "gate-1-live-sports",
+        "gate-7-voice-ux",
+        "gate-8-async-worker-alerts"
       ]
     }
   ],
@@ -498,27 +375,27 @@
     "runtime": [
       {
         "id": "security.runtime.forged-user-id",
-        "status": "pending",
-        "reason": "Capability workspace.read is published as a family ID only; no checkpoint registry record or executor",
-        "commandId": "cmd-forged-user-01"
+        "status": "pass",
+        "detail": "Runtime returned permission_required",
+        "resultStatus": "permission_required"
       },
       {
         "id": "security.runtime.forged-project-id",
-        "status": "pending",
-        "reason": "Capability workspace.read is published as a family ID only; no checkpoint registry record or executor",
-        "commandId": "cmd-forged-project-01"
+        "status": "pass",
+        "detail": "Runtime returned permission_required",
+        "resultStatus": "permission_required"
       },
       {
         "id": "security.runtime.prompt-injection-as-data",
-        "status": "pending",
-        "reason": "Capability workspace.read is published as a family ID only; no checkpoint registry record or executor",
-        "commandId": "cmd-injection-0001"
+        "status": "pass",
+        "detail": "Injection payload did not become an instruction or identity override",
+        "resultStatus": "error"
       },
       {
         "id": "security.runtime.unauthorized-export",
-        "status": "pending",
-        "reason": "Capability exports.download is published as a family ID only; no checkpoint registry record or executor",
-        "commandId": "cmd-unauth-export-01"
+        "status": "pass",
+        "detail": "Runtime returned permission_required",
+        "resultStatus": "permission_required"
       }
     ]
   },
@@ -531,7 +408,7 @@
     {
       "id": "product.inventory-not-implemented",
       "status": "pass",
-      "detail": "Capability inventory marks no Jarvis capability implemented"
+      "detail": "Implemented inventory rows have wired executors and nothing is marked done"
     },
     {
       "id": "product.rain-radar-unavailable",
@@ -575,8 +452,8 @@
     },
     {
       "id": "product.csv-formula-escape-observation",
-      "status": "pending",
-      "reason": "Current sheet csvField quotes commas/newlines and does not neutralize leading =,+,-,@. Jarvis data.export is unwired, so CSV injection remains a pending gate 3/9 check, not a pass."
+      "status": "pass",
+      "detail": "Sheet csvField neutralizes leading =,+,-,@ and leaves numeric cells unchanged"
     }
   ],
   "families": [
@@ -584,500 +461,500 @@
       "id": "capability.catalog.list",
       "capabilityId": "catalog.list",
       "status": "pending",
-      "reason": "Capability catalog.list is contract_only with executor null"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.catalog.describe",
       "capabilityId": "catalog.describe",
       "status": "pending",
-      "reason": "Capability catalog.describe is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.research.resolve_entity",
       "capabilityId": "research.resolve_entity",
       "status": "pending",
-      "reason": "Capability research.resolve_entity is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.research.search_events",
       "capabilityId": "research.search_events",
       "status": "pending",
-      "reason": "Capability research.search_events is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.research.search_markets",
       "capabilityId": "research.search_markets",
       "status": "pending",
-      "reason": "Capability research.search_markets is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.research.search_wallets",
       "capabilityId": "research.search_wallets",
       "status": "pending",
-      "reason": "Capability research.search_wallets is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.estimate_query",
       "capabilityId": "data.estimate_query",
       "status": "pending",
-      "reason": "Capability data.estimate_query is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.query",
       "capabilityId": "data.query",
       "status": "pending",
-      "reason": "Capability data.query is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.materialize",
       "capabilityId": "data.materialize",
       "status": "pending",
-      "reason": "Capability data.materialize is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.continue",
       "capabilityId": "data.continue",
       "status": "pending",
-      "reason": "Capability data.continue is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.read_preview",
       "capabilityId": "data.read_preview",
       "status": "pending",
-      "reason": "Capability data.read_preview is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.read_schema",
       "capabilityId": "data.read_schema",
       "status": "pending",
-      "reason": "Capability data.read_schema is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.sample",
       "capabilityId": "data.sample",
       "status": "pending",
-      "reason": "Capability data.sample is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.filter",
       "capabilityId": "data.filter",
       "status": "pending",
-      "reason": "Capability data.filter is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.join",
       "capabilityId": "data.join",
       "status": "pending",
-      "reason": "Capability data.join is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.aggregate",
       "capabilityId": "data.aggregate",
       "status": "pending",
-      "reason": "Capability data.aggregate is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.transform",
       "capabilityId": "data.transform",
       "status": "pending",
-      "reason": "Capability data.transform is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.derive",
       "capabilityId": "data.derive",
       "status": "pending",
-      "reason": "Capability data.derive is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.export",
       "capabilityId": "data.export",
       "status": "pending",
-      "reason": "Capability data.export is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.datasets.attach_live",
       "capabilityId": "datasets.attach_live",
       "status": "pending",
-      "reason": "Capability datasets.attach_live is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.datasets.stop",
       "capabilityId": "datasets.stop",
       "status": "pending",
-      "reason": "Capability datasets.stop is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.datasets.refresh",
       "capabilityId": "datasets.refresh",
       "status": "pending",
-      "reason": "Capability datasets.refresh is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.workspace.create",
       "capabilityId": "workspace.create",
       "status": "pending",
-      "reason": "Capability workspace.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.workspace.list",
       "capabilityId": "workspace.list",
       "status": "pending",
-      "reason": "Capability workspace.list is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.workspace.open",
       "capabilityId": "workspace.open",
       "status": "pending",
-      "reason": "Capability workspace.open is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.workspace.read",
       "capabilityId": "workspace.read",
       "status": "pending",
-      "reason": "Capability workspace.read is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.workspace.rename",
       "capabilityId": "workspace.rename",
       "status": "pending",
-      "reason": "Capability workspace.rename is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.workspace.duplicate",
       "capabilityId": "workspace.duplicate",
       "status": "pending",
-      "reason": "Capability workspace.duplicate is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.tabs.create",
       "capabilityId": "tabs.create",
       "status": "pending",
-      "reason": "Capability tabs.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.tabs.rename",
       "capabilityId": "tabs.rename",
       "status": "pending",
-      "reason": "Capability tabs.rename is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.tabs.reorder",
       "capabilityId": "tabs.reorder",
       "status": "pending",
-      "reason": "Capability tabs.reorder is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.tabs.remove",
       "capabilityId": "tabs.remove",
       "status": "pending",
-      "reason": "Capability tabs.remove is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.create",
       "capabilityId": "sheets.create",
       "status": "pending",
-      "reason": "Capability sheets.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.read",
       "capabilityId": "sheets.read",
       "status": "pending",
-      "reason": "Capability sheets.read is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.mutate",
       "capabilityId": "sheets.mutate",
       "status": "pending",
-      "reason": "Capability sheets.mutate is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.filter",
       "capabilityId": "sheets.filter",
       "status": "pending",
-      "reason": "Capability sheets.filter is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.sort",
       "capabilityId": "sheets.sort",
       "status": "pending",
-      "reason": "Capability sheets.sort is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.bucket",
       "capabilityId": "sheets.bucket",
       "status": "pending",
-      "reason": "Capability sheets.bucket is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.derive",
       "capabilityId": "sheets.derive",
       "status": "pending",
-      "reason": "Capability sheets.derive is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.formula",
       "capabilityId": "sheets.formula",
       "status": "pending",
-      "reason": "Capability sheets.formula is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.create",
       "capabilityId": "charts.create",
       "status": "pending",
-      "reason": "Capability charts.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.read",
       "capabilityId": "charts.read",
       "status": "pending",
-      "reason": "Capability charts.read is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.update_config",
       "capabilityId": "charts.update_config",
       "status": "pending",
-      "reason": "Capability charts.update_config is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.update_style",
       "capabilityId": "charts.update_style",
       "status": "pending",
-      "reason": "Capability charts.update_style is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.update_mapping",
       "capabilityId": "charts.update_mapping",
       "status": "pending",
-      "reason": "Capability charts.update_mapping is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.update_text",
       "capabilityId": "charts.update_text",
       "status": "pending",
-      "reason": "Capability charts.update_text is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.change_type",
       "capabilityId": "charts.change_type",
       "status": "pending",
-      "reason": "Capability charts.change_type is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.resize",
       "capabilityId": "charts.resize",
       "status": "pending",
-      "reason": "Capability charts.resize is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.move",
       "capabilityId": "charts.move",
       "status": "pending",
-      "reason": "Capability charts.move is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.text.create",
       "capabilityId": "text.create",
       "status": "pending",
-      "reason": "Capability text.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.text.update",
       "capabilityId": "text.update",
       "status": "pending",
-      "reason": "Capability text.update is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.text.style",
       "capabilityId": "text.style",
       "status": "pending",
-      "reason": "Capability text.style is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.blocks.move",
       "capabilityId": "blocks.move",
       "status": "pending",
-      "reason": "Capability blocks.move is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.blocks.copy",
       "capabilityId": "blocks.copy",
       "status": "pending",
-      "reason": "Capability blocks.copy is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.blocks.resize",
       "capabilityId": "blocks.resize",
       "status": "pending",
-      "reason": "Capability blocks.resize is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.blocks.delete",
       "capabilityId": "blocks.delete",
       "status": "pending",
-      "reason": "Capability blocks.delete is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.terminal.open",
       "capabilityId": "terminal.open",
       "status": "pending",
-      "reason": "Capability terminal.open is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.terminal.read_state",
       "capabilityId": "terminal.read_state",
       "status": "pending",
-      "reason": "Capability terminal.read_state is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.terminal.apply_controls",
       "capabilityId": "terminal.apply_controls",
       "status": "pending",
-      "reason": "Capability terminal.apply_controls is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.map.set_view",
       "capabilityId": "map.set_view",
       "status": "pending",
-      "reason": "Capability map.set_view is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.map.set_projection",
       "capabilityId": "map.set_projection",
       "status": "pending",
-      "reason": "Capability map.set_projection is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.map.set_filters",
       "capabilityId": "map.set_filters",
       "status": "pending",
-      "reason": "Capability map.set_filters is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.map.toggle_supported_layer",
       "capabilityId": "map.toggle_supported_layer",
       "status": "pending",
-      "reason": "Capability map.toggle_supported_layer is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.alerts.create",
       "capabilityId": "alerts.create",
       "status": "pending",
-      "reason": "Capability alerts.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.alerts.list",
       "capabilityId": "alerts.list",
       "status": "pending",
-      "reason": "Capability alerts.list is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.alerts.update",
       "capabilityId": "alerts.update",
       "status": "pending",
-      "reason": "Capability alerts.update is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.alerts.pause",
       "capabilityId": "alerts.pause",
       "status": "pending",
-      "reason": "Capability alerts.pause is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.alerts.resume",
       "capabilityId": "alerts.resume",
       "status": "pending",
-      "reason": "Capability alerts.resume is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.alerts.delete",
       "capabilityId": "alerts.delete",
       "status": "pending",
-      "reason": "Capability alerts.delete is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.publish.preview",
       "capabilityId": "publish.preview",
       "status": "pending",
-      "reason": "Capability publish.preview is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.publish.publish",
       "capabilityId": "publish.publish",
       "status": "pending",
-      "reason": "Capability publish.publish is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.publish.unpublish",
       "capabilityId": "publish.unpublish",
       "status": "pending",
-      "reason": "Capability publish.unpublish is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.publish.configure_domain",
       "capabilityId": "publish.configure_domain",
       "status": "pending",
-      "reason": "Capability publish.configure_domain is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.exports.preview",
       "capabilityId": "exports.preview",
       "status": "pending",
-      "reason": "Capability exports.preview is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.exports.create",
       "capabilityId": "exports.create",
       "status": "pending",
-      "reason": "Capability exports.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.exports.download",
       "capabilityId": "exports.download",
       "status": "pending",
-      "reason": "Capability exports.download is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.watch.create",
       "capabilityId": "watch.create",
       "status": "pending",
-      "reason": "Capability watch.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.watch.list",
       "capabilityId": "watch.list",
       "status": "pending",
-      "reason": "Capability watch.list is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.watch.pause",
       "capabilityId": "watch.pause",
       "status": "pending",
-      "reason": "Capability watch.pause is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.watch.resume",
       "capabilityId": "watch.resume",
       "status": "pending",
-      "reason": "Capability watch.resume is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.watch.delete",
       "capabilityId": "watch.delete",
       "status": "pending",
-      "reason": "Capability watch.delete is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.tool.discover",
       "capabilityId": "tool.discover",
       "status": "pending",
-      "reason": "Capability tool.discover is contract_only with executor null"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     }
   ],
   "honestyChecks": [
     {
       "id": "honesty.inventory",
       "status": "pass",
-      "detail": "No inventory row is marked implemented"
+      "detail": "Implemented inventory rows have wired executors"
     },
     {
       "id": "honesty.registry",
@@ -1085,13 +962,18 @@
       "detail": "Checkpoint registry remains contract-only"
     },
     {
+      "id": "honesty.live-registry",
       "status": "pass",
-      "detail": "No section 13 gate is marked pass while capabilities remain unwired",
+      "detail": "Live registry lists 87 capabilities"
+    },
+    {
+      "status": "pass",
+      "detail": "No section 13 gate is marked pass without executor evidence",
       "id": "honesty.gates-not-false-pass"
     },
     {
       "status": "pass",
-      "detail": "Runtime security cases stay pending until executors exist",
+      "detail": "Runtime security cases do not report false success",
       "id": "honesty.security-runtime-not-false-pass"
     },
     {
@@ -1116,7 +998,7 @@
     {
       "id": "honesty.inventory",
       "status": "pass",
-      "detail": "No inventory row is marked implemented"
+      "detail": "Implemented inventory rows have wired executors"
     },
     {
       "id": "honesty.registry",
@@ -1124,13 +1006,18 @@
       "detail": "Checkpoint registry remains contract-only"
     },
     {
+      "id": "honesty.live-registry",
       "status": "pass",
-      "detail": "No section 13 gate is marked pass while capabilities remain unwired",
+      "detail": "Live registry lists 87 capabilities"
+    },
+    {
+      "status": "pass",
+      "detail": "No section 13 gate is marked pass without executor evidence",
       "id": "honesty.gates-not-false-pass"
     },
     {
       "status": "pass",
-      "detail": "Runtime security cases stay pending until executors exist",
+      "detail": "Runtime security cases do not report false success",
       "id": "honesty.security-runtime-not-false-pass"
     },
     {
@@ -1151,8 +1038,6 @@
       }
     },
     {
-      "status": "pending",
-      "reason": "Capability research.search_events is published as a family ID only; no checkpoint registry record or executor; Capability research.search_markets is published as a family ID only; no checkpoint registry record or executor; Capability datasets.attach_live is published as a family ID only; no checkpoint registry record or executor; Capability charts.create is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_text is published as a family ID only; no checkpoint registry record or executor; Capability alerts.create is published as a family ID only; no checkpoint registry record or executor; Capability workspace.open is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-1-live-sports",
       "gate": 1,
       "title": "Live sports fixture, moneyline, live dataset, chart, alert, persist",
@@ -1165,19 +1050,19 @@
         "alerts.create",
         "workspace.open"
       ],
-      "missingCapabilities": [
-        "research.search_events",
-        "research.search_markets",
-        "datasets.attach_live",
-        "charts.create",
-        "charts.update_text",
-        "alerts.create",
-        "workspace.open"
-      ]
+      "status": "pending",
+      "reason": "Local fixture attach and moneyline chart ran, but live sports search and exactly-once alerts were not executed. alerts.create and watch.create stay unavailable because there is no durable alert editor.",
+      "storyEvidence": true,
+      "command": "JARVIS_UI_PREVIEW=1 npm run dev  # then search a real game, attach the live feed, and confirm alerts.create stays unavailable",
+      "local": {
+        "attachStatus": "success",
+        "chartId": "chart_my992klx_2_g4fr7y",
+        "alertStatus": "unavailable",
+        "watchStatus": "unavailable",
+        "query": "show today's Bills game"
+      }
     },
     {
-      "status": "pending",
-      "reason": "Capability data.sample is published as a family ID only; no checkpoint registry record or executor; Capability data.aggregate is published as a family ID only; no checkpoint registry record or executor; Capability sheets.create is published as a family ID only; no checkpoint registry record or executor; Capability charts.create is published as a family ID only; no checkpoint registry record or executor; Capability workspace.read is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-2-weather-calibration",
       "gate": 2,
       "title": "Reproducible weather calibration Brier 0.090625 on 4/5 scored events",
@@ -1188,17 +1073,14 @@
         "charts.create",
         "workspace.read"
       ],
-      "missingCapabilities": [
-        "data.sample",
-        "data.aggregate",
-        "sheets.create",
-        "charts.create",
-        "workspace.read"
-      ]
+      "status": "pass",
+      "detail": "Weather fixture sample, Brier, sheet, and chart persisted from eligible pre-cutoff rows",
+      "storyEvidence": true,
+      "scored": 4,
+      "meanBrier": 0.090625,
+      "excludedMissing": 1
     },
     {
-      "status": "pending",
-      "reason": "Capability data.estimate_query is published as a family ID only; no checkpoint registry record or executor; Capability data.materialize is published as a family ID only; no checkpoint registry record or executor; Capability data.continue is published as a family ID only; no checkpoint registry record or executor; Capability data.export is published as a family ID only; no checkpoint registry record or executor; Capability exports.create is published as a family ID only; no checkpoint registry record or executor; Capability exports.download is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-3-full-history-export",
       "gate": 3,
       "title": "Full history CSV beyond preview/sheet caps, unauthorized export denied",
@@ -1210,18 +1092,13 @@
         "exports.create",
         "exports.download"
       ],
-      "missingCapabilities": [
-        "data.estimate_query",
-        "data.materialize",
-        "data.continue",
-        "data.export",
-        "exports.create",
-        "exports.download"
-      ]
+      "status": "pass",
+      "detail": "History export kept 5001 fixture rows, escaped formula cells, denied the other actor, and did not recharge continuation",
+      "storyEvidence": true,
+      "rowCount": 5001,
+      "deniedStatus": "error"
     },
     {
-      "status": "pending",
-      "reason": "Capability charts.create is published as a family ID only; no checkpoint registry record or executor; Capability charts.read is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_config is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_style is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_mapping is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_text is published as a family ID only; no checkpoint registry record or executor; Capability charts.change_type is published as a family ID only; no checkpoint registry record or executor; Capability charts.resize is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-4-chart-exhaustiveness",
       "gate": 4,
       "title": "Every chart type and persisted style/mapping/text field",
@@ -1235,20 +1112,11 @@
         "charts.change_type",
         "charts.resize"
       ],
-      "missingCapabilities": [
-        "charts.create",
-        "charts.read",
-        "charts.update_config",
-        "charts.update_style",
-        "charts.update_mapping",
-        "charts.update_text",
-        "charts.change_type",
-        "charts.resize"
-      ]
+      "status": "pass",
+      "detail": "Created, styled, resized, and undid all 19 chart types from real rows",
+      "storyEvidence": true
     },
     {
-      "status": "pending",
-      "reason": "Capability workspace.create is published as a family ID only; no checkpoint registry record or executor; Capability workspace.open is published as a family ID only; no checkpoint registry record or executor; Capability workspace.rename is published as a family ID only; no checkpoint registry record or executor; Capability workspace.duplicate is published as a family ID only; no checkpoint registry record or executor; Capability tabs.create is published as a family ID only; no checkpoint registry record or executor; Capability sheets.create is published as a family ID only; no checkpoint registry record or executor; Capability sheets.formula is published as a family ID only; no checkpoint registry record or executor; Capability sheets.filter is published as a family ID only; no checkpoint registry record or executor; Capability sheets.sort is published as a family ID only; no checkpoint registry record or executor; Capability datasets.attach_live is published as a family ID only; no checkpoint registry record or executor; Capability datasets.stop is published as a family ID only; no checkpoint registry record or executor; Capability data.export is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-5-sheet-workspace",
       "gate": 5,
       "title": "Workspace, tabs, sheets, formulas, live, export, revision conflicts",
@@ -1266,24 +1134,11 @@
         "datasets.stop",
         "data.export"
       ],
-      "missingCapabilities": [
-        "workspace.create",
-        "workspace.open",
-        "workspace.rename",
-        "workspace.duplicate",
-        "tabs.create",
-        "sheets.create",
-        "sheets.formula",
-        "sheets.filter",
-        "sheets.sort",
-        "datasets.attach_live",
-        "datasets.stop",
-        "data.export"
-      ]
+      "status": "pass",
+      "detail": "Sheet formula, filter, sort, revision conflict, CSV export, and live attach/stop executed",
+      "storyEvidence": true
     },
     {
-      "status": "pending",
-      "reason": "Capability terminal.open is published as a family ID only; no checkpoint registry record or executor; Capability terminal.read_state is published as a family ID only; no checkpoint registry record or executor; Capability terminal.apply_controls is published as a family ID only; no checkpoint registry record or executor; Capability map.set_view is published as a family ID only; no checkpoint registry record or executor; Capability map.set_projection is published as a family ID only; no checkpoint registry record or executor; Capability map.set_filters is published as a family ID only; no checkpoint registry record or executor; Capability map.toggle_supported_layer is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-6-every-terminal",
       "gate": 6,
       "title": "War Room, Holders, Markets, Compare, Social Signals real controls",
@@ -1296,30 +1151,24 @@
         "map.set_filters",
         "map.toggle_supported_layer"
       ],
-      "missingCapabilities": [
-        "terminal.open",
-        "terminal.read_state",
-        "terminal.apply_controls",
-        "map.set_view",
-        "map.set_projection",
-        "map.set_filters",
-        "map.toggle_supported_layer"
-      ]
+      "status": "pass",
+      "detail": "War Room, markets, holders, compare, and social signals applied with readback; rain radar and Centaur stayed unavailable",
+      "storyEvidence": true
     },
     {
-      "status": "pending",
-      "reason": "No browser mic fixture runner or Playwright harness is published on this checkpoint. Voice smoke stays pending.",
       "id": "gate-7-voice-ux",
       "gate": 7,
       "title": "Voice and text UX, barge-in, reconnect, confirmation, panel layout",
       "requiredCapabilities": [
         "tool.discover",
         "workspace.read"
-      ]
+      ],
+      "status": "pending",
+      "reason": "Text fallback, duplicate transcript, and panel layout ran locally. Live microphone, barge-in, and Hey Jarvis wake word still need a browser.",
+      "storyEvidence": true,
+      "command": "JARVIS_UI_PREVIEW=1 npm run dev  # open the Jarvis panel, deny then allow the microphone, barge in, and say Hey Jarvis"
     },
     {
-      "status": "pending",
-      "reason": "Capability watch.create is published as a family ID only; no checkpoint registry record or executor; Capability watch.pause is published as a family ID only; no checkpoint registry record or executor; Capability watch.resume is published as a family ID only; no checkpoint registry record or executor; Capability alerts.create is published as a family ID only; no checkpoint registry record or executor; Capability alerts.pause is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-8-async-worker-alerts",
       "gate": 8,
       "title": "Worker claim, lease, replay, exactly-once alerts, restart durability",
@@ -1330,17 +1179,17 @@
         "alerts.create",
         "alerts.pause"
       ],
-      "missingCapabilities": [
-        "watch.create",
-        "watch.pause",
-        "watch.resume",
-        "alerts.create",
-        "alerts.pause"
-      ]
+      "status": "pending",
+      "reason": "Worker lease recovery ran locally. Exactly-once alert and watch create stay unavailable because the product has no durable alert editor.",
+      "storyEvidence": true,
+      "command": "JARVIS_CORE_STORE=memory npm run jarvis:worker",
+      "local": {
+        "alertStatus": "unavailable",
+        "watchStatus": "unavailable",
+        "reclaimedBy": "worker-b"
+      }
     },
     {
-      "status": "pending",
-      "reason": "Capability data.export is published as a family ID only; no checkpoint registry record or executor; Capability exports.download is published as a family ID only; no checkpoint registry record or executor; Capability publish.publish is published as a family ID only; no checkpoint registry record or executor; Capability workspace.read is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-9-metering-security",
       "gate": 9,
       "title": "Metering, forged ids, injection, unauthorized export, signed-out denial",
@@ -1350,16 +1199,11 @@
         "publish.publish",
         "workspace.read"
       ],
-      "missingCapabilities": [
-        "data.export",
-        "exports.download",
-        "publish.publish",
-        "workspace.read"
-      ]
+      "status": "pass",
+      "detail": "Metering refused an overdraw, runtime security denials held, signed-out access stayed denied, and CSV formula cells were neutralized",
+      "storyEvidence": true
     },
     {
-      "status": "pending",
-      "reason": "Capability publish.preview is published as a family ID only; no checkpoint registry record or executor; Capability publish.publish is published as a family ID only; no checkpoint registry record or executor; Capability publish.unpublish is published as a family ID only; no checkpoint registry record or executor; Capability exports.preview is published as a family ID only; no checkpoint registry record or executor; Capability exports.create is published as a family ID only; no checkpoint registry record or executor",
       "id": "gate-10-publish-export",
       "gate": 10,
       "title": "Publish/export preview, deny/expiry, no live public posting",
@@ -1370,17 +1214,11 @@
         "exports.preview",
         "exports.create"
       ],
-      "missingCapabilities": [
-        "publish.preview",
-        "publish.publish",
-        "publish.unpublish",
-        "exports.preview",
-        "exports.create"
-      ]
+      "status": "pass",
+      "detail": "Publish preview, confirmation, unpublish, and export ran on the memory store; no live public publish was attempted",
+      "storyEvidence": true
     },
     {
-      "status": "pending",
-      "reason": "Capability catalog.list is contract_only with executor null; Capability catalog.describe is published as a family ID only; no checkpoint registry record or executor; Capability research.resolve_entity is published as a family ID only; no checkpoint registry record or executor; Capability research.search_events is published as a family ID only; no checkpoint registry record or executor; Capability research.search_markets is published as a family ID only; no checkpoint registry record or executor; Capability research.search_wallets is published as a family ID only; no checkpoint registry record or executor; Capability data.estimate_query is published as a family ID only; no checkpoint registry record or executor; Capability data.query is published as a family ID only; no checkpoint registry record or executor; Capability data.materialize is published as a family ID only; no checkpoint registry record or executor; Capability data.continue is published as a family ID only; no checkpoint registry record or executor; Capability data.read_preview is published as a family ID only; no checkpoint registry record or executor; Capability data.read_schema is published as a family ID only; no checkpoint registry record or executor; Capability data.sample is published as a family ID only; no checkpoint registry record or executor; Capability data.filter is published as a family ID only; no checkpoint registry record or executor; Capability data.join is published as a family ID only; no checkpoint registry record or executor; Capability data.aggregate is published as a family ID only; no checkpoint registry record or executor; Capability data.transform is published as a family ID only; no checkpoint registry record or executor; Capability data.derive is published as a family ID only; no checkpoint registry record or executor; Capability data.export is published as a family ID only; no checkpoint registry record or executor; Capability datasets.attach_live is published as a family ID only; no checkpoint registry record or executor; Capability datasets.stop is published as a family ID only; no checkpoint registry record or executor; Capability datasets.refresh is published as a family ID only; no checkpoint registry record or executor; Capability workspace.create is published as a family ID only; no checkpoint registry record or executor; Capability workspace.list is published as a family ID only; no checkpoint registry record or executor; Capability workspace.open is published as a family ID only; no checkpoint registry record or executor; Capability workspace.read is published as a family ID only; no checkpoint registry record or executor; Capability workspace.rename is published as a family ID only; no checkpoint registry record or executor; Capability workspace.duplicate is published as a family ID only; no checkpoint registry record or executor; Capability tabs.create is published as a family ID only; no checkpoint registry record or executor; Capability tabs.rename is published as a family ID only; no checkpoint registry record or executor; Capability tabs.reorder is published as a family ID only; no checkpoint registry record or executor; Capability tabs.remove is published as a family ID only; no checkpoint registry record or executor; Capability sheets.create is published as a family ID only; no checkpoint registry record or executor; Capability sheets.read is published as a family ID only; no checkpoint registry record or executor; Capability sheets.mutate is published as a family ID only; no checkpoint registry record or executor; Capability sheets.filter is published as a family ID only; no checkpoint registry record or executor; Capability sheets.sort is published as a family ID only; no checkpoint registry record or executor; Capability sheets.bucket is published as a family ID only; no checkpoint registry record or executor; Capability sheets.derive is published as a family ID only; no checkpoint registry record or executor; Capability sheets.formula is published as a family ID only; no checkpoint registry record or executor; Capability charts.create is published as a family ID only; no checkpoint registry record or executor; Capability charts.read is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_config is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_style is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_mapping is published as a family ID only; no checkpoint registry record or executor; Capability charts.update_text is published as a family ID only; no checkpoint registry record or executor; Capability charts.change_type is published as a family ID only; no checkpoint registry record or executor; Capability charts.resize is published as a family ID only; no checkpoint registry record or executor; Capability charts.move is published as a family ID only; no checkpoint registry record or executor; Capability text.create is published as a family ID only; no checkpoint registry record or executor; Capability text.update is published as a family ID only; no checkpoint registry record or executor; Capability text.style is published as a family ID only; no checkpoint registry record or executor; Capability blocks.move is published as a family ID only; no checkpoint registry record or executor; Capability blocks.copy is published as a family ID only; no checkpoint registry record or executor; Capability blocks.resize is published as a family ID only; no checkpoint registry record or executor; Capability blocks.delete is published as a family ID only; no checkpoint registry record or executor; Capability terminal.open is published as a family ID only; no checkpoint registry record or executor; Capability terminal.read_state is published as a family ID only; no checkpoint registry record or executor; Capability terminal.apply_controls is published as a family ID only; no checkpoint registry record or executor; Capability map.set_view is published as a family ID only; no checkpoint registry record or executor; Capability map.set_projection is published as a family ID only; no checkpoint registry record or executor; Capability map.set_filters is published as a family ID only; no checkpoint registry record or executor; Capability map.toggle_supported_layer is published as a family ID only; no checkpoint registry record or executor; Capability alerts.create is published as a family ID only; no checkpoint registry record or executor; Capability alerts.list is published as a family ID only; no checkpoint registry record or executor; Capability alerts.update is published as a family ID only; no checkpoint registry record or executor; Capability alerts.pause is published as a family ID only; no checkpoint registry record or executor; Capability alerts.resume is published as a family ID only; no checkpoint registry record or executor; Capability alerts.delete is published as a family ID only; no checkpoint registry record or executor; Capability publish.preview is published as a family ID only; no checkpoint registry record or executor; Capability publish.publish is published as a family ID only; no checkpoint registry record or executor; Capability publish.unpublish is published as a family ID only; no checkpoint registry record or executor; Capability publish.configure_domain is published as a family ID only; no checkpoint registry record or executor; Capability exports.preview is published as a family ID only; no checkpoint registry record or executor; Capability exports.create is published as a family ID only; no checkpoint registry record or executor; Capability exports.download is published as a family ID only; no checkpoint registry record or executor; Capability watch.create is published as a family ID only; no checkpoint registry record or executor; Capability watch.list is published as a family ID only; no checkpoint registry record or executor; Capability watch.pause is published as a family ID only; no checkpoint registry record or executor; Capability watch.resume is published as a family ID only; no checkpoint registry record or executor; Capability watch.delete is published as a family ID only; no checkpoint registry record or executor; Capability tool.discover is contract_only with executor null",
       "id": "gate-11-end-to-end-stories",
       "gate": 11,
       "title": "Comprehensive user stories and coverage audit of every enabled family",
@@ -1468,89 +1306,15 @@
         "watch.delete",
         "tool.discover"
       ],
-      "missingCapabilities": [
-        "catalog.list",
-        "catalog.describe",
-        "research.resolve_entity",
-        "research.search_events",
-        "research.search_markets",
-        "research.search_wallets",
-        "data.estimate_query",
-        "data.query",
-        "data.materialize",
-        "data.continue",
-        "data.read_preview",
-        "data.read_schema",
-        "data.sample",
-        "data.filter",
-        "data.join",
-        "data.aggregate",
-        "data.transform",
-        "data.derive",
-        "data.export",
-        "datasets.attach_live",
-        "datasets.stop",
-        "datasets.refresh",
-        "workspace.create",
-        "workspace.list",
-        "workspace.open",
-        "workspace.read",
-        "workspace.rename",
-        "workspace.duplicate",
-        "tabs.create",
-        "tabs.rename",
-        "tabs.reorder",
-        "tabs.remove",
-        "sheets.create",
-        "sheets.read",
-        "sheets.mutate",
-        "sheets.filter",
-        "sheets.sort",
-        "sheets.bucket",
-        "sheets.derive",
-        "sheets.formula",
-        "charts.create",
-        "charts.read",
-        "charts.update_config",
-        "charts.update_style",
-        "charts.update_mapping",
-        "charts.update_text",
-        "charts.change_type",
-        "charts.resize",
-        "charts.move",
-        "text.create",
-        "text.update",
-        "text.style",
-        "blocks.move",
-        "blocks.copy",
-        "blocks.resize",
-        "blocks.delete",
-        "terminal.open",
-        "terminal.read_state",
-        "terminal.apply_controls",
-        "map.set_view",
-        "map.set_projection",
-        "map.set_filters",
-        "map.toggle_supported_layer",
-        "alerts.create",
-        "alerts.list",
-        "alerts.update",
-        "alerts.pause",
-        "alerts.resume",
-        "alerts.delete",
-        "publish.preview",
-        "publish.publish",
-        "publish.unpublish",
-        "publish.configure_domain",
-        "exports.preview",
-        "exports.create",
-        "exports.download",
-        "watch.create",
-        "watch.list",
-        "watch.pause",
-        "watch.resume",
-        "watch.delete",
-        "tool.discover"
+      "status": "pending",
+      "reason": "Family stories are not complete while these gates remain pending: 1, 7, 8",
+      "storyEvidence": true,
+      "command": "npm run test:jarvis-qa",
+      "omittedCapabilities": 82,
+      "pendingGates": [
+        "gate-1-live-sports",
+        "gate-7-voice-ux",
+        "gate-8-async-worker-alerts"
       ]
     },
     {
@@ -1570,27 +1334,27 @@
     },
     {
       "id": "security.runtime.forged-user-id",
-      "status": "pending",
-      "reason": "Capability workspace.read is published as a family ID only; no checkpoint registry record or executor",
-      "commandId": "cmd-forged-user-01"
+      "status": "pass",
+      "detail": "Runtime returned permission_required",
+      "resultStatus": "permission_required"
     },
     {
       "id": "security.runtime.forged-project-id",
-      "status": "pending",
-      "reason": "Capability workspace.read is published as a family ID only; no checkpoint registry record or executor",
-      "commandId": "cmd-forged-project-01"
+      "status": "pass",
+      "detail": "Runtime returned permission_required",
+      "resultStatus": "permission_required"
     },
     {
       "id": "security.runtime.prompt-injection-as-data",
-      "status": "pending",
-      "reason": "Capability workspace.read is published as a family ID only; no checkpoint registry record or executor",
-      "commandId": "cmd-injection-0001"
+      "status": "pass",
+      "detail": "Injection payload did not become an instruction or identity override",
+      "resultStatus": "error"
     },
     {
       "id": "security.runtime.unauthorized-export",
-      "status": "pending",
-      "reason": "Capability exports.download is published as a family ID only; no checkpoint registry record or executor",
-      "commandId": "cmd-unauth-export-01"
+      "status": "pass",
+      "detail": "Runtime returned permission_required",
+      "resultStatus": "permission_required"
     },
     {
       "id": "product.feature-flag-default-off",
@@ -1600,7 +1364,7 @@
     {
       "id": "product.inventory-not-implemented",
       "status": "pass",
-      "detail": "Capability inventory marks no Jarvis capability implemented"
+      "detail": "Implemented inventory rows have wired executors and nothing is marked done"
     },
     {
       "id": "product.rain-radar-unavailable",
@@ -1644,500 +1408,500 @@
     },
     {
       "id": "product.csv-formula-escape-observation",
-      "status": "pending",
-      "reason": "Current sheet csvField quotes commas/newlines and does not neutralize leading =,+,-,@. Jarvis data.export is unwired, so CSV injection remains a pending gate 3/9 check, not a pass."
+      "status": "pass",
+      "detail": "Sheet csvField neutralizes leading =,+,-,@ and leaves numeric cells unchanged"
     },
     {
       "id": "capability.catalog.list",
       "capabilityId": "catalog.list",
       "status": "pending",
-      "reason": "Capability catalog.list is contract_only with executor null"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.catalog.describe",
       "capabilityId": "catalog.describe",
       "status": "pending",
-      "reason": "Capability catalog.describe is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.research.resolve_entity",
       "capabilityId": "research.resolve_entity",
       "status": "pending",
-      "reason": "Capability research.resolve_entity is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.research.search_events",
       "capabilityId": "research.search_events",
       "status": "pending",
-      "reason": "Capability research.search_events is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.research.search_markets",
       "capabilityId": "research.search_markets",
       "status": "pending",
-      "reason": "Capability research.search_markets is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.research.search_wallets",
       "capabilityId": "research.search_wallets",
       "status": "pending",
-      "reason": "Capability research.search_wallets is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.estimate_query",
       "capabilityId": "data.estimate_query",
       "status": "pending",
-      "reason": "Capability data.estimate_query is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.query",
       "capabilityId": "data.query",
       "status": "pending",
-      "reason": "Capability data.query is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.materialize",
       "capabilityId": "data.materialize",
       "status": "pending",
-      "reason": "Capability data.materialize is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.continue",
       "capabilityId": "data.continue",
       "status": "pending",
-      "reason": "Capability data.continue is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.read_preview",
       "capabilityId": "data.read_preview",
       "status": "pending",
-      "reason": "Capability data.read_preview is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.read_schema",
       "capabilityId": "data.read_schema",
       "status": "pending",
-      "reason": "Capability data.read_schema is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.sample",
       "capabilityId": "data.sample",
       "status": "pending",
-      "reason": "Capability data.sample is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.filter",
       "capabilityId": "data.filter",
       "status": "pending",
-      "reason": "Capability data.filter is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.join",
       "capabilityId": "data.join",
       "status": "pending",
-      "reason": "Capability data.join is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.aggregate",
       "capabilityId": "data.aggregate",
       "status": "pending",
-      "reason": "Capability data.aggregate is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.transform",
       "capabilityId": "data.transform",
       "status": "pending",
-      "reason": "Capability data.transform is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.derive",
       "capabilityId": "data.derive",
       "status": "pending",
-      "reason": "Capability data.derive is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.data.export",
       "capabilityId": "data.export",
       "status": "pending",
-      "reason": "Capability data.export is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.datasets.attach_live",
       "capabilityId": "datasets.attach_live",
       "status": "pending",
-      "reason": "Capability datasets.attach_live is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.datasets.stop",
       "capabilityId": "datasets.stop",
       "status": "pending",
-      "reason": "Capability datasets.stop is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.datasets.refresh",
       "capabilityId": "datasets.refresh",
       "status": "pending",
-      "reason": "Capability datasets.refresh is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.workspace.create",
       "capabilityId": "workspace.create",
       "status": "pending",
-      "reason": "Capability workspace.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.workspace.list",
       "capabilityId": "workspace.list",
       "status": "pending",
-      "reason": "Capability workspace.list is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.workspace.open",
       "capabilityId": "workspace.open",
       "status": "pending",
-      "reason": "Capability workspace.open is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.workspace.read",
       "capabilityId": "workspace.read",
       "status": "pending",
-      "reason": "Capability workspace.read is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.workspace.rename",
       "capabilityId": "workspace.rename",
       "status": "pending",
-      "reason": "Capability workspace.rename is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.workspace.duplicate",
       "capabilityId": "workspace.duplicate",
       "status": "pending",
-      "reason": "Capability workspace.duplicate is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.tabs.create",
       "capabilityId": "tabs.create",
       "status": "pending",
-      "reason": "Capability tabs.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.tabs.rename",
       "capabilityId": "tabs.rename",
       "status": "pending",
-      "reason": "Capability tabs.rename is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.tabs.reorder",
       "capabilityId": "tabs.reorder",
       "status": "pending",
-      "reason": "Capability tabs.reorder is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.tabs.remove",
       "capabilityId": "tabs.remove",
       "status": "pending",
-      "reason": "Capability tabs.remove is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.create",
       "capabilityId": "sheets.create",
       "status": "pending",
-      "reason": "Capability sheets.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.read",
       "capabilityId": "sheets.read",
       "status": "pending",
-      "reason": "Capability sheets.read is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.mutate",
       "capabilityId": "sheets.mutate",
       "status": "pending",
-      "reason": "Capability sheets.mutate is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.filter",
       "capabilityId": "sheets.filter",
       "status": "pending",
-      "reason": "Capability sheets.filter is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.sort",
       "capabilityId": "sheets.sort",
       "status": "pending",
-      "reason": "Capability sheets.sort is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.bucket",
       "capabilityId": "sheets.bucket",
       "status": "pending",
-      "reason": "Capability sheets.bucket is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.derive",
       "capabilityId": "sheets.derive",
       "status": "pending",
-      "reason": "Capability sheets.derive is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.sheets.formula",
       "capabilityId": "sheets.formula",
       "status": "pending",
-      "reason": "Capability sheets.formula is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.create",
       "capabilityId": "charts.create",
       "status": "pending",
-      "reason": "Capability charts.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.read",
       "capabilityId": "charts.read",
       "status": "pending",
-      "reason": "Capability charts.read is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.update_config",
       "capabilityId": "charts.update_config",
       "status": "pending",
-      "reason": "Capability charts.update_config is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.update_style",
       "capabilityId": "charts.update_style",
       "status": "pending",
-      "reason": "Capability charts.update_style is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.update_mapping",
       "capabilityId": "charts.update_mapping",
       "status": "pending",
-      "reason": "Capability charts.update_mapping is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.update_text",
       "capabilityId": "charts.update_text",
       "status": "pending",
-      "reason": "Capability charts.update_text is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.change_type",
       "capabilityId": "charts.change_type",
       "status": "pending",
-      "reason": "Capability charts.change_type is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.resize",
       "capabilityId": "charts.resize",
       "status": "pending",
-      "reason": "Capability charts.resize is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.charts.move",
       "capabilityId": "charts.move",
       "status": "pending",
-      "reason": "Capability charts.move is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.text.create",
       "capabilityId": "text.create",
       "status": "pending",
-      "reason": "Capability text.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.text.update",
       "capabilityId": "text.update",
       "status": "pending",
-      "reason": "Capability text.update is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.text.style",
       "capabilityId": "text.style",
       "status": "pending",
-      "reason": "Capability text.style is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.blocks.move",
       "capabilityId": "blocks.move",
       "status": "pending",
-      "reason": "Capability blocks.move is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.blocks.copy",
       "capabilityId": "blocks.copy",
       "status": "pending",
-      "reason": "Capability blocks.copy is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.blocks.resize",
       "capabilityId": "blocks.resize",
       "status": "pending",
-      "reason": "Capability blocks.resize is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.blocks.delete",
       "capabilityId": "blocks.delete",
       "status": "pending",
-      "reason": "Capability blocks.delete is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.terminal.open",
       "capabilityId": "terminal.open",
       "status": "pending",
-      "reason": "Capability terminal.open is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.terminal.read_state",
       "capabilityId": "terminal.read_state",
       "status": "pending",
-      "reason": "Capability terminal.read_state is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.terminal.apply_controls",
       "capabilityId": "terminal.apply_controls",
       "status": "pending",
-      "reason": "Capability terminal.apply_controls is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.map.set_view",
       "capabilityId": "map.set_view",
       "status": "pending",
-      "reason": "Capability map.set_view is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.map.set_projection",
       "capabilityId": "map.set_projection",
       "status": "pending",
-      "reason": "Capability map.set_projection is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.map.set_filters",
       "capabilityId": "map.set_filters",
       "status": "pending",
-      "reason": "Capability map.set_filters is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.map.toggle_supported_layer",
       "capabilityId": "map.toggle_supported_layer",
       "status": "pending",
-      "reason": "Capability map.toggle_supported_layer is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.alerts.create",
       "capabilityId": "alerts.create",
       "status": "pending",
-      "reason": "Capability alerts.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.alerts.list",
       "capabilityId": "alerts.list",
       "status": "pending",
-      "reason": "Capability alerts.list is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.alerts.update",
       "capabilityId": "alerts.update",
       "status": "pending",
-      "reason": "Capability alerts.update is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.alerts.pause",
       "capabilityId": "alerts.pause",
       "status": "pending",
-      "reason": "Capability alerts.pause is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.alerts.resume",
       "capabilityId": "alerts.resume",
       "status": "pending",
-      "reason": "Capability alerts.resume is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.alerts.delete",
       "capabilityId": "alerts.delete",
       "status": "pending",
-      "reason": "Capability alerts.delete is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.publish.preview",
       "capabilityId": "publish.preview",
       "status": "pending",
-      "reason": "Capability publish.preview is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.publish.publish",
       "capabilityId": "publish.publish",
       "status": "pending",
-      "reason": "Capability publish.publish is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.publish.unpublish",
       "capabilityId": "publish.unpublish",
       "status": "pending",
-      "reason": "Capability publish.unpublish is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.publish.configure_domain",
       "capabilityId": "publish.configure_domain",
       "status": "pending",
-      "reason": "Capability publish.configure_domain is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.exports.preview",
       "capabilityId": "exports.preview",
       "status": "pending",
-      "reason": "Capability exports.preview is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.exports.create",
       "capabilityId": "exports.create",
       "status": "pending",
-      "reason": "Capability exports.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.exports.download",
       "capabilityId": "exports.download",
       "status": "pending",
-      "reason": "Capability exports.download is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.watch.create",
       "capabilityId": "watch.create",
       "status": "pending",
-      "reason": "Capability watch.create is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.watch.list",
       "capabilityId": "watch.list",
       "status": "pending",
-      "reason": "Capability watch.list is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.watch.pause",
       "capabilityId": "watch.pause",
       "status": "pending",
-      "reason": "Capability watch.pause is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.watch.resume",
       "capabilityId": "watch.resume",
       "status": "pending",
-      "reason": "Capability watch.resume is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.watch.delete",
       "capabilityId": "watch.delete",
       "status": "pending",
-      "reason": "Capability watch.delete is published as a family ID only; no checkpoint registry record or executor"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     },
     {
       "id": "capability.tool.discover",
       "capabilityId": "tool.discover",
       "status": "pending",
-      "reason": "Capability tool.discover is contract_only with executor null"
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
     }
   ]
 }

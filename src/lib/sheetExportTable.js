@@ -60,8 +60,12 @@ export function sheetExportTableFromDocument(block) {
   return { headers, rows, rowCount: rows.length };
 }
 
+const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const CSV_NUMERIC_CELL = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
+
 export function csvField(value) {
-  const text = value == null ? "" : String(value);
+  const raw = value == null ? "" : String(value);
+  const text = CSV_FORMULA_PREFIX.test(raw) && !CSV_NUMERIC_CELL.test(raw) ? `'${raw}` : raw;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
