@@ -9,6 +9,7 @@ import ChartTextCiteControls from "./ChartTextCiteControls";
 import {
   chartTextSelection,
   decorateChartCitations,
+  highlightChartCitation,
   nextCitationNumber,
   readCitations,
 } from "./chartCitations";
@@ -50,7 +51,7 @@ class ChartErrorBoundary extends React.Component {
   }
 }
 
-const SOURCE_CAPTION = "min-w-0 shrink-0 break-words pt-1 text-right text-[#526174] dark:text-[#A7B4C4]";
+const SOURCE_CAPTION = "ml-auto min-w-0 max-w-[48%] shrink-0 break-words text-right text-[#526174] dark:text-[#A7B4C4]";
 
 function Message({ children }) {
   return (
@@ -85,6 +86,19 @@ function useDarkTheme() {
   }, []);
   return dark;
 }
+
+const CHART_CITE_CSS = `
+.chart-design-render [data-chart-cite-quote][data-chart-cite-hot] {
+  background-color: #d946ef;
+  color: #ffffff;
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.chart-design-render svg [data-chart-cite-quote][data-chart-cite-hot] {
+  fill: #d946ef;
+}
+`;
 
 const CHART_INK_CSS = `
 .chart-design-render[data-chart-ink="dark"] [data-spectrum-root] :is(.dark\\:text-white, .dark\\:text-neutral-100, .dark\\:text-neutral-200, .dark\\:text-neutral-300, .text-neutral-950, .text-neutral-900):not([style*="color"]):not([role="tab"]) {
@@ -132,6 +146,7 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
   const [citeMenu, setCiteMenu] = useState(null);
   const savedCiteSelection = useRef(null);
   const citations = useMemo(() => readCitations(design?.options), [design?.options]);
+  const hoveredCitation = useRef(null);
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return undefined;
@@ -139,12 +154,17 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
     const apply = () => {
       observer?.disconnect();
       decorateChartCitations(root, citations);
+      highlightChartCitation(root, hoveredCitation.current);
       observer?.observe(root, { childList: true, subtree: true, characterData: true });
     };
     observer = new MutationObserver(apply);
     apply();
     return () => observer.disconnect();
   }, [citations, ref]);
+  const hoverCitation = (number) => {
+    hoveredCitation.current = number;
+    highlightChartCitation(ref.current, number);
+  };
   const rememberCiteSelection = () => {
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed || !selection.rangeCount) return;
@@ -289,6 +309,7 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
         openTextEdit(event, role);
       }}
     >
+      <style>{CHART_CITE_CSS}</style>
       {o.background ? <style>{CHART_INK_CSS}</style> : null}
       {(o.title || o.subtitle || textEdit?.role === "title" || textEdit?.role === "subtitle") && o.showHeader ? (
         <div className="min-w-0 shrink-0 px-1 pb-2" data-chart-heading="">
@@ -341,34 +362,39 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
           onClose={() => setTextEdit(null)}
         />
       ) : null}
-      {model.sample ? (
-        <div
-          className="min-w-0 shrink-0 break-words pt-1 text-right text-[#526174] dark:text-[#A7B4C4]"
-          data-chart-sample=""
-          data-chart-text="sample"
-          style={textCss(textFormats.sample)}
-        >
-          Sample data
+      <div data-chart-footer="" className="mt-1 flex items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <ChartTextCiteControls
+            menu={citeMenu}
+            citations={citations}
+            onAdd={addCitation}
+            onCloseMenu={() => setCiteMenu(null)}
+            onHoverCitation={hoverCitation}
+          />
         </div>
-      ) : sourceCaption ? (
-        <ChartEditableText
-          role="sourceCaption"
-          text={sourceCaption}
-          format={textFormats.sourceCaption}
-          editable={!!onDesignChange}
-          className={SOURCE_CAPTION}
-          onEdit={openTextEdit}
-          onCommit={(value) => commitText("sourceCaption", value)}
-          onClose={() => setTextEdit(null)}
-          open={textEdit?.role === "sourceCaption"}
-        />
-      ) : null}
-      <ChartTextCiteControls
-        menu={citeMenu}
-        citations={citations}
-        onAdd={addCitation}
-        onCloseMenu={() => setCiteMenu(null)}
-      />
+        {model.sample ? (
+          <div
+            className="ml-auto min-w-0 max-w-[48%] shrink-0 break-words text-right text-[#526174] dark:text-[#A7B4C4]"
+            data-chart-sample=""
+            data-chart-text="sample"
+            style={textCss(textFormats.sample)}
+          >
+            Sample data
+          </div>
+        ) : sourceCaption ? (
+          <ChartEditableText
+            role="sourceCaption"
+            text={sourceCaption}
+            format={textFormats.sourceCaption}
+            editable={!!onDesignChange}
+            className={SOURCE_CAPTION}
+            onEdit={openTextEdit}
+            onCommit={(value) => commitText("sourceCaption", value)}
+            onClose={() => setTextEdit(null)}
+            open={textEdit?.role === "sourceCaption"}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }

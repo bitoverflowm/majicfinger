@@ -120,7 +120,7 @@ export function CohortChart({
 
       <div data-spectrum-header="" className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div>
-          <p data-chart-text="label" className="font-mono text-[12px] font-medium tracking-wide text-neutral-950 dark:text-white">
+          <p data-chart-text="label" className="whitespace-pre-wrap break-words font-mono text-[12px] font-medium tracking-wide text-neutral-950 dark:text-white">
             {label}
           </p>
           <p className="mt-0.5 font-mono text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400">

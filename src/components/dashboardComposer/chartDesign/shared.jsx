@@ -44,7 +44,7 @@ export function TooltipCard({ model, title, items = [], rows = [], totalBase = n
       }}
     >
       {o.tooltipLabel && (o.tooltipTitle || (title != null && title !== "")) ? (
-        <div className="mb-1.5 font-medium" data-chart-text="tooltipTitle" style={model.textFormats?.tooltipTitle ? textCss(model.textFormats.tooltipTitle) : undefined}>{o.tooltipTitle || String(title)}</div>
+        <div className="mb-1.5 whitespace-pre-wrap break-words font-medium" data-chart-text="tooltipTitle" style={model.textFormats?.tooltipTitle ? textCss(model.textFormats.tooltipTitle) : undefined}>{o.tooltipTitle || String(title)}</div>
       ) : null}
       <div className="grid gap-1">
         {items.filter((item) => item && item.value != null && item.value !== "").map((item, index) => {

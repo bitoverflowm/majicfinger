@@ -1,7 +1,8 @@
 "use client";
 
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { editableTextKey } from "../editableText";
 import ChartTextFormatControls from "./ChartTextFormatControls";
 
 export default function ChartLabelFormatPopover({
@@ -34,20 +35,30 @@ export default function ChartLabelFormatPopover({
         className="z-[760] max-h-[min(70vh,32rem)] w-72 overflow-y-auto border-[#ddd4c8] bg-[#f7f4ef] p-3 text-[#1c1916] dark:border-[#2c2824] dark:bg-[#161310] dark:text-[#f4efe8]"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onKeyDown={(event) => {
-          if (event.key !== "Enter" && event.key !== "Escape") return;
+          const action = editableTextKey(event);
+          if (!action || action === "break") return;
           event.preventDefault();
           onClose?.();
         }}
       >
         <div className="mb-2 text-[12px] font-medium">{label || "Text format"}</div>
         {editableText ? (
-          <Input
+          <Textarea
             data-chart-text-input=""
             aria-label={label || "Chart text"}
             value={text ?? ""}
             maxLength={1000}
+            rows={Math.min(6, Math.max(2, String(text ?? "").split("\n").length))}
             onChange={(event) => onText?.(event.target.value)}
-            className="mb-3 h-8 border-[#D6DEE7] bg-white px-2 text-[12px] text-[#17212E] focus-visible:border-[#0d99ff] focus-visible:ring-[#0d99ff] dark:border-[#2B3746] dark:bg-[#161310] dark:text-[#E6EDF5]"
+            onKeyDown={(event) => {
+              const action = editableTextKey(event);
+              if (action !== "commit") return;
+              event.preventDefault();
+              event.stopPropagation();
+              onText?.(event.currentTarget.value);
+              onClose?.();
+            }}
+            className="mb-3 min-h-[2.5rem] resize-none border-[#D6DEE7] bg-white px-2 py-1.5 text-[12px] text-[#17212E] focus-visible:border-[#0d99ff] focus-visible:ring-[#0d99ff] dark:border-[#2B3746] dark:bg-[#161310] dark:text-[#E6EDF5]"
           />
         ) : null}
         <ChartTextFormatControls format={format} onChange={onFormat} />

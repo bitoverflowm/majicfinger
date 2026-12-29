@@ -1,6 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  cleanEditableText,
+  editableTextKey,
+  insertEditableLineBreak,
+  readEditableText,
+  writeEditableText,
+} from "../editableText";
 import { textCss } from "./chartLabelFormat";
 
 export default function ChartEditableText({
@@ -23,7 +30,7 @@ export default function ChartEditableText({
   useEffect(() => {
     if (!editing || !nodeRef.current) return;
     const node = nodeRef.current;
-    node.textContent = textRef.current;
+    writeEditableText(node, textRef.current);
     node.focus();
     const range = document.createRange();
     range.selectNodeContents(node);
@@ -34,31 +41,32 @@ export default function ChartEditableText({
 
   const finish = (value) => {
     setEditing(false);
-    onCommit?.(String(value || "").replace(/\s+/g, " ").trim().slice(0, 1000));
+    onCommit?.(cleanEditableText(value));
   };
 
   useEffect(() => {
     if (!editing || !nodeRef.current) return;
     if (document.activeElement === nodeRef.current) return;
-    if (nodeRef.current.textContent !== text) nodeRef.current.textContent = text;
+    if (readEditableText(nodeRef.current) !== text) writeEditableText(nodeRef.current, text);
   }, [editing, text]);
 
   useEffect(() => {
     if (open || !editing || !nodeRef.current) return;
     const node = nodeRef.current;
-    finish(document.activeElement === node ? node.textContent : textRef.current);
+    finish(document.activeElement === node ? readEditableText(node) : textRef.current);
   }, [open, editing]);
 
   return (
     <div
       ref={nodeRef}
       data-chart-text={role}
-      className={`min-w-0 max-w-full whitespace-normal break-words ${className} outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]`}
+      className={`min-w-0 max-w-full whitespace-pre-wrap break-words ${className} outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]`}
       style={textCss(format)}
       contentEditable={editing}
       suppressContentEditableWarning
       role={editing ? "textbox" : undefined}
       aria-label={editing ? role : undefined}
+      aria-multiline={editing ? "true" : undefined}
       onDoubleClick={editable ? (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -71,16 +79,20 @@ export default function ChartEditableText({
           skipBlur.current = false;
           return;
         }
-        finish(event.currentTarget.textContent);
+        finish(readEditableText(event.currentTarget));
       }}
       onKeyDown={(event) => {
         if (!editing) return;
-        if (event.key === "Enter" || event.key === "Escape") {
-          event.preventDefault();
-          skipBlur.current = true;
-          finish(event.currentTarget.textContent);
-          onClose?.();
+        const action = editableTextKey(event);
+        if (!action) return;
+        event.preventDefault();
+        if (action === "break") {
+          insertEditableLineBreak(event.currentTarget);
+          return;
         }
+        skipBlur.current = true;
+        finish(readEditableText(event.currentTarget));
+        onClose?.();
       }}
     >
       {editing ? null : text}

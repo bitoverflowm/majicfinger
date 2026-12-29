@@ -65,6 +65,7 @@ export function chartTextSelection(root, saved) {
 export function decorateChartCitations(root, citations) {
   if (!root) return;
   root.querySelectorAll("[data-chart-cite]").forEach((mark) => mark.remove());
+  unwrapCitationQuotes(root);
   if (!citations.length) return;
   const hosts = [...root.querySelectorAll("[data-chart-text]")];
   for (const citation of citations) {
@@ -76,17 +77,52 @@ export function decorateChartCitations(root, citations) {
   }
 }
 
+export function highlightChartCitation(root, number) {
+  if (!root) return;
+  root.querySelectorAll("[data-chart-cite-quote]").forEach((mark) => {
+    if (number && mark.getAttribute("data-chart-cite-quote") === String(number)) mark.setAttribute("data-chart-cite-hot", "");
+    else mark.removeAttribute("data-chart-cite-hot");
+  });
+}
+
 function insertCitation(host, citation) {
   const plain = plainChartText(host);
   const start = nthIndex(plain, citation.quote, citation.occurrence);
   if (start < 0) return false;
   const end = start + citation.quote.length;
-  const point = textPoint(host, end);
-  if (!point) return false;
+  const from = textPoint(host, start);
+  const to = textPoint(host, end);
+  if (!from || !to) return false;
+  const quote = citationQuote(host, citation.n);
+  const range = document.createRange();
+  range.setStart(from.node, from.offset);
+  range.setEnd(to.node, to.offset);
+  try {
+    range.surroundContents(quote);
+  } catch {
+    quote.appendChild(range.extractContents());
+    range.insertNode(quote);
+  }
   const mark = citationMark(host, citation.n);
-  const after = point.node.splitText(point.offset);
-  after.parentNode.insertBefore(mark, after);
+  quote.parentNode.insertBefore(mark, quote.nextSibling);
   return true;
+}
+
+function unwrapCitationQuotes(root) {
+  root.querySelectorAll("[data-chart-cite-quote]").forEach((mark) => {
+    const parent = mark.parentNode;
+    if (!parent) return;
+    while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+    mark.remove();
+    parent.normalize?.();
+  });
+}
+
+function citationQuote(host, number) {
+  const svg = host instanceof SVGElement || !!host.closest?.("svg");
+  const quote = svg ? document.createElementNS(SVG_NS, "tspan") : document.createElement("span");
+  quote.setAttribute("data-chart-cite-quote", String(number));
+  return quote;
 }
 
 function citationMark(host, number) {

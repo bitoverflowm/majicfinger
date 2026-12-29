@@ -243,7 +243,7 @@ export function PortfolioChart({
 
       <div data-spectrum-header="" className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div>
-          <span data-chart-text="label" className="font-mono text-[12px] font-medium tracking-wide text-neutral-950 dark:text-white">
+          <span data-chart-text="label" className="whitespace-pre-wrap break-words font-mono text-[12px] font-medium tracking-wide text-neutral-950 dark:text-white">
             {label}
           </span>
           <div className="mt-1 flex items-end gap-2.5">
