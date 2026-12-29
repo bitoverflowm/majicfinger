@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import {
   Activity, AreaChart, ArrowLeft, BarChart2, BarChart3, CalendarDays, CandlestickChart,
   ChevronDown, CircleGauge, Grid3x3, LayoutGrid, LineChart, ListOrdered, PieChart, Radar,
-  RotateCcw, Search, Sparkles, TrendingUp, Wallet, Waves, LayoutDashboard,
+  RotateCcw, Sparkles, TrendingUp, Wallet, Waves, LayoutDashboard,
 } from "lucide-react";
 import {
   CHART_BASE_COLOR, CHART_CATEGORIES, CHART_TYPES, chartOptions, chartPalette, compatibleColumns,
@@ -47,9 +47,9 @@ function Row({ label, children, id }) {
   );
 }
 
-function Section({ title, children, defaultOpen = false, forceOpen = false }) {
+function Section({ title, children, defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen);
-  const expanded = forceOpen || open;
+  const expanded = open;
   const id = useId();
   return (
     <section className="border-t border-[#e4ddd4] dark:border-[#2c2824]">
@@ -290,7 +290,6 @@ export default function ChartDesignPanel({
   useEffect(() => {
     onCatalog?.(catalog || !getChartType(design?.type));
   }, [catalog, design?.type, onCatalog]);
-  const [search, setSearch] = useState("");
   const styleId = useId();
   const def = getChartType(design?.type);
   const columns = useMemo(
@@ -343,7 +342,6 @@ export default function ChartDesignPanel({
                           }
                           onChange({ type: c.id, style: c.styles[0].id, mapping: {}, options: preserved });
                         }
-                        setSearch("");
                         setCatalog(false);
                       }}
                       className={cn(
@@ -375,8 +373,6 @@ export default function ChartDesignPanel({
   const category = CHART_CATEGORIES.find((c) => c.id === def.category);
   const style = getChartStyle(def.id, design.style);
   const hasSource = selection?.selected?.kind === "sheet" && !!sheet;
-  const query = search.trim().toLowerCase();
-
   const setOption = (key, value) => onChange({ ...design, options: { ...(design.options || {}), [key]: value } });
   const setMapping = (key, value) => onChange({ ...design, mapping: { ...(design.mapping || {}), [key]: value } });
 
@@ -491,38 +487,15 @@ export default function ChartDesignPanel({
           ) : null}
         </Section>
 
-        <div className="border-t border-[#e4ddd4] py-3 dark:border-[#2c2824]">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-[#526174] dark:text-[#A7B4C4]" aria-hidden />
-            <input
-              type="search"
-              aria-label="Search chart options"
-              placeholder="Search options"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className={cn(INPUT, "pl-7")}
-            />
-          </div>
-        </div>
-
-        {groups.map(([group, list]) => {
-          const filtered = query
-            ? list.filter((o) => `${o.label} ${group}`.toLowerCase().includes(query))
-            : list;
-          if (!filtered.length) return null;
-          return (
-            <Section key={`${def.id}-${group}`} title={group} defaultOpen={group === def.options[0]?.group} forceOpen={!!query}>
-              {filtered.map((o) => (
-                <div key={o.key} data-chart-option={o.key}>
-                  <OptionControl option={o} value={options[o.key]} onChange={(v) => setOption(o.key, v)} columns={columns} options={options} />
-                </div>
-              ))}
-            </Section>
-          );
-        })}
-        {query && !groups.some(([group, list]) => list.some((o) => `${o.label} ${group}`.toLowerCase().includes(query))) ? (
-          <p className={MUTED}>No matching options.</p>
-        ) : null}
+        {groups.map(([group, list]) => (
+          <Section key={`${def.id}-${group}`} title={group} defaultOpen={group === def.options[0]?.group}>
+            {list.map((o) => (
+              <div key={o.key} data-chart-option={o.key}>
+                <OptionControl option={o} value={options[o.key]} onChange={(v) => setOption(o.key, v)} columns={columns} options={options} />
+              </div>
+            ))}
+          </Section>
+        ))}
       </div>
     </div>
   );
