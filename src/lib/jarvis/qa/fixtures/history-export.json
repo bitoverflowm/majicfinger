@@ -1,0 +1,20 @@
+{
+  "id": "gate-3-full-history-export",
+  "query": "all 2024 election markets, CSV",
+  "dateWindow": { "start": "2024-01-01", "end": "2024-12-31" },
+  "previewCap": 50,
+  "sheetVisibleCap": 5000,
+  "rowCount": 5001,
+  "rowIdPrefix": "hist-fixture-row-",
+  "duplicateCursor": "cursor-page-2",
+  "overlapTradeId": "kalshi-trade-overlap-1",
+  "partialFailureAfterRows": 2500,
+  "expected": {
+    "completeRowCount": 5001,
+    "notPreviewCap": true,
+    "notSheetCap": true,
+    "unauthorizedActorDenied": true,
+    "resumeNoDuplicateCharge": true,
+    "zeroSilentTruncation": true
+  }
+}
