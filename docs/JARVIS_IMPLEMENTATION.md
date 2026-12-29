@@ -252,7 +252,7 @@ Workstream 4 terminal controllers live in `src/lib/jarvis/terminals/`. Run `npm 
 
 ## Workstream integration
 
-Finished workstream PRs were merged onto `cursor/jarvis-full-platform`. Each PR still targeted that branch. None of these PRs, and not PR 85, were merged into `main`.
+Finished workstream PRs were merged onto `cursor/jarvis-full-platform`. Each PR still targeted that branch. None of these PRs, and not PR 85, were merged into `main`. Pushing the integration branch caused GitHub to mark PRs 86–92 merged into `cursor/jarvis-full-platform`, because those heads are now contained in the base branch. GitHub will not reopen a merged pull request. PR 85 stays open against `main`.
 
 | Order | PR | Branch | Head merged | Merge commit | Conflicts |
 |---|---|---|---|---|---|
