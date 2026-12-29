@@ -21,6 +21,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import {
+  TAILWIND_CHART_FAMILIES,
+  TAILWIND_CHART_SHADES,
+  isTailwindChartColor,
+  tailwindFamilyFor,
+} from "@/components/dashboardComposer/chartDesign/tailwindChartColors";
 
 const ICONS = {
   market: TrendingUp,
@@ -124,6 +130,97 @@ function NumberInput({ id, option, value, onChange }) {
   );
 }
 
+function ColorControl({ id, label, value, fallback, onChange, onReset, canReset }) {
+  const current = value || fallback;
+  const matched = tailwindFamilyFor(current);
+  const [open, setOpen] = useState(false);
+  const [familyName, setFamilyName] = useState(matched?.family || "");
+  const family = TAILWIND_CHART_FAMILIES.find((item) => item.name === familyName) || null;
+
+  const chooseShade = (hex) => {
+    if (!isTailwindChartColor(hex)) return;
+    onChange(hex);
+  };
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-chart-color={label}>
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-2">
+        <label htmlFor={id} className="min-w-0 text-[12px] leading-4 text-[#526174] dark:text-[#A7B4C4]">{label}</label>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <button
+            id={id}
+            type="button"
+            aria-label={label}
+            aria-expanded={open}
+            data-chart-color-swatch=""
+            onClick={() => {
+              setOpen((next) => !next);
+              if (matched) setFamilyName(matched.family);
+            }}
+            className={cn("size-8 shrink-0 cursor-pointer rounded-md", FOCUS)}
+            style={{ backgroundColor: current }}
+          />
+          <span className={cn(MUTED, "min-w-0 flex-1 truncate font-mono")}>{value || "Automatic"}</span>
+          {canReset ? (
+            <button type="button" aria-label={`Reset ${label.toLowerCase()}`} title="Reset color" onClick={onReset} className={cn("rounded p-1", FOCUS)}>
+              <RotateCcw className="size-3" />
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {open ? (
+        <div className="flex min-w-0 flex-col gap-2" data-chart-color-picker="">
+          <div className="flex gap-1.5 overflow-x-auto pb-1" data-chart-color-bases="" role="listbox" aria-label="Tailwind colors">
+            {TAILWIND_CHART_FAMILIES.map((item) => {
+              const selected = familyName === item.name;
+              return (
+                <button
+                  key={item.name}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  aria-label={item.name}
+                  title={item.name}
+                  data-chart-color-base={item.name}
+                  onClick={() => setFamilyName(item.name)}
+                  className={cn("flex w-11 shrink-0 flex-col items-center gap-1 rounded-md py-1", FOCUS, selected && "outline outline-2 outline-offset-1 outline-[#0d99ff]")}
+                >
+                  <span className="size-6 rounded-md" style={{ backgroundColor: item.shades[500] }} />
+                  <span className="w-full truncate text-center text-[9px] leading-3 text-[#526174] dark:text-[#A7B4C4]">{item.name}</span>
+                </button>
+              );
+            })}
+          </div>
+          {family ? (
+            <div className="flex gap-1.5 overflow-x-auto pb-1" data-chart-color-shades={family.name} role="listbox" aria-label={`${family.name} shades`}>
+              {TAILWIND_CHART_SHADES.map((shade) => {
+                const hex = family.shades[shade];
+                const selected = String(current).toLowerCase() === hex;
+                return (
+                  <button
+                    key={shade}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    aria-label={`${family.name} ${shade}`}
+                    title={`${family.name} ${shade}`}
+                    data-chart-color-shade={shade}
+                    onClick={() => chooseShade(hex)}
+                    className={cn("flex w-9 shrink-0 flex-col items-center gap-1 rounded-md py-1", FOCUS, selected && "outline outline-2 outline-offset-1 outline-[#0d99ff]")}
+                  >
+                    <span className="size-6 rounded-md" style={{ backgroundColor: hex }} />
+                    <span className="text-[9px] leading-3 text-[#526174] dark:text-[#A7B4C4]">{shade}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function OptionControl({ option, value, onChange, columns, options }) {
   const id = useId();
   if (option.kind === "boolean") {
@@ -191,28 +288,17 @@ function OptionControl({ option, value, onChange, columns, options }) {
     else if (option.key === "tooltipBackground") fallback = "#0B0A09";
     else if (option.key === "tooltipColor") fallback = "#f4efe8";
     else if (option.key === "gridColor") fallback = "#3a342e";
-    control = (
-      <div className="flex min-w-0 items-center gap-1.5">
-        <input
-          id={id}
-          type="color"
-          value={value || fallback}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-8 w-8 shrink-0 cursor-pointer rounded-md border border-[#D6DEE7] bg-transparent p-0.5 dark:border-[#2B3746]"
-        />
-        <span className={cn(MUTED, "min-w-0 flex-1 truncate font-mono")}>{value || "Automatic"}</span>
-        {option.key === "color" ? (
-          value !== CHART_BASE_COLOR ? (
-            <button type="button" aria-label="Reset base color" title="Reset base color" onClick={() => onChange(CHART_BASE_COLOR)} className={cn("rounded p-1", FOCUS)}>
-              <RotateCcw className="size-3" />
-            </button>
-          ) : null
-        ) : value ? (
-          <button type="button" aria-label={`Reset ${option.label.toLowerCase()}`} title="Reset color" onClick={() => onChange("")} className={cn("rounded p-1", FOCUS)}>
-            <RotateCcw className="size-3" />
-          </button>
-        ) : null}
-      </div>
+    const canReset = option.key === "color" ? value !== CHART_BASE_COLOR : !!value;
+    return (
+      <ColorControl
+        id={id}
+        label={option.label}
+        value={value}
+        fallback={fallback}
+        onChange={onChange}
+        canReset={canReset}
+        onReset={() => onChange(option.key === "color" ? CHART_BASE_COLOR : "")}
+      />
     );
   } else {
     control = (
