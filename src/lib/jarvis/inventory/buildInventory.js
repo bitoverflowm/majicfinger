@@ -255,6 +255,14 @@ export function buildCapabilityInventory() {
       unavailableReason: "Composer files exist; per-control audit is not complete.",
     }),
     item({
+      id: "chart_dashboard.free_text",
+      family: "text",
+      humanAction: "Edit chart-dashboard free-text heading and paragraph rows",
+      source: "src/components/dashboardComposer/DashboardComposerPage.jsx",
+      productStatus: "product_present",
+      unavailableReason: "Free-text rows live on ChartDashboard layout documents saved through /api/chart-dashboards. The workspace project composer owns WorkspaceDashboard canvas blocks, not those rows.",
+    }),
+    item({
       id: "audit.publish_export_controls",
       family: "publish",
       humanAction: "Publish panel, visibility, password, and export formats",

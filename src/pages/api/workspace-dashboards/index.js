@@ -14,6 +14,7 @@ import {
   sessionUserId,
   validProjectId,
 } from "@/lib/server/workspaceProjects";
+import { withDocumentRevision } from "@/lib/workspaceRevision";
 
 const MAX_PROJECTS_LISTED = 200;
 
@@ -88,7 +89,7 @@ export default async function handler(req, res) {
     return res.status(201).json({
       success: true,
       data: summary,
-      initialDocument: { ...initialDocument, blocks: initialDocument.blocks || {}, pending_tabs: [] },
+      initialDocument: withDocumentRevision({ ...initialDocument, blocks: initialDocument.blocks || {}, pending_tabs: [] }),
     });
   }
   return res.status(201).json({ success: true, data: summary });

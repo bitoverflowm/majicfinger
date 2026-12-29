@@ -28,3 +28,22 @@ export function revisionFilter(expectedRevision) {
 export function nextDocumentRevision(current) {
   return readDocumentRevision({ document_revision: current }) + 1;
 }
+
+/** Attach the revision a client must send back. Legacy documents without the field read as 1. */
+export function withDocumentRevision(doc) {
+  if (!doc || typeof doc !== "object") return doc;
+  return { ...doc, document_revision: readDocumentRevision(doc) };
+}
+
+export function expectedRevisionOf(body) {
+  const raw = body?.expected_revision ?? body?.document_revision;
+  if (raw == null || raw === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Editing saves must name the revision they loaded. A missing or stale revision conflicts. */
+export function editingRevisionConflict(editing, expectedRevision, currentRevision) {
+  if (!editing) return false;
+  return expectedRevision == null || Number(expectedRevision) !== Number(currentRevision);
+}

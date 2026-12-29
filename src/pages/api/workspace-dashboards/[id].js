@@ -4,7 +4,7 @@ import { requirePaidMember } from "@/lib/requirePaidMember";
 import WorkspaceDashboard from "@/models/WorkspaceDashboards";
 import { sanitizeWorkspaceDashboard } from "@/lib/workspaceDashboardDocument";
 import { liveTabIds, PROJECT_KINDS, sessionUserId } from "@/lib/server/workspaceProjects";
-import { nextDocumentRevision, readDocumentRevision, revisionFilter } from "@/lib/workspaceRevision";
+import { editingRevisionConflict, expectedRevisionOf, nextDocumentRevision, readDocumentRevision, revisionFilter, withDocumentRevision } from "@/lib/workspaceRevision";
 
 /** Starring, renaming, or retyping a project from the projects view. Starring is not an edit. */
 function projectFields(body) {
@@ -61,14 +61,7 @@ async function patchDashboard(req, res, id, userId) {
   const current = await WorkspaceDashboard.findOne({ _id: id, user_id: userId }).select(projection).lean();
   if (!current) return res.status(404).json({ success: false, message: "Dashboard not found" });
   const currentRevision = readDocumentRevision(current);
-  const expectedRevision = body.expected_revision ?? body.document_revision;
-  if (expectedRevision != null && Number(expectedRevision) !== currentRevision) {
-    return res.status(409).json({
-      success: false,
-      message: "Workspace revision conflict",
-      data: { document_revision: currentRevision },
-    });
-  }
+  const expectedRevision = expectedRevisionOf(body);
 
   const $set = {};
   const $unset = {};
@@ -142,6 +135,13 @@ async function patchDashboard(req, res, id, userId) {
   if (Object.keys($set).length) update.$set = $set;
   if (Object.keys($unset).length) update.$unset = $unset;
   if (!Object.keys(update).length) return res.status(200).json({ success: true, data: { _id: current._id, document_revision: currentRevision } });
+  if (editingRevisionConflict(editing, expectedRevision, currentRevision)) {
+    return res.status(409).json({
+      success: false,
+      message: "Workspace revision conflict",
+      data: { document_revision: currentRevision },
+    });
+  }
   if (editing) {
     update.$set = { ...(update.$set || {}), document_revision: nextDocumentRevision(currentRevision) };
   }
@@ -208,7 +208,7 @@ export default async function handler(req, res) {
   const doc = await WorkspaceDashboard.findOne({ _id: id, user_id: userId });
   if (!doc) return res.status(404).json({ success: false, message: "Dashboard not found" });
 
-  if (req.method === "GET") return res.status(200).json({ success: true, data: doc.toObject() });
+  if (req.method === "GET") return res.status(200).json({ success: true, data: withDocumentRevision(doc.toObject()) });
 
   const loadedTabs = Array.isArray(req.body?.loaded_tabs)
     ? req.body.loaded_tabs.map((tabId) => String(tabId || "").trim()).filter(Boolean)
@@ -225,8 +225,8 @@ export default async function handler(req, res) {
     next.blocks = merged;
   }
   const currentRevision = readDocumentRevision(doc);
-  const expectedRevision = req.body?.expected_revision ?? req.body?.document_revision;
-  if (expectedRevision != null && Number(expectedRevision) !== currentRevision) {
+  const expectedRevision = expectedRevisionOf(req.body);
+  if (editingRevisionConflict(true, expectedRevision, currentRevision)) {
     return res.status(409).json({
       success: false,
       message: "Workspace revision conflict",
@@ -246,5 +246,5 @@ export default async function handler(req, res) {
       data: { document_revision: readDocumentRevision(latest) },
     });
   }
-  return res.status(200).json({ success: true, data: saved.toObject() });
+  return res.status(200).json({ success: true, data: withDocumentRevision(saved.toObject()) });
 }
