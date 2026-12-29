@@ -49,5 +49,10 @@ public/_next-video
 # Formualizer Worker assets (copied from node_modules by sync-formualizer-vendor.mjs)
 /public/sheet-formula/vendor/
 
+# Jarvis wake-word WASM (copied from node_modules by sync-jarvis-wakeword.mjs)
+/public/jarvis/wakeword/*.wasm
+/public/jarvis/wakeword/*.mjs
+/public/jarvis/wakeword/manifest.json
+
 # local Mongo dumps / tooling artifacts
 .local/

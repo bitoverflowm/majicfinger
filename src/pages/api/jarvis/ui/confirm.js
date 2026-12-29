@@ -1,0 +1,29 @@
+import { isJarvisUiEnabled } from "@/lib/jarvis/ui/flag";
+import { rejectClientIdentity, resolveUiActor } from "@/lib/jarvis/ui/serverSession";
+import { resolveUiApproval } from "@/lib/jarvis/ui/serverPlanner";
+
+export default async function handler(req, res) {
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return res.status(405).json({ error: "Method not allowed" });
+  }
+  if (!isJarvisUiEnabled()) {
+    return res.status(404).json({ error: "Jarvis UI is disabled" });
+  }
+  const identityError = rejectClientIdentity(req.body);
+  if (identityError) return res.status(400).json({ error: identityError });
+
+  const auth = await resolveUiActor(req, { allowPreviewFixture: true });
+  if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+
+  const decision = req.body?.decision === "approved" ? "approved" : "denied";
+  const result = await resolveUiApproval({
+    runId: req.body?.runId,
+    confirmationId: req.body?.confirmationId,
+    decision,
+  });
+  if (result?.status === 503) {
+    return res.status(503).json({ error: result.error });
+  }
+  return res.status(200).json(result);
+}

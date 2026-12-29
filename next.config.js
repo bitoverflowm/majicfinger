@@ -75,12 +75,34 @@ const nextConfig = {
           },
         ],
       },
+      {
+        source: '/jarvis/wakeword/:file*.wasm',
+        headers: [
+          {
+            key: 'Content-Type',
+            value: 'application/wasm',
+          },
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
+      {
+        source: '/jarvis/wakeword/:file*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
     ]
   },
   // formualizer stays off transpilePackages: its bundler-target .wasm breaks webpack parse.
   // Browser loads it via /public Worker + vendored npm copy; avoid esm.sh rewrite
   // which drops WASM start and throws "(void 0) is not a function". Node tests import directly.
-  transpilePackages: ["@nivo", "@duckdb/duckdb-wasm", "apache-arrow", "react-tweet", "maplibre-gl"],
+  transpilePackages: ["@nivo", "@duckdb/duckdb-wasm", "apache-arrow", "react-tweet", "maplibre-gl", "@livekit/wakeword", "onnxruntime-web"],
   experimental: {
     esmExternals: 'loose',
     // The marketing nav reads content/ at request time; Vercel functions only ship traced files.

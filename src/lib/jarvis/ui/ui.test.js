@@ -1,0 +1,215 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { classifyMediaError, textComposerEnabled } from "./micStates.js";
+import {
+  computePanelLayout,
+  clampPanelWidth,
+  readPanelState,
+  writePanelState,
+  JARVIS_PANEL_STORAGE_KEY,
+} from "./panelLayout.js";
+import { createTranscriptGate } from "./transcriptDedup.js";
+import { createPlannerClient } from "./plannerClient.js";
+import { createFixturePlannerPort } from "./fixtureTransport.js";
+import { createVoiceClient } from "./voiceClient.js";
+import { reduceJarvisEvents } from "./eventReduce.js";
+import { isJarvisUiEnabled } from "./flag.js";
+import { assertNoPublicSecret, resolveJarvisServerApiKey } from "./keys.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+function memoryStorage(initial = {}) {
+  const data = { ...initial };
+  return {
+    getItem(key) {
+      return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
+    },
+    setItem(key, value) {
+      data[key] = String(value);
+    },
+  };
+}
+
+test("microphone permission denied keeps text composer available", async () => {
+  const port = createFixturePlannerPort();
+  const planner = createPlannerClient({ transport: port });
+  const voice = createVoiceClient({
+    mediaDevices: {
+      async getUserMedia() {
+        const error = new Error("Permission denied");
+        error.name = "NotAllowedError";
+        throw error;
+      },
+    },
+    planner,
+  });
+
+  const started = await voice.start({ conversationId: "conv-1" });
+  assert.equal(started.ok, false);
+  assert.equal(started.state, "permission_denied");
+  assert.equal(started.textFallback, true);
+  assert.equal(classifyMediaError({ name: "NotAllowedError" }), "permission_denied");
+  assert.equal(textComposerEnabled(), true);
+  assert.equal(voice.textFallbackAvailable(), true);
+
+  const submitted = await planner.submitTurn({
+    text: "What can you do with this chart?",
+    conversationId: "conv-1",
+    source: "text",
+  });
+  assert.equal(submitted.duplicate, false);
+  assert.ok(submitted.events.some((event) => event.type === "run.completed"));
+  assert.equal(port.submitCount(), 1);
+});
+
+test("text fallback submits when voice is unused or unsupported", async () => {
+  const port = createFixturePlannerPort();
+  const planner = createPlannerClient({ transport: port });
+  const voice = createVoiceClient({
+    mediaDevices: null,
+    planner,
+  });
+  const started = await voice.start({ conversationId: "conv-text" });
+  assert.equal(started.state, "unsupported");
+  assert.equal(started.textFallback, true);
+
+  const first = await planner.submitTurn({
+    text: "List registered capability families",
+    conversationId: "conv-text",
+    source: "text",
+  });
+  const reduced = reduceJarvisEvents(
+    { id: "conv-text", messages: [], receipts: [], steps: [] },
+    first.events,
+  );
+  assert.equal(reduced.runStatus, "completed");
+  assert.ok(reduced.messages[0].content.length > 0);
+  assert.equal(port.submitCount(), 1);
+});
+
+test("duplicate finalized transcript does not double-submit", async () => {
+  const port = createFixturePlannerPort();
+  const planner = createPlannerClient({ transport: port });
+  const gate = createTranscriptGate();
+  const payload = {
+    text: "Can you edit this chart title?",
+    segmentId: "seg-dup-1",
+    turnId: "turn-dup-1",
+    isFinal: true,
+    source: "voice",
+  };
+
+  const first = await planner.submitTurn({
+    ...payload,
+    conversationId: "conv-dup",
+  });
+  const second = await planner.submitTurn({
+    ...payload,
+    conversationId: "conv-dup",
+  });
+  assert.equal(first.duplicate, false);
+  assert.equal(second.skipped, true);
+  assert.equal(second.reason, "duplicate_segment");
+  assert.equal(port.submitCount(), 1);
+
+  assert.equal(gate.consider(payload).submit, true);
+  assert.equal(gate.consider(payload).submit, false);
+  assert.equal(gate.consider({ ...payload, isFinal: false, partial: true }).reason, "partial");
+
+  const replay = port.submitTurn({
+    text: payload.text,
+    conversationId: "conv-dup",
+    idempotencyKey: "voice:seg-dup-1",
+    source: "voice",
+  });
+  assert.equal(replay.duplicate, true);
+  assert.equal(port.submitCount(), 1);
+});
+
+test("panel layout docks on desktop and uses a full-width drawer on mobile", () => {
+  const desktop = computePanelLayout({
+    viewportWidth: 1280,
+    open: true,
+    width: 400,
+  });
+  assert.equal(desktop.mode, "dock");
+  assert.equal(desktop.overlay, false);
+  assert.equal(desktop.panelWidth, 400);
+  assert.equal(desktop.reflowPx, 400);
+  assert.equal(desktop.coversKeyControls, false);
+
+  const wide = computePanelLayout({
+    viewportWidth: 1920,
+    open: true,
+    width: 900,
+  });
+  assert.equal(wide.panelWidth, clampPanelWidth(900, 1920));
+  assert.ok(wide.panelWidth >= 320);
+  assert.ok(wide.panelWidth <= 560);
+
+  const mobile = computePanelLayout({
+    viewportWidth: 375,
+    open: true,
+    width: 400,
+  });
+  assert.equal(mobile.mode, "drawer");
+  assert.equal(mobile.overlay, true);
+  assert.equal(mobile.panelWidth, 375);
+  assert.equal(mobile.reflowPx, 0);
+
+  const tablet = computePanelLayout({ viewportWidth: 768, open: true });
+  assert.equal(tablet.mode, "dock");
+
+  const collapsed = computePanelLayout({
+    viewportWidth: 1280,
+    open: true,
+    collapsed: true,
+  });
+  assert.equal(collapsed.mode, "collapsed");
+  assert.equal(collapsed.reflowPx, 44);
+
+  const storage = memoryStorage();
+  writePanelState(storage, { open: true, width: 410, conversationId: "conv-1" });
+  const restored = readPanelState(storage);
+  assert.equal(restored.open, true);
+  assert.equal(restored.width, 410);
+  assert.equal(restored.conversationId, "conv-1");
+  assert.ok(storage.getItem(JARVIS_PANEL_STORAGE_KEY));
+});
+
+test("UI flag stays off by default and public secret names are rejected", () => {
+  assert.equal(isJarvisUiEnabled({}), false);
+  assert.equal(isJarvisUiEnabled({ JARVIS_FULL_PLATFORM_ENABLED: "true" }), true);
+  assert.equal(isJarvisUiEnabled({ JARVIS_UI_PREVIEW: "1" }), true);
+  assert.deepEqual(assertNoPublicSecret({ NEXT_PUBLIC_OPENAI_API_KEY: "x" }), [
+    "NEXT_PUBLIC_OPENAI_API_KEY",
+  ]);
+  const resolved = resolveJarvisServerApiKey({
+    JARVIS_LLM_API_KEY: "server-only",
+    NEXT_PUBLIC_JARVIS_LLM_API_KEY: "nope",
+  });
+  assert.equal(resolved.source, "JARVIS_LLM_API_KEY");
+});
+
+test("client modules do not reference raw provider API keys", () => {
+  const clientFiles = [
+    "plannerClient.js",
+    "voiceClient.js",
+    "realtimeBrowser.js",
+    "panelLayout.js",
+    "wakeWordAssets.js",
+    "wakeWordBrowser.js",
+    "wakeWordController.js",
+    "wakeWordGate.js",
+    "wakeWordTabs.js",
+  ];
+  for (const file of clientFiles) {
+    const source = readFileSync(join(here, file), "utf8");
+    assert.equal(source.includes("OPENAI_API_KEY"), false, file);
+    assert.equal(source.includes("JARVIS_LLM_API_KEY"), false, file);
+    assert.equal(source.includes("NEXT_PUBLIC_"), false, file);
+  }
+});
