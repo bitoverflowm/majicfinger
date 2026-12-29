@@ -39,6 +39,7 @@ cursor/jarvis-full-platform
   created from origin/main 2586ce36
   merge commit              ca7b1a35c77ae5b624a75ea6734bcb0b16562b76
   parents                   2586ce36 + 05fefb98
+  checkpoint commit         9601e1750746c483a7cf00fccb7f2bc6e3c68b4b
 ```
 
 ## Merge manifest
