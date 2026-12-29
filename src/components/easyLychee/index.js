@@ -344,7 +344,7 @@ const EasyLychee = () => {
                                                 <small className="text-white text-sm font-medium leading-none">Connect Data First</small>
                                             </CardHeader>
                                             <CardContent className="py-4 grow">
-                                                <p className="text-sm pt-1 text-muted-foreground pb-2">You haven't connected data yet. But this is how a basic card will look</p>
+                                                <p className="text-sm pt-1 text-muted-foreground pb-2">You haven&apos;t connected data yet. But this is how a basic card will look</p>
                                             </CardContent>
                                             <CardFooter className="flex place-content-end">
                                             {

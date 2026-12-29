@@ -24,7 +24,7 @@ import FontSelector from "./utility/fontSelector"
 
 const ChartDataModsV2 = ({seriesConfigs, setSeriesConfigs, direction, chartTypes, setChartTheme, setCardColor, setBgColor, setTextColor}) => {
 
-    const { titleHidden, setTitleHidden, setTitle, titleFont, setTitleFont, setSubTitle, chartTypes, type, xKey, yKey, xOptions, yOptions, directions, direction, setDirection } = useMyStateV2();    
+    const { titleHidden, setTitleHidden, setTitle, titleFont, setTitleFont, setSubTitle, type, xKey, yKey, xOptions, yOptions, directions, setDirection } = useMyStateV2();    
 
     //randomize color pallate
     const [pause, setPause] = useState(true)

@@ -207,7 +207,7 @@ const AiView = ({playView, setPlayView}) => {
                                             )
                                         : <SelectItem value={'create'} key={99}>
                                                 <div className="items-start text-muted-foreground">
-                                                    You don't have any data. Click here to fix that
+                                                    You don&apos;t have any data. Click here to fix that
                                                 </div>
                                             </SelectItem>
                                     }
@@ -229,7 +229,7 @@ const AiView = ({playView, setPlayView}) => {
                                     <div className="flex flex-wrap gap-2 pb-2 pt-2">
                                         {
                                             prompts && prompts.uniqueActions.map((p)=>
-                                                <Badge onClick={()=>setQuery(p.prompt)} className={`text-[10px] ${query && query === p.prompt ? 'bg-lychee_black': 'cursor-pointer bg-white border border-slate-200 text-black font-[400] hover:bg-lychee_black hover:text-lychee_white'}`}>{p.val}</Badge>
+                                                <Badge key={p.prompt || p.val} onClick={()=>setQuery(p.prompt)} className={`text-[10px] ${query && query === p.prompt ? 'bg-lychee_black': 'cursor-pointer bg-white border border-slate-200 text-black font-[400] hover:bg-lychee_black hover:text-lychee_white'}`}>{p.val}</Badge>
                                             )
                                         }
                                     </div>
@@ -245,7 +245,7 @@ const AiView = ({playView, setPlayView}) => {
                                     <div className="flex flex-wrap gap-2 pb-2 pt-2">
                                         {
                                             prompts && prompts.analyzingDatasets.map((p)=>
-                                                <Badge onClick={()=>setQuery(p.prompt)} className={`text-[10px] ${query && query === p.prompt ? 'bg-lychee_black': 'cursor-pointer bg-white border border-slate-200 text-black font-[400] hover:bg-lychee_black hover:text-lychee_white'}`}>{p.val}</Badge>
+                                                <Badge key={p.prompt || p.val} onClick={()=>setQuery(p.prompt)} className={`text-[10px] ${query && query === p.prompt ? 'bg-lychee_black': 'cursor-pointer bg-white border border-slate-200 text-black font-[400] hover:bg-lychee_black hover:text-lychee_white'}`}>{p.val}</Badge>
                                             )
                                         }
                                     </div>
@@ -261,7 +261,7 @@ const AiView = ({playView, setPlayView}) => {
                                     <div className="flex flex-wrap gap-2 pb-2 pt-2">
                                         {
                                             prompts && prompts.modifyData.map((p)=>
-                                                <Badge onClick={()=>setQuery(p.prompt)} className={`text-[10px] ${query && query === p.prompt ? 'bg-lychee_black': 'cursor-pointer bg-white border border-slate-200 text-black font-[400] hover:bg-lychee_black hover:text-lychee_white'}`}>{p.val}</Badge>
+                                                <Badge key={p.prompt || p.val} onClick={()=>setQuery(p.prompt)} className={`text-[10px] ${query && query === p.prompt ? 'bg-lychee_black': 'cursor-pointer bg-white border border-slate-200 text-black font-[400] hover:bg-lychee_black hover:text-lychee_white'}`}>{p.val}</Badge>
                                             )
                                         }
                                     </div>
@@ -277,7 +277,7 @@ const AiView = ({playView, setPlayView}) => {
                                     <div className="flex flex-wrap gap-2 pb-2 pt-2">
                                         {
                                             prompts && prompts.analyzingFinancialData.map((p)=>
-                                                <Badge onClick={()=>setQuery(p.prompt)} className={`text-[10px] ${query && query === p.prompt ? 'bg-lychee_black': 'cursor-pointer bg-white border border-slate-200 text-black font-[400] hover:bg-lychee_black hover:text-lychee_white'}`}>{p.val}</Badge>
+                                                <Badge key={p.prompt || p.val} onClick={()=>setQuery(p.prompt)} className={`text-[10px] ${query && query === p.prompt ? 'bg-lychee_black': 'cursor-pointer bg-white border border-slate-200 text-black font-[400] hover:bg-lychee_black hover:text-lychee_white'}`}>{p.val}</Badge>
                                             )
                                         }
                                     </div>
@@ -290,7 +290,7 @@ const AiView = ({playView, setPlayView}) => {
                         <div className="hidden flex flex-wrap gap-2">
                             {
                                 prompts && prompts.visualizations.map((p)=>
-                                    <Badge onClick={()=>setQuery(p.prompt)} className={`${query && query === p.prompt ? 'bg-lychee_black': 'bg-lychee_green text-black cursor-pointer hover:bg-lychee_black hover:text-lychee_green'}`}>{p.val}</Badge>
+                                    <Badge key={p.prompt || p.val} onClick={()=>setQuery(p.prompt)} className={`${query && query === p.prompt ? 'bg-lychee_black': 'bg-lychee_green text-black cursor-pointer hover:bg-lychee_black hover:text-lychee_green'}`}>{p.val}</Badge>
                                 )
                             }
                         </div>

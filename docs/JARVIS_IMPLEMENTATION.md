@@ -7,6 +7,7 @@ This document tracks the Jarvis full-platform integration branch. Nothing in thi
 - [x] Fetch origin and record SHAs
 - [x] Create `cursor/jarvis-full-platform` from latest `origin/main`
 - [x] Merge latest `origin/cursor/project-combined`
+- [x] Re-merge newer `origin/cursor/project-combined` charting commits after the checkpoint
 - [x] Preserve chart implementation and historical/download implementation
 - [x] Reconcile merge conflicts without discarding either side's intended work
 - [x] Baseline install, lint, build, and relevant tests
@@ -30,16 +31,37 @@ origin/main                 2586ce36c8ff6cf605bc21e51ad14773dc0cee34
   PR #84 historical/download dc14521048e1a3e7b824fa335d5f414634629ca7
   PR #83 pause X replies     4d78027d0e780d070573dbd52aec32adf284a07f
 origin/cursor/project-combined 05fefb98e83f2c7bcefe213b3302e55ea64d0ad1
-  latest chart text/label work
+  chart text/label work at first merge
+origin/cursor/project-combined f1de32c8cfb299b07dea4f9b4d1bde2fe9402e93
+  later chart text, color, pie-label, and dashboard loading work
+origin/cursor/project-combined 51b1bb4e8e7dc9388e0559dc91d5b13446687955
+  chart text wrap and numbered citation sources
+origin/cursor/project-combined 24c9d37d5b948dbbffb2baa624d1a2b928db3be6
+  chart titles and subtitles kept past the old 200-character cutoff
+origin/cursor/project-combined 7b85bcd81acac34ff9208aa697390dab25de43db
+  citation marks ignored when matching a later chart-text highlight
+origin/cursor/project-combined 70c75ff32026a73d3473c9773ea7de0d7b398342
+  chart citations, Shift+Enter line breaks, and sheet data-pull from chart integrate
 merge-base                  b6e8a0b144230f12db6f746ecbe5cd1103cec100
   main unique since base: 8 commits
-  combined unique since base: 46 commits
+  combined unique since base at first merge: 46 commits
 
 cursor/jarvis-full-platform
   created from origin/main 2586ce36
   merge commit              ca7b1a35c77ae5b624a75ea6734bcb0b16562b76
   parents                   2586ce36 + 05fefb98
   checkpoint commit         9601e1750746c483a7cf00fccb7f2bc6e3c68b4b
+  accepted checkpoint head  c9cfbe27c40f4d698184dc98b86bcc49301eebb8
+  chart re-merge            771a564cb1527f85a09a884315a50dcf35c2aba7
+  parents                   c9cfbe27 + f1de32c8
+  chart re-merge            2df6b66232b6c7c8e8b25a20a42bea4a33432bb8
+  parents                   771a564c + 51b1bb4e
+  chart re-merge            de5a1a3c785ebd9dc43ca1240643371f7b0c9504
+  parents                   2df6b662 + 24c9d37d
+  chart re-merge            feefc767e52dd93e23fb3c9a3196b9f6aa6181e6
+  parents                   de5a1a3c + 7b85bcd8
+  chart re-merge            f502d9eee42f8f65f13517d7907c311c0817d772
+  parents                   feefc767 + 70c75ff3
 ```
 
 ## Merge manifest
@@ -47,7 +69,12 @@ cursor/jarvis-full-platform
 | Ref | SHA | Action |
 |---|---|---|
 | `origin/main` | `2586ce36c8ff6cf605bc21e51ad14773dc0cee34` | Branch start |
-| `origin/cursor/project-combined` | `05fefb98e83f2c7bcefe213b3302e55ea64d0ad1` | Merged |
+| `origin/cursor/project-combined` | `05fefb98e83f2c7bcefe213b3302e55ea64d0ad1` | Merged at checkpoint |
+| `origin/cursor/project-combined` | `f1de32c8cfb299b07dea4f9b4d1bde2fe9402e93` | Re-merged after checkpoint; 7 newer charting commits |
+| `origin/cursor/project-combined` | `51b1bb4e8e7dc9388e0559dc91d5b13446687955` | Re-merged again; chart text wrap and numbered sources |
+| `origin/cursor/project-combined` | `24c9d37d5b948dbbffb2baa624d1a2b928db3be6` | Re-merged again; longer chart titles and subtitles |
+| `origin/cursor/project-combined` | `7b85bcd81acac34ff9208aa697390dab25de43db` | Re-merged again; citation marks ignored in highlight matching |
+| `origin/cursor/project-combined` | `70c75ff32026a73d3473c9773ea7de0d7b398342` | Re-merged again; citations, Shift+Enter, and chart integrate data pull. Latest charting head at this retest |
 | `origin/cursor/mcp-historical-data-44ed` | `dc14521048e1a3e7b824fa335d5f414634629ca7` | Already in main via PR #84; not merged again |
 | `origin/cursor/pause-lychee-x-replies-e792` | `4d78027d0e780d070573dbd52aec32adf284a07f` | Already in main via PR #83; X replies stay paused |
 
@@ -73,6 +100,10 @@ Only one file conflicted: `src/app/layout.js`.
 - `origin/main` removed `BlackFridayBanner` in PR #70 and deleted the promo files.
 - `origin/cursor/project-combined` still imported `BlackFridayBanner` from the merge-base and added `ProjectLaunchOverlay`.
 - Resolution: keep `ProjectLaunchOverlay`; do not restore the Black Friday banner or promo files.
+
+Second merge of `origin/cursor/project-combined` `f1de32c8` into checkpoint head `c9cfbe27` used the ort strategy and produced no conflicts. A third merge brought `51b1bb4e` in with no conflicts. A fourth merge brought `24c9d37d` in with no conflicts. A fifth merge brought `7b85bcd8` in with no conflicts. A sixth merge brought `70c75ff3` in with no conflicts. The cohort chart type fix was kept through that merge. Chart files from those heads were taken as-is. Historical download files stayed on the integration branch: `src/lib/mcp/historicalPull.js` remains present, and `prepare_full_pull` still calls `runHistoricalPull`.
+
+No other current charting remote was newer than `origin/cursor/project-combined` `70c75ff3`. Parallel Jarvis workstream branches were not merged: `cursor/jarvis-core`, `cursor/jarvis-data`, `cursor/jarvis-qa`, `cursor/jarvis-workspace`, `cursor/jarvis-parity-gate`, `cursor/jarvis-terminals`, and `cursor/jarvis-voice-ui`.
 
 All other overlapping paths auto-merged. After merge the tree contains:
 
@@ -113,6 +144,71 @@ Recorded on merge commit `ca7b1a35` before checkpoint files were added.
 | `NODE_OPTIONS=--max-old-space-size=6144 npm run build` | FAIL (pre-existing, combined) | Compiled, then type error in `src/components/dashboardComposer/chartDesign/spectrum/cohort-chart.tsx:108`: `number \| null` passed to `formatPct(number)` |
 
 These failures were not introduced by the checkpoint. Chart type-checking was not rewritten in this phase.
+
+## Integrated candidate build and baseline fixes
+
+Accepted checkpoint head: `c9cfbe27c40f4d698184dc98b86bcc49301eebb8`.
+
+Build fix, before the later chart re-merge:
+
+- `src/components/dashboardComposer/chartDesign/spectrum/cohort-chart.tsx` now reads the hovered retention cell once and passes that `number` to `formatPct`. Null cells still skip the tooltip and footer text.
+- `package.json` `build` runs Next with `node --max-old-space-size=6144`. Default Node heap still OOMs on this app.
+- Production `next build` sets `NODE_ENV=production`, so `MONGODB_URI` must be set. Static generation of guide pages that embed public charts calls Mongo.
+
+Command used for the successful production build on this VM:
+
+```bash
+MONGODB_URI="$MONGODB_URI_DEV" npm run build
+```
+
+The injected `MONGODB_URI_DEV` points at `127.0.0.1:27018`. That port was not serving Mongo, so the verification build used a local empty Mongo on the same port. No database URI is committed.
+
+| Command | Result | Notes |
+|---|---|---|
+| `npm run build` with heap 6144, after the cohort type fix | PASS | Exit 0. Compiled, typechecked, and generated 96/96 static pages |
+| `npm install --legacy-peer-deps` | PASS | Re-run after the ESLint packages were added |
+| `npm run lint` | PASS | Config is `.eslintrc.json` (`next/core-web-vitals`) with `eslint@8.57.1` and `eslint-config-next@14.2.35`. `next lint` no longer prompts. Exit 0, with existing warnings left visible |
+| `npm run test:workspace` | PASS | Iran titles now resolve to `Tehran` on the War Room globe path |
+| `npm run test:sheet-formula` | PASS | |
+| `npm run test:sheet-formula-shadow` | PASS | |
+| `npm run test:sheet-formula-display` | PASS | |
+| `npm run test:sheet-formula-names` | PASS | |
+| `npm run test:sheet-formula-live` | PASS | |
+| `npm run test:sheet-formula-normalize` | PASS | |
+| `npm run test:mcp-sheet-formulas` | PASS | |
+| `npm run test:mcp-unit` | PASS | |
+| `npm run test:jarvis-contract` | PASS | |
+| `npm run jarvis:eval` | PENDING | 0/13. `LYCHEE_MCP_TOKEN` is unset and no local MCP server is running. Command: `npm run jarvis:eval` |
+
+After merging `origin/cursor/project-combined` `f1de32c8` and applying the baseline fixes, the same production build command was run again:
+
+```bash
+MONGODB_URI="$MONGODB_URI_DEV" npm run build
+```
+
+| Command | Result | Notes |
+|---|---|---|
+| `MONGODB_URI="$MONGODB_URI_DEV" npm run build` | PASS | Exit 0 after merging `7b85bcd8`. Heap 6144 is in the `build` script. Compiled, linted with the new ESLint config, typechecked, and generated 96/96 static pages |
+
+Final retest after merging `origin/cursor/project-combined` `70c75ff3` and re-running install:
+
+| Command | Result | Notes |
+|---|---|---|
+| `npm install --legacy-peer-deps` | PASS | Exit 0. Adds `eslint@8.57.1` and `eslint-config-next@14.2.35`. Incidental root `hasInstallScript` was left out of the lockfile |
+| `MONGODB_URI="$MONGODB_URI_DEV" npm run build` | PASS | Exit 0. Compiled, linted, typechecked, and generated 96/96 static pages. Heap 6144 remains in the `build` script |
+| `npm run lint` | PASS | Exit 0. 0 errors, 475 warnings left visible |
+| `npm run test:workspace` | PASS | 30/30. Iran titles resolve to `Tehran` |
+| `npm run test:sheet-formula` | PASS | |
+| `npm run test:sheet-formula-shadow` | PASS | |
+| `npm run test:sheet-formula-display` | PASS | |
+| `npm run test:sheet-formula-names` | PASS | |
+| `npm run test:sheet-formula-live` | PASS | |
+| `npm run test:sheet-formula-normalize` | PASS | |
+| `npm run test:mcp-unit` | PASS | |
+| `npm run test:jarvis-contract` | PASS | 7/7 |
+| `npm run jarvis:eval` | PENDING | `LYCHEE_MCP_TOKEN` is unset and no local MCP server is running. Command: `npm run jarvis:eval` |
+
+Lint fixes kept the same user-visible copy. Apostrophes and quotes in JSX text were escaped, missing list keys were added, and undefined JSX names were imported. `useProductionDatabase` and `useTestKeys` were renamed because ESLint treats `use*` helpers as React hooks. The Kalshi place-dashboard effect now runs before the missing-source return.
 
 ## Architecture checkpoint 1.0.0
 

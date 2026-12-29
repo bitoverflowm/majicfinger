@@ -963,7 +963,7 @@ export default function ChartCreationMode({
       onClick={hideChartTips}
       className="whitespace-nowrap text-left text-[11px] leading-4 text-neutral-500 transition-colors hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d99ff]/40 dark:text-neutral-400 dark:hover:text-neutral-100"
     >
-      Don't show this message again
+      Don&apos;t show this message again
     </button>
   );
   const onCatalog = useCallback((open) => setCatalogOpen(open), []);

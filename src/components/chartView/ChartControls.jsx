@@ -1966,7 +1966,7 @@ export default function ChartControls() {
         {!demo && !effectiveData && (
             <div className="flex place-items-center text-xs gap-2 place-items-center bg-indigo-500/80 rounded-lg px-4 py-2 mx-8 mb-4">
               <div className="rounded-full bg-white h-2 w-2 mr-1 animate-bounce" />
-              <small className="text-xs text-white"> You haven't connected any data yet. </small>
+              <small className="text-xs text-white"> You haven&apos;t connected any data yet. </small>
               <span
                 className="ml-2 flex cursor-pointer place-items-center rounded-md border border-white/40 bg-background/95 px-2 py-0.5 text-[10px] text-foreground hover:bg-accent hover:text-accent-foreground"
                 onClick={() => setViewing("dataStart")}

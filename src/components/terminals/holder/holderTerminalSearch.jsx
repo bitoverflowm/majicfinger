@@ -162,7 +162,7 @@ function EventMarketsDialog({ event, onClose, onConfirm }) {
             <p className="flex items-center gap-2 px-3 py-6 text-[13px] text-muted-foreground">
               {seriesError || (
                 <>
-                  <Loader2 className="size-4 animate-spin" aria-hidden /> Loading the series' markets…
+                  <Loader2 className="size-4 animate-spin" aria-hidden /> Loading the series&apos; markets…
                 </>
               )}
             </p>

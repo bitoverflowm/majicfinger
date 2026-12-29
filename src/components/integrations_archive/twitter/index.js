@@ -13,6 +13,7 @@ import { PiUserSwitch } from "react-icons/pi";
 
 
 import { useUser } from '@/lib/hooks';
+import GridView from '@/components/gridView';
 
 import ParamToggles from '../../integrationsView/integrationPlayground/integrations/twitter/paramToggles';
 import { params } from '../../integrationsView/integrationPlayground/integrations/twitter/params';
@@ -190,17 +191,17 @@ const TwitterIntegration = ({ setData, setDflt, connecting, stepName, setStepNam
                 </div>
                 <div className='pt-3'>
                     <div className='px-2 cursor-pointer text-slate-600 text-xs font-thin border-b'>Available actions</div>
-                    <div className={`${stepName === 'user_pinned_tweet' ? 'bg-lychee-black text-white' : 'hover:bg-slate-100/30 cursor-pointer' } px-2 text-sm mt-1 py-2 flex gap-2 place-items-center border-b`} onClick={()=>queryHandler('user_pinned_tweet')}><div className='hover:animate-spin'><IoIosAddCircleOutline /></div> Get {handle}'s Pinned Tweet</div>
+                    <div className={`${stepName === 'user_pinned_tweet' ? 'bg-lychee-black text-white' : 'hover:bg-slate-100/30 cursor-pointer' } px-2 text-sm mt-1 py-2 flex gap-2 place-items-center border-b`} onClick={()=>queryHandler('user_pinned_tweet')}><div className='hover:animate-spin'><IoIosAddCircleOutline /></div> Get {handle}&apos;s Pinned Tweet</div>
                     <div className={`${stepName === 'user_likes_by_id' ? 'bg-lychee-black text-white' : 'hover:bg-slate-100/30 cursor-pointer' } px-2 text-sm mt-1 py-2 flex gap-2 place-items-center border-b`} onClick={()=>queryHandler('user_likes_by_id')}><div className='hover:animate-spin'><IoIosAddCircleOutline /></div> Get tweets liked by {handle}</div>
-                    <div className={`px-2 cursor-pointer hover:bg-lychee-red/10 text-sm mt-1 py-2 flex gap-2 place-items-center border-b`} onClick={()=>setWorking('getLychee')}><div className='hover:animate-spin'><AiTwotoneExclamationCircle /></div> Get {handle}'s followers<div className='ml-auto bg-lychee-go/30 px-2 border border-lychee-go rounded-xl'>Register and Vote to Activate</div></div>
-                    <div className={`px-2 cursor-pointer hover:bg-lychee-red/10 text-sm mt-1 py-2 flex gap-2 place-items-center border-b`} onClick={()=>setWorking('getLychee')}><div className='hover:animate-spin'><AiTwotoneExclamationCircle /></div> Get user's followed by {handle}<div className='ml-auto bg-lychee-go/30 px-2 border border-lychee-go rounded-xl'>Register and Vote to Activate</div></div>
+                    <div className={`px-2 cursor-pointer hover:bg-lychee-red/10 text-sm mt-1 py-2 flex gap-2 place-items-center border-b`} onClick={()=>setWorking('getLychee')}><div className='hover:animate-spin'><AiTwotoneExclamationCircle /></div> Get {handle}&apos;s followers<div className='ml-auto bg-lychee-go/30 px-2 border border-lychee-go rounded-xl'>Register and Vote to Activate</div></div>
+                    <div className={`px-2 cursor-pointer hover:bg-lychee-red/10 text-sm mt-1 py-2 flex gap-2 place-items-center border-b`} onClick={()=>setWorking('getLychee')}><div className='hover:animate-spin'><AiTwotoneExclamationCircle /></div> Get user&apos;s followed by {handle}<div className='ml-auto bg-lychee-go/30 px-2 border border-lychee-go rounded-xl'>Register and Vote to Activate</div></div>
                     <div className={`${stepName === 'user_owned_lists_by_id' ? 'bg-lychee-black text-white' : 'hover:bg-slate-100/30 cursor-pointer' } px-2 text-sm mt-1 py-2 flex gap-2 place-items-center border-b`} onClick={()=>queryHandler('user_owned_lists_by_id')}><div className='hover:animate-spin'><IoIosAddCircleOutline /></div> Get lists owned by {handle}</div>
                 </div>
                 <div className='pt-3'>
                     <div className='text-slate-600 text-xs font-thin border-b pl-2 pb-1'>Inspo</div>
-                    <div className='px-2 cursor-pointer hover:bg-soft/40 text-sm py-2 flex gap-2 place-items-center border-b'><div className='hover:animate-spin'><IoIosAddCircleOutline /></div> What are your competitor's most popular tweets?</div>
+                    <div className='px-2 cursor-pointer hover:bg-soft/40 text-sm py-2 flex gap-2 place-items-center border-b'><div className='hover:animate-spin'><IoIosAddCircleOutline /></div> What are your competitor&apos;s most popular tweets?</div>
                     <div className='px-2 cursor-pointer hover:bg-soft/40 text-sm py-2 flex gap-2 place-items-center border-b'><div className='hover:animate-spin'><IoIosAddCircleOutline /></div> Who are your biggest fans?</div>
-                    <div className='px-2 cursor-pointer hover:bg-soft/40 text-sm py-2 flex gap-2 place-items-center border-b'><div className='hover:animate-spin'><IoIosAddCircleOutline /></div> Who are your competitor's biggest followers?</div>
+                    <div className='px-2 cursor-pointer hover:bg-soft/40 text-sm py-2 flex gap-2 place-items-center border-b'><div className='hover:animate-spin'><IoIosAddCircleOutline /></div> Who are your competitor&apos;s biggest followers?</div>
                     <div className='px-2 cursor-pointer hover:bg-soft/40 text-sm py-2 flex gap-2 place-items-center border-b'><div className='hover:animate-spin'><IoIosAddCircleOutline /></div> Make a list and start a contest?</div>
                 </div>
                 <Transition
@@ -212,7 +213,7 @@ const TwitterIntegration = ({ setData, setDflt, connecting, stepName, setStepNam
                     leaveFrom="opacity-100 basis-3/12"
                     leaveTo="opacity-0 basis-0/12"
                     className={'bg-slate-100 pt-4 shadow-lg px-4 h-fit pb-4'}>
-                        <div className='text-xs font-black'>{handle}'s User Data</div>
+                        <div className='text-xs font-black'>{handle}&apos;s User Data</div>
                         <div className='pt-2 grid grid-cols-2 text-xs'>
                             {stagingData.userData.id && <div> Id: {stagingData.userData.id}</div>}
                             {stagingData.userData.followers_count && <div> Followers: {stagingData.userData.followers_count}</div>}
@@ -243,7 +244,7 @@ const TwitterIntegration = ({ setData, setDflt, connecting, stepName, setStepNam
                         <div className='pt-2 text-xs grid grid-cols-2'>
                             <div>
                                 {rateInfo && rateInfo.limit && <div> {stepName} Community Limit: {rateInfo.limit}</div>}
-                                {rateInfo && rateInfo.remaining && <div> Community pool's remaining requests for {stepName}: {rateInfo.remaining}</div>}                            
+                                {rateInfo && rateInfo.remaining && <div> Community pool&apos;s remaining requests for {stepName}: {rateInfo.remaining}</div>}                            
                             </div>
                             {rateInfo && rateInfo.reset && 
                                 <div className='flex flex-col place-items-end'>
@@ -285,7 +286,7 @@ const TwitterIntegration = ({ setData, setDflt, connecting, stepName, setStepNam
                     <div className='flex cursor-pointer hover:text-lychee-red text-xs ' onClick={()=>setParamsOpen(false)}> <AiOutlineArrowLeft /> Close </div>
                     <div className='pt-2'>
                         <div className='text-sm font-bold text-slate-500'>Select the data points you want to examine</div>
-                        <div className='text-xs pt-1'>These will be your "columns"</div>
+                        <div className='text-xs pt-1'>These will be your &quot;columns&quot;</div>
                     </div>
                     {
                         stepName && params[stepName].expansions &&
