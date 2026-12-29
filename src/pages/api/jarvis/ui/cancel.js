@@ -16,7 +16,10 @@ export default async function handler(req, res) {
   const auth = await resolveUiActor(req, { allowPreviewFixture: true });
   if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
 
-  const result = await cancelUiRun(req.body?.runId);
+  const result = await cancelUiRun(req.body?.runId, {
+    actor: auth.actor,
+    actorUserId: auth.actor.userId,
+  });
   if (result?.status === 503) {
     return res.status(503).json({ error: result.error });
   }

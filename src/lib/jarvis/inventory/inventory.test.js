@@ -35,13 +35,19 @@ test("inventory never marks unimplemented Jarvis capabilities done", () => {
   for (const item of inventory.items) {
     assert.notEqual(item.jarvisStatus, "done");
     if (item.jarvisStatus === "implemented") {
-      assert.equal(item.binding?.availability, "jarvis_wired");
+      if (item.kind === "registered_capability") {
+        assert.equal(item.availability, "jarvis_wired");
+        assert.ok(item.executor);
+      } else {
+        assert.equal(item.binding?.availability, "jarvis_wired");
+      }
     }
   }
   const rain = inventory.items.find((item) => item.id === "warroom.overlay.weather.rain");
   assert.equal(rain.productStatus, "unavailable");
-  assert.equal(rain.jarvisStatus, "not_implemented");
-  assert.equal(inventory.counts.implemented, 0);
+  assert.ok(rain.unavailableReason);
+  assert.equal(inventory.counts.unboundProductControls, 0);
+  assert.ok(inventory.counts.implemented > 0);
 });
 
 test("inventory is generated from product sources, not a hardcoded MCP tool list", () => {

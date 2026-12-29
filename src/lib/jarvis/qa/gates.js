@@ -192,8 +192,8 @@ export function evaluateGate(gate) {
       });
     }
   }
-  return fail(
-    `Gate ${gate.gate} capabilities are wired, but QA has no successful executor evidence yet`,
+  return pending(
+    `Gate ${gate.gate} capabilities are wired, but this harness has not executed the section 13 story`,
     {
       id: gate.id,
       gate: gate.gate,

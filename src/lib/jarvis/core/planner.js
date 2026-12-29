@@ -157,7 +157,7 @@ export function createPlanner({
     const canceled = (await runs.get({ actor, runId: run.runId })).status === "canceled";
     if (canceled) return { status: "canceled", text: assistantText, receipts };
 
-    await runs.complete(run.runId, { receiptCount: receipts.length });
+    await runs.complete(run.runId, { receiptCount: receipts.length, text: assistantText });
     return { status: "completed", text: assistantText, receipts };
   }
 

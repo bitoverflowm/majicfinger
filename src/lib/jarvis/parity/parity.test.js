@@ -31,23 +31,35 @@ test("holder panel keys are top-level HOLDER_PANELS ids", () => {
   assert.equal(keys.includes("title"), false);
 });
 
-test("current registry has no invented product bindings", () => {
+test("current registry binds product controls to wired executors with current fingerprints", () => {
+  const controls = extractProductControls();
+  const byId = new Map(controls.map((control) => [control.id, control]));
+  const seen = new Set();
   for (const record of listRegisteredCapabilities()) {
-    assert.deepEqual(record.productBindings, []);
-    assert.notEqual(record.availability, "jarvis_wired");
+    assert.equal(record.availability, "jarvis_wired");
+    assert.ok(record.executor);
+    for (const binding of record.productBindings) {
+      const control = byId.get(binding.controlId);
+      assert.ok(control, binding.controlId);
+      assert.equal(binding.fingerprint, control.fingerprint);
+      assert.equal(binding.source, control.source);
+      seen.add(binding.controlId);
+    }
   }
+  assert.equal(seen.size, controls.length);
 });
 
-test("parity gate fails honestly while product controls lack Jarvis bindings", () => {
+test("parity gate reports missing bindings when the registry is emptied", () => {
   const inventory = buildCapabilityInventory();
+  const registry = listRegisteredCapabilities().map((record) => ({ ...record, productBindings: [] }));
   const result = evaluateParityGate({
     inventory,
+    registry,
     committedJson: renderCapabilityJson(inventory),
     committedMd: renderCapabilityMarkdown(inventory),
   });
   assert.equal(result.ok, false);
   assert.ok(result.summary.unbound > 0);
-  assert.equal(result.summary.staleDocs, 0);
   assert.ok(result.failures.some((failure) => failure.code === "missing_binding"));
 });
 
@@ -125,16 +137,14 @@ test("parity gate fails when a supported capability has no behavioral test", () 
   assert.ok(result.failures.some((failure) => failure.code === "missing_execution_test"));
 });
 
-test("current unbound checkpoint fails available controls that lack a working executor", () => {
+test("available controls bound only after wiring do not fail as unbound", () => {
   const inventory = buildCapabilityInventory();
   const result = evaluateParityGate({
     inventory,
     committedJson: renderCapabilityJson(inventory),
     committedMd: renderCapabilityMarkdown(inventory),
   });
-  assert.equal(result.ok, false);
-  assert.ok(result.summary.availableWithoutExecutor > 0);
-  assert.ok(result.failures.some((failure) => failure.code === "available_without_executor"));
+  assert.equal(result.summary.unbound, 0);
   const rain = result.failures.filter((failure) => failure.controlId === "warroom.overlay.weather.rain");
   assert.equal(rain.some((failure) => failure.code === "available_without_executor"), false);
 });
@@ -147,11 +157,16 @@ test("available control bound to a contract-only capability fails as not wired",
     index === 0
       ? {
           ...record,
+          availability: "contract_only",
+          executor: null,
           productBindings: [
             { controlId: available.id, source: available.source, fingerprint: available.fingerprint },
           ],
         }
-      : record,
+      : {
+          ...record,
+          productBindings: (record.productBindings || []).filter((binding) => binding.controlId !== available.id),
+        },
   );
   const result = evaluateParityGate({
     inventory,
@@ -231,7 +246,11 @@ test("a UI success test without client acknowledgment is not coverage", () => {
 });
 
 test("unwired capability cannot report success", () => {
-  const [capability] = listRegisteredCapabilities();
+  const capability = {
+    ...listRegisteredCapabilities()[0],
+    availability: "contract_only",
+    executor: null,
+  };
   assert.throws(
     () =>
       evaluateCapabilitySuccess({

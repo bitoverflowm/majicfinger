@@ -21,6 +21,8 @@ export default async function handler(req, res) {
     runId: req.body?.runId,
     confirmationId: req.body?.confirmationId,
     decision,
+    actor: auth.actor,
+    actorUserId: auth.actor.userId,
   });
   if (result?.status === 503) {
     return res.status(503).json({ error: result.error });

@@ -1,29 +1,32 @@
-import { familyCapabilityIds, listCheckpointCapabilities } from "../contract/index.js";
+import { familyCapabilityIds, listRegisteredCapabilities } from "../contract/index.js";
+import { executeJarvisCapability } from "../platform/execute.js";
 
 /**
  * Probe whether a published capability can be executed.
- * Checkpoint registry entries are contract_only with executor null.
  * QA never invents an executor or treats contract_only as wired.
  */
 export function capabilityExecutionState(capabilityId) {
   const planned = familyCapabilityIds();
-  if (!planned.includes(capabilityId)) {
-    return {
-      capabilityId,
-      wired: false,
-      availability: "unknown",
-      executor: null,
-      reason: `Capability ${capabilityId} is not in the published family list`,
-    };
+  if (!planned.includes(capabilityId) && capabilityId !== "workspace.undo" && capabilityId !== "layout.set_margins") {
+    const extra = listRegisteredCapabilities().some((item) => item.id === capabilityId);
+    if (!extra) {
+      return {
+        capabilityId,
+        wired: false,
+        availability: "unknown",
+        executor: null,
+        reason: `Capability ${capabilityId} is not in the published family list`,
+      };
+    }
   }
-  const record = listCheckpointCapabilities().find((item) => item.id === capabilityId) || null;
+  const record = listRegisteredCapabilities().find((item) => item.id === capabilityId) || null;
   if (!record) {
     return {
       capabilityId,
       wired: false,
       availability: "contract_only",
       executor: null,
-      reason: `Capability ${capabilityId} is published as a family ID only; no checkpoint registry record or executor`,
+      reason: `Capability ${capabilityId} is published as a family ID only; no registry record or executor`,
     };
   }
   const wired = record.availability === "jarvis_wired" && Boolean(record.executor);
@@ -53,9 +56,7 @@ export function allRequiredCapabilitiesWired(capabilityIds) {
 }
 
 /**
- * Invoke a wired capability. At this checkpoint nothing is wired, so callers
- * receive pending. When a later workstream sets jarvis_wired, the executor
- * module must export executeJarvisCapability(command).
+ * Invoke a wired capability through the shared product executor.
  */
 export async function invokeCapability(command) {
   const state = capabilityExecutionState(command.capabilityId);
@@ -66,14 +67,6 @@ export async function invokeCapability(command) {
       reason: state.reason,
     };
   }
-  const mod = await import(state.executor);
-  if (typeof mod.executeJarvisCapability !== "function") {
-    return {
-      status: "fail",
-      capabilityId: command.capabilityId,
-      reason: `Executor ${state.executor} does not export executeJarvisCapability`,
-    };
-  }
-  const result = await mod.executeJarvisCapability(command);
+  const result = await executeJarvisCapability(command, { meteredByCore: false });
   return { status: "invoked", capabilityId: command.capabilityId, result };
 }

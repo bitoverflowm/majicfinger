@@ -29,6 +29,8 @@ export default async function handler(req, res) {
     clientId: String(req.body?.clientId || "ui-client").slice(0, 120),
     idempotencyKey: String(req.body?.idempotencyKey || "").slice(0, 160),
     actorUserId: auth.actor.userId,
+    actor: auth.actor,
+    preview: Boolean(auth.preview),
   });
 
   if (result?.status === 503) {
@@ -37,6 +39,6 @@ export default async function handler(req, res) {
   return res.status(200).json({
     ...result,
     actorUserId: auth.actor.userId,
-    transport: "fixture",
+    transport: result.transport || (process.env.JARVIS_FIXTURE_TRANSPORT ? "fixture" : "live"),
   });
 }

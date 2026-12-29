@@ -1,5 +1,5 @@
 import { catalogDescribe, catalogList } from "./catalog.js";
-import { resolveEntity, searchEvents, searchMarkets } from "./identity.js";
+import { resolveEntity, searchEvents, searchMarkets, searchWallets } from "./identity.js";
 import {
   continueHistoricalUntilComplete,
   estimateQuery,
@@ -34,6 +34,8 @@ export async function executeDataCapability(command, deps = {}) {
       return searchEvents(command, deps);
     case "research.search_markets":
       return searchMarkets(command, deps);
+    case "research.search_wallets":
+      return searchWallets(command, deps);
     case "data.estimate_query":
       return estimateQuery(command);
     case "data.query":

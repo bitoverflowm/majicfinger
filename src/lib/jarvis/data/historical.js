@@ -239,6 +239,7 @@ export async function materializeHistorical(command, deps = {}) {
     rows: existing?.rowCount || limit,
     operationId: command.operationId || command.commandId || "historical-pull",
     tool: continuation ? "data.continue" : "data.materialize",
+    meteredByCore: deps.meteredByCore === true,
   });
   if (!meter.ok) return budgetResult(command, meter);
 

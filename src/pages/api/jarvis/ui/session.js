@@ -17,7 +17,7 @@ export default async function handler(req, res) {
     signedIn: !auth.preview,
     preview: Boolean(auth.preview),
     userId: auth.actor.userId,
-    transport: "fixture",
+    transport: process.env.JARVIS_FIXTURE_TRANSPORT ? "fixture" : "live",
     voiceConfigured: Boolean(key),
     textFallback: true,
     model: "Auto",

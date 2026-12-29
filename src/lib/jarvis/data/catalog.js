@@ -3,8 +3,19 @@ import { catalogRealtimeFeeds } from "@/lib/mcp/data/realtime";
 import { lakeConfigured } from "@/lib/mcp/data/historicalLake";
 import { resolveCentaurRestConfig } from "@/lib/centaur/config";
 import { WAR_ROOM_OVERLAY_GROUPS } from "@/lib/warRoom/overlayLayers.ts";
-import { UI_INTEGRATIONS } from "../inventory/buildInventory.js";
+import { extractIntegrationsFromConfig } from "../parity/parseSource.js";
+import { readRepoFile } from "../parity/repo.js";
 import { dataResult, unavailableResult } from "./result.js";
+
+function listUiIntegrations() {
+  return extractIntegrationsFromConfig(
+    readRepoFile("src/components/integrationsView/integrationsConfig.js"),
+  ).map((integration) => ({
+    id: integration.id,
+    live: Boolean(integration.live),
+    source: "src/components/integrationsView/integrationsConfig.js",
+  }));
+}
 
 const FUTURE_SOURCE_IDS = Object.freeze([
   { id: "noaa", reason: "NOAA/SPC weather integrations are not implemented." },
@@ -68,7 +79,7 @@ export function listCatalogSources() {
     reason: flow.status === "live" ? null : `Catalog marks this flow ${flow.status}.`,
     tools: flow.tools,
   }));
-  const integrations = UI_INTEGRATIONS.map((integration) => ({
+  const integrations = listUiIntegrations().map((integration) => ({
     id: `integration.${integration.id}`,
     family: "integration",
     availability: integration.live ? "available" : "unavailable",

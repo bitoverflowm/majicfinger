@@ -29,6 +29,6 @@ export function isJarvisUiEnabled(env = process.env) {
 }
 
 export function isJarvisFixtureTransport(env = process.env) {
-  if (truthy(env?.JARVIS_PLANNER_READY)) return false;
-  return true;
+  if (truthy(env?.JARVIS_FIXTURE_TRANSPORT)) return true;
+  return false;
 }

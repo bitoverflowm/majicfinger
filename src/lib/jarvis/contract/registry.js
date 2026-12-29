@@ -7,6 +7,7 @@ import {
 } from "./statuses.js";
 import { CAPABILITY_ID_PATTERN } from "./command.js";
 import { familyCapabilityIds } from "./families.js";
+import { listIntegratedCapabilities } from "../platform/registryRecords.js";
 
 export const productBindingSchema = z
   .object({
@@ -43,7 +44,7 @@ export const capabilityRecordSchema = z
     executor: z.string().min(1).max(200).nullable(),
     sourceFiles: z.array(z.string().min(1).max(240)).max(20),
     tests: z.array(z.string().min(1).max(240)).max(20),
-    productBindings: z.array(productBindingSchema).max(500).default([]),
+    productBindings: z.array(productBindingSchema).max(2000).default([]),
     metering: capabilityMeteringSchema.optional(),
   })
   .strict();
@@ -97,9 +98,9 @@ export function listCheckpointCapabilities() {
   return CONTRACT_ONLY_CAPABILITIES.map((record) => capabilityRecordSchema.parse(record));
 }
 
-/** Authoritative registered Jarvis operations. Product catalogs are not listed here. */
+/** Authoritative registered Jarvis operations after workstream executors landed. */
 export function listRegisteredCapabilities() {
-  return listCheckpointCapabilities();
+  return listIntegratedCapabilities();
 }
 
 export function listRegisteredExecutors(records = listRegisteredCapabilities()) {

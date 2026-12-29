@@ -1,5 +1,5 @@
 import { inputVenue, resolveHistoricalMarkets } from "@/lib/mcp/data/historicalMarkets";
-import { searchKalshi, searchKalshiEvents, searchPolymarket } from "@/lib/mcp/data/providers";
+import { lookupPolymarketWallets, searchKalshi, searchKalshiEvents, searchPolymarket } from "@/lib/mcp/data/providers";
 import { dataResult, errorResult } from "./result.js";
 
 const ARBITRARY_URL = /^https?:\/\//i;
@@ -261,4 +261,50 @@ export async function searchMarkets(command, deps = {}) {
     counts: { matched: markets.length, returned: markets.length },
     data: { markets, warnings },
   });
+}
+
+export async function searchWallets(command, deps = {}) {
+  const query = String(command.args?.query || command.args?.wallet || command.args?.q || "").trim();
+  if (!query) {
+    return errorResult({
+      capabilityId: command.capabilityId || "research.search_wallets",
+      operationId: operationId(command, "search-wallets"),
+      explanation: "Wallet search needs a display name, @handle, or 0x proxy wallet.",
+      errorCode: "needs_clarification",
+    });
+  }
+  const lookup = deps.lookupPolymarketWallets || lookupPolymarketWallets;
+  try {
+    const found = await lookup({
+      query,
+      include_positions: command.args?.include_positions !== false,
+      include_closed: Boolean(command.args?.include_closed),
+      limit: command.args?.limit,
+    });
+    if (!found?.found && !(found?.matches || []).length) {
+      return dataResult({
+        status: "no_data",
+        capabilityId: command.capabilityId || "research.search_wallets",
+        operationId: operationId(command, "search-wallets"),
+        explanation: found?.note || `No wallets matched "${query}".`,
+        data: found || { query, matches: [] },
+      });
+    }
+    const wallet = found.best?.proxy_wallet || found.matches?.[0]?.proxy_wallet || null;
+    return dataResult({
+      status: "success",
+      capabilityId: command.capabilityId || "research.search_wallets",
+      operationId: operationId(command, "search-wallets"),
+      explanation: wallet ? `Resolved wallet ${wallet}.` : `Found ${(found.matches || []).length} wallet matches.`,
+      refs: wallet ? [{ kind: "wallet", walletId: String(wallet), venue: "polymarket" }] : [],
+      data: found,
+    });
+  } catch (err) {
+    return errorResult({
+      capabilityId: command.capabilityId || "research.search_wallets",
+      operationId: operationId(command, "search-wallets"),
+      explanation: err.message || "Wallet lookup failed.",
+      errorCode: "wallet_lookup_failed",
+    });
+  }
 }

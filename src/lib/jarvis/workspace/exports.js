@@ -4,14 +4,14 @@
  * XLSX, images, and motion formats are produced in the browser export path.
  */
 
-import { CHART_EXPORT_FORMATS as CHART_FORMAT_ROWS } from "@/components/dashboardComposer/chartMotionExport";
-import { SHEET_EXPORT_FORMATS as SHEET_FORMAT_ROWS } from "@/components/dashboardComposer/blockExport";
 import { sheetCsvBody, sheetExportTableFromDocument, sheetJsonBody } from "@/lib/sheetExportTable";
 import { csvSafeCell } from "./safeText.js";
 import { newWorkspaceId } from "./ids.js";
 
-export const SHEET_EXPORT_FORMATS = SHEET_FORMAT_ROWS.map((row) => row.id);
-export const CHART_EXPORT_FORMATS = CHART_FORMAT_ROWS.map((row) => row.id);
+// Product format lists live in client export modules. The server adapter keeps
+// the same ids without importing those "use client" files.
+export const SHEET_EXPORT_FORMATS = Object.freeze(["csv", "json", "xlsx"]);
+export const CHART_EXPORT_FORMATS = Object.freeze(["jpg", "png", "svg", "mp4", "gif"]);
 export const SERVER_SHEET_FORMATS = Object.freeze(["csv", "json"]);
 export const BROWSER_SHEET_FORMATS = Object.freeze(["xlsx"]);
 export const BROWSER_CHART_FORMATS = Object.freeze([...CHART_EXPORT_FORMATS]);

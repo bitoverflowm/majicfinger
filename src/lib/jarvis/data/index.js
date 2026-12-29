@@ -1,6 +1,6 @@
 export { DATA_CAPABILITY_IDS, SHEET_MATERIALIZE_ROW_CAP, MODEL_PREVIEW_ROWS } from "./constants.js";
 export { listCatalogSources, describeCatalogSource, catalogList, catalogDescribe } from "./catalog.js";
-export { resolveEntity, searchEvents, searchMarkets, identityFromMarket } from "./identity.js";
+export { resolveEntity, searchEvents, searchMarkets, searchWallets, identityFromMarket } from "./identity.js";
 export { routeDataSource, routeSourceCommand } from "./sourceRouter.js";
 export {
   estimateQuery,

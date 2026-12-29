@@ -6,6 +6,8 @@ import {
 } from "../contract/registry.js";
 import { JARVIS_CAPABILITY_FAMILIES, familyCapabilityIds } from "../contract/families.js";
 import { isForbiddenCapabilityId } from "./security.js";
+import { listPlatformCapabilityRecords } from "../platform/catalog.js";
+import { createCoreCapabilityExecutor } from "../platform/execute.js";
 
 const EMPTY_OBJECT_SCHEMA = {
   type: "object",
@@ -114,7 +116,14 @@ async function discoverExecutor({ args, registry }) {
   };
 }
 
-async function catalogListExecutor({ registry }) {
+async function catalogListExecutor({ registry, command, actor }) {
+  const { executeDataCapability } = await import("../data/execute.js");
+  const catalog = await executeDataCapability({
+    ...(command || {}),
+    capabilityId: "catalog.list",
+    actor,
+    args: command?.args || {},
+  });
   const wired = registry.list().map((row) => ({
     id: row.id,
     family: row.family,
@@ -122,9 +131,9 @@ async function catalogListExecutor({ registry }) {
     usageCategory: row.usageCategory,
   }));
   return {
-    status: "success",
-    explanation: "Listed core-registered capabilities. Product catalogs remain in existing MCP and UI modules.",
-    data: { capabilities: wired },
+    ...catalog,
+    explanation: catalog.explanation || "Listed product catalogs and registered Jarvis capabilities.",
+    data: { ...(catalog.data || {}), capabilities: wired },
   };
 }
 
@@ -174,6 +183,15 @@ export function registerCoreCapabilities(registry) {
   return registry;
 }
 
+export function registerPlatformCapabilities(registry) {
+  for (const record of listPlatformCapabilityRecords()) {
+    if (record.id === "tool.discover") continue;
+    registry.register(record, createCoreCapabilityExecutor(record.id));
+  }
+  return registry;
+}
+
 export function createLiveRegistry() {
-  return registerCoreCapabilities(createCapabilityRegistry());
+  const registry = registerCoreCapabilities(createCapabilityRegistry());
+  return registerPlatformCapabilities(registry);
 }

@@ -16,7 +16,7 @@ test("section 13 gate catalog covers gates 1 through 11", () => {
 });
 
 for (const gate of SECTION_13_GATES) {
-  test(`gate ${gate.gate} ${gate.id} stays pending until required capabilities are wired`, () => {
+  test(`gate ${gate.gate} ${gate.id} stays pending until the section 13 story is executed`, () => {
     const result = evaluateGate(gate);
     assert.equal(result.status, "pending", result.reason || result.detail);
     assert.ok(result.reason);

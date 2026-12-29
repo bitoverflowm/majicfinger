@@ -47,6 +47,13 @@ if (write) {
   console.log(`\nwrote ${out.pathname}`);
 }
 
+try {
+  const mongoose = (await import("mongoose")).default;
+  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+} catch {
+  // Coverage still reports if Mongo was never opened.
+}
+
 if (report.falsePasses.length || report.summary.fail) {
   process.exit(1);
 }

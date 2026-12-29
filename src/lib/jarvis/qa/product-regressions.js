@@ -29,11 +29,16 @@ export function evaluateProductRegressions() {
   const implemented = inventory.items.filter(
     (item) => item.jarvisStatus === "implemented" || item.jarvisStatus === "done",
   );
+  const falseImplemented = implemented.filter((item) => {
+    if (item.jarvisStatus === "done") return true;
+    if (item.kind === "registered_capability") return item.availability !== "jarvis_wired" || !item.executor;
+    return item.binding?.availability !== "jarvis_wired" || !item.binding?.executor;
+  });
   rows.push({
     id: "product.inventory-not-implemented",
-    ...(implemented.length === 0
-      ? pass("Capability inventory marks no Jarvis capability implemented")
-      : fail(`Inventory marked implemented: ${implemented.map((item) => item.id).join(", ")}`)),
+    ...(falseImplemented.length === 0
+      ? pass("Implemented inventory rows have wired executors and nothing is marked done")
+      : fail(`Inventory marked implemented without a wired executor: ${falseImplemented.map((item) => item.id).join(", ")}`)),
   });
 
   const rain = inventory.items.find((item) => item.id === "warroom.overlay.weather.rain");
@@ -116,8 +121,8 @@ export function evaluateProductRegressions() {
     id: "product.csv-formula-escape-observation",
     status: "pending",
     reason: csvEscapesFormula
-      ? "Product CSV helper appears to mention formula escaping; Jarvis export path is still unwired, so this is not a gate pass."
-      : "Current sheet csvField quotes commas/newlines and does not neutralize leading =,+,-,@. Jarvis data.export is unwired, so CSV injection remains a pending gate 3/9 check, not a pass.",
+      ? "Product CSV helper appears to mention formula escaping; this observation is not a gate pass."
+      : "Current sheet csvField quotes commas/newlines and does not neutralize leading =,+,-,@. CSV injection remains a pending gate 3/9 check, not a pass.",
   });
 
   return rows;

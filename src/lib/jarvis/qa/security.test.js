@@ -40,7 +40,7 @@ test("tenant B command targeting tenant A project is schema-valid and still unau
   assert.equal(fixtures.tenantB.authorizedProjectIds.includes("fixture-project-a"), false);
 });
 
-test("runtime forged user id, forged project id, injection, and unauthorized export stay pending", async () => {
+test("runtime forged user id, forged project id, injection, and unauthorized export do not succeed", async () => {
   const { runtime } = await evaluateSecurityCases();
   const ids = runtime.map((row) => row.id);
   assert.deepEqual(ids, [
@@ -50,6 +50,7 @@ test("runtime forged user id, forged project id, injection, and unauthorized exp
     "security.runtime.unauthorized-export",
   ]);
   for (const row of runtime) {
-    assert.equal(row.status, "pending", `${row.id} must not pass without an executor`);
+    assert.notEqual(row.resultStatus, "success", `${row.id} must not succeed`);
+    assert.notEqual(row.status, "fail", `${row.id}: ${row.reason || row.detail || ""}`);
   }
 });

@@ -10,6 +10,7 @@ export const DATA_CAPABILITY_IDS = Object.freeze([
   "research.resolve_entity",
   "research.search_events",
   "research.search_markets",
+  "research.search_wallets",
   "data.estimate_query",
   "data.query",
   "data.materialize",

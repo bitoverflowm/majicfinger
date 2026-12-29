@@ -4,6 +4,7 @@ import User from "@/models/Users";
 import { isOwnerFullAccessUser } from "@/lib/ownerFullAccess";
 import { userHasDashboardAccess } from "@/lib/membershipAccess";
 import { actorFromResolvedSession, ignoreClientIdentity } from "./actor.js";
+import { loadAuthorizedProjectIds } from "../platform/stores.js";
 import { isJarvisFullPlatformEnabled } from "./flag.js";
 import { createJarvisRuntime } from "./runtime.js";
 import { createMongoStore } from "./stores/mongo.js";
@@ -62,7 +63,7 @@ export async function resolveRequestActor(request, body = {}) {
     locale: body.locale,
     timezone: body.timezone,
     clientId: body.clientId,
-    projectIds: [],
+    projectIds: await loadAuthorizedProjectIds(String(user._id)),
   });
 }
 

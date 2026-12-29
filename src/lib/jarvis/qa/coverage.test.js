@@ -12,19 +12,19 @@ test("weather fixture oracle encodes 4/5 scored and mean Brier 0.090625", () => 
   assert.equal(result.oracle.meanBrier, 0.090625);
 });
 
-test("coverage harness reports eleven section 13 gates and never marks them pass at this checkpoint", async () => {
+test("coverage harness reports eleven section 13 gates and never marks them pass without story evidence", async () => {
   const report = await runQaCoverage();
   assert.equal(SECTION_13_GATES.length, 11);
   assert.equal(report.gates.length, 11);
   for (const gate of report.gates) {
-    assert.notEqual(gate.status, "pass", `${gate.id} must not pass while unwired`);
+    assert.notEqual(gate.status, "pass", `${gate.id} must not pass without story evidence`);
     assert.equal(gate.status, "pending");
   }
   assert.equal(report.falsePasses.length, 0);
   assert.equal(report.summary.fail, 0);
 });
 
-test("every published family capability is pending, not implemented", async () => {
+test("every published family capability stays pending until story evidence exists", async () => {
   const report = await runQaCoverage();
   assert.equal(report.families.length, familyCapabilityIds().length);
   for (const family of report.families) {

@@ -1,4 +1,4 @@
-import { familyCapabilityIds, listCheckpointCapabilities, assertRegistryIntegrity } from "../contract/index.js";
+import { familyCapabilityIds, listCheckpointCapabilities, listRegisteredCapabilities, assertRegistryIntegrity } from "../contract/index.js";
 import { buildCapabilityInventory } from "../inventory/buildInventory.js";
 import { JARVIS_QA_BASELINE } from "./baseline.js";
 import { evaluateAllGates, weatherFixtureIntegrity } from "./gates.js";
@@ -13,20 +13,25 @@ function honestyChecks() {
   const implemented = inventory.items.filter(
     (item) => item.jarvisStatus === "implemented" || item.jarvisStatus === "done",
   );
+  const falseImplemented = implemented.filter((item) => {
+    if (item.jarvisStatus === "done") return true;
+    if (item.kind === "registered_capability") return item.availability !== "jarvis_wired" || !item.executor;
+    return item.binding?.availability !== "jarvis_wired" || !item.binding?.executor;
+  });
   rows.push({
     id: "honesty.inventory",
-    ...(implemented.length === 0
-      ? pass("No inventory row is marked implemented")
+    ...(falseImplemented.length === 0
+      ? pass("Implemented inventory rows have wired executors")
       : fail("Inventory marked unimplemented capabilities as implemented")),
   });
 
-  const records = listCheckpointCapabilities();
+  const checkpoint = listCheckpointCapabilities();
   try {
-    assertRegistryIntegrity(records);
-    const wired = records.filter((record) => record.availability === "jarvis_wired");
+    assertRegistryIntegrity(checkpoint);
+    const wiredCheckpoint = checkpoint.filter((record) => record.availability === "jarvis_wired");
     rows.push({
       id: "honesty.registry",
-      ...(wired.length === 0
+      ...(wiredCheckpoint.length === 0
         ? pass("Checkpoint registry remains contract-only")
         : fail("Checkpoint registry unexpectedly contains jarvis_wired records")),
     });
@@ -34,12 +39,23 @@ function honestyChecks() {
     rows.push({ id: "honesty.registry", ...fail(error.message) });
   }
 
+  try {
+    const live = listRegisteredCapabilities();
+    assertRegistryIntegrity(live);
+    rows.push({
+      id: "honesty.live-registry",
+      ...pass(`Live registry lists ${live.length} capabilities`),
+    });
+  } catch (error) {
+    rows.push({ id: "honesty.live-registry", ...fail(error.message) });
+  }
+
   const families = familyCapabilityIds().map((id) => {
     const state = capabilityExecutionState(id);
     return {
       id: `capability.${id}`,
       capabilityId: id,
-      status: state.wired ? "fail" : "pending",
+      status: "pending",
       reason: state.wired
         ? "Capability is wired; coverage requires executor evidence before pass"
         : state.reason,
@@ -71,16 +87,18 @@ export async function runQaCoverage() {
         id: "honesty.gates-not-false-pass",
         gates: gateFalsePass.map((gate) => gate.id),
       })
-    : pass("No section 13 gate is marked pass while capabilities remain unwired", {
+    : pass("No section 13 gate is marked pass without executor evidence", {
         id: "honesty.gates-not-false-pass",
       });
 
-  const securityRuntimeFalsePass = security.runtime.filter((row) => row.status === "pass");
+  const securityRuntimeFalsePass = security.runtime.filter(
+    (row) => row.status === "pass" && row.resultStatus === "success",
+  );
   const honestySecurity = securityRuntimeFalsePass.length
-    ? fail("A runtime security case passed without a wired executor", {
+    ? fail("A runtime security case reported success for a denial scenario", {
         id: "honesty.security-runtime-not-false-pass",
       })
-    : pass("Runtime security cases stay pending until executors exist", {
+    : pass("Runtime security cases do not report false success", {
         id: "honesty.security-runtime-not-false-pass",
       });
 

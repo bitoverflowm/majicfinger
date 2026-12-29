@@ -1,6 +1,7 @@
 import { getLoginSession } from "@/lib/auth";
 import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
-import { isJarvisFixtureTransport, isJarvisUiEnabled } from "./flag.js";
+import { loadAuthorizedProjectIds } from "../platform/stores.js";
+import { isJarvisUiEnabled } from "./flag.js";
 
 function previewFixtureActor() {
   return {
@@ -10,7 +11,7 @@ function previewFixtureActor() {
     sessionId: "preview-fixture-session",
     isOwner: false,
     hasMembership: true,
-    scopes: ["workspace.read", "workspace.write"],
+    scopes: ["jarvis.discover", "workspace.read", "workspace.write", "data.read"],
     locale: "en-US",
     timezone: "UTC",
     authorizedProjectIds: [],
@@ -28,7 +29,6 @@ export async function resolveUiActor(req, { allowPreviewFixture = false } = {}) 
     if (
       allowPreviewFixture &&
       isJarvisUiEnabled() &&
-      isJarvisFixtureTransport() &&
       String(process.env.JARVIS_UI_PREVIEW || "") === "1"
     ) {
       return { ok: true, preview: true, session: null, actor: previewFixtureActor() };
@@ -46,10 +46,10 @@ export async function resolveUiActor(req, { allowPreviewFixture = false } = {}) 
       sessionId: String(session.issuer || session.userId || "session").slice(0, 120),
       isOwner: false,
       hasMembership: true,
-      scopes: ["workspace.read", "workspace.write"],
+      scopes: ["jarvis.discover", "workspace.read", "workspace.write", "data.read"],
       locale: "en-US",
       timezone: "UTC",
-      authorizedProjectIds: [],
+      authorizedProjectIds: await loadAuthorizedProjectIds(userId),
     },
   };
 }

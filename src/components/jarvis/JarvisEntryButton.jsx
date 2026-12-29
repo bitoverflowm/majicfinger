@@ -4,7 +4,10 @@ import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useJarvis } from "./JarvisContext";
 
-export function JarvisEntryButton({ className, compact = false }) {
+/**
+ * @param {{ className?: string, compact?: boolean }} [props]
+ */
+export function JarvisEntryButton({ className = "", compact = false } = {}) {
   const jarvis = useJarvis();
   if (!jarvis?.enabled) return null;
 

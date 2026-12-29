@@ -102,7 +102,8 @@ const nextConfig = {
   // formualizer stays off transpilePackages: its bundler-target .wasm breaks webpack parse.
   // Browser loads it via /public Worker + vendored npm copy; avoid esm.sh rewrite
   // which drops WASM start and throws "(void 0) is not a function". Node tests import directly.
-  transpilePackages: ["@nivo", "@duckdb/duckdb-wasm", "apache-arrow", "react-tweet", "maplibre-gl", "@livekit/wakeword", "onnxruntime-web"],
+  // onnxruntime-web ships ESM wasm bundles that use import.meta; leave them untranspiled.
+  transpilePackages: ["@nivo", "@duckdb/duckdb-wasm", "apache-arrow", "react-tweet", "maplibre-gl", "@livekit/wakeword"],
   experimental: {
     esmExternals: 'loose',
     // The marketing nav reads content/ at request time; Vercel functions only ship traced files.
@@ -141,6 +142,12 @@ const nextConfig = {
         resourceRegExp: /duckdb-node(-blocking)?\.cjs$/,
       }),
     )
+    config.module.rules.push({
+      test: /\.mjs$/,
+      include: /node_modules[\\/](onnxruntime-web|@livekit[\\/]wakeword)/,
+      type: "javascript/auto",
+      resolve: { fullySpecified: false },
+    })
     return config
   },
   images: {

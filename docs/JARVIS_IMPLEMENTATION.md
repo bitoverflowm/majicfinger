@@ -13,16 +13,16 @@ This document tracks the Jarvis full-platform integration branch. Nothing in thi
 - [x] Baseline install, lint, build, and relevant tests
 - [x] Architecture checkpoint: registry contract, actor/data/workspace refs, command/event schemas, metering contract, fixtures, version
 - [x] Start capability audit inventory
-- [ ] Shared service registry wired to real executors
-- [ ] Durable runs, jobs, watches, and worker
-- [ ] Workspace/chart/sheet/text command executors
+- [x] Shared service registry wired to real executors
+- [x] Durable runs, jobs, watches, and worker
+- [x] Workspace/chart/sheet/text command executors
 - [x] Terminal controllers for War Room, Holders, Markets, Compare, Social Signals
-- [ ] Voice + text Jarvis UI
-- [ ] Metering reserve/settle on the shared credit ledger
+- [x] Voice + text Jarvis UI
+- [x] Metering reserve/settle on the shared credit ledger
 - [ ] QA gates 1–11 from the project brief
 - [ ] Owner preview setup (`docs/JARVIS_SETUP.md`)
 
-Capability coverage is in `docs/JARVIS_CAPABILITIES.md` and `docs/JARVIS_CAPABILITIES.json`. Terminal controller rows are enumerated; other families stay not implemented until their workstreams land.
+Capability coverage is in `docs/JARVIS_CAPABILITIES.md` and `docs/JARVIS_CAPABILITIES.json`. The parity gate binds current product controls to wired executors. Section 13 stories are still pending, so no capability is marked done.
 
 ## Branch graph
 
@@ -250,13 +250,62 @@ Checkpoint registry currently exposes only `tool.discover` and `catalog.list`, b
 
 Workstream 4 terminal controllers live in `src/lib/jarvis/terminals/`. Run `npm run test:jarvis-terminals`. Rain radar returns `Rain radar isn't connected yet`. Pending view commands apply when the matching surface host connects.
 
-## Next workstreams
+## Workstream integration
 
-Branch from this checkpoint. Do not independently rewrite shared types, registries, auth, billing, query, or chart systems.
+Finished workstream PRs were merged onto `cursor/jarvis-full-platform`. Each PR still targeted that branch. None of these PRs, and not PR 85, were merged into `main`.
 
-1. Core orchestration, registry executors, durable workers, metering
-2. Dataset/research adapters on existing historical and catalog services
-3. Workspace, chart, sheet, text, export, publish operations
-4. Terminal controllers — `src/lib/jarvis/terminals/` (`npm run test:jarvis-terminals`)
-5. Voice + text UI against these events/commands
-6. QA/security using the capability inventory
+| Order | PR | Branch | Head merged | Merge commit | Conflicts |
+|---|---|---|---|---|---|
+| 1 | 88 | `cursor/jarvis-core` | `10f1310c6e75a5fd63cfa95d93f2d19c67d840e3` | `80437f99` | none |
+| 2 | 89 | `cursor/jarvis-data` | `4d8ef76c04d7cc6dd0ec6f9a89f0e8d2fc01e381` | `45fb0798` | none |
+| 3 | 87 | `cursor/jarvis-workspace` | `eefa19a5527a9a8bfcc0fb0a70a0ad148713d20f` | `4cfdb448` | `package.json` scripts |
+| 4 | 90 | `cursor/jarvis-terminals` | `23eebf44eff90fdeb9ac93da98be4a0960f3d27a` | `fc358b02` | `package.json`, `src/lib/jarvis/inventory/inventory.test.js` |
+| 5 | 92 | `cursor/jarvis-voice-ui` | `25df471b367c8ff6c05ff71b3336c3607b6c2016` | `20bd33a5` | `package.json`, `package-lock.json` |
+| 6 | 86 | `cursor/jarvis-qa` | `b18bbb416924ff090c041fefc26ec71cb0deb2f2` | `3e8ea5ac` | `package.json` |
+| 7 | 91 | `cursor/jarvis-parity-gate` | `0ffb24725714a1ef0e4b8d4bbdc2da846493df41` | `74ab6afe` | `package.json`, capability docs, inventory builder, inventory test |
+
+Conflict resolutions kept the 6144 MB heap, ESLint config, chart loading, terminal hosts, and wake-word sync. Parity inventory and capability docs were taken from PR 91, then regenerated after bindings landed.
+
+Latest chart code remains `origin/cursor/project-combined` `70c75ff32026a73d3473c9773ea7de0d7b398342`, including `isTailwindChartColor`. Historical download remains `src/lib/mcp/historicalPull.js` and `prepare_full_pull` → `runHistoricalPull`.
+
+### Wiring
+
+- Live registry: `createLiveRegistry()` in `src/lib/jarvis/core/registry.js`. Checkpoint `listCheckpointCapabilities()` stays contract-only.
+- Product bindings: `src/lib/jarvis/platform/bindings.js`. Chart options, styles, mapping, and text map to the chart executors. `productBindings` max is 2000.
+- Shared executor: `executeJarvisCapability` in `src/lib/jarvis/platform/execute.js`.
+- UI text and voice both post to `/api/jarvis/ui/turns` and use the live planner unless `JARVIS_FIXTURE_TRANSPORT` is set.
+- Signed-in UI and core actors load owned project ids on the server. Client project lists are not trusted.
+- Core reserves and settles credits. The Jarvis historical path skips the MCP charge when `meteredByCore` is true. The existing MCP path still uses `chargeCredits`.
+- `JARVIS_FULL_PLATFORM_ENABLED` stays off by default. UI preview uses `JARVIS_UI_PREVIEW=1`.
+
+### Integration retest
+
+| Command | Result |
+|---|---|
+| `MONGODB_URI="$MONGODB_URI_DEV" npm run build` | PASS, heap 6144, 96/96 pages |
+| `npm run lint` | PASS, 0 errors, 478 warnings |
+| `npm run test:workspace` | PASS, 30/30 |
+| `npm run test:sheet-formula` | PASS |
+| `npm run test:mcp-unit` | PASS |
+| `npm run test:jarvis-contract` | PASS, 29/29 |
+| `npm run test:jarvis-core` | PASS, 10/10 |
+| `npm run test:jarvis-data` | PASS, 8/8 |
+| `npm run test:jarvis-platform` | PASS, 4/4 |
+| `npm run test:jarvis-workspace` | PASS, 36/36 |
+| `npm run test:jarvis-terminals` | PASS, 13/13 |
+| `npm run test:jarvis-ui` | PASS, 17/17 |
+| `npm run test:jarvis-qa` | PASS, 23/23; coverage harness pass 23, fail 0, pending 94 |
+| `npm run jarvis:parity-gate` | PASS, 1752 controls, 0 unbound, 0 failures |
+| `npm run jarvis:eval` | PENDING — needs `LYCHEE_MCP_TOKEN` and a running MCP server |
+
+### Honest gaps
+
+- No live model key is configured here, so the planner uses the fixture provider script.
+- Live microphone and Hey Jarvis wake word were not exercised in a browser.
+- Section 13 QA gates stay pending because those stories were not executed.
+- CSV formula escaping remains pending.
+- Alerts and watches can pause, resume, and list through terminal controls. Create, update, and delete return unavailable.
+- Rain radar stays unavailable. Custom domain publish stays unavailable.
+- MCP tools are bound to equivalent family capabilities. There is no separate full MCP dispatcher inside Jarvis.
+- `docs/JARVIS_SETUP.md` is still missing.
+- The QA baseline file still records the earlier checkpoint failures separately from this retest.

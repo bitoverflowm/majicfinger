@@ -2,6 +2,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { latestRevision, run, seedWorkspace } from "./testHelpers.js";
 import { createMemoryWorkspaceStore } from "./store.js";
+import { CHART_EXPORT_FORMATS, SHEET_EXPORT_FORMATS } from "./exports.js";
+import { extractFormatIds } from "../parity/parseSource.js";
+import { readRepoFile } from "../parity/repo.js";
+
+test("server export format ids match the product client format lists", () => {
+  assert.deepEqual(
+    [...SHEET_EXPORT_FORMATS],
+    extractFormatIds(readRepoFile("src/components/dashboardComposer/blockExport.js"), "SHEET_EXPORT_FORMATS"),
+  );
+  assert.deepEqual(
+    [...CHART_EXPORT_FORMATS],
+    extractFormatIds(readRepoFile("src/components/dashboardComposer/chartMotionExport.js"), "CHART_EXPORT_FORMATS"),
+  );
+});
 
 test("workspace, tabs, text, blocks, layout, sheet formula, filter, and export work on real rows", async () => {
   const { store, projectId, sheetId } = await seedWorkspace();
