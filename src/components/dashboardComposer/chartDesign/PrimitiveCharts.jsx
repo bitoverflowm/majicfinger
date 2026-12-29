@@ -459,19 +459,25 @@ export default function PrimitiveCharts({ model, animate }) {
               activeShape={(props) => <Sector {...props} outerRadius={props.outerRadius + 10} />}
               onClick={(_, index) => { if (o.interactive) setActive(index); }}
               label={
-                o.pieLabels !== "none" && o.pieLabels !== "inside"
+                o.pieLabels !== "none"
                   ? (props) => {
-                      const { name, value, percent, x, y, textAnchor, fill, index } = props;
+                      const { name, value, percent, x, y, cx, cy, midAngle, innerRadius, outerRadius, textAnchor, fill, index } = props;
                       let text = name;
                       if (o.pieLabels === "value") text = fmt(value);
                       else if (o.pieLabels === "both") text = `${name}: ${fmt(value)}`;
                       else if (o.pieLabels === "percent") text = `${name} ${Math.round((percent || 0) * 100)}%`;
+                      const inside = o.pieLabels === "inside";
+                      const radius = Number(innerRadius) + (Number(outerRadius) - Number(innerRadius)) * 0.55;
+                      const angle = (-Number(midAngle) * Math.PI) / 180;
+                      const tx = inside ? Number(cx) + radius * Math.cos(angle) : x;
+                      const ty = inside ? Number(cy) + radius * Math.sin(angle) : y;
+                      if (!Number.isFinite(tx) || !Number.isFinite(ty)) return null;
                       return (
                         <text
-                          x={x}
-                          y={y}
-                          textAnchor={textAnchor}
-                          fill={model.activeLabelIndex === index ? "#0d99ff" : fill}
+                          x={tx}
+                          y={ty}
+                          textAnchor={inside ? "middle" : textAnchor}
+                          fill={model.activeLabelIndex === index ? "#0d99ff" : inside ? "#fff" : fill}
                           dominantBaseline="central"
                           data-chart-label=""
                           {...chartText(model, "chartLabel")}
@@ -490,31 +496,6 @@ export default function PrimitiveCharts({ model, animate }) {
                 const original = positive.indexOf(d);
                 return <Cell key={j} fill={colorAt(original)} />;
               })}
-              {o.pieLabels === "inside" ? (
-                <LabelList
-                  dataKey="label"
-                  position="inside"
-                  fill="#fff"
-                  content={(props) => {
-                    const { x, y, value, index } = props;
-                    if (value == null || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return null;
-                    return (
-                      <text
-                        x={x}
-                        y={y}
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fill="#fff"
-                        data-chart-label=""
-                        {...chartText(model, "chartLabel")}
-                        onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}
-                      >
-                        {value}
-                      </text>
-                    );
-                  }}
-                />
-              ) : null}
               {o.centerText && ri === 0 ? (
                 <Label
                   content={(props) => {
