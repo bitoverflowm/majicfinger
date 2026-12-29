@@ -29,5 +29,6 @@ export {
   datasetRef,
   hashRows,
 } from "./datasetStore.js";
+export { meterHistoricalPull, quoteDataCredits } from "./meter.js";
 export { rowsToCsv } from "./csv.js";
 export { isMissing, finiteOrMissing, tradeNotionalUsd } from "./missing.js";

@@ -7,17 +7,20 @@ import { computeBrierScore } from "@/lib/sheetOperations/quant/brierScore";
 import { sanitizeRandomSampleSeed } from "@/lib/dataLake/randomSample";
 import { resolveDatasetPull } from "@/lib/mcp/data/providers";
 import { describeCatalogSource } from "./catalog.js";
-import { datasetRef, getSharedDatasetStore, hashRows, mergeRows, newDatasetId } from "./datasetStore.js";
+import { datasetRef, getSharedDatasetStore, hashRows, newDatasetId } from "./datasetStore.js";
 import { schemaFromRows } from "./missing.js";
 import { dataResult, errorResult, unavailableResult } from "./result.js";
 import { MODEL_PREVIEW_ROWS } from "./constants.js";
 
-function ownedDataset(command, deps) {
+async function ownedDataset(command, deps) {
   const store = deps.store || getSharedDatasetStore();
-  return store.requireOwned(command.actor, command.args?.datasetId);
+  const owned = await store.requireOwned(command.actor, command.args?.datasetId);
+  if (!owned.ok) return owned;
+  const rows = await store.readRows(owned.record.datasetId);
+  return { ok: true, record: owned.record, rows, store };
 }
 
-function derivedRecord(store, actor, source, rows, provenance) {
+async function derivedRecord(store, actor, source, rows, provenance) {
   return store.put({
     datasetId: newDatasetId(),
     userId: String(actor.userId),
@@ -32,7 +35,6 @@ function derivedRecord(store, actor, source, rows, provenance) {
     warnings: [],
     sources: source.sources || [],
     hash: hashRows(rows),
-    charged: false,
     provenance: {
       parentDatasetId: source.datasetId,
       parentRevision: source.revision,
@@ -41,18 +43,19 @@ function derivedRecord(store, actor, source, rows, provenance) {
   });
 }
 
-function successFromDerived(command, record, explanation) {
+async function successFromDerived(store, command, record, explanation) {
+  const preview = await store.readPreview(record.datasetId, MODEL_PREVIEW_ROWS);
   return dataResult({
-    status: record.rows.length ? "success" : "no_data",
+    status: record.rowCount ? "success" : "no_data",
     capabilityId: command.capabilityId,
     operationId: command.operationId || command.commandId || command.capabilityId,
     explanation,
     refs: [datasetRef(record)],
     revision: record.revision,
-    counts: { rows: record.rows.length, returned: Math.min(MODEL_PREVIEW_ROWS, record.rows.length) },
+    counts: { rows: record.rowCount, returned: Math.min(MODEL_PREVIEW_ROWS, record.rowCount) },
     data: {
       datasetId: record.datasetId,
-      preview: record.rows.slice(0, MODEL_PREVIEW_ROWS),
+      preview,
       provenance: record.provenance,
       hash: record.hash,
     },
@@ -86,7 +89,7 @@ export async function queryDataset(command, deps = {}) {
     const pulled = await pull(sourceId, args);
     const store = deps.store || getSharedDatasetStore();
     const rows = Array.isArray(pulled.rows) ? pulled.rows : [];
-    const record = store.put({
+    const record = await store.put({
       datasetId: newDatasetId(),
       userId: String(command.actor.userId),
       catalogId: sourceId,
@@ -124,9 +127,8 @@ export async function queryDataset(command, deps = {}) {
   }
 }
 
-export function filterDataset(command, deps = {}) {
-  const store = deps.store || getSharedDatasetStore();
-  const owned = ownedDataset(command, deps);
+export async function filterDataset(command, deps = {}) {
+  const owned = await ownedDataset(command, deps);
   if (!owned.ok) {
     return errorResult({
       capabilityId: command.capabilityId || "data.filter",
@@ -139,17 +141,16 @@ export function filterDataset(command, deps = {}) {
     selectColumns: command.args?.selectColumns,
     filters: command.args?.filters || { and: command.args?.predicates || [] },
   };
-  const rows = applyRefineQueryToRows(owned.record.rows, spec);
-  const record = derivedRecord(store, command.actor, owned.record, rows, {
+  const rows = applyRefineQueryToRows(owned.rows, spec);
+  const record = await derivedRecord(owned.store, command.actor, owned.record, rows, {
     operation: "filter",
     spec,
   });
-  return successFromDerived({ ...command, capabilityId: command.capabilityId || "data.filter" }, record, `Filtered to ${rows.length} rows.`);
+  return successFromDerived(owned.store, { ...command, capabilityId: command.capabilityId || "data.filter" }, record, `Filtered to ${rows.length} rows.`);
 }
 
-export function aggregateDataset(command, deps = {}) {
-  const store = deps.store || getSharedDatasetStore();
-  const owned = ownedDataset(command, deps);
+export async function aggregateDataset(command, deps = {}) {
+  const owned = await ownedDataset(command, deps);
   if (!owned.ok) {
     return errorResult({
       capabilityId: command.capabilityId || "data.aggregate",
@@ -161,25 +162,24 @@ export function aggregateDataset(command, deps = {}) {
   const config = command.args?.config || command.args || {};
   let rows;
   if (config.bucketColumn || config.column) {
-    rows = aggregateBucketRows(owned.record.rows, config);
+    rows = aggregateBucketRows(owned.rows, config);
   } else {
-    const summary = computeSummaryRow(owned.record.rows, config);
+    const summary = computeSummaryRow(owned.rows, config);
     rows = summary?.row ? [summary.row] : [];
   }
-  const record = derivedRecord(store, command.actor, owned.record, rows, {
+  const record = await derivedRecord(owned.store, command.actor, owned.record, rows, {
     operation: "aggregate",
     config,
   });
-  return successFromDerived({ ...command, capabilityId: command.capabilityId || "data.aggregate" }, record, `Aggregated ${owned.record.rows.length} source rows.`);
+  return successFromDerived(owned.store, { ...command, capabilityId: command.capabilityId || "data.aggregate" }, record, `Aggregated ${owned.rows.length} source rows.`);
 }
 
 export function transformDataset(command, deps = {}) {
   return filterDataset({ ...command, capabilityId: command.capabilityId || "data.transform" }, deps);
 }
 
-export function deriveDataset(command, deps = {}) {
-  const store = deps.store || getSharedDatasetStore();
-  const owned = ownedDataset(command, deps);
+export async function deriveDataset(command, deps = {}) {
+  const owned = await ownedDataset(command, deps);
   if (!owned.ok) {
     return errorResult({
       capabilityId: command.capabilityId || "data.derive",
@@ -199,7 +199,7 @@ export function deriveDataset(command, deps = {}) {
     });
   }
   const columns = (owned.record.schema || []).map((col) => ({ id: col.id, title: col.id }));
-  const evaluated = evaluateColumnFormula(formula, columns, owned.record.rows);
+  const evaluated = evaluateColumnFormula(formula, columns, owned.rows);
   if (evaluated.error) {
     return errorResult({
       capabilityId: command.capabilityId || "data.derive",
@@ -208,22 +208,21 @@ export function deriveDataset(command, deps = {}) {
       errorCode: "formula_error",
     });
   }
-  const rows = owned.record.rows.map((row, index) => ({
+  const rows = owned.rows.map((row, index) => ({
     ...row,
     [columnId]: evaluated.values[index] ?? null,
   }));
-  const record = derivedRecord(store, command.actor, owned.record, rows, {
+  const record = await derivedRecord(owned.store, command.actor, owned.record, rows, {
     operation: "derive",
     formula,
     columnId,
     engine: "columnFormula",
   });
-  return successFromDerived({ ...command, capabilityId: command.capabilityId || "data.derive" }, record, `Derived column ${columnId} with the existing formula runtime.`);
+  return successFromDerived(owned.store, { ...command, capabilityId: command.capabilityId || "data.derive" }, record, `Derived column ${columnId} with the existing formula runtime.`);
 }
 
-export function sampleDataset(command, deps = {}) {
-  const store = deps.store || getSharedDatasetStore();
-  const owned = ownedDataset(command, deps);
+export async function sampleDataset(command, deps = {}) {
+  const owned = await ownedDataset(command, deps);
   if (!owned.ok) {
     return errorResult({
       capabilityId: command.capabilityId || "data.sample",
@@ -236,7 +235,7 @@ export function sampleDataset(command, deps = {}) {
   const seed = sanitizeRandomSampleSeed(command.args?.seed) || "s_jarvis_sample";
   const groupKey = command.args?.groupBy || "condition_id";
   const groups = new Map();
-  for (const row of owned.record.rows) {
+  for (const row of owned.rows) {
     const key = String(row?.[groupKey] ?? row?.ticker ?? row?.event ?? row?.market_title ?? "ungrouped");
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
@@ -246,7 +245,7 @@ export function sampleDataset(command, deps = {}) {
     .sort((a, b) => a.rank - b.rank)
     .slice(0, size);
   const rows = ranked.flatMap((group) => group.rows);
-  const record = derivedRecord(store, command.actor, owned.record, rows, {
+  const record = await derivedRecord(owned.store, command.actor, owned.record, rows, {
     operation: "sample",
     seed,
     size,
@@ -255,6 +254,7 @@ export function sampleDataset(command, deps = {}) {
     note: "Sample is grouped by market or parent event. It is not the population.",
   });
   return successFromDerived(
+    owned.store,
     { ...command, capabilityId: command.capabilityId || "data.sample" },
     record,
     `Seeded sample of ${ranked.length} groups from ${groups.size} eligible groups. This is not the full population.`,
@@ -271,7 +271,7 @@ function seededRank(seed, key) {
   return hash >>> 0;
 }
 
-export function joinDatasets(command, deps = {}) {
+export async function joinDatasets(command, deps = {}) {
   if (command.args?.sql || command.args?.rawSql) {
     return errorResult({
       capabilityId: command.capabilityId || "data.join",
@@ -281,8 +281,8 @@ export function joinDatasets(command, deps = {}) {
     });
   }
   const store = deps.store || getSharedDatasetStore();
-  const left = store.requireOwned(command.actor, command.args?.leftDatasetId);
-  const right = store.requireOwned(command.actor, command.args?.rightDatasetId);
+  const left = await store.requireOwned(command.actor, command.args?.leftDatasetId);
+  const right = await store.requireOwned(command.actor, command.args?.rightDatasetId);
   if (!left.ok || !right.ok) {
     return errorResult({
       capabilityId: command.capabilityId || "data.join",
@@ -291,6 +291,8 @@ export function joinDatasets(command, deps = {}) {
       errorCode: "not_found",
     });
   }
+  const leftRows = await store.readRows(left.record.datasetId);
+  const rightRows = await store.readRows(right.record.datasetId);
   const leftKey = String(command.args?.leftKey || "").trim();
   const rightKey = String(command.args?.rightKey || leftKey).trim();
   if (!leftKey || !rightKey) {
@@ -302,13 +304,13 @@ export function joinDatasets(command, deps = {}) {
     });
   }
   const index = new Map();
-  for (const row of right.record.rows) {
+  for (const row of rightRows) {
     const key = String(row?.[rightKey] ?? "");
     if (!index.has(key)) index.set(key, []);
     index.get(key).push(row);
   }
   const rows = [];
-  for (const leftRow of left.record.rows) {
+  for (const leftRow of leftRows) {
     const matches = index.get(String(leftRow?.[leftKey] ?? "")) || [];
     if (!matches.length) {
       rows.push({ ...leftRow });
@@ -316,17 +318,17 @@ export function joinDatasets(command, deps = {}) {
     }
     for (const rightRow of matches) rows.push({ ...leftRow, ...rightRow });
   }
-  const record = derivedRecord(store, command.actor, left.record, rows, {
+  const record = await derivedRecord(store, command.actor, left.record, rows, {
     operation: "join",
     rightDatasetId: right.record.datasetId,
     leftKey,
     rightKey,
   });
-  return successFromDerived({ ...command, capabilityId: command.capabilityId || "data.join" }, record, `Joined ${rows.length} rows on validated column ids.`);
+  return successFromDerived(store, { ...command, capabilityId: command.capabilityId || "data.join" }, record, `Joined ${rows.length} rows on validated column ids.`);
 }
 
-export function analyzeDataset(command, deps = {}) {
-  const owned = ownedDataset(command, deps);
+export async function analyzeDataset(command, deps = {}) {
+  const owned = await ownedDataset(command, deps);
   if (!owned.ok) {
     return errorResult({
       capabilityId: command.capabilityId || "data.transform",
@@ -338,10 +340,10 @@ export function analyzeDataset(command, deps = {}) {
   const kind = command.args?.kind || "tape";
   try {
     let stats;
-    if (kind === "holders") stats = analyzeHolders(owned.record.rows, command.args || {});
-    else if (kind === "calibration") stats = analyzeCalibration(owned.record.rows, command.args || {});
-    else if (kind === "brier") stats = computeBrierScore(owned.record.rows, command.args || {});
-    else stats = analyzeTape(owned.record.rows, command.args || {});
+    if (kind === "holders") stats = analyzeHolders(owned.rows, command.args || {});
+    else if (kind === "calibration") stats = analyzeCalibration(owned.rows, command.args || {});
+    else if (kind === "brier") stats = computeBrierScore(owned.rows, command.args || {});
+    else stats = analyzeTape(owned.rows, command.args || {});
     return dataResult({
       status: "success",
       capabilityId: command.capabilityId || "data.transform",
@@ -349,7 +351,7 @@ export function analyzeDataset(command, deps = {}) {
       explanation: `Computed ${kind} statistics from dataset ${owned.record.datasetId} revision ${owned.record.revision}.`,
       refs: [datasetRef(owned.record)],
       revision: owned.record.revision,
-      counts: { rows: owned.record.rows.length },
+      counts: { rows: owned.rows.length },
       data: {
         kind,
         stats,

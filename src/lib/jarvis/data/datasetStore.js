@@ -1,66 +1,333 @@
 import { createHash, randomBytes } from "node:crypto";
+import dbConnect from "@/lib/dbConnect";
+import { randomToken } from "@/lib/mcp/crypto";
+import McpHistoricalCursor from "@/models/McpHistoricalCursor";
+import JarvisDatasetRef from "@/models/JarvisDatasetRef";
+import JarvisExportArtifact from "@/models/JarvisExportArtifact";
+import { blobBackend, clearJarvisBlobs, deleteBlob, getBlob, putBlob } from "./blobStore.js";
 import { schemaFromRows } from "./missing.js";
 
-const stores = new Map();
+export const ROW_CHUNK_SIZE = 500;
+const CURSOR_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function publicRef(doc) {
+  if (!doc) return null;
+  const record = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
+  delete record._id;
+  delete record.__v;
+  delete record.rows;
+  return record;
+}
+
+function chunkKey(datasetId, revision, index) {
+  return `jarvis-data/${datasetId}/r${revision}/chunk-${index}.json`;
+}
+
+function exportKey(exportId) {
+  return `jarvis-data/exports/${exportId}`;
+}
 
 export function createDatasetStore() {
-  const datasets = new Map();
-  const exportsById = new Map();
-  const seenCursors = new Map();
+  return getSharedDatasetStore();
+}
 
+let sharedStore = null;
+
+export function getSharedDatasetStore() {
+  if (!sharedStore) sharedStore = buildStore();
+  return sharedStore;
+}
+
+export function resetSharedDatasetStore() {
+  sharedStore = buildStore();
+}
+
+function buildStore() {
   return {
-    put(record) {
-      const next = {
-        ...record,
-        revision: record.revision ?? 1,
-        rows: Array.isArray(record.rows) ? record.rows : [],
-        schema: record.schema || schemaFromRows(record.rows),
-        updatedAt: new Date().toISOString(),
+    async put(record) {
+      await dbConnect();
+      const rows = Array.isArray(record.rows) ? record.rows : null;
+      const datasetId = record.datasetId || newDatasetId();
+      const revision = record.revision ?? 1;
+      let storage = record.storage || { backend: blobBackend(), chunks: [] };
+      let rowCount = record.rowCount ?? 0;
+      let hash = record.hash || "";
+      let schema = record.schema || [];
+
+      if (rows) {
+        const written = await writeRowChunks(datasetId, revision, rows, record.storage);
+        storage = written.storage;
+        rowCount = written.rowCount;
+        hash = written.hash;
+        schema = record.schema || schemaFromRows(rows);
+      }
+
+      const payload = {
+        datasetId,
+        userId: String(record.userId),
+        catalogId: record.catalogId || "",
+        revision,
+        schema,
+        rowCount,
+        hash,
+        query: record.query || "",
+        range: record.range ?? null,
+        complete: Boolean(record.complete),
+        incomplete: Boolean(record.incomplete),
+        warnings: record.warnings || [],
+        sources: record.sources || [],
+        markets: record.markets || [],
+        nextCursor: record.nextCursor || null,
+        lastCursor: record.lastCursor || null,
+        consumedCursors: record.consumedCursors || [],
+        cursorReplays: record.cursorReplays || {},
+        charge: record.charge || null,
+        storage,
+        live: Boolean(record.live),
+        provenance: record.provenance || null,
       };
-      datasets.set(next.datasetId, next);
-      return next;
+
+      const saved = await JarvisDatasetRef.findOneAndUpdate(
+        { datasetId },
+        { $set: payload },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      ).lean();
+      return publicRef(saved);
     },
-    get(datasetId) {
-      return datasets.get(String(datasetId || "")) || null;
+
+    async get(datasetId) {
+      await dbConnect();
+      return publicRef(await JarvisDatasetRef.findOne({ datasetId: String(datasetId || "") }).lean());
     },
-    requireOwned(actor, datasetId) {
-      const record = datasets.get(String(datasetId || ""));
+
+    async requireOwned(actor, datasetId) {
+      const record = await this.get(datasetId);
       if (!record) return { ok: false, reason: "missing" };
       if (String(record.userId) !== String(actor?.userId || "")) return { ok: false, reason: "denied" };
       return { ok: true, record };
     },
-    rememberCursor(datasetId, cursor, snapshot) {
-      const key = `${datasetId}:${cursor}`;
-      seenCursors.set(key, snapshot);
+
+    async findByCursor(actor, cursor) {
+      await dbConnect();
+      const token = String(cursor || "");
+      if (!token) return null;
+      return publicRef(
+        await JarvisDatasetRef.findOne({
+          userId: String(actor?.userId || ""),
+          $or: [{ nextCursor: token }, { consumedCursors: token }],
+        }).lean(),
+      );
     },
-    readCursor(datasetId, cursor) {
-      return seenCursors.get(`${datasetId}:${cursor}`) || null;
+
+    async appendRows(datasetId, incoming) {
+      const record = await this.get(datasetId);
+      if (!record) throw new Error("Dataset not found.");
+      const identities = new Set();
+      for await (const chunk of this.iterateRows(datasetId)) {
+        for (const row of chunk) {
+          const id = rowIdentity(row);
+          if (id) identities.add(id);
+        }
+      }
+      const fresh = [];
+      for (const row of Array.isArray(incoming) ? incoming : []) {
+        const id = rowIdentity(row);
+        if (id && identities.has(id)) continue;
+        if (id) identities.add(id);
+        fresh.push(row);
+      }
+      if (!fresh.length) {
+        return record;
+      }
+
+      const revision = (record.revision || 1) + 1;
+      const storage = {
+        backend: record.storage?.backend || blobBackend(),
+        chunks: [...(record.storage?.chunks || [])],
+      };
+      let index = storage.chunks.length;
+      for (let offset = 0; offset < fresh.length; offset += ROW_CHUNK_SIZE) {
+        const slice = fresh.slice(offset, offset + ROW_CHUNK_SIZE);
+        const key = chunkKey(datasetId, revision, index);
+        const pointer = await putBlob(key, JSON.stringify({ rows: slice }));
+        storage.chunks.push({ ...pointer, rowCount: slice.length });
+        index += 1;
+      }
+
+      const schema = mergeSchema(record.schema, schemaFromRows(fresh));
+      const rowCount = (record.rowCount || 0) + fresh.length;
+      const hash = hashAppend(record.hash, fresh);
+      return this.put({
+        ...record,
+        revision,
+        storage,
+        schema,
+        rowCount,
+        hash,
+      });
     },
-    putExport(artifact) {
-      exportsById.set(artifact.exportId, artifact);
-      return artifact;
+
+    async *iterateRows(datasetId) {
+      const record = await this.get(datasetId);
+      for (const chunk of record?.storage?.chunks || []) {
+        const raw = await getBlob(chunk);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        yield Array.isArray(parsed.rows) ? parsed.rows : [];
+      }
     },
-    getExport(exportId) {
-      return exportsById.get(String(exportId || "")) || null;
+
+    async readRows(datasetId, { limit = null, offset = 0 } = {}) {
+      const rows = [];
+      let skipped = 0;
+      for await (const chunk of this.iterateRows(datasetId)) {
+        for (const row of chunk) {
+          if (skipped < offset) {
+            skipped += 1;
+            continue;
+          }
+          rows.push(row);
+          if (limit != null && rows.length >= limit) return rows;
+        }
+      }
+      return rows;
     },
-    list() {
-      return [...datasets.values()];
+
+    async readPreview(datasetId, limit = 25) {
+      return this.readRows(datasetId, { limit });
     },
-    clear() {
-      datasets.clear();
-      exportsById.clear();
-      seenCursors.clear();
+
+    async saveHistoricalCursor(userId, state) {
+      await dbConnect();
+      const token = `hist_${randomToken(18)}`;
+      await McpHistoricalCursor.create({
+        token,
+        user_id: String(userId),
+        state: JSON.parse(JSON.stringify(state)),
+        expires_at: new Date(Date.now() + CURSOR_TTL_MS),
+      });
+      return token;
+    },
+
+    async loadHistoricalCursor(userId, token) {
+      await dbConnect();
+      const doc = await McpHistoricalCursor.findOne({
+        token: String(token || ""),
+        user_id: String(userId),
+      }).lean();
+      if (!doc || new Date(doc.expires_at).getTime() < Date.now()) return null;
+      return structuredClone(doc.state);
+    },
+
+    async rememberCursor(datasetId, cursor, snapshot) {
+      await dbConnect();
+      await JarvisDatasetRef.updateOne(
+        { datasetId: String(datasetId) },
+        {
+          $addToSet: { consumedCursors: String(cursor) },
+          $set: { [`cursorReplays.${String(cursor)}`]: snapshot },
+        },
+      );
+    },
+
+    async readCursor(datasetId, cursor) {
+      const record = await this.get(datasetId);
+      return record?.cursorReplays?.[String(cursor)] || null;
+    },
+
+    async putExport(artifact, body) {
+      await dbConnect();
+      const exportId = artifact.exportId || newExportId();
+      const pointer = await putBlob(exportKey(exportId), body, artifact.contentType || "text/plain");
+      const saved = await JarvisExportArtifact.findOneAndUpdate(
+        { exportId },
+        {
+          $set: {
+            exportId,
+            userId: String(artifact.userId),
+            datasetId: artifact.datasetId,
+            revision: artifact.revision || 1,
+            format: artifact.format,
+            rowCount: artifact.rowCount || 0,
+            hash: artifact.hash || "",
+            complete: Boolean(artifact.complete),
+            incomplete: Boolean(artifact.incomplete),
+            sheetPreviewCap: artifact.sheetPreviewCap || 5000,
+            exceededSheetPreviewCap: Boolean(artifact.exceededSheetPreviewCap),
+            contentType: artifact.contentType,
+            storage: pointer,
+            charged: Boolean(artifact.charged),
+          },
+        },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      ).lean();
+      const meta = publicRef(saved);
+      return { ...meta, body };
+    },
+
+    async getExport(exportId) {
+      await dbConnect();
+      const doc = await JarvisExportArtifact.findOne({ exportId: String(exportId || "") }).lean();
+      if (!doc) return null;
+      const body = await getBlob(doc.storage);
+      return { ...publicRef(doc), body };
+    },
+
+    async list() {
+      await dbConnect();
+      const rows = await JarvisDatasetRef.find({}).lean();
+      return rows.map(publicRef);
+    },
+
+    async clear() {
+      await dbConnect();
+      const refs = await JarvisDatasetRef.find({}).lean();
+      for (const ref of refs) {
+        for (const chunk of ref.storage?.chunks || []) await deleteBlob(chunk);
+      }
+      const exports = await JarvisExportArtifact.find({}).lean();
+      for (const artifact of exports) await deleteBlob(artifact.storage);
+      await JarvisDatasetRef.deleteMany({});
+      await JarvisExportArtifact.deleteMany({});
+      await McpHistoricalCursor.deleteMany({ token: { $regex: "^hist_" } });
+      await clearJarvisBlobs();
     },
   };
 }
 
-export function getSharedDatasetStore() {
-  if (!stores.has("shared")) stores.set("shared", createDatasetStore());
-  return stores.get("shared");
+async function writeRowChunks(datasetId, revision, rows, previousStorage) {
+  if (previousStorage?.chunks?.length) {
+    for (const chunk of previousStorage.chunks) await deleteBlob(chunk);
+  }
+  const storage = { backend: blobBackend(), chunks: [] };
+  for (let offset = 0, index = 0; offset < rows.length; offset += ROW_CHUNK_SIZE, index += 1) {
+    const slice = rows.slice(offset, offset + ROW_CHUNK_SIZE);
+    const key = chunkKey(datasetId, revision, index);
+    const pointer = await putBlob(key, JSON.stringify({ rows: slice }));
+    storage.chunks.push({ ...pointer, rowCount: slice.length });
+  }
+  return { storage, rowCount: rows.length, hash: hashRows(rows) };
 }
 
-export function resetSharedDatasetStore() {
-  getSharedDatasetStore().clear();
+function mergeSchema(existing, incoming) {
+  const out = Array.isArray(existing) ? [...existing] : [];
+  const seen = new Set(out.map((col) => col.id));
+  for (const col of incoming || []) {
+    if (!col?.id || seen.has(col.id)) continue;
+    seen.add(col.id);
+    out.push(col);
+  }
+  return out;
+}
+
+function hashAppend(previousHash, rows) {
+  const hash = createHash("sha256");
+  if (previousHash) hash.update(previousHash);
+  for (const row of Array.isArray(rows) ? rows : []) {
+    hash.update(rowIdentity(row) || JSON.stringify(row));
+    hash.update("\n");
+  }
+  return hash.digest("hex");
 }
 
 export function newDatasetId() {

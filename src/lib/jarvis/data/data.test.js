@@ -1,9 +1,15 @@
-import test, { beforeEach, afterEach } from "node:test";
+import test, { after, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import mongoose from "mongoose";
 import { DATASETS } from "@/lib/mcp/data/flowsCatalog";
+import dbConnect from "@/lib/dbConnect";
+import User from "@/models/Users";
+import McpHistoricalCursor from "@/models/McpHistoricalCursor";
+import JarvisDatasetRef from "@/models/JarvisDatasetRef";
+import JarvisExportArtifact from "@/models/JarvisExportArtifact";
 import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { capabilityResultSchema } from "../contract/result.js";
-import { createDatasetStore } from "./datasetStore.js";
+import { createDatasetStore, resetSharedDatasetStore } from "./datasetStore.js";
 import { executeDataCapability } from "./execute.js";
 import { listCatalogSources, describeCatalogSource } from "./catalog.js";
 import { routeDataSource } from "./sourceRouter.js";
@@ -16,6 +22,7 @@ const CONDITION = `0x${"a".repeat(64)}`;
 const YES = "1".repeat(30);
 const NO = "2".repeat(30);
 const OLD = Date.parse("2024-11-05T12:00:00Z") / 1000;
+const FIXTURE_EMAIL = "jarvis-data-fixture@example.invalid";
 
 const actor = {
   schemaVersion: JARVIS_CONTRACT_VERSION,
@@ -32,7 +39,27 @@ const actor = {
 let originalFetch;
 let env;
 
-beforeEach(() => {
+before(async () => {
+  await dbConnect();
+  let user = await User.findOne({ email: FIXTURE_EMAIL });
+  if (!user) {
+    user = await User.create({
+      name: "Jarvis data fixture",
+      email: FIXTURE_EMAIL,
+      subscriptionTier: "lite",
+      subscriptionStatus: "active",
+      lifetimeMember: true,
+    });
+  } else if (!user.lifetimeMember) {
+    user.lifetimeMember = true;
+    user.subscriptionTier = "lite";
+    user.subscriptionStatus = "active";
+    await user.save();
+  }
+  actor.userId = String(user._id);
+});
+
+beforeEach(async () => {
   originalFetch = globalThis.fetch;
   env = { ...process.env };
   delete process.env.DATA_LAKE_ATHENA_DATABASE;
@@ -41,11 +68,17 @@ beforeEach(() => {
   delete process.env.CENTAUR_REST_DEV;
   delete process.env.CENTAUR_REST_PROD;
   resetLiveSubscriptions();
+  resetSharedDatasetStore();
+  await createDatasetStore().clear();
 });
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
   process.env = env;
+});
+
+after(async () => {
+  await mongoose.disconnect();
 });
 
 const json = (body, status = 200) =>
@@ -190,6 +223,13 @@ test("full export continues past the sheet preview cap and keeps every fixture r
   const hashIdx = header.indexOf("transaction_hash");
   const hashes = new Set(lines.slice(1).map((line) => line.split(",")[hashIdx]));
   assert.equal(hashes.size, SHEET_MATERIALIZE_ROW_CAP + 1);
+  const artifact = await store.getExport(exported.data.exportId);
+  assert.equal(artifact.rowCount, SHEET_MATERIALIZE_ROW_CAP + 1);
+  assert.equal(artifact.body, exported.data.body);
+  const exportDoc = await JarvisExportArtifact.findOne({ exportId: exported.data.exportId }).lean();
+  assert.ok(exportDoc);
+  assert.equal(exportDoc.body, undefined);
+  assert.ok(exportDoc.storage?.key);
 });
 
 test("duplicate continuation cursor is idempotent and does not charge again", async () => {
@@ -205,6 +245,7 @@ test("duplicate continuation cursor is idempotent and does not charge again", as
   );
   assert.equal(first.status, "partial");
   assert.ok(first.data.next_cursor);
+  assert.ok(first.cost.chargedCredits > 0);
   const continued = await executeDataCapability(
     command("data.continue", {
       datasetId: first.data.datasetId,
@@ -213,6 +254,7 @@ test("duplicate continuation cursor is idempotent and does not charge again", as
     }),
     { store },
   );
+  assert.equal(continued.cost.chargedCredits, 0);
   const replay = await executeDataCapability(
     command("data.continue", {
       datasetId: first.data.datasetId,
@@ -225,9 +267,14 @@ test("duplicate continuation cursor is idempotent and does not charge again", as
   assert.equal(replay.data.charged, false);
   assert.equal(replay.cost.chargedCredits, 0);
   assert.equal(replay.counts.rows, continued.counts.rows);
-  const record = store.get(first.data.datasetId);
-  const ids = record.rows.map((row) => row.transaction_hash);
+  const record = await store.get(first.data.datasetId);
+  const rows = await store.readRows(first.data.datasetId);
+  const ids = rows.map((row) => row.transaction_hash);
   assert.deepEqual(ids, [...new Set(ids)]);
+  assert.equal(record.rows, undefined);
+  const refDoc = await JarvisDatasetRef.findOne({ datasetId: first.data.datasetId }).lean();
+  assert.equal(refDoc.rows, undefined);
+  assert.equal(refDoc.charge.charged, true);
 });
 
 test("venue duplicate pagination cursor stops as partial without looping", async () => {
@@ -289,4 +336,50 @@ test("export download of a finished artifact does not refetch", async () => {
   const missingPriceRow = parsed.find((line, idx) => idx > 0 && line.split(",")[hashIdx] === "0x0");
   assert.ok(missingPriceRow);
   assert.equal(missingPriceRow.split(",")[priceIdx], "");
+});
+
+test("resumed historical cursor survives process restart against the durable store", async () => {
+  const trades = Array.from({ length: 6 }, (_, i) => polyTrade(i));
+  mockFetch([
+    [path("/markets"), () => json([polyMarket()])],
+    [path("/v2/trades"), pagedTrades(trades)],
+  ]);
+  const store = createDatasetStore();
+  const first = await executeDataCapability(
+    command("data.materialize", { condition_id: CONDITION, venue: "polymarket", limit: 2 }),
+    { store },
+  );
+  assert.equal(first.status, "partial");
+  assert.ok(first.data.next_cursor);
+  const cursorDoc = await McpHistoricalCursor.findOne({
+    token: first.data.next_cursor,
+    user_id: String(actor.userId),
+  }).lean();
+  assert.ok(cursorDoc);
+  assert.equal(cursorDoc.state.batch >= 1, true);
+  const refDoc = await JarvisDatasetRef.findOne({ datasetId: first.data.datasetId }).lean();
+  assert.equal(refDoc.rows, undefined);
+  assert.ok(refDoc.storage?.chunks?.length);
+
+  resetSharedDatasetStore();
+  await mongoose.disconnect();
+  if (global.mongoose) {
+    global.mongoose.conn = null;
+    global.mongoose.promise = null;
+  }
+  await dbConnect();
+
+  const restarted = createDatasetStore();
+  const continued = await executeDataCapability(
+    command("data.continue", {
+      datasetId: first.data.datasetId,
+      cursor: first.data.next_cursor,
+      limit: 2,
+    }),
+    { store: restarted },
+  );
+  assert.equal(continued.cost.chargedCredits, 0);
+  assert.ok(continued.counts.rows > first.counts.rows);
+  const resumedRows = await restarted.readRows(first.data.datasetId);
+  assert.equal(resumedRows.length, continued.counts.rows);
 });

@@ -1,14 +1,8 @@
 import { fetchHistoricalData, publicMarket } from "@/lib/mcp/data/historical";
 import { estimatePullSize } from "@/lib/mcp/data/providers";
 import { MODEL_PREVIEW_ROWS, HISTORICAL_BATCH_LIMIT_MAX, EXPORT_CONTINUE_MAX_BATCHES } from "./constants.js";
-import {
-  datasetRef,
-  getSharedDatasetStore,
-  hashRows,
-  mergeRows,
-  newDatasetId,
-} from "./datasetStore.js";
-import { schemaFromRows } from "./missing.js";
+import { datasetRef, getSharedDatasetStore, newDatasetId } from "./datasetStore.js";
+import { meterHistoricalPull, quoteDataCredits } from "./meter.js";
 import { dataResult, errorResult } from "./result.js";
 import { describeCatalogSource } from "./catalog.js";
 
@@ -34,12 +28,15 @@ function sourceDescriptors(datasets) {
   return ids.map((sourceId) => ({ sourceId, freshness: "historical" }));
 }
 
-function previewOf(rows) {
-  return (rows || []).slice(0, MODEL_PREVIEW_ROWS);
-}
-
-function continuationToken(datasetId, batch) {
-  return `jds_${datasetId}_${batch}`;
+function budgetResult(command, meter) {
+  return dataResult({
+    status: "budget_exhausted",
+    capabilityId: command.capabilityId || "data.materialize",
+    operationId: command.operationId || command.commandId || "historical-pull",
+    explanation: meter.message || "Not enough credits for this historical pull.",
+    errorCode: meter.code || "credits_exhausted",
+    cost: { estimatedCredits: meter.estimatedCredits || 0, chargedCredits: 0 },
+  });
 }
 
 export async function estimateQuery(command) {
@@ -57,17 +54,19 @@ export async function estimateQuery(command) {
       });
     }
   }
+  const rowsRequested = args.rows_requested || args.rowsRequested || 5000;
   const estimate = await estimatePullSize({
     venue: args.venue,
     query: args.query,
-    rowsRequested: args.rows_requested || args.rowsRequested || 5000,
+    rowsRequested,
   });
+  const estimatedCredits = await quoteDataCredits("materialize", { rows: rowsRequested });
   return dataResult({
     status: "success",
     capabilityId: command.capabilityId || "data.estimate_query",
     operationId: command.operationId || command.commandId || "estimate-query",
     explanation: estimate.recommendation,
-    cost: { estimatedCredits: 0 },
+    cost: { estimatedCredits },
     data: estimate,
   });
 }
@@ -77,36 +76,51 @@ async function pullBatch(args, saved, deps) {
   return fetchFn(args, saved);
 }
 
-function persistBatch({ store, actor, existing, pulled, args, continuation }) {
+async function persistBatch({ store, actor, existing, pulled, args }) {
   const rows = collectedRows(pulled.datasets);
-  const merged = mergeRows(existing?.rows || [], rows);
   const datasetId = existing?.datasetId || newDatasetId();
-  const record = store.put({
-    datasetId,
-    userId: String(actor.userId),
-    catalogId: args.catalogId || "historical.trades",
-    revision: (existing?.revision || 0) + 1,
-    rows: merged,
-    schema: schemaFromRows(merged),
-    query: pulled.state?.query || args.query || args.condition_id || args.ticker || "",
-    range: pulled.state?.range || null,
-    historicalState: pulled.state,
-    complete: jobsDone(pulled.state) && !jobsIncomplete(pulled.state),
-    incomplete: jobsIncomplete(pulled.state),
+  if (!existing) {
+    await store.put({
+      datasetId,
+      userId: String(actor.userId),
+      catalogId: args.catalogId || "historical.trades",
+      revision: 1,
+      query: pulled.state?.query || args.query || args.condition_id || args.ticker || "",
+      range: pulled.state?.range || null,
+      complete: false,
+      incomplete: false,
+      warnings: [],
+      sources: [],
+      markets: [],
+      charge: existing?.charge || null,
+    });
+  }
+  const appended = await store.appendRows(datasetId, rows);
+  const complete = jobsDone(pulled.state) && !jobsIncomplete(pulled.state);
+  const incomplete = jobsIncomplete(pulled.state);
+  const remaining = pulled.state && !jobsDone(pulled.state);
+  const nextCursor = remaining ? await store.saveHistoricalCursor(actor.userId, pulled.state) : null;
+  return store.put({
+    ...appended,
+    catalogId: args.catalogId || appended.catalogId || "historical.trades",
+    query: pulled.state?.query || args.query || args.condition_id || args.ticker || appended.query || "",
+    range: pulled.state?.range || appended.range || null,
+    complete,
+    incomplete,
     warnings: [...(existing?.warnings || []), ...(pulled.warnings || [])],
     sources: sourceDescriptors(pulled.datasets),
     markets: (pulled.datasets || []).map((dataset) => publicMarket(dataset.market)),
-    hash: hashRows(merged),
-    charged: existing?.charged || !continuation,
-    lastCursor: existing?.lastCursor || null,
+    nextCursor,
+    charge: existing?.charge || appended.charge || null,
+    consumedCursors: existing?.consumedCursors || appended.consumedCursors || [],
+    cursorReplays: existing?.cursorReplays || appended.cursorReplays || {},
   });
-  return record;
 }
 
-function resultFromRecord(command, record, { continuation = false, pulled = null } = {}) {
-  const remaining = record.historicalState && !jobsDone(record.historicalState);
+async function resultFromRecord(store, command, record, { continuation = false, meter = null, pulled = null } = {}) {
+  const remaining = Boolean(record.nextCursor);
   const status = record.complete
-    ? record.rows.length
+    ? record.rowCount
       ? "success"
       : "no_data"
     : record.incomplete
@@ -116,37 +130,38 @@ function resultFromRecord(command, record, { continuation = false, pulled = null
         : pulled?.datasets?.some((d) => d.error)
           ? "error"
           : "partial";
-  const nextCursor = remaining ? continuationToken(record.datasetId, record.historicalState.batch) : null;
+  const preview = await store.readPreview(record.datasetId, MODEL_PREVIEW_ROWS);
   return dataResult({
     status,
     capabilityId: command.capabilityId || (continuation ? "data.continue" : "data.materialize"),
     operationId: command.operationId || command.commandId || "historical-pull",
     explanation: record.complete
-      ? `Historical pull complete with ${record.rows.length} rows.`
-      : `Historical pull stored ${record.rows.length} rows so far. Continue with the dataset cursor.`,
+      ? `Historical pull complete with ${record.rowCount} rows.`
+      : `Historical pull stored ${record.rowCount} rows so far. Continue with the dataset cursor.`,
     refs: [datasetRef(record)],
     revision: record.revision,
     sources: record.sources,
-    counts: { rows: record.rows.length, returned: Math.min(MODEL_PREVIEW_ROWS, record.rows.length) },
+    counts: { rows: record.rowCount, returned: Math.min(MODEL_PREVIEW_ROWS, record.rowCount) },
     cost: {
-      chargedCredits: 0,
-      estimatedCredits: 0,
+      chargedCredits: meter?.chargedCredits ?? 0,
+      estimatedCredits: meter?.estimatedCredits ?? 0,
+      ...(meter?.receiptId ? { receiptId: meter.receiptId } : {}),
     },
     data: {
       datasetId: record.datasetId,
       complete: record.complete,
       incomplete: record.incomplete,
       continuation,
-      charged: Boolean(record.charged) && !continuation,
-      next_cursor: nextCursor,
-      preview: previewOf(record.rows),
+      charged: Boolean(meter?.chargedCredits),
+      next_cursor: record.nextCursor,
+      preview,
       hash: record.hash,
       warnings: record.warnings,
       markets: record.markets,
       sheetPreviewCap: 5000,
-      rowCount: record.rows.length,
+      rowCount: record.rowCount,
     },
-    ...(nextCursor ? { followUp: "Continue this historical pull with the returned cursor." } : {}),
+    ...(record.nextCursor ? { followUp: "Continue this historical pull with the returned cursor." } : {}),
   });
 }
 
@@ -158,14 +173,9 @@ export async function materializeHistorical(command, deps = {}) {
   const continuation = Boolean(cursor || args.datasetId);
 
   if (cursor) {
-    const existingByCursor = [...store.list()].find(
-      (row) =>
-        row.userId === String(actor.userId) &&
-        Array.isArray(row.consumedCursors) &&
-        row.consumedCursors.includes(cursor),
-    );
-    if (existingByCursor) {
-      const replay = store.readCursor(existingByCursor.datasetId, cursor);
+    const existingByCursor = await store.findByCursor(actor, cursor);
+    if (existingByCursor?.consumedCursors?.includes(cursor)) {
+      const replay = await store.readCursor(existingByCursor.datasetId, cursor);
       if (replay) {
         return dataResult({
           ...replay,
@@ -178,7 +188,7 @@ export async function materializeHistorical(command, deps = {}) {
 
   let existing = null;
   if (args.datasetId) {
-    const owned = store.requireOwned(actor, args.datasetId);
+    const owned = await store.requireOwned(actor, args.datasetId);
     if (!owned.ok) {
       return errorResult({
         capabilityId: command.capabilityId || "data.continue",
@@ -196,9 +206,42 @@ export async function materializeHistorical(command, deps = {}) {
         errorCode: "invalid_cursor",
       });
     }
+  } else if (cursor) {
+    existing = await store.findByCursor(actor, cursor);
+    if (!existing) {
+      return errorResult({
+        capabilityId: command.capabilityId || "data.continue",
+        operationId: command.operationId || command.commandId || "historical-continue",
+        explanation: "Historical continuation cursor is invalid or expired. Start a new historical pull.",
+        errorCode: "invalid_cursor",
+      });
+    }
+  }
+
+  let saved = null;
+  if (cursor) {
+    saved = await store.loadHistoricalCursor(actor.userId, cursor);
+    if (!saved) {
+      return errorResult({
+        capabilityId: command.capabilityId || "data.continue",
+        operationId: command.operationId || command.commandId || "historical-continue",
+        explanation: "Historical continuation cursor is invalid or expired. Start a new historical pull.",
+        errorCode: "invalid_cursor",
+      });
+    }
   }
 
   const limit = Math.min(HISTORICAL_BATCH_LIMIT_MAX, Math.max(1, Math.floor(Number(args.limit) || 2000)));
+  const meter = await meterHistoricalPull({
+    actor,
+    continuation,
+    originalCharged: Boolean(existing?.charge?.charged),
+    rows: existing?.rowCount || limit,
+    operationId: command.operationId || command.commandId || "historical-pull",
+    tool: continuation ? "data.continue" : "data.materialize",
+  });
+  if (!meter.ok) return budgetResult(command, meter);
+
   let pulled;
   try {
     pulled = await pullBatch(
@@ -213,7 +256,7 @@ export async function materializeHistorical(command, deps = {}) {
         limit,
         markets_per_venue: args.markets_per_venue,
       },
-      existing?.historicalState ? structuredClone(existing.historicalState) : null,
+      saved,
       deps,
     );
   } catch (err) {
@@ -225,32 +268,45 @@ export async function materializeHistorical(command, deps = {}) {
     });
   }
 
-  const record = persistBatch({ store, actor, existing, pulled, args, continuation });
-  const remaining = record.historicalState && !jobsDone(record.historicalState);
-  record.nextCursor = remaining ? continuationToken(record.datasetId, record.historicalState.batch) : null;
-  record.lastCursor = cursor || null;
-  record.consumedCursors = [...(existing?.consumedCursors || [])];
-  if (cursor && !record.consumedCursors.includes(cursor)) record.consumedCursors.push(cursor);
-  store.put(record);
+  let record = await persistBatch({ store, actor, existing, pulled, args });
+  record = await store.put({
+    ...record,
+    lastCursor: cursor || null,
+    charge: existing?.charge?.charged
+      ? existing.charge
+      : {
+          charged: true,
+          credits: meter.chargedCredits,
+          receiptId: meter.receiptId,
+          operationId: command.operationId || command.commandId || "historical-pull",
+        },
+  });
 
-  const result = resultFromRecord(command, record, { continuation, pulled });
-  if (cursor) store.rememberCursor(record.datasetId, cursor, result);
+  const result = await resultFromRecord(store, command, record, { continuation, meter, pulled });
+  if (cursor) await store.rememberCursor(record.datasetId, cursor, result);
   return result;
 }
 
 export async function continueHistoricalUntilComplete(command, deps = {}) {
   const actor = actorOrThrow(command.actor);
   const store = deps.store || getSharedDatasetStore();
-  let result = command.args?.datasetId || command.args?.cursor
-    ? await materializeHistorical({ ...command, capabilityId: "data.continue" }, deps)
-    : await materializeHistorical(command, deps);
+  let result =
+    command.args?.datasetId || command.args?.cursor
+      ? await materializeHistorical({ ...command, capabilityId: "data.continue" }, deps)
+      : await materializeHistorical(command, deps);
 
   let batches = 1;
-  while (result.status === "partial" && result.data?.next_cursor && !result.data?.incomplete && batches < EXPORT_CONTINUE_MAX_BATCHES) {
+  while (
+    result.status === "partial" &&
+    result.data?.next_cursor &&
+    !result.data?.incomplete &&
+    batches < EXPORT_CONTINUE_MAX_BATCHES
+  ) {
     result = await materializeHistorical(
       {
         ...command,
         capabilityId: "data.continue",
+        operationId: `${command.operationId || command.commandId || "historical-pull"}-c${batches}`,
         args: {
           datasetId: result.data.datasetId,
           cursor: result.data.next_cursor,
@@ -261,13 +317,13 @@ export async function continueHistoricalUntilComplete(command, deps = {}) {
     );
     batches += 1;
   }
-  const owned = store.requireOwned(actor, result.data?.datasetId);
+  const owned = await store.requireOwned(actor, result.data?.datasetId);
   return { result, record: owned.ok ? owned.record : null, batches };
 }
 
-export function readDatasetPreview(command, deps = {}) {
+export async function readDatasetPreview(command, deps = {}) {
   const store = deps.store || getSharedDatasetStore();
-  const owned = store.requireOwned(command.actor, command.args?.datasetId);
+  const owned = await store.requireOwned(command.actor, command.args?.datasetId);
   if (!owned.ok) {
     return errorResult({
       capabilityId: command.capabilityId || "data.read_preview",
@@ -277,21 +333,22 @@ export function readDatasetPreview(command, deps = {}) {
     });
   }
   const record = owned.record;
+  const preview = await store.readPreview(record.datasetId, MODEL_PREVIEW_ROWS);
   return dataResult({
-    status: record.rows.length ? "success" : "no_data",
+    status: record.rowCount ? "success" : "no_data",
     capabilityId: command.capabilityId || "data.read_preview",
     operationId: command.operationId || command.commandId || "read-preview",
-    explanation: `Preview of ${Math.min(MODEL_PREVIEW_ROWS, record.rows.length)} of ${record.rows.length} rows.`,
+    explanation: `Preview of ${Math.min(MODEL_PREVIEW_ROWS, record.rowCount)} of ${record.rowCount} rows.`,
     refs: [datasetRef(record)],
     revision: record.revision,
-    counts: { rows: record.rows.length, returned: Math.min(MODEL_PREVIEW_ROWS, record.rows.length) },
-    data: { preview: previewOf(record.rows), complete: record.complete, hash: record.hash },
+    counts: { rows: record.rowCount, returned: Math.min(MODEL_PREVIEW_ROWS, record.rowCount) },
+    data: { preview, complete: record.complete, hash: record.hash },
   });
 }
 
-export function readDatasetSchema(command, deps = {}) {
+export async function readDatasetSchema(command, deps = {}) {
   const store = deps.store || getSharedDatasetStore();
-  const owned = store.requireOwned(command.actor, command.args?.datasetId);
+  const owned = await store.requireOwned(command.actor, command.args?.datasetId);
   if (!owned.ok) {
     return errorResult({
       capabilityId: command.capabilityId || "data.read_schema",
@@ -307,6 +364,6 @@ export function readDatasetSchema(command, deps = {}) {
     explanation: `Schema for dataset ${owned.record.datasetId}.`,
     refs: [datasetRef(owned.record)],
     revision: owned.record.revision,
-    data: { schema: owned.record.schema, rowCount: owned.record.rows.length },
+    data: { schema: owned.record.schema, rowCount: owned.record.rowCount },
   });
 }

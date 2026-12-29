@@ -6,16 +6,24 @@ import { dataResult, errorResult } from "./result.js";
 
 const SUPPORTED_FORMATS = new Set(["csv", "json"]);
 
-function exportPayload(record, format) {
+async function collectRows(store, datasetId) {
+  const rows = [];
+  for await (const chunk of store.iterateRows(datasetId)) {
+    for (const row of chunk) rows.push(row);
+  }
+  return rows;
+}
+
+function exportPayload(record, rows, format) {
   if (format === "json") {
     return {
       body: JSON.stringify({
         datasetId: record.datasetId,
         revision: record.revision,
-        rowCount: record.rows.length,
+        rowCount: rows.length,
         hash: record.hash,
         schema: record.schema,
-        rows: record.rows,
+        rows,
         provenance: {
           query: record.query,
           range: record.range,
@@ -28,7 +36,7 @@ function exportPayload(record, format) {
     };
   }
   return {
-    body: rowsToCsv(record.rows, record.schema),
+    body: rowsToCsv(rows, record.schema),
     contentType: "text/csv;charset=utf-8",
   };
 }
@@ -47,7 +55,7 @@ export async function exportDataset(command, deps = {}) {
 
   let record = null;
   if (command.args?.datasetId) {
-    const owned = store.requireOwned(command.actor, command.args.datasetId);
+    const owned = await store.requireOwned(command.actor, command.args.datasetId);
     if (!owned.ok) {
       return errorResult({
         capabilityId: command.capabilityId || "data.export",
@@ -57,6 +65,27 @@ export async function exportDataset(command, deps = {}) {
       });
     }
     record = owned.record;
+  }
+
+  if (command.args?.exportId) {
+    const existing = await store.getExport(command.args.exportId);
+    if (
+      existing &&
+      existing.userId === String(command.actor.userId) &&
+      (!record || existing.datasetId === record.datasetId)
+    ) {
+      const owned = record || (await store.get(existing.datasetId));
+      return dataResult({
+        status: existing.complete ? "success" : "partial",
+        capabilityId: command.capabilityId || "exports.download",
+        operationId: command.operationId || command.commandId || "export-download",
+        explanation: "Returned the existing export without refetching or charging again.",
+        refs: owned ? [datasetRef(owned)] : [],
+        counts: { rows: existing.rowCount, returned: existing.rowCount },
+        cost: { chargedCredits: 0 },
+        data: existing,
+      });
+    }
   }
 
   if (!record || (!record.complete && command.args?.continueUntilComplete !== false)) {
@@ -75,44 +104,30 @@ export async function exportDataset(command, deps = {}) {
     if (!record) return continued.result;
   }
 
-  if (command.args?.exportId) {
-    const existing = store.getExport(command.args.exportId);
-    if (existing && existing.userId === String(command.actor.userId) && existing.datasetId === record.datasetId) {
-      return dataResult({
-        status: record.complete ? "success" : "partial",
-        capabilityId: command.capabilityId || "exports.download",
-        operationId: command.operationId || command.commandId || "export-download",
-        explanation: "Returned the existing export without refetching or charging again.",
-        refs: [datasetRef(record)],
-        counts: { rows: existing.rowCount, returned: existing.rowCount },
-        cost: { chargedCredits: 0 },
-        data: existing,
-      });
-    }
-  }
-
-  const payload = exportPayload(record, format);
-  const exportedRows = format === "csv" ? csvRowCount(payload.body) : record.rows.length;
-  const artifact = store.putExport({
-    exportId: newExportId(),
-    userId: String(command.actor.userId),
-    datasetId: record.datasetId,
-    revision: record.revision,
-    format,
-    rowCount: exportedRows,
-    hash: hashRows(record.rows),
-    complete: record.complete,
-    incomplete: record.incomplete,
-    sheetPreviewCap: SHEET_MATERIALIZE_ROW_CAP,
-    exceededSheetPreviewCap: record.rows.length > SHEET_MATERIALIZE_ROW_CAP,
-    contentType: payload.contentType,
-    body: payload.body,
-    createdAt: new Date().toISOString(),
-    charged: false,
-  });
+  const rows = await collectRows(store, record.datasetId);
+  const payload = exportPayload(record, rows, format);
+  const exportedRows = format === "csv" ? csvRowCount(payload.body) : rows.length;
+  const artifact = await store.putExport(
+    {
+      exportId: newExportId(),
+      userId: String(command.actor.userId),
+      datasetId: record.datasetId,
+      revision: record.revision,
+      format,
+      rowCount: exportedRows,
+      hash: hashRows(rows),
+      complete: record.complete,
+      incomplete: record.incomplete,
+      sheetPreviewCap: SHEET_MATERIALIZE_ROW_CAP,
+      exceededSheetPreviewCap: rows.length > SHEET_MATERIALIZE_ROW_CAP,
+      contentType: payload.contentType,
+      charged: false,
+    },
+    payload.body,
+  );
 
   return dataResult({
-    status: record.incomplete || !record.complete ? "partial" : record.rows.length ? "success" : "no_data",
+    status: record.incomplete || !record.complete ? "partial" : rows.length ? "success" : "no_data",
     capabilityId: command.capabilityId || "data.export",
     operationId: command.operationId || command.commandId || "export",
     explanation: record.complete
@@ -121,7 +136,7 @@ export async function exportDataset(command, deps = {}) {
     refs: [datasetRef(record)],
     revision: record.revision,
     sources: record.sources,
-    counts: { rows: record.rows.length, returned: exportedRows },
+    counts: { rows: rows.length, returned: exportedRows },
     cost: { chargedCredits: 0 },
     data: {
       exportId: artifact.exportId,
@@ -131,15 +146,15 @@ export async function exportDataset(command, deps = {}) {
       complete: record.complete,
       incomplete: record.incomplete,
       exceededSheetPreviewCap: artifact.exceededSheetPreviewCap,
-      preview: record.rows.slice(0, 25),
+      preview: rows.slice(0, 25),
       body: payload.body,
     },
   });
 }
 
-export function previewExport(command, deps = {}) {
+export async function previewExport(command, deps = {}) {
   const store = deps.store || getSharedDatasetStore();
-  const owned = store.requireOwned(command.actor, command.args?.datasetId);
+  const owned = await store.requireOwned(command.actor, command.args?.datasetId);
   if (!owned.ok) {
     return errorResult({
       capabilityId: command.capabilityId || "exports.preview",
@@ -148,18 +163,19 @@ export function previewExport(command, deps = {}) {
       errorCode: owned.reason === "denied" ? "permission_denied" : "not_found",
     });
   }
+  const preview = await store.readPreview(owned.record.datasetId, 25);
   return dataResult({
     status: "success",
     capabilityId: command.capabilityId || "exports.preview",
     operationId: command.operationId || command.commandId || "export-preview",
-    explanation: `Export preview covers ${owned.record.rows.length} stored rows. Sheet preview caps do not apply to export.`,
+    explanation: `Export preview covers ${owned.record.rowCount} stored rows. Sheet preview caps do not apply to export.`,
     refs: [datasetRef(owned.record)],
-    counts: { rows: owned.record.rows.length, returned: Math.min(25, owned.record.rows.length) },
+    counts: { rows: owned.record.rowCount, returned: Math.min(25, owned.record.rowCount) },
     data: {
-      rowCount: owned.record.rows.length,
+      rowCount: owned.record.rowCount,
       hash: owned.record.hash,
       complete: owned.record.complete,
-      preview: owned.record.rows.slice(0, 25),
+      preview,
     },
   });
 }

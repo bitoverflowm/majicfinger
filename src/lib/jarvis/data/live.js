@@ -84,7 +84,7 @@ export async function attachLive(command, deps = {}) {
       ? snapshot.trades
       : [];
   const store = deps.store || getSharedDatasetStore();
-  const record = store.put({
+  const record = await store.put({
     datasetId: command.args?.datasetId || newDatasetId(),
     userId: String(command.actor.userId),
     catalogId: resolved.feed,
