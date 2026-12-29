@@ -117,12 +117,12 @@ Enumerated surfaces: War Room, Markets, Holders, Kalshi vs Polymarket, Social Si
 Unavailable on purpose:
 
 - War Room overlay placeholders (weather, hazards, intel, monitor), including rain radar
-- War Room user-defined trade-notional alerts (the tape only marks BIG rows at the product display threshold)
 - DeskTabs (not mounted; War Room loads desk `all`)
 - Kalshi wallet identity in Holder Terminal
 - A third compare venue
-- Markets Yes/No switcher, timeframe picker, and chart-kind switcher (the terminal shows both outcomes and simultaneous panels)
-- Holder Yes/No/both switcher (both sides are listed together)
+- Markets and Holder chart-kind switcher. `src/components/terminals/holder/holderPanels.jsx` shows last price, trades, price, and holders as simultaneous panels.
+- War Room trade-notional alert. `src/components/warRoom/WarRoomMarketChart.tsx` only displays BIG. `src/components/warRoom/tradesFeedModel.ts` computes notional as fill price times size and marks BIG at a fixed $2,500. There is no threshold input.
+- Holder trade alerts watch each new trade of the selected wallet (`src/components/terminals/holder/traderTradeAlerts.jsx`) and expose pause/resume only. Markets browse alerts watch newly listed markets (`src/components/terminals/holder/browse/holderMarketBrowser.jsx`), not trade notional.
 
 ## Surfaces identified but control-unaudited
 

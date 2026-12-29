@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useMyStateV2 } from "@/context/stateContextV2";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { Loader2 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { cn } from "@/lib/utils";
@@ -119,6 +121,14 @@ function priceLine(price, index, outcome, other) {
  */
 export function HolderEntryHistogram({ sides, outcomes, loading }) {
   const [metric, setMetric] = useState("shares");
+  const entrySurface = useMyStateV2()?.landingDemoSurface === "markets" ? "markets" : "holders";
+  useRegisterTerminalHost(entrySurface, {
+    clientId: "browser",
+    read: () => ({ entryMetric: metric }),
+    write: (next) => {
+      if (next.entryMetric) setMetric(String(next.entryMetric));
+    },
+  });
   const { bins, unpriced, heaviest } = useMemo(() => entryBins(sides, metric), [metric, sides]);
   const hasBars = bins.some((slot) => slot.n0 || slot.n1);
   const capped = (sides || []).some((side) => side?.capped);

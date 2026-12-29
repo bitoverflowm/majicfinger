@@ -97,7 +97,7 @@ export function MarketStatsPanel() {
 }
 
 export function MarketLastPricePanel() {
-  const { tradeRows, status, sheet, chart, live } = useHolderSession();
+  const { tradeRows, status, sheet, chart, live, chartOutcome, setChartOutcome, chartTimeframe, setChartTimeframe } = useHolderSession();
   const waiting = useMarketWaiting();
   const fill = usePanelFill("h-[440px]");
   return (
@@ -109,7 +109,15 @@ export function MarketLastPricePanel() {
     >
       {waiting ||
         (tradeRows.length ? (
-          <SheetBlockChart sheet={sheet} live={live} view={chart.chartView} />
+          <SheetBlockChart
+            sheet={sheet}
+            live={live}
+            view={chart.chartView}
+            chartOutcome={chartOutcome}
+            onChartOutcomeChange={setChartOutcome}
+            chartTimeframe={chartTimeframe}
+            onChartTimeframeChange={setChartTimeframe}
+          />
         ) : (
           <PanelLoading label={status.phase === "history" ? "Waiting for trades" : "No trades yet"} />
         ))}
@@ -154,7 +162,7 @@ export function MarketTradesPanel() {
 }
 
 export function MarketPricePanel() {
-  const { meta, live, priceHistory, priceChart, outcomes } = useHolderSession();
+  const { meta, live, priceHistory, priceChart, outcomes, chartOutcome, setChartOutcome, chartTimeframe, setChartTimeframe } = useHolderSession();
   const waiting = useMarketWaiting();
   const fill = usePanelFill("h-[400px]");
   return (
@@ -171,7 +179,15 @@ export function MarketPricePanel() {
       {waiting || (
         <section aria-label="Price chart" data-block-type={priceChart?.type} data-source-sheet={priceChart?.sourceSheetId} className={cn("flex min-w-0 flex-col", fill)}>
           {priceHistory.sheet ? (
-            <SheetBlockChart sheet={priceHistory.sheet} live={live && !meta.closed} view={priceChart.chartView} />
+            <SheetBlockChart
+              sheet={priceHistory.sheet}
+              live={live && !meta.closed}
+              view={priceChart.chartView}
+              chartOutcome={chartOutcome}
+              onChartOutcomeChange={setChartOutcome}
+              chartTimeframe={chartTimeframe}
+              onChartTimeframeChange={setChartTimeframe}
+            />
           ) : priceHistory.error ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-[12px] text-muted-foreground">
               <p>{priceHistory.error}</p>

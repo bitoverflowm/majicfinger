@@ -228,7 +228,7 @@ export function applyTerminalControls(args = {}) {
       status: "unavailable",
       capabilityId,
       explanation:
-        "War Room does not expose a user-defined trade-notional alert. The tape marks BIG rows at the product $2,500 display threshold; durable watches are a separate capability.",
+        "War Room cannot set a trade-notional alert. src/components/warRoom/WarRoomMarketChart.tsx only displays the BIG mark. src/components/warRoom/tradesFeedModel.ts computes notional as fill price times size and marks BIG at the fixed $2,500 display threshold. The tape has no threshold input.",
       errorCode: "alert_control_absent",
     });
   }

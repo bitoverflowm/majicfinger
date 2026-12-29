@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { ChevronsUpDown, ExternalLink, Loader2, Search, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -1534,6 +1535,13 @@ export function TraderMarketFocus({ address, fromMarket, trades, positions, bets
   const choice = choices.find((item) => item.conditionId === conditionId);
 
   const [range, setRange] = useState("moves");
+  useRegisterTerminalHost("holders", {
+    clientId: "browser",
+    read: () => ({ focusRange: range }),
+    write: (next) => {
+      if (next.focusRange === "moves" || next.focusRange === "all") setRange(next.focusRange);
+    },
+  });
   const [pinned, setPinned] = useState(null);
   const [pinnedNews, setPinnedNews] = useState(null);
   const zoom = useChartZoom(`${conditionId}|${range}`);

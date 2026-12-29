@@ -30,11 +30,73 @@ const OVERLAY_LAYER_IDS = new Set(
   WAR_ROOM_OVERLAY_GROUPS.flatMap((group) => group.layers.map((layer) => layer.id)),
 );
 const MARKET_VIEWS = new Set(["list", "cards", "calendar"]);
+const MARKET_TIMEFRAMES = new Set(["1m", "5m", "15m", "1H", "6H", "1D", "1W", "1M", "3M", "1Y", "All"]);
+const HEATMAP_MODES = new Set(["size", "pnl", "score"]);
+const ENTRY_METRICS = new Set(["shares", "value", "cost"]);
 const MARKET_SORTS = new Set(["newest", "closing", "volume", "liquidity", "movers", "competitive", "resolved"]);
 const COMPARE_STEPS = new Set(["explore", "match", "rules", "pull"]);
 const CHART_WINDOWS = new Set(["1h", "6h", "1d", "7d", "All"]);
 const SOCIAL_OVERLAYS = new Set(["news", "centaur", "whales"]);
 const RAIN_ALIASES = new Set(["rain", "rain radar", "rain-radar", "rain_radar", "radar", "weather.rain"]);
+
+function normalizeMarketOutcome(value) {
+  const raw = String(value || "").trim();
+  const lower = raw.toLowerCase();
+  if (lower === "both") return "both";
+  if (lower === "yes") return "yes";
+  if (lower === "no") return "no";
+  return raw;
+}
+
+function normalizeMarketTimeframe(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (raw.toLowerCase() === "all") return "All";
+  if (MARKET_TIMEFRAMES.has(raw)) return raw;
+  const upper = raw.toUpperCase();
+  if (MARKET_TIMEFRAMES.has(upper)) return upper;
+  return "";
+}
+
+function applyOpenMarketChart(next, control, args) {
+  const chartControls = new Set(["set_outcome", "set_timeframe", "set_trades_merged", "set_heatmap_mode", "set_entry_metric"]);
+  if (chartControls.has(control) && !next.selectedConditionId) {
+    return fail("needs_clarification", "Open a market before changing its chart outcome, timeframe, or holder chart.");
+  }
+  if (control === "set_outcome") {
+    const outcome = normalizeMarketOutcome(args.outcome || args.value);
+    if (!outcome) return fail("needs_clarification", "Choose Yes, No, both, or the market's outcome label.");
+    next.selectedOutcome = outcome;
+    next.chartOutcome = outcome;
+    return ok(next, `Market chart outcome is ${outcome}.`);
+  }
+  if (control === "set_timeframe") {
+    const timeframe = normalizeMarketTimeframe(args.timeframe || args.value);
+    if (!timeframe) {
+      return fail("needs_clarification", "Chart timeframe must be 1m, 5m, 15m, 1H, 6H, 1D, 1W, 1M, 3M, 1Y, or All.");
+    }
+    next.timeframe = timeframe;
+    next.chartTimeframe = timeframe;
+    return ok(next, `Market chart timeframe is ${timeframe}.`);
+  }
+  if (control === "set_trades_merged") {
+    next.tradesMerged = asBool(args.value ?? args.merged, true);
+    return ok(next, next.tradesMerged ? "Merged both outcome trade lists." : "Split the outcome trade lists.");
+  }
+  if (control === "set_heatmap_mode") {
+    const mode = String(args.mode || args.value || "");
+    if (!HEATMAP_MODES.has(mode)) return fail("needs_clarification", "Heatmap colour must be size, pnl, or score.");
+    next.heatmapMode = mode;
+    return ok(next, `Holder heatmap colour is ${mode}.`);
+  }
+  if (control === "set_entry_metric") {
+    const metric = String(args.metric || args.value || "");
+    if (!ENTRY_METRICS.has(metric)) return fail("needs_clarification", "Entry chart measure must be shares, value, or cost.");
+    next.entryMetric = metric;
+    return ok(next, `Entry chart measure is ${metric}.`);
+  }
+  return null;
+}
 
 function clone(state) {
   return JSON.parse(JSON.stringify(state));
@@ -267,7 +329,7 @@ function applyWarRoom(state, control, args) {
   if (control === "set_alert_threshold") {
     return fail(
       "unavailable",
-      "War Room does not expose a user-defined trade-notional alert. The tape marks BIG rows at the product $2,500 display threshold; durable watches are a separate capability.",
+      "War Room cannot set a trade-notional alert. src/components/warRoom/WarRoomMarketChart.tsx only displays the BIG mark. src/components/warRoom/tradesFeedModel.ts computes notional as fill price times size and marks BIG at the fixed $2,500 display threshold. The tape has no threshold input.",
       { errorCode: "alert_control_absent", displayThresholdUsd: 2500 },
     );
   }
@@ -333,14 +395,15 @@ function applyMarkets(state, control, args) {
     if (args.outcome) next.selectedOutcome = String(args.outcome).toLowerCase() === "no" ? "no" : "yes";
     return ok(next, `Selected market ${conditionId}.`);
   }
-  if (control === "set_outcome") {
-    return fail("unavailable", "Markets terminal shows both outcomes together. There is no Yes/No switcher.");
-  }
-  if (control === "set_timeframe") {
-    return fail("unavailable", "Markets terminal shows the full stored price history. There is no timeframe picker.");
+  {
+    const chart = applyOpenMarketChart(next, control, args);
+    if (chart) return chart;
   }
   if (control === "set_chart_kind") {
-    return fail("unavailable", "Markets terminal shows price, trades, and holders as simultaneous panels, not a chart-kind switcher.");
+    return fail(
+      "unavailable",
+      "Markets has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx lays out last price, trades, price, price and news, and holders as simultaneous panels, and src/components/terminals/holder/holderTerminalSheets.js leaves chartView empty.",
+    );
   }
   if (control === "pause_live") {
     next.livePaused = asBool(args.value ?? args.paused, true);
@@ -436,8 +499,24 @@ function applyHolders(state, control, args) {
     if (args.outcome) next.selectedOutcome = String(args.outcome).toLowerCase() === "no" ? "no" : "yes";
     return ok(next, `Selected holder market ${conditionId}.`);
   }
-  if (control === "set_outcome") {
-    return fail("unavailable", "Holder Terminal lists both outcomes side by side. There is no Yes/No/both switcher.");
+  {
+    const chart = applyOpenMarketChart(next, control, args);
+    if (chart) return chart;
+  }
+  if (control === "set_focus_range") {
+    if (!next.selectedWallet) return fail("needs_clarification", "Open a trader before changing the market focus range.");
+    const range = String(args.range || args.value || "");
+    if (range !== "moves" && range !== "all") {
+      return fail("needs_clarification", "Trader market focus range must be moves or all.");
+    }
+    next.focusRange = range;
+    return ok(next, `Trader market focus range is ${range}.`);
+  }
+  if (control === "set_chart_kind") {
+    return fail(
+      "unavailable",
+      "Holder Terminal has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx shows the market and trader charts as simultaneous panels.",
+    );
   }
   if (control === "set_trade_filter") {
     const filter = String(args.filter || args.value || "all").toUpperCase();

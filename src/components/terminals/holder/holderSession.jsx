@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useMyStateV2 } from "@/context/stateContextV2";
 import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { fillingFor } from "@/components/dashboardComposer/recipes/tradeSheetStream";
 import { TRADER_PNL_ENDPOINT_ID } from "@/lib/polymarketLive/traderPnlCompose";
@@ -65,6 +66,28 @@ function MarketSession({ subject, actions, children }) {
   const holderFlags = useHolderFlags();
   const supply = useHolderSupply(meta, rows, stats?.prices, holders.sides);
   const [merged, setMerged] = useState(false);
+  const [chartOutcome, setChartOutcome] = useState("both");
+  const [chartTimeframe, setChartTimeframe] = useState("All");
+  const landingSurface = useMyStateV2()?.landingDemoSurface;
+  const chartSurface = landingSurface === "markets" ? "markets" : "holders";
+  useRegisterTerminalHost(chartSurface, {
+    clientId: "browser",
+    read: () => ({
+      selectedConditionId: subject.conditionId,
+      selectedOutcome: chartOutcome,
+      chartOutcome,
+      chartTimeframe,
+      timeframe: chartTimeframe,
+      tradesMerged: merged,
+    }),
+    write: (next) => {
+      const outcome = next.chartOutcome || next.selectedOutcome;
+      if (outcome) setChartOutcome(String(outcome));
+      const timeframe = next.chartTimeframe || next.timeframe;
+      if (timeframe) setChartTimeframe(String(timeframe));
+      if (typeof next.tradesMerged === "boolean") setMerged(next.tradesMerged);
+    },
+  });
   const sheet = useMemo(
     () =>
       meta
@@ -100,6 +123,10 @@ function MarketSession({ subject, actions, children }) {
     supply,
     merged,
     setMerged,
+    chartOutcome,
+    setChartOutcome,
+    chartTimeframe,
+    setChartTimeframe,
     outcomes: [meta?.outcomes?.[0] || "Yes", meta?.outcomes?.[1] || "No"],
   };
   return <HolderSessionContext.Provider value={value}>{children}</HolderSessionContext.Provider>;

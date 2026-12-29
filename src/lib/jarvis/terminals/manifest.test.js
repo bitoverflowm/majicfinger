@@ -83,6 +83,11 @@ function probeArgs(item) {
     return { marketId: "polymarket:0xabc" };
   }
   if (item.controller?.endsWith("set_alert_threshold")) return { usd: 100000 };
+  if (item.controller?.endsWith("set_timeframe")) return { timeframe: item.values[0] };
+  if (item.controller?.endsWith("set_trades_merged")) return { merged: true };
+  if (item.controller?.endsWith("set_heatmap_mode")) return { mode: item.values[0] };
+  if (item.controller?.endsWith("set_entry_metric")) return { metric: item.values[0] };
+  if (item.controller?.endsWith("set_focus_range")) return { range: item.values[0] };
   if (item.controller?.endsWith("toggle_overlay")) return { layerId: "rain" };
   if (item.controller?.endsWith("set_viewing")) return { viewing: "integrations" };
   if (item.controller?.endsWith("select_integration")) return { integrationId: "polymarket" };
@@ -125,6 +130,27 @@ test("holder feed enums match holderBrowseFeeds source", () => {
   for (const id of controlById("holders.set_feed").values) assert.match(source, new RegExp(`id: \"${id}\"`));
   for (const id of controlById("holders.set_period").values) assert.match(source, new RegExp(`id: \"${id}\"`));
   for (const id of controlById("holders.set_category").values) assert.match(source, new RegExp(`id: \"${id}\"`));
+});
+
+test("open market charts expose outcome and timeframe controls from the product UI", () => {
+  const chart = sourceText("src/components/dashboardComposer/sheetBlockChart.jsx");
+  assert.match(chart, /aria-label="Outcomes to plot"/);
+  assert.match(chart, /chartTimeframe/);
+  const ranges = sourceText("src/components/dashboardComposer/tradeMarketCandles.js");
+  for (const label of controlById("markets.set_timeframe").values) {
+    if (label === "All") assert.match(ranges, /label: "All"/);
+    else assert.match(ranges, new RegExp(`label: "${label}"`));
+  }
+  assert.equal(controlById("markets.set_outcome").productStatus, "product_present");
+  assert.equal(controlById("holders.set_outcome").productStatus, "product_present");
+  assert.equal(controlById("markets.set_chart_kind").productStatus, "unavailable");
+  assert.match(controlById("markets.set_chart_kind").unavailableReason, /holderPanels\.jsx/);
+  assert.equal(controlById("war-room.set_alert_threshold").productStatus, "unavailable");
+  assert.match(controlById("war-room.set_alert_threshold").unavailableReason, /WarRoomMarketChart\.tsx/);
+  assert.match(sourceText("src/components/warRoom/tradesFeedModel.ts"), /price.*size|fillPrice/);
+  assert.match(sourceText("src/components/terminals/holder/traderTradeAlerts.jsx"), /Pause or resume the trade alerts/);
+  assert.doesNotMatch(sourceText("src/components/terminals/holder/traderTradeAlerts.jsx"), /threshold/i);
+  assert.doesNotMatch(sourceText("src/components/terminals/holder/browse/holderMarketBrowser.jsx"), /notional/i);
 });
 
 test("every listed surface has open and the family executors exist", () => {

@@ -9,7 +9,7 @@
     "integrations": 18,
     "overlays": 12,
     "mcpTools": 53,
-    "terminalControls": 132
+    "terminalControls": 141
   },
   "items": [
     {
@@ -1914,12 +1914,12 @@
       "id": "terminal.control.war-room.set_alert_threshold",
       "family": "alerts",
       "humanAction": "Set a War Room individual-trade notional alert",
-      "source": "src/components/warRoom/tradesFeedModel.ts",
+      "source": "src/components/warRoom/WarRoomMarketChart.tsx",
       "productStatus": "unavailable",
       "controller": "war-room.set_alert_threshold",
       "capabilityId": "terminal.apply_controls",
       "surface": "war-room",
-      "unavailableReason": "War Room has no user-defined trade alert control. The tape only marks BIG rows at the product display threshold.",
+      "unavailableReason": "War Room cannot set a trade-notional alert. src/components/warRoom/WarRoomMarketChart.tsx only displays the BIG mark. src/components/warRoom/tradesFeedModel.ts computes notional as fill price times size and marks BIG at the fixed $2,500 display threshold. The tape has no threshold input.",
       "test": "src/lib/jarvis/terminals/manifest.test.js"
     },
     {
@@ -2223,29 +2223,91 @@
       "test": "src/lib/jarvis/terminals/manifest.test.js"
     },
     {
-      "jarvisStatus": "unavailable",
+      "jarvisStatus": "jarvis_wired",
       "id": "terminal.control.markets.set_outcome",
       "family": "terminal",
-      "humanAction": "Select Yes or No on the open market",
-      "source": "src/components/terminals/holder/holderMarketView.jsx",
-      "productStatus": "unavailable",
+      "humanAction": "Select Yes, No, or both on the open market chart",
+      "source": "src/components/dashboardComposer/sheetBlockChart.jsx",
+      "productStatus": "product_present",
       "controller": "markets.set_outcome",
       "capabilityId": "terminal.apply_controls",
       "surface": "markets",
-      "unavailableReason": "Markets terminal shows both outcomes together. There is no Yes/No switcher.",
+      "values": [
+        "yes",
+        "no",
+        "both"
+      ],
       "test": "src/lib/jarvis/terminals/manifest.test.js"
     },
     {
-      "jarvisStatus": "unavailable",
+      "jarvisStatus": "jarvis_wired",
       "id": "terminal.control.markets.set_timeframe",
       "family": "terminal",
-      "humanAction": "Change market chart timeframe",
-      "source": "src/components/terminals/holder/useMarketPriceHistory.js",
-      "productStatus": "unavailable",
+      "humanAction": "Change the open market chart timeframe",
+      "source": "src/components/dashboardComposer/tradeMarketCandles.js",
+      "productStatus": "product_present",
       "controller": "markets.set_timeframe",
       "capabilityId": "terminal.apply_controls",
       "surface": "markets",
-      "unavailableReason": "Markets terminal shows the full stored price history. There is no timeframe picker.",
+      "values": [
+        "1m",
+        "5m",
+        "15m",
+        "1H",
+        "6H",
+        "1D",
+        "1W",
+        "1M",
+        "3M",
+        "1Y",
+        "All"
+      ],
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "jarvis_wired",
+      "id": "terminal.control.markets.set_trades_merged",
+      "family": "terminal",
+      "humanAction": "Merge or split the open market trade lists by outcome",
+      "source": "src/components/terminals/holder/holderTradesTable.jsx",
+      "productStatus": "product_present",
+      "controller": "markets.set_trades_merged",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "markets",
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "jarvis_wired",
+      "id": "terminal.control.markets.set_heatmap_mode",
+      "family": "terminal",
+      "humanAction": "Colour the holder heatmap by size, profit and loss, or skill score",
+      "source": "src/components/terminals/holder/holderHeatmap.jsx",
+      "productStatus": "product_present",
+      "controller": "markets.set_heatmap_mode",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "markets",
+      "values": [
+        "size",
+        "pnl",
+        "score"
+      ],
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "jarvis_wired",
+      "id": "terminal.control.markets.set_entry_metric",
+      "family": "terminal",
+      "humanAction": "Measure the entry chart in shares, value now, or cost",
+      "source": "src/components/terminals/holder/holderEntryHistogram.jsx",
+      "productStatus": "product_present",
+      "controller": "markets.set_entry_metric",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "markets",
+      "values": [
+        "shares",
+        "value",
+        "cost"
+      ],
       "test": "src/lib/jarvis/terminals/manifest.test.js"
     },
     {
@@ -2253,12 +2315,12 @@
       "id": "terminal.control.markets.set_chart_kind",
       "family": "terminal",
       "humanAction": "Switch market price, trades, orderbook, or history",
-      "source": "src/components/terminals/holder/holderMarketView.jsx",
+      "source": "src/components/terminals/holder/holderPanels.jsx",
       "productStatus": "unavailable",
       "controller": "markets.set_chart_kind",
       "capabilityId": "terminal.apply_controls",
       "surface": "markets",
-      "unavailableReason": "Markets terminal shows price, trades, and holders as simultaneous panels, not a chart-kind switcher.",
+      "unavailableReason": "Markets has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx lays out last price, trades, price, price and news, and holders as simultaneous panels, and src/components/terminals/holder/holderTerminalSheets.js leaves chartView empty.",
       "test": "src/lib/jarvis/terminals/manifest.test.js"
     },
     {
@@ -2486,16 +2548,120 @@
       "test": "src/lib/jarvis/terminals/manifest.test.js"
     },
     {
-      "jarvisStatus": "unavailable",
+      "jarvisStatus": "jarvis_wired",
       "id": "terminal.control.holders.set_outcome",
       "family": "terminal",
-      "humanAction": "Show Yes, No, or both holder sides",
-      "source": "src/components/terminals/holder/holderMarketView.jsx",
-      "productStatus": "unavailable",
+      "humanAction": "Show Yes, No, or both on the open market chart",
+      "source": "src/components/dashboardComposer/sheetBlockChart.jsx",
+      "productStatus": "product_present",
       "controller": "holders.set_outcome",
       "capabilityId": "terminal.apply_controls",
       "surface": "holders",
-      "unavailableReason": "Holder Terminal lists both outcomes side by side. There is no Yes/No/both switcher.",
+      "values": [
+        "yes",
+        "no",
+        "both"
+      ],
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "jarvis_wired",
+      "id": "terminal.control.holders.set_timeframe",
+      "family": "terminal",
+      "humanAction": "Change the open market chart timeframe",
+      "source": "src/components/dashboardComposer/tradeMarketCandles.js",
+      "productStatus": "product_present",
+      "controller": "holders.set_timeframe",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "holders",
+      "values": [
+        "1m",
+        "5m",
+        "15m",
+        "1H",
+        "6H",
+        "1D",
+        "1W",
+        "1M",
+        "3M",
+        "1Y",
+        "All"
+      ],
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "jarvis_wired",
+      "id": "terminal.control.holders.set_trades_merged",
+      "family": "terminal",
+      "humanAction": "Merge or split the open market trade lists by outcome",
+      "source": "src/components/terminals/holder/holderTradesTable.jsx",
+      "productStatus": "product_present",
+      "controller": "holders.set_trades_merged",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "holders",
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "jarvis_wired",
+      "id": "terminal.control.holders.set_heatmap_mode",
+      "family": "terminal",
+      "humanAction": "Colour the holder heatmap by size, profit and loss, or skill score",
+      "source": "src/components/terminals/holder/holderHeatmap.jsx",
+      "productStatus": "product_present",
+      "controller": "holders.set_heatmap_mode",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "holders",
+      "values": [
+        "size",
+        "pnl",
+        "score"
+      ],
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "jarvis_wired",
+      "id": "terminal.control.holders.set_entry_metric",
+      "family": "terminal",
+      "humanAction": "Measure the entry chart in shares, value now, or cost",
+      "source": "src/components/terminals/holder/holderEntryHistogram.jsx",
+      "productStatus": "product_present",
+      "controller": "holders.set_entry_metric",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "holders",
+      "values": [
+        "shares",
+        "value",
+        "cost"
+      ],
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "jarvis_wired",
+      "id": "terminal.control.holders.set_focus_range",
+      "family": "terminal",
+      "humanAction": "Show a trader's market chart around their moves or across the whole market",
+      "source": "src/components/terminals/holder/traderMarketFocus.jsx",
+      "productStatus": "product_present",
+      "controller": "holders.set_focus_range",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "holders",
+      "values": [
+        "moves",
+        "all"
+      ],
+      "test": "src/lib/jarvis/terminals/manifest.test.js"
+    },
+    {
+      "jarvisStatus": "unavailable",
+      "id": "terminal.control.holders.set_chart_kind",
+      "family": "terminal",
+      "humanAction": "Switch the Holder Terminal chart kind",
+      "source": "src/components/terminals/holder/holderPanels.jsx",
+      "productStatus": "unavailable",
+      "controller": "holders.set_chart_kind",
+      "capabilityId": "terminal.apply_controls",
+      "surface": "holders",
+      "unavailableReason": "Holder Terminal has no chart-kind switcher. src/components/terminals/holder/holderPanels.jsx shows the market and trader charts as simultaneous panels.",
       "test": "src/lib/jarvis/terminals/manifest.test.js"
     },
     {

@@ -89,7 +89,15 @@ test("markets, holders, compare, and social signals apply in place", () => {
   assert.equal(markets.read().categoryId, "economics");
   assert.equal(applyTerminalControls({ surface: "markets", control: "select_market", conditionId: "0xabc", outcome: "no" }).status, "success");
   assert.equal(markets.read().selectedOutcome, "no");
-  assert.equal(applyTerminalControls({ surface: "markets", control: "set_timeframe", timeframe: "1d" }).status, "unavailable");
+  assert.equal(applyTerminalControls({ surface: "markets", control: "set_outcome", outcome: "no" }).status, "success");
+  assert.equal(markets.read().selectedOutcome, "no");
+  assert.equal(applyTerminalControls({ surface: "markets", control: "set_timeframe", timeframe: "1w" }).status, "success");
+  assert.equal(markets.read().chartTimeframe, "1W");
+  assert.equal(applyTerminalControls({ surface: "markets", control: "set_trades_merged", merged: true }).status, "success");
+  assert.equal(markets.read().tradesMerged, true);
+  assert.equal(applyTerminalControls({ surface: "markets", control: "set_heatmap_mode", mode: "pnl" }).status, "success");
+  assert.equal(applyTerminalControls({ surface: "markets", control: "set_entry_metric", metric: "cost" }).status, "success");
+  assert.equal(applyTerminalControls({ surface: "markets", control: "set_chart_kind", value: "trades" }).status, "unavailable");
   assert.equal(applyTerminalControls({ surface: "markets", control: "keep_researching" }).status, "success");
   assert.equal(markets.read().keepResearching, true);
   markets.unregister();
@@ -106,7 +114,30 @@ test("markets, holders, compare, and social signals apply in place", () => {
   assert.equal(wallet.status, "success");
   const kalshiWallet = applyTerminalControls({ surface: "holders", control: "select_wallet", walletId: "kalshi-user" });
   assert.equal(kalshiWallet.status, "needs_clarification");
+  assert.equal(applyTerminalControls({ surface: "holders", control: "select_market", conditionId: "0xabc" }).status, "success");
+  assert.equal(applyTerminalControls({ surface: "holders", control: "set_outcome", outcome: "both" }).status, "success");
+  assert.equal(holders.read().chartOutcome, "both");
+  assert.equal(applyTerminalControls({ surface: "holders", control: "set_timeframe", timeframe: "1D" }).status, "success");
+  assert.equal(holders.read().timeframe, "1D");
+  assert.equal(
+    applyTerminalControls({
+      surface: "holders",
+      control: "select_wallet",
+      walletId: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    }).status,
+    "success",
+  );
+  assert.equal(applyTerminalControls({ surface: "holders", control: "set_focus_range", range: "all" }).status, "success");
+  assert.equal(holders.read().focusRange, "all");
+  assert.equal(applyTerminalControls({ surface: "holders", control: "pause_alerts", paused: true }).status, "success");
+  assert.equal(holders.read().alertsPaused, true);
   holders.unregister();
+
+  const war = createMemoryTerminalHost("war-room");
+  const alert = applyTerminalControls({ surface: "war-room", control: "set_alert_threshold", usd: 100000 });
+  assert.equal(alert.status, "unavailable");
+  assert.match(alert.explanation, /tradesFeedModel\.ts/);
+  war.unregister();
 
   const compare = createMemoryTerminalHost("kalshi-vs-polymarket");
   assert.equal(
