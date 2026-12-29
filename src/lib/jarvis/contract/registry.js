@@ -8,6 +8,22 @@ import {
 import { CAPABILITY_ID_PATTERN } from "./command.js";
 import { familyCapabilityIds } from "./families.js";
 
+export const productBindingSchema = z
+  .object({
+    controlId: z.string().min(1).max(200),
+    source: z.string().min(1).max(240),
+    fingerprint: z.string().min(8).max(64),
+  })
+  .strict();
+
+export const capabilityMeteringSchema = z
+  .object({
+    usageCategory: z.enum(JARVIS_USAGE_CATEGORIES),
+    billable: z.boolean(),
+    quote: z.string().min(1).max(80),
+  })
+  .strict();
+
 export const capabilityRecordSchema = z
   .object({
     schemaVersion: z.literal(JARVIS_CONTRACT_VERSION),
@@ -27,6 +43,8 @@ export const capabilityRecordSchema = z
     executor: z.string().min(1).max(200).nullable(),
     sourceFiles: z.array(z.string().min(1).max(240)).max(20),
     tests: z.array(z.string().min(1).max(240)).max(20),
+    productBindings: z.array(productBindingSchema).max(500).default([]),
+    metering: capabilityMeteringSchema.optional(),
   })
   .strict();
 
@@ -49,6 +67,8 @@ const CONTRACT_ONLY_CAPABILITIES = [
     executor: null,
     sourceFiles: ["src/lib/jarvis/contract/registry.js"],
     tests: ["src/lib/jarvis/contract/contract.test.js"],
+    productBindings: [],
+    metering: { usageCategory: "orient", billable: false, quote: "zero_discovery" },
   },
   {
     schemaVersion: JARVIS_CONTRACT_VERSION,
@@ -68,6 +88,8 @@ const CONTRACT_ONLY_CAPABILITIES = [
     executor: null,
     sourceFiles: ["src/lib/mcp/data/flowsCatalog.js", "src/lib/chartDesign.js"],
     tests: ["src/lib/jarvis/contract/contract.test.js"],
+    productBindings: [],
+    metering: { usageCategory: "orient", billable: false, quote: "zero_discovery" },
   },
 ];
 
@@ -75,7 +97,27 @@ export function listCheckpointCapabilities() {
   return CONTRACT_ONLY_CAPABILITIES.map((record) => capabilityRecordSchema.parse(record));
 }
 
-export function assertRegistryIntegrity(records = listCheckpointCapabilities()) {
+/** Authoritative registered Jarvis operations. Product catalogs are not listed here. */
+export function listRegisteredCapabilities() {
+  return listCheckpointCapabilities();
+}
+
+export function listRegisteredExecutors(records = listRegisteredCapabilities()) {
+  return records.filter((record) => Boolean(record.executor));
+}
+
+export function listProductBindings(records = listRegisteredCapabilities()) {
+  return records.flatMap((record) =>
+    (record.productBindings || []).map((binding) => ({
+      ...binding,
+      capabilityId: record.id,
+      availability: record.availability,
+      executor: record.executor,
+    })),
+  );
+}
+
+export function assertRegistryIntegrity(records = listRegisteredCapabilities()) {
   const ids = new Set();
   for (const record of records) {
     const parsed = capabilityRecordSchema.parse(record);

@@ -1,7 +1,10 @@
 import { writeFileSync } from "node:fs";
 import { buildCapabilityInventory } from "../src/lib/jarvis/inventory/buildInventory.js";
+import { renderCapabilityJson, renderCapabilityMarkdown } from "../src/lib/jarvis/inventory/renderDocs.js";
 
 const inventory = buildCapabilityInventory();
-const out = new URL("../docs/JARVIS_CAPABILITIES.json", import.meta.url);
-writeFileSync(out, `${JSON.stringify(inventory, null, 2)}\n`);
-console.log(`wrote ${inventory.items.length} inventory items`);
+writeFileSync(new URL("../docs/JARVIS_CAPABILITIES.json", import.meta.url), renderCapabilityJson(inventory));
+writeFileSync(new URL("../docs/JARVIS_CAPABILITIES.md", import.meta.url), renderCapabilityMarkdown(inventory));
+console.log(
+  `wrote ${inventory.counts.productControls} product controls, ${inventory.counts.registeredCapabilities} registered capabilities, ${inventory.counts.unboundProductControls} unbound`,
+);
