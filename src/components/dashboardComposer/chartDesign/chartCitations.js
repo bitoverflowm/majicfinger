@@ -49,7 +49,7 @@ export function chartTextSelection(root, saved) {
   const node = start?.closest?.("[data-chart-text]");
   if (!node || !root?.contains(node) || !node.contains(end)) return null;
   if (node.getAttribute("contenteditable") === "true") return null;
-  const quote = String(selection.toString() || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  const quote = plainRangeText(range, true).slice(0, 200);
   if (!quote) return null;
   const plain = plainChartText(node);
   const before = textBefore(node, range);
@@ -119,11 +119,18 @@ function textPoint(host, offset) {
   return null;
 }
 
+function plainRangeText(range, trim = false) {
+  const fragment = range.cloneContents();
+  fragment.querySelectorAll("[data-chart-cite]").forEach((mark) => mark.remove());
+  const text = String(fragment.textContent || "").replace(/\s+/g, " ");
+  return trim ? text.trim() : text;
+}
+
 function textBefore(node, range) {
   const prefix = range.cloneRange();
   prefix.selectNodeContents(node);
   prefix.setEnd(range.startContainer, range.startOffset);
-  return String(prefix.toString() || "").replace(/\s+/g, " ");
+  return plainRangeText(prefix);
 }
 
 function countBefore(plain, quote, beforeLength) {
