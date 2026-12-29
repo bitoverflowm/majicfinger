@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { EmptyChartAxes } from "@/components/dashboardComposer/emptyChartAxes";
 import { CHART_EXPORT_FORMATS, exportChart } from "@/components/dashboardComposer/chartMotionExport";
 import { useChartSheet } from "@/components/dashboardComposer/chartDesign/useChartSheet";
+import { ChartIntegrationConnectDialog } from "@/components/dashboardComposer/integrationConnectDialog";
 
 const ChartSourceGrid = dynamic(
   () => retryImport(() => import("@/components/dashboardComposer/chartSourceGridInner")),
@@ -649,6 +650,7 @@ export default function ChartCreationMode({
   const dropdownButtonRef = useRef(null);
   const [sourceView, setSourceView] = useState(() => sourceViewForChart(chart));
   const [blankSheetId, setBlankSheetId] = useState("");
+  const [connectSurface, setConnectSurface] = useState(null);
 
   const data = useMemo(
     () => ({
@@ -850,6 +852,7 @@ export default function ChartCreationMode({
         if (document.querySelector("[data-chart-sheet-more][data-state='open']")) return;
         if (document.querySelector("[data-chart-label-format]")) return;
         if (document.querySelector("[data-chart-cite-menu], [data-chart-cite-dialog]")) return;
+        if (document.querySelector("[data-chart-connect]")) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (tipOpenRef.current) {
@@ -866,6 +869,7 @@ export default function ChartCreationMode({
         return;
       }
       if (event.key === "Tab") {
+        if (document.querySelector("[data-chart-connect]")) return;
         if (document.activeElement?.closest?.("[data-radix-popper-content-wrapper]")) return;
         const items = [
           ...(rootRef.current?.querySelectorAll(
@@ -925,6 +929,7 @@ export default function ChartCreationMode({
   }, [blankSheetId, onAddBlankSheet, pages]);
   const chooseSource = useCallback((id) => {
     if (id === "empty") openEmptyGrid();
+    else if (INTEGRATE_SOURCE_IDS.includes(id)) setConnectSurface(id);
     else setSourceView(id);
   }, [openEmptyGrid]);
   useEffect(() => {
@@ -1002,6 +1007,11 @@ export default function ChartCreationMode({
       onDoubleClick={stop}
     >
       <div ref={backdropRef} className="fixed inset-0 bg-black/70" onClick={close} aria-hidden="true" />
+      <ChartIntegrationConnectDialog
+        open={!!connectSurface}
+        choice={connectSurface}
+        onOpenChange={(open) => { if (!open) setConnectSurface(null); }}
+      />
       <div className="relative mx-auto grid w-full max-w-[96rem] grid-cols-1 gap-3 lg:h-[calc(100dvh-2rem)] lg:grid-cols-[clamp(260px,22%,340px)_minmax(0,1fr)_clamp(260px,22%,340px)]">
         <aside
           ref={leftRef}
