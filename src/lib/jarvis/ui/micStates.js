@@ -19,6 +19,7 @@ export const JARVIS_MIC_STATES = Object.freeze([
 const ALLOWED = {
   idle: [
     "permission_requesting",
+    "connecting",
     "unsupported",
     "ended",
   ],
@@ -48,7 +49,7 @@ const ALLOWED = {
   paused: ["listening", "muted", "ended", "idle"],
   interrupting: ["listening", "thinking", "ended", "disconnected"],
   disconnected: ["connecting", "idle", "ended", "permission_requesting"],
-  ended: ["idle", "permission_requesting"],
+  ended: ["idle", "permission_requesting", "connecting"],
   unsupported: ["idle"],
   no_device: ["permission_requesting", "idle"],
 };

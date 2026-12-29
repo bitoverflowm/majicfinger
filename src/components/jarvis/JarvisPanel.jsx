@@ -2,7 +2,9 @@
 
 import { Maximize2, Minimize2, PanelRightClose, X } from "lucide-react";
 import { SpectrumLoadingState } from "@/components/ui/spectrum-loading-state";
+import { Switch } from "@/components/ui/switch";
 import { JARVIS_EMPTY_SUGGESTIONS } from "@/lib/jarvis/ui/suggestions";
+import { wakeWordLabel } from "@/lib/jarvis/ui/wakeWordGate";
 import { ApprovalCard } from "./ApprovalCard";
 import { ConversationList } from "./ConversationList";
 import { PromptComposer } from "./PromptComposer";
@@ -33,6 +35,10 @@ export function JarvisPanel({
   muted,
   voiceHint,
   signedIn,
+  wakeState = "disabled",
+  wakeEnabled = false,
+  wakeReason = "",
+  onWakeToggle,
 }) {
   const running = selected?.runStatus === "queued" || selected?.runStatus === "running";
   const mobile = layout.mode === "drawer";
@@ -128,6 +134,34 @@ export function JarvisPanel({
                   {item.title}
                 </button>
               ))}
+            </div>
+            <div
+              data-jarvis-wake="true"
+              data-jarvis-wake-state={wakeState}
+              className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5"
+            >
+              <div className="min-w-0">
+                <p className="text-[12px] font-medium">Hey Jarvis</p>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  {wakeWordLabel(wakeState)}
+                  {wakeReason === "signed_out"
+                    ? " · Sign in to enable"
+                    : wakeReason === "init_failed"
+                      ? " · Wake word unavailable. Mic and text still work."
+                      : wakeReason === "other_tab"
+                        ? " · Active in another tab"
+                        : wakeReason === "hidden"
+                          ? " · Tab in background"
+                          : ""}
+                </p>
+              </div>
+              <Switch
+                size="sm"
+                checked={wakeEnabled}
+                disabled={!signedIn && !wakeEnabled}
+                onCheckedChange={(checked) => onWakeToggle?.(Boolean(checked))}
+                aria-label="Enable Hey Jarvis hands-free activation"
+              />
             </div>
             <div className="flex flex-wrap gap-1 border-b border-border px-3 py-1.5">
               {(selected?.context || []).length ? (

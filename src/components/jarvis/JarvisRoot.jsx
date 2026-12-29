@@ -14,6 +14,10 @@ import {
 } from "@/lib/jarvis/ui/panelLayout";
 import { connectRealtimeBrowser } from "@/lib/jarvis/ui/realtimeBrowser";
 import { createVoiceClient } from "@/lib/jarvis/ui/voiceClient";
+import { readWakeWordSetting } from "@/lib/jarvis/ui/wakeWordAssets";
+import { createBrowserWakeListener, createBrowserWakeRuntime } from "@/lib/jarvis/ui/wakeWordBrowser";
+import { createWakeWordController } from "@/lib/jarvis/ui/wakeWordController";
+import { wakeWordLabel } from "@/lib/jarvis/ui/wakeWordGate";
 import { JarvisContext } from "./JarvisContext";
 import { JarvisEntryButton } from "./JarvisEntryButton";
 import { JarvisPanel } from "./JarvisPanel";
@@ -86,8 +90,19 @@ export function JarvisRoot({ enabled = false, children }) {
   const [partial, setPartial] = useState("");
   const [voiceHint, setVoiceHint] = useState("");
   const [hydrated, setHydrated] = useState(false);
+  const [wake, setWake] = useState({
+    state: "disabled",
+    reason: "opt_out",
+    enabled: false,
+    label: wakeWordLabel("disabled"),
+  });
   const voiceRef = useRef(null);
   const selectedRef = useRef(null);
+  const wakeRef = useRef(null);
+  const userRef = useRef(user);
+  const wakeWaitRef = useRef(null);
+  const signedInOnceRef = useRef(false);
+  userRef.current = user;
 
   useEffect(() => {
     const storedPanel = readPanelState(window.localStorage);
@@ -249,7 +264,15 @@ export function JarvisRoot({ enabled = false, children }) {
       stopSpeech: () => {
         window.speechSynthesis?.cancel();
       },
-      onState: setMicState,
+      onState: (next) => {
+        setMicState(next);
+        if (next === "speaking") void wakeRef.current?.noteSpeaking(true);
+        if (next === "idle" || next === "ended" || next === "disconnected") {
+          void wakeRef.current?.noteSpeaking(false);
+          wakeWaitRef.current?.resolve?.();
+          wakeWaitRef.current = null;
+        }
+      },
       onLevel: setLevel,
       onPartial: setPartial,
       onTurnComplete: (result, record) => {
@@ -266,6 +289,11 @@ export function JarvisRoot({ enabled = false, children }) {
     };
   }, []);
 
+  const waitForVoiceSessionEnd = () =>
+    new Promise((resolve) => {
+      wakeWaitRef.current = { resolve };
+    });
+
   const onMic = async () => {
     const voice = voiceRef.current;
     if (!voice) return;
@@ -273,22 +301,137 @@ export function JarvisRoot({ enabled = false, children }) {
       setVoiceHint(partial ? `Finalizing: ${partial}` : "Finalizing transcript");
       await voice.stopAndFinalize({ conversationId: selectedRef.current?.id });
       setPartial("");
+      await wakeRef.current?.resumeAfterManualVoice?.();
       return;
     }
     if (micState === "speaking") {
       await voice.interrupt();
       return;
     }
+    const wakeStream = wakeRef.current?.getStream?.();
+    if (wakeStream) await wakeRef.current?.pauseForManualVoice?.();
     const started = await voice.start({
       conversationId: selectedRef.current?.id,
       pushToTalk: true,
+      existingStream: wakeStream || null,
+      retainStream: Boolean(wakeStream),
     });
     if (!started.ok) {
       setVoiceHint("Microphone unavailable. Type your request.");
+      await wakeRef.current?.resumeAfterManualVoice?.();
     } else if (started.transcription === "unavailable") {
       setVoiceHint("Listening locally. Transcription needs a server voice key. You can type.");
     } else {
       setVoiceHint("Listening. Tap the mic again to send.");
+    }
+  };
+
+  useEffect(() => {
+    if (!enabled || typeof window === "undefined") return undefined;
+    const tabId =
+      window.sessionStorage.getItem("lychee.jarvis.wake.tab") ||
+      `tab-${Math.random().toString(36).slice(2)}`;
+    window.sessionStorage.setItem("lychee.jarvis.wake.tab", tabId);
+
+    const mediaDevices = navigator.mediaDevices
+      ? {
+          getUserMedia: (constraints) => navigator.mediaDevices.getUserMedia(constraints),
+          permissionsQuery: async () => {
+            try {
+              const status = await navigator.permissions?.query?.({ name: "microphone" });
+              return status?.state || "prompt";
+            } catch {
+              return "prompt";
+            }
+          },
+        }
+      : null;
+
+    const controller = createWakeWordController({
+      mediaDevices,
+      storage: window.localStorage,
+      tabId,
+      signedIn: () => Boolean(userRef.current),
+      getVisibility: () => document.visibilityState,
+      loadRuntime: () => createBrowserWakeRuntime(),
+      createListener: ({ stream }) => createBrowserWakeListener({ stream }),
+      onState: (next) => setWake(next),
+      onActivate: async ({ stream }) => {
+        setPanel((prev) => ({ ...prev, open: true, collapsed: false }));
+        const voice = voiceRef.current;
+        if (!voice) return;
+        const ended = waitForVoiceSessionEnd();
+        const started = await voice.start({
+          conversationId: selectedRef.current?.id,
+          pushToTalk: false,
+          existingStream: stream,
+          retainStream: true,
+          singleUtterance: true,
+          autoFinalizeSilenceMs: 1100,
+          preferCapture: true,
+        });
+        if (!started.ok) {
+          setVoiceHint("Microphone unavailable. Type your request.");
+          wakeWaitRef.current?.resolve?.();
+          wakeWaitRef.current = null;
+          return;
+        }
+        setVoiceHint("Hey Jarvis detected. Listening for your command.");
+        if (voice.getState() === "listening" || voice.getState() === "muted") {
+          const timeout = window.setTimeout(() => {
+            void voice.stopAndFinalize({ conversationId: selectedRef.current?.id });
+          }, 10000);
+          await ended;
+          window.clearTimeout(timeout);
+        } else {
+          wakeWaitRef.current?.resolve?.();
+          wakeWaitRef.current = null;
+        }
+      },
+      onError: () => {
+        setVoiceHint("Hey Jarvis is unavailable. Mic and text still work.");
+      },
+    });
+    wakeRef.current = controller;
+    setWake(controller.snapshot());
+
+    const onVisibility = () => {
+      void controller.handleVisibility(document.visibilityState);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    if (readWakeWordSetting(window.localStorage) && userRef.current) {
+      void controller.resumeIfEnabled();
+    }
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      void controller.suspend("unmount");
+      wakeRef.current = null;
+    };
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!wakeRef.current) return;
+    if (user) {
+      signedInOnceRef.current = true;
+      void wakeRef.current.handleSignedIn(true);
+      return;
+    }
+    if (signedInOnceRef.current) void wakeRef.current.handleLogout();
+  }, [user]);
+
+  const onWakeToggle = async (next) => {
+    const controller = wakeRef.current;
+    if (!controller) return;
+    if (next) {
+      if (!user) {
+        setVoiceHint("Sign in to enable Hey Jarvis.");
+        return;
+      }
+      await controller.enable();
+    } else {
+      await controller.disable("opt_out");
     }
   };
 
@@ -301,6 +444,8 @@ export function JarvisRoot({ enabled = false, children }) {
   const value = {
     enabled,
     open: panel.open,
+    wakeState: wake.state,
+    wakeLabel: wake.label,
     toggle: () => setPanel((prev) => ({ ...prev, open: !prev.open, collapsed: false })),
   };
 
@@ -406,12 +551,24 @@ export function JarvisRoot({ enabled = false, children }) {
               muted={muted}
               voiceHint={voiceHint}
               signedIn={Boolean(user)}
+              wakeState={wake.state}
+              wakeEnabled={wake.enabled}
+              wakeReason={!user ? "signed_out" : wake.reason}
+              onWakeToggle={(next) => void onWakeToggle(next)}
             />
           </div>
         </div>
       ) : null}
       {showFloatingEntry ? (
-        <div className="fixed bottom-4 right-4 z-[55]">
+        <div className="fixed bottom-4 right-4 z-[55] flex flex-col items-end gap-1">
+          {wake.enabled ? (
+            <p
+              data-jarvis-wake-state={wake.state}
+              className="rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground shadow-sm"
+            >
+              {wake.label}
+            </p>
+          ) : null}
           <JarvisEntryButton className="border border-border bg-background shadow-sm" />
         </div>
       ) : null}

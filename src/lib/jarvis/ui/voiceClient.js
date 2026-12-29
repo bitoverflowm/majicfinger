@@ -3,6 +3,7 @@ import {
   transitionMic,
 } from "./micStates.js";
 import { createTranscriptGate } from "./transcriptDedup.js";
+import { createSilenceFinalizer } from "./wakeWordGate.js";
 
 function defaultMediaDevices() {
   if (typeof navigator === "undefined") return null;
@@ -37,6 +38,10 @@ export function createVoiceClient({
   let realtime = null;
   let muted = false;
   let continuous = false;
+  let retainStream = false;
+  let ownsStream = true;
+  let autoFinalize = null;
+  let activeConversationId = null;
   const gate = createTranscriptGate();
 
   function setState(next) {
@@ -66,6 +71,14 @@ export function createVoiceClient({
         sum += v * v;
       }
       emitLevel(Math.sqrt(sum / data.length) * 2.2);
+        if (autoFinalize) {
+        const decision = autoFinalize.observe(Math.sqrt(sum / data.length) * 2.2);
+        if (decision.finalize) {
+          autoFinalize.stop();
+          autoFinalize = null;
+          void stopAndFinalize({ conversationId: activeConversationId });
+        }
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -81,10 +94,12 @@ export function createVoiceClient({
       }
     }
     recorder = null;
-    if (stream) {
+    if (stream && ownsStream && !retainStream) {
       for (const track of stream.getTracks()) track.stop();
     }
     stream = null;
+    retainStream = false;
+    ownsStream = true;
     if (audioContext) {
       audioContext.close?.().catch?.(() => {});
     }
@@ -127,20 +142,42 @@ export function createVoiceClient({
     return result;
   }
 
-  async function start({ conversationId, pushToTalk = true } = {}) {
-    continuous = !pushToTalk;
-    if (!mediaDevices?.getUserMedia) {
+  async function start({
+    conversationId,
+    pushToTalk = true,
+    existingStream = null,
+    retainStream: keepStream = false,
+    singleUtterance = false,
+    autoFinalizeSilenceMs = 0,
+    preferCapture = false,
+  } = {}) {
+    continuous = !pushToTalk && !singleUtterance;
+    retainStream = Boolean(keepStream);
+    ownsStream = !existingStream;
+    activeConversationId = conversationId || null;
+    autoFinalize =
+      autoFinalizeSilenceMs > 0
+        ? createSilenceFinalizer({ silenceMs: autoFinalizeSilenceMs })
+        : null;
+
+    if (!existingStream && !mediaDevices?.getUserMedia) {
       setState("unsupported");
       return { ok: false, state, textFallback: true };
     }
 
-    setState("permission_requesting");
-    try {
-      stream = await mediaDevices.getUserMedia({ audio: true, video: false });
-    } catch (error) {
-      const next = classifyMediaError(error);
-      setState(next);
-      return { ok: false, state, textFallback: true, error: next };
+    if (existingStream) {
+      stream = existingStream;
+      setState(state === "idle" || state === "ended" ? "connecting" : "connecting");
+    } else {
+      setState("permission_requesting");
+      try {
+        stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+      } catch (error) {
+        const next = classifyMediaError(error);
+        setState(next);
+        return { ok: false, state, textFallback: true, error: next };
+      }
+      setState("connecting");
     }
 
     setState("connecting");
@@ -156,9 +193,19 @@ export function createVoiceClient({
         analyser.fftSize = 256;
         source.connect(analyser);
         startMeter();
+        autoFinalize?.start();
       }
     } catch {
       /* meter is optional; capture can continue */
+    }
+
+    if (typeof MediaRecorder !== "undefined" && stream) {
+      chunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size) chunks.push(event.data);
+      };
+      recorder.start(250);
     }
 
     let session = null;
@@ -168,7 +215,7 @@ export function createVoiceClient({
       session = { available: false, reason: "mint_failed" };
     }
 
-    if (session?.available && typeof connectRealtime === "function") {
+    if (!preferCapture && session?.available && typeof connectRealtime === "function") {
       try {
         realtime = await connectRealtime({
           session,
@@ -177,20 +224,20 @@ export function createVoiceClient({
           onFinal: (payload) =>
             handleFinalTranscript({ ...payload, conversationId }),
         });
+        if (recorder && recorder.state !== "inactive") {
+          try {
+            recorder.stop();
+          } catch {
+            /* realtime owns capture */
+          }
+        }
+        recorder = null;
+        chunks = [];
         setState("listening");
         return { ok: true, state, mode: "realtime", textFallback: true };
       } catch {
         realtime = null;
       }
-    }
-
-    if (typeof MediaRecorder !== "undefined" && stream) {
-      chunks = [];
-      recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = (event) => {
-        if (event.data?.size) chunks.push(event.data);
-      };
-      recorder.start(400);
     }
 
     if (!session?.available && typeof transcribeAudio !== "function") {
@@ -208,12 +255,14 @@ export function createVoiceClient({
     return {
       ok: true,
       state,
-      mode: session?.available ? "realtime" : "streaming_transcribe",
+      mode: !preferCapture && session?.available ? "realtime" : "streaming_transcribe",
       textFallback: true,
     };
   }
 
   async function stopAndFinalize({ conversationId } = {}) {
+    autoFinalize?.stop();
+    autoFinalize = null;
     if (state === "listening" || state === "muted") setState("transcribing");
     if (realtime?.stop) {
       await realtime.stop();
@@ -296,6 +345,7 @@ export function createVoiceClient({
 
   return {
     getState: () => state,
+    getStream: () => stream,
     start,
     stopAndFinalize,
     mute,

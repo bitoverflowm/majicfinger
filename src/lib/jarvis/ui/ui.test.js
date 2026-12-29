@@ -200,6 +200,11 @@ test("client modules do not reference raw provider API keys", () => {
     "voiceClient.js",
     "realtimeBrowser.js",
     "panelLayout.js",
+    "wakeWordAssets.js",
+    "wakeWordBrowser.js",
+    "wakeWordController.js",
+    "wakeWordGate.js",
+    "wakeWordTabs.js",
   ];
   for (const file of clientFiles) {
     const source = readFileSync(join(here, file), "utf8");

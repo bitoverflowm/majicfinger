@@ -24,6 +24,14 @@ export function JarvisEntryButton({ className, compact = false }) {
     >
       <Sparkles className="size-3.5 text-[#E63946]" aria-hidden />
       {compact ? null : <span>Jarvis</span>}
+      {jarvis.wakeState && jarvis.wakeState !== "disabled" ? (
+        <span
+          data-jarvis-wake-state={jarvis.wakeState}
+          className="sr-only"
+        >
+          {jarvis.wakeLabel}
+        </span>
+      ) : null}
     </button>
   );
 }
