@@ -2726,9 +2726,10 @@
       "jarvisStatus": "not_implemented",
       "id": "capability.publish.configure_domain",
       "family": "publish",
-      "humanAction": "Jarvis capability publish.configure_domain",
-      "source": "src/lib/jarvis/contract/families.js",
-      "productStatus": "contract_only"
+      "humanAction": "Configure a custom publish domain",
+      "source": "src/components/bentoView/katsuPay.js",
+      "productStatus": "unavailable",
+      "unavailableReason": "Marketing copy mentions a custom domain. The product has no DNS, TLS, or domain-hosting path to configure."
     },
     {
       "jarvisStatus": "not_implemented",

@@ -73,6 +73,7 @@ export default async function handler(req, res) {
     local_scope: String(_id),
     last_opened_at: new Date(),
     live_tabs: liveTabIds(draft.blocks),
+    document_revision: 1,
   });
   const document = created.toObject();
   const summary = projectListItem(document);

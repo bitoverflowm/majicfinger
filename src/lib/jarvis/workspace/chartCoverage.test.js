@@ -42,7 +42,7 @@ function mappingValue(field, columns) {
   return text >= 0 ? text : 0;
 }
 
-test("command catalog covers every chart type, style, mapping field, option, and latest text control", () => {
+test("command catalog covers every chart type, style, mapping field, option, and latest text control", async () => {
   const controls = listChartCommandControls();
   const types = listChartTypes();
   const text = listChartTextControls();
@@ -69,13 +69,13 @@ test("command catalog covers every chart type, style, mapping field, option, and
 });
 
 for (const chart of listChartTypes()) {
-  test(`parameterized chart controls apply for ${chart.id}`, () => {
-    const { store, sheetId, projectId } = seedWorkspace();
-    const created = run(
+  test(`parameterized chart controls apply for ${chart.id}`, async () => {
+    const { store, sheetId, projectId } = await seedWorkspace();
+    const created = await run(
       store,
       "charts.create",
       { type: chart.id, sheetId, title: `${chart.label} fixture` },
-      { projectId, expectedRevision: latestRevision(store, projectId) },
+      { projectId, expectedRevision: await latestRevision(store, projectId) },
     );
     assert.equal(created.status, "success", created.explanation);
     assert.equal(created.data.sample, false);
@@ -83,11 +83,11 @@ for (const chart of listChartTypes()) {
     const chartId = created.data.chartId;
 
     for (const style of chart.styles) {
-      const styled = run(
+      const styled = await run(
         store,
         "charts.update_style",
         { chartId, style },
-        { projectId, expectedRevision: latestRevision(store, projectId) },
+        { projectId, expectedRevision: await latestRevision(store, projectId) },
       );
       assert.equal(styled.status, "success", `${chart.id} style ${style}: ${styled.explanation}`);
       assert.equal(styled.data.chartDesign.style, style);
@@ -95,7 +95,7 @@ for (const chart of listChartTypes()) {
 
     const liveType = getChartType(chart.id);
     for (const field of liveType.fields) {
-      const mapped = run(
+      const mapped = await run(
         store,
         "charts.update_mapping",
         { chartId, field: field.key, value: mappingValue(field, [
@@ -104,20 +104,20 @@ for (const chart of listChartTypes()) {
           { type: "number" }, { type: "number" }, { type: "number" }, { type: "number" }, { type: "text" },
           { type: "number" }, { type: "number" }, { type: "text" }, { type: "text" },
         ]) },
-        { projectId, expectedRevision: latestRevision(store, projectId) },
+        { projectId, expectedRevision: await latestRevision(store, projectId) },
       );
       assert.equal(mapped.status, "success", `${chart.id} mapping ${field.key}: ${mapped.explanation}`);
     }
 
     for (const option of chartOptions(chart.id)) {
-      const before = Object.values(store.get(projectId).document.blocks).flat().find((block) => block.id === chartId);
+      const before = Object.values((await store.get(projectId)).document.blocks).flat().find((block) => block.id === chartId);
       const preservedTitle = before.chartDesign.options?.title;
       const preservedStyle = before.chartDesign.style;
-      const patched = run(
+      const patched = await run(
         store,
         "charts.update_config",
         { chartId, field: option.key, value: sampleValue(chart.id, option.key) },
-        { projectId, expectedRevision: latestRevision(store, projectId) },
+        { projectId, expectedRevision: await latestRevision(store, projectId) },
       );
       assert.equal(patched.status, "success", `${chart.id}.${option.key}: ${patched.explanation}`);
       assert.equal(patched.data.chartDesign.style, preservedStyle);
@@ -129,71 +129,71 @@ for (const chart of listChartTypes()) {
     }
 
     for (const key of ["sourceCaption", "labelFontSize", "labelFontWeight", "labelFontStyle"]) {
-      const patched = run(
+      const patched = await run(
         store,
         "charts.update_config",
         { chartId, field: key, value: sampleValue(chart.id, key) },
-        { projectId, expectedRevision: latestRevision(store, projectId) },
+        { projectId, expectedRevision: await latestRevision(store, projectId) },
       );
       assert.equal(patched.status, "success", `${chart.id}.${key}: ${patched.explanation}`);
     }
 
-    const textPatch = run(
+    const textPatch = await run(
       store,
       "charts.update_text",
       { chartId, role: "title", text: "Exact title", format: { fontSize: 24, fontWeight: "700", fontStyle: "italic", fontFamily: "mono", underline: true } },
-      { projectId, expectedRevision: latestRevision(store, projectId) },
+      { projectId, expectedRevision: await latestRevision(store, projectId) },
     );
     assert.equal(textPatch.status, "success", textPatch.explanation);
     assert.equal(textPatch.data.chartDesign.options.title, "Exact title");
     assert.match(String(textPatch.data.chartDesign.options.titleFormat), /24/);
 
-    const read = run(store, "charts.read", { chartId }, { projectId });
+    const read = await run(store, "charts.read", { chartId }, { projectId });
     assert.equal(read.status, "success");
     assert.equal(read.data.sample, false);
     assert.equal(read.data.chartDesign.options.title, "Exact title");
   });
 }
 
-test("real chart create refuses sample fallback when the sheet is empty", () => {
-  const { store, projectId } = seedWorkspace();
-  const empty = run(
+test("real chart create refuses sample fallback when the sheet is empty", async () => {
+  const { store, projectId } = await seedWorkspace();
+  const empty = await run(
     store,
     "sheets.create",
     { title: "Empty" },
-    { projectId, expectedRevision: latestRevision(store, projectId) },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
   );
-  const created = run(
+  const created = await run(
     store,
     "charts.create",
     { type: "line", sheetId: empty.data.sheetId },
-    { projectId, expectedRevision: latestRevision(store, projectId) },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
   );
   assert.equal(created.status, "no_data");
   assert.equal(created.errorCode, "CHART_NO_DATA");
 });
 
-test("arbitrary JSON patch and whole-design overwrite are rejected", () => {
-  const { store, projectId, sheetId } = seedWorkspace();
-  const created = run(
+test("arbitrary JSON patch and whole-design overwrite are rejected", async () => {
+  const { store, projectId, sheetId } = await seedWorkspace();
+  const created = await run(
     store,
     "charts.create",
     { type: "bar", sheetId },
-    { projectId, expectedRevision: latestRevision(store, projectId) },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
   );
-  const rejected = run(
+  const rejected = await run(
     store,
     "charts.update_config",
     { chartId: created.data.chartId, patch: [{ op: "replace", path: "/options/title", value: "Nope" }] },
-    { projectId, expectedRevision: latestRevision(store, projectId) },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
   );
   assert.equal(rejected.status, "error");
   assert.equal(rejected.errorCode, "ARBITRARY_PATCH");
-  const overwrite = run(
+  const overwrite = await run(
     store,
     "charts.update_config",
     { chartId: created.data.chartId, design: { type: "bar", style: "default", mapping: {}, options: { title: "All" } } },
-    { projectId, expectedRevision: latestRevision(store, projectId) },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
   );
   assert.equal(overwrite.errorCode, "ARBITRARY_PATCH");
 });

@@ -14,6 +14,7 @@ import {
   normalizePublishSlug,
   publishSlugProblem,
 } from "@/lib/workspacePublish";
+import { hashPublishPassword } from "@/lib/publishPassword";
 import { safePlainText } from "./safeText.js";
 
 export function previewPublication({ project, existing, args, handle }) {
@@ -64,7 +65,7 @@ function buildPublicationSet({ project, existing, args = {}, handle }) {
     }
     passwordOn = true;
     passwordChanged = true;
-    passwordHash = `hashed:${args.password.length}`;
+    passwordHash = hashPublishPassword(args.password);
   }
 
   const now = new Date().toISOString();

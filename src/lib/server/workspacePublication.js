@@ -55,19 +55,7 @@ export function publishedContent(doc, tabIds) {
   return { name: String(doc?.name || "").trim() || "Untitled", tabs, blocks, tables, active_tab_id: active };
 }
 
-export function hashPublishPassword(password) {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const hash = crypto.scryptSync(String(password), salt, 32).toString("hex");
-  return `scrypt:${salt}:${hash}`;
-}
-
-export function verifyPublishPassword(password, stored) {
-  const [kind, salt, hash] = String(stored || "").split(":");
-  if (kind !== "scrypt" || !salt || !hash) return false;
-  const given = crypto.scryptSync(String(password ?? ""), salt, 32);
-  const want = Buffer.from(hash, "hex");
-  return want.length === given.length && crypto.timingSafeEqual(given, want);
-}
+export { hashPublishPassword, verifyPublishPassword } from "@/lib/publishPassword";
 
 export function unlockCookieName(publicationId) {
   return `lychee_pub_${String(publicationId)}`;

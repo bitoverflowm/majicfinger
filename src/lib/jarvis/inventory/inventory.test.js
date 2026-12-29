@@ -26,4 +26,7 @@ test("inventory never marks Jarvis capabilities implemented", () => {
   }
   const rain = inventory.items.find((item) => item.id === "warroom.overlay.weather.rain");
   assert.equal(rain.productStatus, "unavailable");
+  const domain = inventory.items.find((item) => item.id === "capability.publish.configure_domain");
+  assert.equal(domain.productStatus, "unavailable");
+  assert.match(String(domain.unavailableReason), /no DNS, TLS, or domain-hosting path/);
 });

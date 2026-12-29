@@ -1,57 +1,61 @@
-/** Data and chart export descriptors. Uses full sheet records, not preview caps. */
+/**
+ * Export adapters reuse the product sheet table and format lists.
+ * CSV and JSON bodies can be built from the saved document.
+ * XLSX, images, and motion formats are produced in the browser export path.
+ */
 
+import { CHART_EXPORT_FORMATS as CHART_FORMAT_ROWS } from "@/components/dashboardComposer/chartMotionExport";
+import { SHEET_EXPORT_FORMATS as SHEET_FORMAT_ROWS } from "@/components/dashboardComposer/blockExport";
+import { sheetCsvBody, sheetExportTableFromDocument, sheetJsonBody } from "@/lib/sheetExportTable";
 import { csvSafeCell } from "./safeText.js";
-import { recordsOf } from "./document.js";
 import { newWorkspaceId } from "./ids.js";
 
-export const SHEET_EXPORT_FORMATS = ["csv", "json", "xlsx"];
-export const CHART_EXPORT_FORMATS = ["png", "jpg", "svg", "mp4", "gif"];
+export const SHEET_EXPORT_FORMATS = SHEET_FORMAT_ROWS.map((row) => row.id);
+export const CHART_EXPORT_FORMATS = CHART_FORMAT_ROWS.map((row) => row.id);
+export const SERVER_SHEET_FORMATS = Object.freeze(["csv", "json"]);
+export const BROWSER_SHEET_FORMATS = Object.freeze(["xlsx"]);
+export const BROWSER_CHART_FORMATS = Object.freeze([...CHART_EXPORT_FORMATS]);
 
-function headersOf(block) {
-  const columns = Array.isArray(block.columns) ? block.columns : [];
-  return columns.map((column, index) => String(column.title || column.id || `Column ${index + 1}`));
-}
-
-export function fullSheetTable(block) {
-  const columns = Array.isArray(block.columns) ? block.columns : [];
-  const records = recordsOf(block);
+function safeTable(block) {
+  const table = sheetExportTableFromDocument(block);
   return {
-    headers: headersOf(block),
-    columnIds: columns.map((column, index) => String(column.id || index)),
-    rows: records.map((record) => columns.map((column, index) => record?.[column.id || index] ?? "")),
-    rowCount: Math.max(records.length, Number(block.rowCount) || 0),
+    headers: table.headers,
+    rows: table.rows.map((row) => row.map((cell) => csvSafeCell(cell))),
+    rowCount: table.rowCount,
   };
 }
 
 export function sheetExportPayload(block, format) {
-  const table = fullSheetTable(block);
+  const table = safeTable(block);
   if (format === "csv") {
-    const lines = [table.headers, ...table.rows].map((line) =>
-      line.map((cell) => {
-        const safe = csvSafeCell(cell);
-        const text = safe == null ? "" : String(safe);
-        return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-      }).join(","),
-    );
-    return { format, mime: "text/csv", body: `\ufeff${lines.join("\r\n")}`, rowCount: table.rowCount, headers: table.headers };
-  }
-  if (format === "json") {
-    const keys = table.headers;
-    const list = table.rows.map((row) => Object.fromEntries(keys.map((key, index) => [key, row[index] ?? ""])));
-    return { format, mime: "application/json", body: JSON.stringify(list), rowCount: table.rowCount, headers: table.headers };
-  }
-  if (format === "xlsx") {
     return {
       format,
-      mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      body: null,
-      table,
+      mime: "text/csv",
+      body: sheetCsvBody(table.headers, table.rows),
       rowCount: table.rowCount,
       headers: table.headers,
-      renderer: "xlsx",
+      fileCreated: false,
     };
   }
-  return null;
+  if (format === "json") {
+    return {
+      format,
+      mime: "application/json",
+      body: sheetJsonBody(table.headers, table.rows),
+      rowCount: table.rowCount,
+      headers: table.headers,
+      fileCreated: false,
+    };
+  }
+  return {
+    format,
+    mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    body: null,
+    rowCount: table.rowCount,
+    headers: table.headers,
+    fileCreated: false,
+    browserOnly: true,
+  };
 }
 
 export function chartExportDescriptor(block, { format, width, height }) {
@@ -64,6 +68,26 @@ export function chartExportDescriptor(block, { format, width, height }) {
     sourceSheetId: block.sourceSheetId || block.chartData?.selected?.id || "",
     renderer: ["mp4", "gif"].includes(format) ? "chartMotionExport" : "blockExport",
     sample: false,
+    fileCreated: false,
+    browserOnly: true,
+  };
+}
+
+export function clientExportCommand({ projectId, blockId, format, width, height, kind }) {
+  return {
+    type: "ui.intent",
+    command: "exports.create",
+    capabilityId: "exports.create",
+    kind,
+    projectId,
+    blockId,
+    format,
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+    path: kind === "chart"
+      ? (["mp4", "gif"].includes(format) ? "chartMotionExport" : "blockExport")
+      : "blockExport.exportSheet",
+    fileCreated: false,
   };
 }
 
@@ -75,5 +99,6 @@ export function createExportRecord({ actor, projectId, blockId, payload }) {
     blockId,
     createdAt: new Date().toISOString(),
     payload,
+    fileCreated: false,
   };
 }

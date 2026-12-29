@@ -1,6 +1,7 @@
 /**
  * Workspace and visualization command adapters.
- * Mutations go through the canonical document store with revision checks.
+ * Mutations go through the store contract with revision checks.
+ * The default production caller passes the Mongo store; tests pass the memory double.
  */
 
 import { emptyWorkspaceDashboard } from "@/lib/workspaceDashboardDocument";
@@ -10,6 +11,7 @@ import { aggregateBucketRows } from "@/lib/sheetOperations/aggregateBucketRows";
 import { formulaHasWhereSugar } from "@/lib/sheetFormulaRuntime/formulaModes";
 import { sanitizeTabMargins } from "@/lib/workspaceTabMargins";
 import { CHART_CREATION_SOURCE } from "@/lib/chartSources";
+import { TEXT_THEME_KEYS, mergeTextTheme, sanitizeTextTheme, textThemePatchProblem, textVariantOf } from "@/lib/textBlockFormat";
 import { parseJarvisCommand } from "../contract/command.js";
 import { assertServerActor } from "../contract/actor.js";
 import { familyCapabilityIds } from "../contract/families.js";
@@ -29,9 +31,13 @@ import {
 } from "./chartPatch.js";
 import { applyCanonicalPublish, previewPublication, publicPublicationView, unpublishPublication } from "./publish.js";
 import {
+  BROWSER_CHART_FORMATS,
+  BROWSER_SHEET_FORMATS,
   CHART_EXPORT_FORMATS,
+  SERVER_SHEET_FORMATS,
   SHEET_EXPORT_FORMATS,
   chartExportDescriptor,
+  clientExportCommand,
   createExportRecord,
   sheetExportPayload,
 } from "./exports.js";
@@ -66,25 +72,25 @@ function projectIdOf(command) {
   return command.target?.projectId || command.args?.projectId || command.actor.authorizedProjectIds?.[0] || "";
 }
 
-function requireProject(store, command) {
+async function requireProject(store, command) {
   const projectId = String(projectIdOf(command) || "");
   if (!projectId) return { error: errorResult(command, "A project id is required.", "PROJECT_REQUIRED", { status: "needs_clarification" }) };
-  if (!store.owned(command.actor, projectId) && command.capabilityId !== "workspace.create") {
-    const row = store.get(projectId);
+  if (!(await store.owned(command.actor, projectId)) && command.capabilityId !== "workspace.create") {
+    const row = await store.get(projectId);
     if (!row || row.userId !== command.actor.userId) {
       return { error: errorResult(command, "This project is not available to the signed-in user.", "PERMISSION", { status: "permission_required" }) };
     }
   }
-  const row = store.get(projectId);
+  const row = await store.get(projectId);
   if (!row && command.capabilityId !== "workspace.list" && command.capabilityId !== "workspace.create") {
     return { error: errorResult(command, "Project not found.", "NOT_FOUND") };
   }
   return { projectId, row };
 }
 
-function mutate(store, command, row, nextDocument) {
+async function mutate(store, command, row, nextDocument) {
   try {
-    return store.replace(row.projectId, command.expectedRevision ?? row.revision, nextDocument, {
+    return await store.replace(row.projectId, command.expectedRevision ?? row.revision, nextDocument, {
       commandId: command.commandId,
       capabilityId: command.capabilityId,
     });
@@ -124,16 +130,16 @@ function typedPatches(args) {
   return [];
 }
 
-function handleWorkspace(store, command) {
+async function handleWorkspace(store, command) {
   const args = command.args || {};
   if (command.capabilityId === "workspace.list") {
-    const items = store.list(command.actor);
+    const items = await store.list(command.actor);
     return ok(command, null, `Listed ${items.length} projects.`, { items }, { counts: { returned: items.length, matched: items.length } });
   }
   if (command.capabilityId === "workspace.create") {
     const document = emptyWorkspaceDashboard();
     if (args.name) document.name = safePlainText(args.name, 120);
-    const row = store.insert({
+    const row = await store.insert({
       actor: command.actor,
       document,
       projectId: args.projectId,
@@ -141,7 +147,7 @@ function handleWorkspace(store, command) {
     command.actor.authorizedProjectIds = [...new Set([...(command.actor.authorizedProjectIds || []), row.projectId])];
     return ok(command, row, `Created project ${row.document.name}.`, { projectId: row.projectId, document: row.document });
   }
-  const gate = requireProject(store, command);
+  const gate = await requireProject(store, command);
   if (gate.error) return gate.error;
   const { row } = gate;
 
@@ -155,20 +161,20 @@ function handleWorkspace(store, command) {
   if (command.capabilityId === "workspace.rename") {
     const next = cloneDocument(row.document);
     next.name = safePlainText(args.name, 120) || next.name;
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, `Renamed the project to ${saved.document.name}.`, { name: saved.document.name });
   }
   if (command.capabilityId === "workspace.duplicate") {
     const copy = cloneDocument(row.document);
     copy.name = safePlainText(args.name || `${row.document.name} copy`, 120);
-    const created = store.insert({ actor: command.actor, document: copy });
+    const created = await store.insert({ actor: command.actor, document: copy });
     command.actor.authorizedProjectIds = [...new Set([...(command.actor.authorizedProjectIds || []), created.projectId])];
     return ok(command, created, `Duplicated the project as ${created.document.name}.`, { projectId: created.projectId });
   }
   if (command.capabilityId === "workspace.undo") {
     try {
-      const saved = store.undo(row.projectId, command.expectedRevision ?? row.revision);
+      const saved = await store.undo(row.projectId, command.expectedRevision ?? row.revision);
       return ok(command, saved, "Undid the last workspace mutation.", { document: saved.document });
     } catch (error) {
       if (error.code === "REVISION_CONFLICT") {
@@ -180,8 +186,8 @@ function handleWorkspace(store, command) {
   return errorResult(command, `Unsupported workspace capability ${command.capabilityId}`, "UNSUPPORTED");
 }
 
-function handleTabs(store, command) {
-  const gate = requireProject(store, command);
+async function handleTabs(store, command) {
+  const gate = await requireProject(store, command);
   if (gate.error) return gate.error;
   const { row } = gate;
   const args = command.args || {};
@@ -199,7 +205,7 @@ function handleTabs(store, command) {
     next.tabs.push(tab);
     next.blocks[id] = [];
     if (args.active) next.active_tab_id = id;
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, `Created tab ${tab.name}.`, { tab }, { refs: [{ kind: "tab", projectId: row.projectId, tabId: id, revision: saved.revision }] });
   }
@@ -211,7 +217,7 @@ function handleTabs(store, command) {
 
   if (command.capabilityId === "tabs.rename") {
     tab.name = safePlainText(args.name, 80) || tab.name;
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, `Renamed the tab to ${tab.name}.`, { tab });
   }
@@ -223,7 +229,7 @@ function handleTabs(store, command) {
       return errorResult(command, "tabIds must list every current tab once.", "TAB_ORDER");
     }
     next.tabs = order.map((id) => byId.get(id));
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, "Reordered tabs.", { tabs: saved.document.tabs });
   }
@@ -232,15 +238,15 @@ function handleTabs(store, command) {
     next.tabs = next.tabs.filter((item) => item.id !== tab.id);
     delete next.blocks[tab.id];
     if (next.active_tab_id === tab.id) next.active_tab_id = next.tabs[0].id;
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, `Removed tab ${tab.name}.`, { tabId: tab.id });
   }
   return errorResult(command, `Unsupported tabs capability ${command.capabilityId}`, "UNSUPPORTED");
 }
 
-function handleLayout(store, command) {
-  const gate = requireProject(store, command);
+async function handleLayout(store, command) {
+  const gate = await requireProject(store, command);
   if (gate.error) return gate.error;
   const { row } = gate;
   const next = cloneDocument(row.document);
@@ -249,7 +255,7 @@ function handleLayout(store, command) {
   const margins = sanitizeTabMargins(command.args?.margins);
   if (!margins) return errorResult(command, "margins must include left, right, top, and bottom.", "ARGS");
   tab.margins = margins;
-  const saved = mutate(store, command, row, next);
+  const saved = await mutate(store, command, row, next);
   if (saved.conflict) return saved.conflict;
   return ok(command, saved, "Updated tab margins.", { tabId: tab.id, margins });
 }
@@ -258,8 +264,8 @@ function resolveTabId(document, args) {
   return String(args.tabId || document.active_tab_id);
 }
 
-function handleSheets(store, command) {
-  const gate = requireProject(store, command);
+async function handleSheets(store, command) {
+  const gate = await requireProject(store, command);
   if (gate.error) return gate.error;
   const { row } = gate;
   const args = command.args || {};
@@ -277,7 +283,7 @@ function handleSheets(store, command) {
     Object.assign(block, nextBlockPlacement(list), { w: 640, h: 360 });
     if (args.datasetId) block.datasetId = String(args.datasetId).slice(0, 240);
     list.push(block);
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, `Created sheet ${block.title}.`, { sheetId: block.id, tabId }, {
       refs: [{ kind: "block", projectId: row.projectId, tabId, blockId: block.id, blockType: "sheet", revision: saved.revision }],
@@ -325,7 +331,7 @@ function handleSheets(store, command) {
       recs[rowIndex][columnId] = args.cell.value;
       writeRecords(sheet, recs);
     }
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, `Updated sheet ${sheet.title}.`, { sheetId: sheet.id });
   }
@@ -345,7 +351,7 @@ function handleSheets(store, command) {
     });
     writeRecords(sheet, recs);
     sheet.query = { ...(sheet.query || {}), sortKeys: [{ columnId, direction }] };
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, `Sorted ${sheet.title} by ${columnId}.`, { sheetId: sheet.id, direction });
   }
@@ -367,7 +373,7 @@ function handleSheets(store, command) {
     derived.provenance = { kind: "enrichment", operation: "filter", parentSheetId: sheet.id, summary: `Filtered ${columnId}` };
     Object.assign(derived, nextBlockPlacement(list));
     list.push(derived);
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, `Created filtered sheet ${derived.title} with ${filtered.length} rows.`, {
       sheetId: derived.id,
@@ -399,7 +405,7 @@ function handleSheets(store, command) {
     derived.provenance = { kind: "enrichment", operation: "bucket", parentSheetId: sheet.id };
     Object.assign(derived, nextBlockPlacement(list));
     list.push(derived);
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, `Created bucket sheet ${derived.title}.`, { sheetId: derived.id, rowCount: bucketed.length });
   }
@@ -426,7 +432,7 @@ function handleSheets(store, command) {
     derived.provenance = { kind: "enrichment", operation: "derive", parentSheetId: sheet.id };
     Object.assign(derived, nextBlockPlacement(list));
     list.push(derived);
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, `Derived column ${columnId}.`, { sheetId: derived.id });
   }
@@ -454,7 +460,7 @@ function handleSheets(store, command) {
     if (evaluated.error) {
       return errorResult(command, evaluated.error, "FORMULA_ERROR", { data: { formula, error: evaluated.error } });
     }
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, `Set formula on ${sheet.title}.`, {
       sheetId: sheet.id,
@@ -476,8 +482,8 @@ function boundSheetForChart(document, chart, args) {
   return { found, summary: sheetAsChartSource(found.block, found.tabId, table) };
 }
 
-function handleCharts(store, command) {
-  const gate = requireProject(store, command);
+async function handleCharts(store, command) {
+  const gate = await requireProject(store, command);
   if (gate.error) return gate.error;
   const { row } = gate;
   const args = command.args || {};
@@ -517,7 +523,7 @@ function handleCharts(store, command) {
       },
     };
     list.push(block);
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     const persisted = findBlock(saved.document, block.id);
     if (!persisted?.block?.chartDesign) {
@@ -607,7 +613,7 @@ function handleCharts(store, command) {
     if (args.y != null) chart.y = Number(args.y);
   }
 
-  const saved = mutate(store, command, row, next);
+  const saved = await mutate(store, command, row, next);
   if (saved.conflict) return saved.conflict;
   const persisted = findBlock(saved.document, chart.id);
   return ok(command, saved, `Updated chart ${chart.id}.`, {
@@ -620,8 +626,8 @@ function handleCharts(store, command) {
   });
 }
 
-function handleText(store, command) {
-  const gate = requireProject(store, command);
+async function handleText(store, command) {
+  const gate = await requireProject(store, command);
   if (gate.error) return gate.error;
   const { row } = gate;
   const args = command.args || {};
@@ -630,19 +636,28 @@ function handleText(store, command) {
 
   if (command.capabilityId === "text.create") {
     const list = tabBlocks(next, tabId);
+    const variant = textVariantOf(args.textVariant);
     const block = {
       id: newWorkspaceId("text"),
       type: "text",
       title: safePlainText(args.title || "", 200),
       body: safePlainText(args.body || args.text || "", 4000),
+      textVariant: variant,
+      textTheme: sanitizeTextTheme(args.textTheme || args.format, variant),
       ...nextBlockPlacement(list),
       w: 420,
       h: 120,
     };
     list.push(block);
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
-    return ok(command, saved, "Created a text block.", { blockId: block.id, body: block.body });
+    const persisted = findBlock(saved.document, block.id)?.block;
+    return ok(command, saved, "Created a text block.", {
+      blockId: block.id,
+      body: persisted?.body || block.body,
+      textVariant: persisted?.textVariant || block.textVariant,
+      textTheme: persisted?.textTheme || block.textTheme,
+    });
   }
 
   const found = findBlock(next, args.blockId || command.target?.blockId, args.tabId);
@@ -656,24 +671,34 @@ function handleText(store, command) {
       if (!href) return errorResult(command, "Links must be http(s) or a local path.", "UNSAFE_LINK");
       found.block.body = `${found.block.body} ${href}`.trim();
     }
-    const saved = mutate(store, command, row, next);
+    const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     return ok(command, saved, "Updated the text block.", { blockId: found.block.id, body: found.block.body });
   }
 
   if (command.capabilityId === "text.style") {
-    return errorResult(
-      command,
-      "Workspace text blocks persist title and body only. Use charts.update_text for chart label fonts, sizes, weights, and styles.",
-      "TEXT_STYLE_UNAVAILABLE",
-      { status: "unavailable", followUp: "Edit the text body, or format chart labels with charts.update_text." },
+    const partial = args.textTheme || args.format || Object.fromEntries(
+      Object.entries(args).filter(([key]) => TEXT_THEME_KEYS.includes(key) || key === "textVariant"),
     );
+    const problem = textThemePatchProblem(partial);
+    if (problem) return errorResult(command, problem, "TEXT_STYLE_INVALID");
+    if (partial.textVariant) found.block.textVariant = textVariantOf(partial.textVariant);
+    found.block.textVariant = textVariantOf(found.block.textVariant);
+    found.block.textTheme = mergeTextTheme(found.block.textTheme, partial, found.block.textVariant);
+    const saved = await mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    const persisted = findBlock(saved.document, found.block.id)?.block;
+    return ok(command, saved, "Updated the text block format.", {
+      blockId: found.block.id,
+      textVariant: persisted?.textVariant,
+      textTheme: persisted?.textTheme,
+    });
   }
   return errorResult(command, `Unsupported text capability ${command.capabilityId}`, "UNSUPPORTED");
 }
 
-function handleBlocks(store, command) {
-  const gate = requireProject(store, command);
+async function handleBlocks(store, command) {
+  const gate = await requireProject(store, command);
   if (gate.error) return gate.error;
   const { row } = gate;
   const args = command.args || {};
@@ -701,12 +726,12 @@ function handleBlocks(store, command) {
     tabBlocks(next, found.tabId).splice(found.index, 1);
   }
 
-  const saved = mutate(store, command, row, next);
+  const saved = await mutate(store, command, row, next);
   if (saved.conflict) return saved.conflict;
   return ok(command, saved, `Applied ${command.capabilityId} to ${found.block.id}.`, { blockId: found.block.id });
 }
 
-function handlePublish(store, command) {
+async function handlePublish(store, command) {
   if (command.capabilityId === "publish.configure_domain") {
     return errorResult(
       command,
@@ -715,10 +740,10 @@ function handlePublish(store, command) {
       { status: "unavailable" },
     );
   }
-  const gate = requireProject(store, command);
+  const gate = await requireProject(store, command);
   if (gate.error) return gate.error;
   const { row } = gate;
-  const existing = store.getPublication(row.projectId);
+  const existing = await store.getPublication(row.projectId);
   const project = { ...row.document, projectId: row.projectId };
 
   if (command.capabilityId === "publish.preview") {
@@ -729,7 +754,7 @@ function handlePublish(store, command) {
   if (command.capabilityId === "publish.publish") {
     const built = applyCanonicalPublish({ project, existing, args: command.args || {}, handle: command.args?.handle || "fixture" });
     if (built.error) return errorResult(command, built.error, built.code);
-    const saved = store.setPublication(row.projectId, built.set);
+    const saved = await store.setPublication(row.projectId, built.set);
     return ok(command, row, "Published with canonical settings. Existing password fields were preserved unless the command changed them.", {
       publication: publicPublicationView(saved, existing),
     });
@@ -737,24 +762,24 @@ function handlePublish(store, command) {
   if (command.capabilityId === "publish.unpublish") {
     const next = unpublishPublication(existing);
     if (!next) return errorResult(command, "This project is not published.", "NOT_PUBLISHED");
-    store.setPublication(row.projectId, next);
+    await store.setPublication(row.projectId, next);
     return ok(command, row, "Unpublished the project.", { publication: publicPublicationView(next, existing) });
   }
   return errorResult(command, `Unsupported publish capability ${command.capabilityId}`, "UNSUPPORTED");
 }
 
-function handleExports(store, command) {
-  const gate = requireProject(store, command);
+async function handleExports(store, command) {
+  const gate = await requireProject(store, command);
   if (gate.error) return gate.error;
   const { row } = gate;
   const args = command.args || {};
 
   if (command.capabilityId === "exports.download") {
-    const record = store.getExport(args.exportId);
+    const record = await store.getExport(args.exportId);
     if (!record || record.userId !== command.actor.userId) {
       return errorResult(command, "Export not found for this user.", "EXPORT_NOT_FOUND", { status: "permission_required" });
     }
-    return ok(command, row, "Returned the existing export without creating a new one.", record);
+    return ok(command, row, "Returned the prepared export payload. No new file was created.", record);
   }
 
   const found = findBlock(row.document, args.blockId || args.sheetId || args.chartId || command.target?.blockId, args.tabId);
@@ -763,21 +788,49 @@ function handleExports(store, command) {
   if (found.block.type === "sheet") {
     const format = SHEET_EXPORT_FORMATS.includes(args.format) ? args.format : "csv";
     const payload = sheetExportPayload(found.block, format);
+    const clientCommand = clientExportCommand({
+      projectId: row.projectId,
+      blockId: found.block.id,
+      format,
+      kind: "sheet",
+    });
     if (command.capabilityId === "exports.preview") {
       return ok(command, row, `Previewed ${payload.rowCount} sheet rows for ${format} export.`, {
         format,
         rowCount: payload.rowCount,
         headers: payload.headers,
         sample: false,
+        fileCreated: false,
       }, { counts: { rows: payload.rowCount, returned: Math.min(payload.rowCount, 20) } });
     }
-    const record = store.saveExport(createExportRecord({
+    if (BROWSER_SHEET_FORMATS.includes(format)) {
+      return ok(
+        command,
+        row,
+        `The ${format} sheet export is produced in the browser by blockExport.exportSheet. No file was created.`,
+        { format, rowCount: payload.rowCount, fileCreated: false, clientCommand },
+        { status: "partial", followUp: "Run the returned client command in the browser export path." },
+      );
+    }
+    const record = await store.saveExport(createExportRecord({
       actor: command.actor,
       projectId: row.projectId,
       blockId: found.block.id,
       payload,
     }));
-    return ok(command, row, `Created a ${format} export of ${payload.rowCount} rows.`, { exportId: record.exportId, rowCount: payload.rowCount, format });
+    return ok(
+      command,
+      row,
+      `Prepared a ${format} export of ${payload.rowCount} rows from the saved sheet. No file was written.`,
+      {
+        exportId: record.exportId,
+        rowCount: payload.rowCount,
+        format,
+        fileCreated: false,
+        payload,
+        clientCommand,
+      },
+    );
   }
 
   if (found.block.type === "chart") {
@@ -788,30 +841,40 @@ function handleExports(store, command) {
     if (!descriptor.chartDesign) {
       return errorResult(command, "This chart has no saved design to export.", "CHART_NO_DESIGN");
     }
-    if (command.capabilityId === "exports.preview") {
-      return ok(command, row, `Previewed a ${width}x${height} ${format} chart export from the current design.`, descriptor);
-    }
-    const record = store.saveExport(createExportRecord({
-      actor: command.actor,
+    const clientCommand = clientExportCommand({
       projectId: row.projectId,
       blockId: found.block.id,
-      payload: descriptor,
-    }));
-    return ok(command, row, `Prepared a ${format} chart export variant. The original chart was not changed.`, {
-      exportId: record.exportId,
-      ...descriptor,
+      format,
+      width,
+      height,
+      kind: "chart",
     });
+    if (command.capabilityId === "exports.preview") {
+      return ok(command, row, `Previewed a ${width}x${height} ${format} chart export from the current design. The file is produced in the browser.`, {
+        ...descriptor,
+        clientCommand,
+      });
+    }
+    if (BROWSER_CHART_FORMATS.includes(format)) {
+      return ok(
+        command,
+        row,
+        `The ${format} chart export is produced in the browser by ${descriptor.renderer}. No file was created.`,
+        { ...descriptor, clientCommand },
+        { status: "partial", followUp: "Run the returned client command in the browser export path." },
+      );
+    }
   }
 
   return errorResult(command, "Only sheets and charts can be exported.", "EXPORT_UNSUPPORTED");
 }
 
-export function executeWorkspaceCommand(input, store) {
+export async function executeWorkspaceCommand(input, store) {
   const command = parseJarvisCommand(input);
   const actor = assertServerActor(command.actor);
   command.actor = actor;
 
-  const replay = store.readIdempotency(actor, command.idempotencyKey);
+  const replay = await store.readIdempotency(actor, command.idempotencyKey);
   if (replay) return replay;
 
   if (!WORKSPACE_CAPABILITY_IDS.includes(command.capabilityId) && command.capabilityId !== "workspace.undo") {
@@ -833,20 +896,21 @@ export function executeWorkspaceCommand(input, store) {
 
   let result;
   const family = command.capabilityId.split(".")[0];
-  if (family === "workspace") result = handleWorkspace(store, command);
-  else if (family === "tabs") result = handleTabs(store, command);
-  else if (family === "layout") result = handleLayout(store, command);
-  else if (family === "sheets") result = handleSheets(store, command);
-  else if (family === "charts") result = handleCharts(store, command);
-  else if (family === "text") result = handleText(store, command);
-  else if (family === "blocks") result = handleBlocks(store, command);
-  else if (family === "publish") result = handlePublish(store, command);
-  else if (family === "exports") result = handleExports(store, command);
+  if (family === "workspace") result = await handleWorkspace(store, command);
+  else if (family === "tabs") result = await handleTabs(store, command);
+  else if (family === "layout") result = await handleLayout(store, command);
+  else if (family === "sheets") result = await handleSheets(store, command);
+  else if (family === "charts") result = await handleCharts(store, command);
+  else if (family === "text") result = await handleText(store, command);
+  else if (family === "blocks") result = await handleBlocks(store, command);
+  else if (family === "publish") result = await handlePublish(store, command);
+  else if (family === "exports") result = await handleExports(store, command);
   else result = errorResult(command, `No workspace handler for ${command.capabilityId}`, "UNSUPPORTED");
 
   if (result.status === "success" || result.status === "partial" || result.status === "unavailable" || result.status === "no_data") {
-    store.rememberIdempotency(actor, command.idempotencyKey, result);
+    await store.rememberIdempotency(actor, command.idempotencyKey, result);
   }
   void READ_IDS;
+  void SERVER_SHEET_FORMATS;
   return result;
 }

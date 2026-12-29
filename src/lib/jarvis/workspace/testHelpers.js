@@ -81,10 +81,10 @@ export const FIXTURE_RECORDS = [
   },
 ];
 
-export function seedWorkspace(store = createMemoryWorkspaceStore()) {
-  const created = run(store, "workspace.create", { name: "Research", projectId: "fixture-project-1" }, { projectId: "fixture-project-1" });
+export async function seedWorkspace(store = createMemoryWorkspaceStore()) {
+  const created = await run(store, "workspace.create", { name: "Research", projectId: "fixture-project-1" }, { projectId: "fixture-project-1" });
   if (created.status !== "success") throw new Error(created.explanation);
-  const sheet = run(
+  const sheet = await run(
     store,
     "sheets.create",
     { title: "Fixture trades", columns: FIXTURE_COLUMNS, records: FIXTURE_RECORDS, datasetId: "ds-fixture-1" },
@@ -94,6 +94,6 @@ export function seedWorkspace(store = createMemoryWorkspaceStore()) {
   return { store, created, sheet, projectId: "fixture-project-1", sheetId: sheet.data.sheetId, revision: sheet.revision };
 }
 
-export function latestRevision(store, projectId = "fixture-project-1") {
-  return store.get(projectId).revision;
+export async function latestRevision(store, projectId = "fixture-project-1") {
+  return (await store.get(projectId)).revision;
 }

@@ -1,7 +1,6 @@
 /**
- * In-memory canonical workspace store for command adapters and tests.
- * Persistence adapters can wrap the same revision and document contract.
- * Documents are sanitized with the existing workspace dashboard sanitizer.
+ * In-memory canonical workspace store. Test double only.
+ * Production mutations use the Mongo store with the same revision contract.
  */
 
 import { emptyWorkspaceDashboard, sanitizeWorkspaceDashboard } from "@/lib/workspaceDashboardDocument";
@@ -136,6 +135,7 @@ export function createMemoryWorkspaceStore() {
   }
 
   return {
+    durable: false,
     owned,
     get,
     list,

@@ -264,16 +264,27 @@ export function buildCapabilityInventory() {
     }),
   ];
 
-  const planned = familyCapabilityIds().map((id) =>
-    item({
+  const planned = familyCapabilityIds().map((id) => {
+    if (id === "publish.configure_domain") {
+      return item({
+        id: `capability.${id}`,
+        family: "publish",
+        humanAction: "Configure a custom publish domain",
+        source: "src/components/bentoView/katsuPay.js",
+        productStatus: "unavailable",
+        jarvisStatus: "not_implemented",
+        unavailableReason: "Marketing copy mentions a custom domain. The product has no DNS, TLS, or domain-hosting path to configure.",
+      });
+    }
+    return item({
       id: `capability.${id}`,
       family: id.split(".")[0],
       humanAction: `Jarvis capability ${id}`,
       source: "src/lib/jarvis/contract/families.js",
       productStatus: "contract_only",
       jarvisStatus: "not_implemented",
-    }),
-  );
+    });
+  });
 
   return {
     schemaVersion: JARVIS_CONTRACT_VERSION,
