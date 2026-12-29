@@ -210,6 +210,8 @@ export function PolymarketLiveSearch({
   limitPerType = 12,
   layout = "dropdown",
   resultsClassName,
+  queryValue,
+  onQueryChange,
 }) {
   const debounceRef = useRef(null);
   const suggestAbortRef = useRef(null);
@@ -220,7 +222,10 @@ export function PolymarketLiveSearch({
   /** Clicks inside the dropdown (rows, scrollbar) blur the input but must not close it. */
   const pointerInsideRef = useRef(false);
 
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(typeof queryValue === "string" ? queryValue : "");
+  useEffect(() => {
+    if (typeof queryValue === "string" && queryValue !== q) setQ(queryValue);
+  }, [queryValue]);
   const [suggestions, setSuggestions] = useState(
     /** @type {PolymarketPublicSearchSuggestion[]} */ ([]),
   );
@@ -586,6 +591,7 @@ export function PolymarketLiveSearch({
           onChange={(e) => {
             dismissedRef.current = false;
             setQ(e.target.value);
+            onQueryChange?.(e.target.value);
           }}
           onFocus={() => {
             onFocus?.();

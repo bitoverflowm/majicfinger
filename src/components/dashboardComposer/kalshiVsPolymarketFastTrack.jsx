@@ -30,6 +30,7 @@ import {
   clearKalshiVsPolymarketDuplicateRerun,
   peekKalshiVsPolymarketDuplicateRerun,
 } from "@/lib/kalshiVsPolymarketDuplicateRerun";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import {
   armRelatedExploreSeed,
   clearRelatedExploreSeed,
@@ -1005,6 +1006,40 @@ export function KalshiVsPolymarketFastTrackDialog({
   const [placing, setPlacing] = useState(false);
   const matchSeq = useRef(0);
   const rulesSeq = useRef(0);
+  useRegisterTerminalHost("kalshi-vs-polymarket", {
+    clientId: "browser",
+    read: () => ({
+      open: open || embedded,
+      step,
+      sourceVenue,
+      seedId: seed?.ticker || seed?.conditionId || "",
+      seedVenue: sourceVenue || "",
+      polyOutcome: polyOutcome || "",
+      selectedMatchId: selectedMatch?.ticker || selectedMatch?.conditionId || "",
+      joinIds: [...(joinIds || [])],
+    }),
+    write: (next) => {
+      if (next.step) setStep(next.step);
+      if (next.polyOutcome) setPolyOutcome(next.polyOutcome);
+      if (Array.isArray(next.joinIds)) setJoinIds(new Set(next.joinIds));
+      if (next.open === false) onOpenChange?.(false);
+      if (next.seedId && next.seedVenue) {
+        pickExploreMarketRef.current?.({
+          venue: next.seedVenue,
+          ticker: next.seedVenue === "kalshi" ? next.seedId : undefined,
+          conditionId: next.seedVenue === "polymarket" ? next.seedId : undefined,
+          title: next.seedId,
+        });
+      }
+      if (next.selectedMatchId) {
+        const hit = (candidates || []).find((candidate) => {
+          const id = String(candidate?.ticker || candidate?.conditionId || candidate?.id || "");
+          return id === next.selectedMatchId;
+        });
+        if (hit) setSelectedMatch(hit);
+      }
+    },
+  });
 
   const reset = useCallback(() => {
     setStep("explore");

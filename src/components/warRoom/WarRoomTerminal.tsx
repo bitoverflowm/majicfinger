@@ -26,6 +26,7 @@ import { useWarRoomResearchDemo } from "./useWarRoomResearchDemo";
 import { useWarRoomTheme } from "./useWarRoomTheme";
 import { WarRoomView, type WarRoomNavigateRequest } from "./WarRoomView";
 import { useProjectLaunchReady } from "@/components/projects/projectLaunchLoading";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 
 const TABS = [
   { id: "war-room", label: "War Room" },
@@ -243,6 +244,15 @@ export function WarRoomTerminal() {
         ? holdersSubject.address
         : "browse";
   const { dark } = useWarRoomTheme();
+
+  useRegisterTerminalHost("war-room", {
+    clientId: "browser",
+    route: "/war-room",
+    read: () => ({ tab, compareSeed }),
+    write: (next) => {
+      if (next.tab && next.tab !== tab) onSelectTab(next.tab);
+    },
+  });
 
   return (
     <div

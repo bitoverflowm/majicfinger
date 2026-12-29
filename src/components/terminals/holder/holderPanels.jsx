@@ -20,7 +20,8 @@ import {
   MarketSupplyPanel,
   MarketTradesPanel,
 } from "./holderMarketView";
-import { HolderSessionProvider, useHolderSession } from "./holderSession";
+import { HolderSessionProvider, revealHolderPanel, useHolderSession } from "./holderSession";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { HolderTerminalSearch } from "./holderTerminalSearch";
 import {
   TraderCategoryChartPanel,
@@ -244,6 +245,25 @@ export function HolderHost({ tab, customized = false, onTop, selectTab, children
       },
     };
   }, []);
+
+  const hostSurface = subject?.kind === "trader" || subject?.kind === "market" ? (ctx?.landingDemoSurface === "markets" ? "markets" : "holders") : ctx?.landingDemoSurface === "markets" ? "markets" : "holders";
+  useRegisterTerminalHost(hostSurface, {
+    clientId: "browser",
+    read: () => ({
+      selectedConditionId: subject?.kind === "market" ? subject.conditionId : "",
+      selectedWallet: subject?.kind === "trader" ? subject.address : "",
+    }),
+    write: (next) => {
+      if (next.selectedWallet && next.selectedWallet !== subject?.address) {
+        actions.pickTrader({ address: next.selectedWallet, title: next.selectedWallet });
+      } else if (next.selectedConditionId && next.selectedConditionId !== subject?.conditionId) {
+        actions.pickMarket({ kind: "market", conditionId: next.selectedConditionId, title: next.selectedConditionId });
+      } else if (next.explore && subject) {
+        actions.explore();
+      }
+      if (next.panel) revealHolderPanel(next.panel);
+    },
+  });
 
   const openTab = (id) => {
     setViewTip(null);

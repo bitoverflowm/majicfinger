@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { useProjectLaunchReady } from "@/components/projects/projectLaunchLoading";
 import { useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
 import Image from "next/image";
@@ -17,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { API_INTEGRATIONS, integrations_list } from "./integrationsConfig";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { ConnectProgressWithLabel } from "./integrationPlayground/integrations/polymarketHistorical/ConnectProgressWithLabel";
 import { useBeckerHistoricalWarmIntegrationsConnect } from "./integrationPlayground/integrations/polymarketHistorical/useBeckerHistoricalWarmIntegrationsConnect";
 import { DemoSignUpBadge } from "@/components/demo/DemoSignUpBadge";
@@ -40,6 +41,15 @@ const IntegrationsView = () => {
     requiredKey: "main,integrations",
   });
   const [selectedTag, setSelectedTag] = useState(null);
+  const clickHandlerRef = useRef(null);
+  useRegisterTerminalHost("integrations", {
+    clientId: "browser",
+    read: () => ({ selectedTag }),
+    write: (next) => {
+      if (next.selectedTag !== undefined) setSelectedTag(next.selectedTag);
+      if (next.selectedIntegrationId) clickHandlerRef.current?.(next.selectedIntegrationId);
+    },
+  });
   const context = useMyStateV2();
   const isDemo = context?.isDemo;
   const setViewing = context?.setViewing;
@@ -99,6 +109,7 @@ const IntegrationsView = () => {
       setRightPanelOpen?.(true);
     }
   };
+  clickHandlerRef.current = clickHandler;
 
   const handleTagClick = (tag) => {
     setSelectedTag(tag);

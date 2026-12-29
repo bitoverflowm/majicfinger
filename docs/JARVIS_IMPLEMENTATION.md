@@ -15,13 +15,13 @@ This document tracks the Jarvis full-platform integration branch. Nothing in thi
 - [ ] Shared service registry wired to real executors
 - [ ] Durable runs, jobs, watches, and worker
 - [ ] Workspace/chart/sheet/text command executors
-- [ ] Terminal controllers for War Room, Holders, Markets, Compare, Social Signals
+- [x] Terminal controllers for War Room, Holders, Markets, Compare, Social Signals
 - [ ] Voice + text Jarvis UI
 - [ ] Metering reserve/settle on the shared credit ledger
 - [ ] QA gates 1–11 from the project brief
 - [ ] Owner preview setup (`docs/JARVIS_SETUP.md`)
 
-Capability coverage is in `docs/JARVIS_CAPABILITIES.md` and `docs/JARVIS_CAPABILITIES.json`. No Jarvis executor is marked done.
+Capability coverage is in `docs/JARVIS_CAPABILITIES.md` and `docs/JARVIS_CAPABILITIES.json`. Terminal controller rows are enumerated; other families stay not implemented until their workstreams land.
 
 ## Branch graph
 
@@ -150,7 +150,9 @@ Checkpoint registry currently exposes only `tool.discover` and `catalog.list`, b
 | Command | Result |
 |---|---|
 | `node --import ./scripts/register-alias.mjs --test src/lib/jarvis/contract/contract.test.js src/lib/jarvis/inventory/inventory.test.js` | PASS 7/7 |
-| `node --import ./scripts/register-alias.mjs ./scripts/jarvis-capability-inventory.mjs` | PASS, 238 inventory items |
+| `node --import ./scripts/register-alias.mjs ./scripts/jarvis-capability-inventory.mjs` | PASS, 238 inventory items at checkpoint; workstream 4 regenerates the inventory |
+
+Workstream 4 terminal controllers live in `src/lib/jarvis/terminals/`. Run `npm run test:jarvis-terminals`. Rain radar returns `Rain radar isn't connected yet`. Pending view commands apply when the matching surface host connects.
 
 ## Next workstreams
 
@@ -159,6 +161,6 @@ Branch from this checkpoint. Do not independently rewrite shared types, registri
 1. Core orchestration, registry executors, durable workers, metering
 2. Dataset/research adapters on existing historical and catalog services
 3. Workspace, chart, sheet, text, export, publish operations
-4. Terminal controllers
+4. Terminal controllers — `src/lib/jarvis/terminals/` (`npm run test:jarvis-terminals`)
 5. Voice + text UI against these events/commands
 6. QA/security using the capability inventory

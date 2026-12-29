@@ -21,6 +21,7 @@ import {
 } from "../../../components/dashboardComposer/chartDesign/chartLabelFormat.js";
 import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { familyCapabilityIds } from "../contract/families.js";
+import { listTerminalControls } from "../terminals/controlManifest.js";
 
 /** UI integrations verified from src/components/integrationsView/integrationsConfig.js */
 export const UI_INTEGRATIONS = [
@@ -212,40 +213,24 @@ export function buildCapabilityInventory() {
     }),
   ];
 
+  const terminalControls = listTerminalControls().map((control) =>
+    item({
+      id: `terminal.control.${control.id}`,
+      family: control.family,
+      humanAction: control.humanAction,
+      source: control.source,
+      productStatus: control.productStatus,
+      jarvisStatus: control.jarvisStatus,
+      controller: control.controller,
+      capabilityId: control.capabilityId,
+      surface: control.surface,
+      values: control.values,
+      unavailableReason: control.unavailableReason,
+      test: "src/lib/jarvis/terminals/manifest.test.js",
+    }),
+  );
+
   const unaudited = [
-    item({
-      id: "audit.holder_terminal_controls",
-      family: "terminal",
-      humanAction: "Every Holder Terminal control, filter, and alert",
-      source: "src/components/terminals/holder/",
-      productStatus: "unaudited",
-      jarvisStatus: "not_implemented",
-      unavailableReason: "Control-level inventory is not complete in this first checkpoint.",
-    }),
-    item({
-      id: "audit.market_terminal_controls",
-      family: "terminal",
-      humanAction: "Every Market Terminal / explore control",
-      source: "src/components/terminals/holder/browse/",
-      productStatus: "unaudited",
-      unavailableReason: "Control-level inventory is not complete in this first checkpoint.",
-    }),
-    item({
-      id: "audit.social_signals_controls",
-      family: "terminal",
-      humanAction: "Social Signals feed, filters, overlays, and related markets",
-      source: "src/components/socialSignals/",
-      productStatus: "unaudited",
-      unavailableReason: "Control-level inventory is not complete in this first checkpoint.",
-    }),
-    item({
-      id: "audit.war_room_controls",
-      family: "map",
-      humanAction: "War Room map, filters, panes, and detail controls",
-      source: "src/components/warRoom/",
-      productStatus: "unaudited",
-      unavailableReason: "Shell and overlay gating verified; individual control audit is not complete.",
-    }),
     item({
       id: "audit.sheet_controls",
       family: "sheets",
@@ -278,7 +263,8 @@ export function buildCapabilityInventory() {
   return {
     schemaVersion: JARVIS_CONTRACT_VERSION,
     generatedFrom: "src/lib/jarvis/inventory/buildInventory.js",
-    honesty: "No Jarvis capability is marked implemented. Product presence is separate from Jarvis wiring.",
+    honesty:
+      "Product presence is separate from Jarvis wiring. Terminal controller rows are enumerated; other families stay not_implemented until their workstreams land.",
     counts: {
       chartTypes: chartTypes.length,
       datasets: datasets.length,
@@ -286,6 +272,7 @@ export function buildCapabilityInventory() {
       integrations: integrations.length,
       overlays: overlays.length,
       mcpTools: mcpTools.length,
+      terminalControls: terminalControls.length,
     },
     items: [
       ...chartTypes,
@@ -295,6 +282,7 @@ export function buildCapabilityInventory() {
       ...integrations,
       ...overlays,
       ...shells,
+      ...terminalControls,
       ...mcpTools,
       ...unaudited,
       ...planned,

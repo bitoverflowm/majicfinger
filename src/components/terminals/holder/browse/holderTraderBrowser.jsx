@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, LayoutGrid, List, Loader2, RotateCw } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { CategoryChip, Chip, Segmented } from "./holderMarketBrowser";
 import { HolderBrowseCards, HolderBrowseTable, winReturn } from "./holderBrowseTable";
 import { span } from "./marketBrowseTable";
@@ -87,6 +88,16 @@ export function HolderTraderBrowser({ onPick, heading, className }) {
   const [board, setBoard] = useState(() => emptyBoard(key));
   const runRef = useRef(null);
   const [now, setNow] = useState(() => Date.now());
+  useRegisterTerminalHost("holders", {
+    clientId: "browser",
+    read: () => ({ surface: "holders", browseMode: "holders", feed, period, categoryId: category, view }),
+    write: (next) => {
+      if (next.feed) setFeed(next.feed);
+      if (next.period) setPeriod(next.period);
+      if (next.categoryId != null) setCategory(next.categoryId);
+      if (next.view) setView(next.view);
+    },
+  });
 
   const pump = useCallback(() => {
     const run = runRef.current;

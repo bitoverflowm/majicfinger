@@ -1,0 +1,148 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CATEGORIES, EXPLORE_FEEDS } from "../../markets/exploreCategories.js";
+import { WAR_ROOM_OVERLAY_GROUPS } from "../../warRoom/overlayLayers.ts";
+import {
+  HOLDER_PANEL_IDS,
+  TERMINAL_CONTROLS,
+  controlById,
+  listTerminalControls,
+  wiredControllerFunctions,
+} from "./controlManifest.js";
+import { TERMINAL_EXECUTORS } from "./execute.js";
+import { applySurfaceControl } from "./apply.js";
+import { defaultStateForSurface } from "./defaults.js";
+import { TERMINAL_SURFACES } from "./surfaces.js";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
+
+function sourceText(rel) {
+  return readFileSync(join(root, rel), "utf8");
+}
+
+test("every wired terminal control has a controller function and source file", () => {
+  const functions = new Set(wiredControllerFunctions());
+  for (const item of listTerminalControls()) {
+    assert.ok(item.id, "control id");
+    assert.ok(item.source, `${item.id} source`);
+    assert.ok(sourceText(item.source).length > 0, `${item.id} source exists`);
+    if (item.jarvisStatus === "jarvis_wired") {
+      assert.ok(item.controller, `${item.id} missing controller`);
+      assert.ok(functions.has(item.controller), `${item.id} controller not listed`);
+      const [surface, ...rest] = item.controller.split(".");
+      const control = rest.join(".");
+      if (control === "read_state") {
+        assert.equal(typeof TERMINAL_EXECUTORS["terminal.read_state"], "function");
+        continue;
+      }
+      if (control === "open" && item.capabilityId === "terminal.open") {
+        const applied = applySurfaceControl(surface, defaultStateForSurface(surface), "open", {});
+        assert.equal(applied.ok, true, `${item.id} open executor`);
+        continue;
+      }
+      const sample = defaultStateForSurface(surface);
+      assert.ok(sample, `${surface} default state`);
+      const probe = applySurfaceControl(surface, sample, control, probeArgs(item));
+      assert.notEqual(probe.status, undefined, `${item.id} apply returned no status`);
+      if (item.productStatus === "product_present" && !["toggle_overlay", "centaur_feed"].includes(control)) {
+        assert.notEqual(probe.explanation, `Unknown War Room control ${control}.`);
+        assert.equal(
+          String(probe.explanation || "").startsWith("Unknown "),
+          false,
+          `${item.id} has no apply branch: ${probe.explanation}`,
+        );
+      }
+    } else {
+      assert.equal(item.productStatus, "unavailable");
+      assert.ok(item.unavailableReason, `${item.id} needs an unavailable reason`);
+    }
+  }
+});
+
+function probeArgs(item) {
+  if (item.values?.length) return { value: item.values[0], categoryId: item.values[0], feed: item.values[0], tab: item.values[0], projection: item.values[0], view: item.values[0], window: item.values[0], outcome: item.values[0] === "both" ? "both" : item.values[0], step: item.values[0], mode: item.values[0], period: item.values[0], section: item.values[0], kind: item.values[0], classes: item.values[0] === "all" ? [] : [item.values[0]], venue: item.values.includes("kalshi") ? "kalshi" : item.values[0] };
+  if (item.controller?.endsWith("select_market") || item.controller?.endsWith("select_seed")) {
+    return { marketId: "m1", conditionId: "0xabc", ticker: "KXTEST", venue: "kalshi" };
+  }
+  if (item.controller?.endsWith("select_wallet")) return { walletId: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" };
+  if (item.controller?.endsWith("select_signal")) return { signalId: "sig-1" };
+  if (item.controller?.endsWith("select_activity")) return { activityId: "a1" };
+  if (item.controller?.endsWith("news_pick")) return { query: "weather" };
+  if (item.controller?.endsWith("set_view") && item.surface === "war-room") return { place: "nyc" };
+  if (item.controller?.endsWith("fit_bounds")) return { west: -74.1, south: 40.6, east: -73.8, north: 40.9 };
+  if (item.controller?.endsWith("set_search")) return { query: "cpi" };
+  if (item.controller?.endsWith("select_match")) return { matchId: "match-1" };
+  if (item.controller?.endsWith("set_poly_outcome")) return { outcome: "Yes" };
+  if (item.controller?.endsWith("set_join_ids")) return { joinIds: ["trades"] };
+  if (item.controller?.endsWith("select_related_market")) return { marketId: "rel-1" };
+  if (item.controller?.endsWith("reveal_panel")) return { panel: item.panel || "market.stats" };
+  if (item.controller?.endsWith("research_markets") || item.controller?.endsWith("research_holders")) {
+    return { marketId: "polymarket:0xabc" };
+  }
+  if (item.controller?.endsWith("set_alert_threshold")) return { usd: 100000 };
+  if (item.controller?.endsWith("toggle_overlay")) return { layerId: "rain" };
+  if (item.controller?.endsWith("set_viewing")) return { viewing: "integrations" };
+  if (item.controller?.endsWith("select_integration")) return { integrationId: "polymarket" };
+  if (item.controller?.endsWith("select_project")) return { projectId: "proj-1" };
+  if (item.controller?.endsWith("set_tag")) return { tag: "live" };
+  return {};
+}
+
+test("manifest covers War Room categories, feeds, and gated overlays", () => {
+  const ids = new Set(TERMINAL_CONTROLS.map((item) => item.id));
+  for (const category of CATEGORIES) {
+    assert.ok(controlById("war-room.set_category").values.includes(category.id));
+    assert.ok(controlById("markets.set_category").values.includes(category.id));
+  }
+  for (const feed of EXPLORE_FEEDS) {
+    assert.ok(controlById("war-room.set_explore_feed").values.includes(feed.id));
+  }
+  for (const group of WAR_ROOM_OVERLAY_GROUPS) {
+    for (const layer of group.layers) {
+      const row = controlById(`war-room.overlay.${group.id}.${layer.id}`);
+      assert.ok(row, `missing overlay ${layer.id}`);
+      assert.equal(row.productStatus, "unavailable");
+    }
+  }
+  const rain = controlById("war-room.overlay.weather.rain");
+  assert.equal(rain.unavailableReason, "Rain radar isn't connected yet");
+  assert.ok(ids.has("war-room.set_projection"));
+});
+
+test("holder panel manifest matches HOLDER_PANELS keys in source", () => {
+  const source = sourceText("src/components/terminals/holder/holderPanels.jsx");
+  for (const panel of HOLDER_PANEL_IDS) {
+    assert.match(source, new RegExp(`(?:^|\\n)\\s*(?:\"${panel}\"|${panel}):`));
+    assert.ok(controlById(`holders.panel.${panel}`), `missing panel control ${panel}`);
+  }
+});
+
+test("holder feed enums match holderBrowseFeeds source", () => {
+  const source = sourceText("src/components/terminals/holder/browse/holderBrowseFeeds.js");
+  for (const id of controlById("holders.set_feed").values) assert.match(source, new RegExp(`id: \"${id}\"`));
+  for (const id of controlById("holders.set_period").values) assert.match(source, new RegExp(`id: \"${id}\"`));
+  for (const id of controlById("holders.set_category").values) assert.match(source, new RegExp(`id: \"${id}\"`));
+});
+
+test("every listed surface has open and the family executors exist", () => {
+  for (const surface of TERMINAL_SURFACES) {
+    assert.ok(
+      TERMINAL_CONTROLS.some((item) => item.surface === surface && (item.capabilityId === "terminal.open" || item.id.endsWith(".open"))),
+      `missing open for ${surface}`,
+    );
+  }
+  for (const id of [
+    "terminal.open",
+    "terminal.read_state",
+    "terminal.apply_controls",
+    "map.set_view",
+    "map.set_projection",
+    "map.set_filters",
+    "map.toggle_supported_layer",
+  ]) {
+    assert.equal(typeof TERMINAL_EXECUTORS[id], "function", id);
+  }
+});

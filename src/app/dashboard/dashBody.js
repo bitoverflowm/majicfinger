@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { PROJECT_THUMBNAIL_BLOCKED, PROJECT_THUMBNAIL_ROOT } from "@/lib/projectThumbnail";
 import { ProjectThumbnailKeeper } from "@/components/projects/projectThumbnailKeeper";
 import { TerminalPlacementHost } from "@/components/terminals/terminalPlacement";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 
 import { debounce } from "@/lib/debounce";
 import { isReservedUserHandle, reservedUserHandleMessage } from "@/lib/reservedUserHandles";
@@ -95,6 +96,48 @@ const DashBody = ({ user }) => {
     const requestConnectWorkspace = contextStateV2?.requestConnectWorkspace
 
     const viewing = contextStateV2?.viewing
+    useRegisterTerminalHost("dashboard", {
+        clientId: "browser",
+        route: "/dashboard",
+        read: () => ({ viewing, landingDemoSurface: contextStateV2?.landingDemoSurface || "" }),
+        write: (next) => {
+            if (next.viewing) setViewing?.(next.viewing)
+        },
+    })
+    useRegisterTerminalHost("connect-data", {
+        clientId: "browser",
+        read: () => ({ viewing, connectOpen: viewing === "connectDataHome" }),
+        write: (next) => {
+            if (next.connectOpen) setViewing?.("connectDataHome")
+            else if (typeof window !== "undefined") {
+                window.dispatchEvent(new Event("lychee:landing-demo-connect-close"))
+            }
+        },
+    })
+    useRegisterTerminalHost("integrations", {
+        clientId: "browser",
+        read: () => ({ viewing }),
+        write: (next) => {
+            if (next.surface === "integrations" || next.viewing === "integrations") setViewing?.("integrations")
+        },
+    })
+    const landingDemoSurface = contextStateV2?.landingDemoSurface || ""
+    useRegisterTerminalHost("historical", {
+        clientId: "browser",
+        read: () => ({ curatedSurface: "historical", viewing, connectOpen: landingDemoSurface === "historical" }),
+        write: (next) => {
+            if (next.connectOpen === false) setViewing?.("welcome")
+            else setViewing?.("welcome")
+        },
+    }, [landingDemoSurface, viewing], landingDemoSurface === "historical")
+    useRegisterTerminalHost("present", {
+        clientId: "browser",
+        read: () => ({ curatedSurface: "present", viewing, connectOpen: landingDemoSurface === "present" }),
+        write: (next) => {
+            if (next.connectOpen === false) setViewing?.("welcome")
+            else setViewing?.("welcome")
+        },
+    }, [landingDemoSurface, viewing], landingDemoSurface === "present")
     const navChromeExpanded = !!contextStateV2?.navChromeExpanded
     const rightPanelOpen = contextStateV2?.rightPanelOpen
     //const savedDataSets = contextStateV2?.savedDataSets

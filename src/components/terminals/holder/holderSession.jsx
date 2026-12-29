@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { fillingFor } from "@/components/dashboardComposer/recipes/tradeSheetStream";
 import { TRADER_PNL_ENDPOINT_ID } from "@/lib/polymarketLive/traderPnlCompose";
 import { marketTradeSheet, sheetChartBlock, traderSheet } from "./holderTerminalSheets";
@@ -150,6 +151,13 @@ function TraderSession({ subject, actions, alertsOn = true, children }) {
     address: subject.address,
     viewRef: onScreenRef,
     onView: () => revealHolderPanel("trader.trades"),
+  });
+  useRegisterTerminalHost("holders", {
+    clientId: "browser",
+    read: () => ({ alertsPaused: !!alerts.paused, selectedWallet: subject.address }),
+    write: (next) => {
+      if (typeof next.alertsPaused === "boolean") alerts.setPaused(next.alertsPaused);
+    },
   });
   const value = {
     view: "trader",
