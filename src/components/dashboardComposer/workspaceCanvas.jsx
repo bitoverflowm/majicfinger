@@ -3077,6 +3077,19 @@ function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPend
     [setBlocksByPage],
   );
 
+  const onDiscard = useCallback(
+    (sheetId) => {
+      setBlocksByPage((prev) => {
+        const next = {};
+        for (const [page, list] of Object.entries(prev || {})) {
+          next[page] = (list || []).filter((block) => block?.id !== session.id && (!sheetId || block?.id !== sheetId));
+        }
+        return next;
+      });
+    },
+    [session.id, setBlocksByPage],
+  );
+
   const onRenameSheetColumn = useCallback(
     (id, index, title) => {
       const nextTitle = String(title || "").trim().slice(0, 80);
@@ -3124,6 +3137,7 @@ function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPend
       onChange={onChange}
       onDesignChange={onDesignChange}
       onClosed={onClose}
+      onDiscard={onDiscard}
       onAddBlankSheet={onAddBlankSheet}
       onUpdateBlankSheet={onUpdateBlankSheet}
       onRenameSheetColumn={onRenameSheetColumn}

@@ -147,7 +147,7 @@ const CHART_INK_CSS = `
 }
 `;
 
-export default function ChartDesignRenderer({ design, sheet, selection, sourceSheets = [], loadingData = false, error = "", compact = false, onDesignChange }) {
+export default function ChartDesignRenderer({ design, sheet, selection, sourceSheets = [], loadingData = false, error = "", compact = false, onDesignChange, replayKey = 0, motionDuration = 0 }) {
   const [ref, size] = useSize();
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
@@ -195,14 +195,20 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
     } else if (!model.rows.length) {
       body = <Message>The selected data has no rows that can be displayed in this chart.</Message>;
     } else {
-      const sized = { ...model, width: size.width, height: size.height };
-      const animate = o.animation && !reduced;
+      const sized = {
+        ...model,
+        width: size.width,
+        height: size.height,
+        options: motionDuration > 0 ? { ...o, animation: true, animationDuration: motionDuration } : o,
+      };
+      const animate = motionDuration > 0 || (o.animation && !reduced);
+      const chartKey = `${type}:${design.style}:${replayKey}`;
       if (["area", "bar", "line", "pie", "radar", "radial"].includes(type)) {
-        body = <PrimitiveCharts key={`${type}:${design.style}`} model={sized} animate={animate} />;
+        body = <PrimitiveCharts key={chartKey} model={sized} animate={animate} />;
       } else if (["heatmap", "animated"].includes(type)) {
-        body = <CustomCharts key={`${type}:${design.style}`} model={sized} animate={animate} />;
+        body = <CustomCharts key={chartKey} model={sized} animate={animate} />;
       } else {
-        body = <SpectrumCharts key={`${type}:${design.style}`} model={sized} design={design} animate={animate} compact={compact} />;
+        body = <SpectrumCharts key={chartKey} model={sized} design={design} animate={animate} compact={compact} />;
       }
     }
   }

@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import {
   Activity, AreaChart, ArrowLeft, BarChart2, BarChart3, CalendarDays, CandlestickChart,
   ChevronDown, CircleGauge, Grid3x3, LayoutGrid, LineChart, ListOrdered, PieChart, Radar,
-  RotateCcw, Sparkles, TrendingUp, Wallet, Waves, LayoutDashboard,
+  RotateCcw, Sparkles, TrendingUp, Wallet, Waves, LayoutDashboard, X,
 } from "lucide-react";
 import {
   CHART_BASE_COLOR, CHART_CATEGORIES, CHART_TYPES, chartOptions, chartPalette, compatibleColumns,
@@ -170,7 +170,7 @@ function ColorControl({ id, label, value, fallback, onChange, onReset, canReset 
       </div>
       {open ? (
         <div className="flex min-w-0 flex-col gap-2" data-chart-color-picker="">
-          <div className="flex gap-1.5 overflow-x-auto pb-1" data-chart-color-bases="" role="listbox" aria-label="Tailwind colors">
+          <div className="flex flex-wrap gap-1" data-chart-color-bases="" role="listbox" aria-label="Tailwind colors">
             {TAILWIND_CHART_FAMILIES.map((item) => {
               const selected = familyName === item.name;
               return (
@@ -183,16 +183,14 @@ function ColorControl({ id, label, value, fallback, onChange, onReset, canReset 
                   title={item.name}
                   data-chart-color-base={item.name}
                   onClick={() => setFamilyName(item.name)}
-                  className={cn("flex w-11 shrink-0 flex-col items-center gap-1 rounded-md py-1", FOCUS, selected && "outline outline-2 outline-offset-1 outline-[#0d99ff]")}
-                >
-                  <span className="size-6 rounded-md" style={{ backgroundColor: item.shades[500] }} />
-                  <span className="w-full truncate text-center text-[9px] leading-3 text-[#526174] dark:text-[#A7B4C4]">{item.name}</span>
-                </button>
+                  className={cn("size-4 shrink-0 rounded-sm", FOCUS, selected && "outline outline-2 outline-offset-1 outline-[#0d99ff]")}
+                  style={{ backgroundColor: item.shades[500] }}
+                />
               );
             })}
           </div>
           {family ? (
-            <div className="flex gap-1.5 overflow-x-auto pb-1" data-chart-color-shades={family.name} role="listbox" aria-label={`${family.name} shades`}>
+            <div className="flex flex-wrap gap-1" data-chart-color-shades={family.name} role="listbox" aria-label={`${family.name} shades`}>
               {TAILWIND_CHART_SHADES.map((shade) => {
                 const hex = family.shades[shade];
                 const selected = String(current).toLowerCase() === hex;
@@ -206,11 +204,9 @@ function ColorControl({ id, label, value, fallback, onChange, onReset, canReset 
                     title={`${family.name} ${shade}`}
                     data-chart-color-shade={shade}
                     onClick={() => chooseShade(hex)}
-                    className={cn("flex w-9 shrink-0 flex-col items-center gap-1 rounded-md py-1", FOCUS, selected && "outline outline-2 outline-offset-1 outline-[#0d99ff]")}
-                  >
-                    <span className="size-6 rounded-md" style={{ backgroundColor: hex }} />
-                    <span className="text-[9px] leading-3 text-[#526174] dark:text-[#A7B4C4]">{shade}</span>
-                  </button>
+                    className={cn("size-4 shrink-0 rounded-sm", FOCUS, selected && "outline outline-2 outline-offset-1 outline-[#0d99ff]")}
+                    style={{ backgroundColor: hex }}
+                  />
                 );
               })}
             </div>
@@ -389,7 +385,7 @@ const PRESERVE_ON_STYLE = new Set([
 
 export default function ChartDesignPanel({
   design, onChange, sheet, selection, loadingData = false,
-  tip = "", dataSectionRef, mappingRef, onCatalog,
+  tip = "", dataSectionRef, mappingRef, onCatalog, onClose,
 }) {
   const [catalog, setCatalog] = useState(!design);
   const [openSection, setOpenSection] = useState("Data");
@@ -480,7 +476,6 @@ export default function ChartDesignPanel({
   }
 
   const Icon = ICONS[def.id];
-  const category = CHART_CATEGORIES.find((c) => c.id === def.category);
   const style = getChartStyle(def.id, design.style);
   const hasSource = selection?.selected?.kind === "sheet" && !!sheet;
   const setOption = (key, value) => onChange({ ...design, options: { ...(design.options || {}), [key]: value } });
@@ -506,7 +501,6 @@ export default function ChartDesignPanel({
             <Icon className="size-4 shrink-0 text-[#0d99ff]" aria-hidden />
             {def.label}
           </h3>
-          <p className={MUTED}>{category?.label}</p>
         </div>
         <button
           type="button"
@@ -517,6 +511,16 @@ export default function ChartDesignPanel({
           className={cn("rounded-md p-1.5 text-[#526174] hover:bg-[#f7f4ef] disabled:opacity-30 dark:text-[#A7B4C4] dark:hover:bg-[#221e1a]", FOCUS)}
         >
           <RotateCcw className="size-3.5" aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close chart"
+          title="Close chart"
+          data-chart-close=""
+          className={cn("rounded-md p-1.5 text-[#526174] hover:bg-[#f7f4ef] dark:text-[#A7B4C4] dark:hover:bg-[#221e1a]", FOCUS)}
+        >
+          <X className="size-3.5" aria-hidden />
         </button>
       </div>
 

@@ -109,7 +109,7 @@ function downloadUrl(url, filename) {
   link.remove();
 }
 
-function downloadBlob(blob, filename) {
+export function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   downloadUrl(url, filename);
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -167,7 +167,7 @@ const PAINT_PROPERTIES = ["fill", "stroke", "stop-color", "flood-color", "lighti
 const VAR_PAINT_SELECTOR = [...PAINT_PROPERTIES.map((name) => `svg [${name}*='var(']`), "svg [style*='var(']"].join(",");
 
 // SVG colours like stroke="var(--spectrum-series-3)" lose their variable in the snapshot and paint nothing.
-function resolveSvgPaint(node) {
+export function resolveSvgPaint(node) {
   const restore = [];
   for (const el of node.querySelectorAll(VAR_PAINT_SELECTOR)) {
     const computed = getComputedStyle(el);
@@ -248,7 +248,7 @@ function blobToDataUrl(blob) {
 }
 
 // A canvas can't read cross-origin pictures (market icons, avatars), so swap them for same-origin copies.
-async function inlineForeignImages(node) {
+export async function inlineForeignImages(node) {
   const restore = [];
   const images = [...node.querySelectorAll("img")].filter((img) => {
     const src = img.currentSrc || img.src;

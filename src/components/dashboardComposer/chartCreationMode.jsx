@@ -14,12 +14,22 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { FeatureTip, useFeatureTipDismissal } from "@/components/ui/feature-tip";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { buildIntegrationPickerRows } from "@/lib/connectIntegrationPickerRows";
 import { chartSheetsFromTabs } from "@/lib/chartSources";
 import { retryImport } from "@/lib/retryImport";
 import { cn } from "@/lib/utils";
 import { EmptyChartAxes } from "@/components/dashboardComposer/emptyChartAxes";
+import { CHART_EXPORT_FORMATS, exportChart } from "@/components/dashboardComposer/chartMotionExport";
 import { useChartSheet } from "@/components/dashboardComposer/chartDesign/useChartSheet";
 
 const ChartSourceGrid = dynamic(
@@ -545,6 +555,7 @@ export default function ChartCreationMode({
   onChange,
   onDesignChange,
   onClosed,
+  onDiscard,
   onAddBlankSheet,
   onUpdateBlankSheet,
   onRenameSheetColumn,
@@ -553,6 +564,11 @@ export default function ChartCreationMode({
   const chartId = chart.id;
   const rootRef = useRef(null);
   const centerRef = useRef(null);
+  const replayWaiters = useRef([]);
+  const [exporting, setExporting] = useState(false);
+  const [exportReplay, setExportReplay] = useState(0);
+  const [motionDuration, setMotionDuration] = useState(0);
+  const [closePrompt, setClosePrompt] = useState(false);
   const backdropRef = useRef(null);
   const closingRef = useRef(false);
   const hiddenRef = useRef(null);
@@ -576,6 +592,32 @@ export default function ChartCreationMode({
   const design = chart.chartDesign || null;
   const designRef = useRef(design);
   designRef.current = design;
+  useEffect(() => {
+    const waiters = replayWaiters.current;
+    replayWaiters.current = [];
+    waiters.forEach((resolve) => resolve());
+  }, [exportReplay, motionDuration]);
+  const replayChartLoad = () => new Promise((resolve) => {
+    replayWaiters.current.push(() => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    });
+    setMotionDuration(1600);
+    setExportReplay((count) => count + 1);
+  });
+  const runExport = async (format) => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await exportChart(centerRef.current, format, chart.title || design?.type || "chart", {
+        replay: format === "gif" || format === "mp4" ? replayChartLoad : undefined,
+      });
+    } catch (error) {
+      console.error("Chart export failed", error);
+    } finally {
+      setMotionDuration(0);
+      setExporting(false);
+    }
+  };
   const resetMapping = useCallback(() => {
     const current = designRef.current;
     if (current && (Object.keys(current.mapping || {}).length || current.options?.tooltipColumns?.length)) {
@@ -724,8 +766,10 @@ export default function ChartCreationMode({
     if (!focused) return undefined;
     const onKey = (event) => {
       if (event.key === "Escape") {
+        if (closePrompt) return;
         if (document.querySelector("[role='listbox'][data-state='open']")) return;
         if (document.querySelector("[data-chart-source-more][data-state='open']")) return;
+        if (document.querySelector("[data-chart-export][data-state='open']")) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (tipOpenRef.current) {
@@ -765,7 +809,7 @@ export default function ChartCreationMode({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [close, dropdownOpen, focused]);
+  }, [close, closePrompt, dropdownOpen, focused]);
 
   useEffect(() => {
     if (!dropdownOpen) return undefined;
@@ -1153,7 +1197,14 @@ export default function ChartCreationMode({
             style={{ transformOrigin: "0 0" }}
           >
             {design ? (
-              <ChartDesignRenderer design={design} selection={data} {...selectedData} onDesignChange={onDesignChange} />
+              <ChartDesignRenderer
+                design={design}
+                selection={data}
+                {...selectedData}
+                onDesignChange={onDesignChange}
+                replayKey={exportReplay}
+                motionDuration={motionDuration}
+              />
             ) : <EmptyChartAxes large />}
           </div>
         </main>
@@ -1170,9 +1221,40 @@ export default function ChartCreationMode({
               dataSectionRef={dataSectionRef}
               mappingRef={mappingRef}
               onCatalog={onCatalog}
+              onClose={() => setClosePrompt(true)}
             />
           </div>
-          <div className="mt-3 flex shrink-0 justify-end">
+          <div className="mt-3 flex shrink-0 items-center justify-end gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  data-chart-export=""
+                  disabled={exporting}
+                  className={cn(
+                    "inline-flex h-8 items-center rounded-md border border-[#ddd4c8] bg-white px-3 text-[13px] font-medium text-[#1c1916] hover:bg-[#f7f4ef] disabled:opacity-50 dark:border-[#3a342e] dark:bg-[#161310] dark:text-[#f4efe8] dark:hover:bg-[#221e1a]",
+                    FOCUS,
+                  )}
+                >
+                  {exporting ? "Exporting…" : "Export"}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top" className="z-[760] min-w-[8rem] dark:border-[#2c2824] dark:bg-[#161310]">
+                {CHART_EXPORT_FORMATS.map((format) => (
+                  <DropdownMenuItem
+                    key={format.id}
+                    data-chart-export-format={format.id}
+                    disabled={exporting}
+                    onSelect={() => {
+                      void runExport(format.id);
+                    }}
+                    className="text-[12px] dark:focus:bg-[#221e1a]"
+                  >
+                    {format.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
             <button
               type="button"
               data-chart-add-dashboard=""
@@ -1187,6 +1269,48 @@ export default function ChartCreationMode({
           </div>
         </aside>
       </div>
+      <Dialog open={closePrompt} onOpenChange={setClosePrompt}>
+        <DialogContent
+          data-chart-close-dialog=""
+          overlayClassName="z-[800]"
+          className="z-[800] max-w-md border-[#2c2824] bg-[#161310] text-[#f4efe8] dark:border-[#2c2824] dark:bg-[#161310]"
+        >
+          <DialogHeader>
+            <DialogTitle className="text-[16px] font-medium leading-6">
+              Want to delete your work in progress or place on your dashboard?
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Delete discards this chart. Place on dashboard adds the chart and its data sheet.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:space-x-0">
+            <Button
+              type="button"
+              variant="outline"
+              data-chart-close-delete=""
+              className="border-[#3a342e] bg-transparent text-[#f4efe8] hover:bg-[#221e1a] hover:text-[#f4efe8]"
+              onClick={() => {
+                setClosePrompt(false);
+                onDiscard?.(blankSheetId);
+                close();
+              }}
+            >
+              Delete
+            </Button>
+            <Button
+              type="button"
+              data-chart-close-place=""
+              className="bg-[#0d99ff] text-white hover:bg-[#0b87e0]"
+              onClick={() => {
+                setClosePrompt(false);
+                close();
+              }}
+            >
+              Place on dashboard
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {showDataTip ? (
         <FeatureTip
           anchorRef={dataSectionRef}
