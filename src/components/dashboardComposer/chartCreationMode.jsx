@@ -476,6 +476,7 @@ export default function ChartCreationMode({
     if (!focused) return undefined;
     const onKey = (event) => {
       if (event.key === "Escape") {
+        if (document.querySelector("[role='listbox'][data-state='open']")) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (tipOpenRef.current) {

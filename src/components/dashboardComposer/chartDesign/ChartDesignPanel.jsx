@@ -11,6 +11,16 @@ import {
   chartMappingColumns, getChartStyle, getChartType, resolveMapping, resolveOptions,
 } from "@/lib/chartDesign";
 import { cn } from "@/lib/utils";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 
 const ICONS = {
   market: TrendingUp,
@@ -34,9 +44,24 @@ const ICONS = {
   calendar: CalendarDays,
 };
 
-const INPUT = "h-8 w-full min-w-0 rounded-lg border border-[#D6DEE7] bg-white px-2 text-[12px] text-[#17212E] outline-none focus-visible:border-[#f6339a] focus-visible:ring-1 focus-visible:ring-[#f6339a] disabled:opacity-50 dark:border-[#2B3746] dark:bg-[#161310] dark:text-[#E6EDF5]";
+const INPUT = "h-8 w-full min-w-0 rounded-lg border border-[#D6DEE7] bg-white px-2 text-[12px] text-[#17212E] outline-none focus-visible:border-[#0d99ff] focus-visible:ring-1 focus-visible:ring-[#0d99ff] disabled:opacity-50 dark:border-[#2B3746] dark:bg-[#161310] dark:text-[#E6EDF5]";
+const SELECT_TRIGGER = "h-8 w-full min-w-0 rounded-lg border-[#D6DEE7] bg-white px-2 text-[12px] text-[#17212E] shadow-none focus:ring-1 focus:ring-[#0d99ff] focus:ring-offset-0 dark:border-[#2B3746] dark:bg-[#161310] dark:text-[#E6EDF5] [&>span]:min-w-0 [&>span]:truncate [&>svg]:ml-1 [&>svg]:shrink-0";
 const MUTED = "text-[11px] leading-4 text-[#526174] dark:text-[#A7B4C4]";
-const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#f6339a]";
+const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0d99ff]";
+const NONE = "__chart_none__";
+
+function PanelSelect({ id, value, onValueChange, disabled, placeholder, children, ...props }) {
+  return (
+    <Select value={value} onValueChange={onValueChange} disabled={disabled}>
+      <SelectTrigger id={id} className={SELECT_TRIGGER} data-chart-select="" {...props}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent className="z-[740] max-h-72 text-[12px]" position="popper">
+        {children}
+      </SelectContent>
+    </Select>
+  );
+}
 
 function Row({ label, children, id }) {
   return (
@@ -107,16 +132,14 @@ function OptionControl({ option, value, onChange, columns, options }) {
     return (
       <Row label={option.label} id={id}>
         <div className="flex justify-end">
-          <button
+          <Switch
             id={id}
-            type="button"
-            role="switch"
-            aria-checked={!!value}
-            onClick={() => onChange(!value)}
-            className={cn("relative h-[18px] w-8 shrink-0 rounded-full transition-colors", FOCUS, value ? "bg-[#f6339a]" : "bg-[#d6dee7] dark:bg-[#3a342e]")}
-          >
-            <span className={cn("absolute top-[2px] size-[14px] rounded-full bg-white shadow transition-transform", value ? "translate-x-[16px]" : "translate-x-[2px]")} />
-          </button>
+            size="sm"
+            checked={!!value}
+            onCheckedChange={onChange}
+            data-chart-switch=""
+            className="focus-visible:ring-[#0d99ff] focus-visible:ring-offset-0 data-[state=checked]:bg-[#0d99ff] data-[state=unchecked]:bg-[#d6dee7] dark:focus-visible:ring-[#0d99ff] dark:focus-visible:ring-offset-[#161310] dark:data-[state=checked]:bg-[#0d99ff] dark:data-[state=unchecked]:bg-[#3a342e] [&>span]:bg-white dark:[&>span]:bg-white"
+          />
         </div>
       </Row>
     );
@@ -138,7 +161,7 @@ function OptionControl({ option, value, onChange, columns, options }) {
                   className={cn(
                     "max-w-full truncate rounded-full border px-2 py-0.5 text-[11px]",
                     FOCUS,
-                    active ? "border-[#f6339a] bg-[#f6339a]/10 text-[#c21875] dark:text-[#ff8ac2]" : "border-[#D6DEE7] dark:border-[#2B3746]",
+                    active ? "border-[#0d99ff] bg-[#0d99ff]/10 text-[#0b6fc2] dark:text-[#5cb8ff]" : "border-[#D6DEE7] dark:border-[#2B3746]",
                   )}
                 >
                   {c.title}
@@ -153,9 +176,9 @@ function OptionControl({ option, value, onChange, columns, options }) {
   let control;
   if (option.kind === "select") {
     control = (
-      <select id={id} className={INPUT} value={value ?? ""} onChange={(e) => onChange(e.target.value)}>
-        {option.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-      </select>
+      <PanelSelect id={id} value={String(value ?? option.choices[0]?.value ?? "")} onValueChange={onChange}>
+        {option.choices.map((c) => <SelectItem key={c.value} value={String(c.value)} className="text-[12px]">{c.label}</SelectItem>)}
+      </PanelSelect>
     );
   } else if (option.kind === "number") {
     control = <NumberInput id={id} option={option} value={value} onChange={onChange} />;
@@ -217,22 +240,21 @@ function MappingControl({ field, columns, value, onChange, hasSource }) {
     return (
       <div className="flex flex-col gap-1.5" data-chart-mapping={field.key}>
         <Row label={field.label} id={id}>
-          <select
+          <PanelSelect
             id={id}
-            className={INPUT}
             disabled={!hasSource || !choices.length}
-            value={selected.length ? String(selected[0]) : ""}
-            onChange={(e) => {
-              if (e.target.value === "") onChange([]);
+            value={selected.length ? String(selected[0]) : NONE}
+            onValueChange={(next) => {
+              if (next === NONE) onChange([]);
               else {
-                const next = Number(e.target.value);
-                onChange([next, ...selected.slice(1).filter((i) => i !== next)]);
+                const index = Number(next);
+                onChange([index, ...selected.slice(1).filter((i) => i !== index)]);
               }
             }}
           >
-            <option value="">{!hasSource ? "Select data first" : !columns.length ? "Select columns or rows on the left" : choices.length ? "None" : "No compatible columns"}</option>
-            {choices.map((c) => <option key={c.index} value={c.index}>{c.title}</option>)}
-          </select>
+            <SelectItem value={NONE} className="text-[12px]">{!hasSource ? "Select data first" : !columns.length ? "Select columns or rows on the left" : choices.length ? "None" : "No compatible columns"}</SelectItem>
+            {choices.map((c) => <SelectItem key={c.index} value={String(c.index)} className="text-[12px]">{c.title}</SelectItem>)}
+          </PanelSelect>
         </Row>
         {hasSource && choices.length > 1 ? (
           <div className="flex flex-wrap justify-end gap-1" role="group" aria-label={`${field.label} series`}>
@@ -248,7 +270,7 @@ function MappingControl({ field, columns, value, onChange, hasSource }) {
                   className={cn(
                     "max-w-full truncate rounded-full border px-2 py-0.5 text-[11px]",
                     FOCUS,
-                    active ? "border-[#f6339a] bg-[#f6339a]/10 text-[#c21875] dark:text-[#ff8ac2]" : "border-[#D6DEE7] text-[#526174] dark:border-[#2B3746] dark:text-[#A7B4C4]",
+                    active ? "border-[#0d99ff] bg-[#0d99ff]/10 text-[#0b6fc2] dark:text-[#5cb8ff]" : "border-[#D6DEE7] text-[#526174] dark:border-[#2B3746] dark:text-[#A7B4C4]",
                   )}
                 >
                   {c.title}
@@ -263,16 +285,15 @@ function MappingControl({ field, columns, value, onChange, hasSource }) {
   return (
     <div data-chart-mapping={field.key}>
       <Row label={field.label} id={id}>
-        <select
+        <PanelSelect
           id={id}
-          className={INPUT}
           disabled={!hasSource || !choices.length}
-          value={value === "" || value == null ? "" : String(value)}
-          onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))}
+          value={value === "" || value == null ? NONE : String(value)}
+          onValueChange={(next) => onChange(next === NONE ? "" : Number(next))}
         >
-          <option value="">{!hasSource ? "Select data first" : !columns.length ? "Select columns or rows on the left" : !choices.length ? "No compatible columns" : "None"}</option>
-          {choices.map((c) => <option key={c.index} value={c.index}>{c.title}</option>)}
-        </select>
+          <SelectItem value={NONE} className="text-[12px]">{!hasSource ? "Select data first" : !columns.length ? "Select columns or rows on the left" : !choices.length ? "No compatible columns" : "None"}</SelectItem>
+          {choices.map((c) => <SelectItem key={c.index} value={String(c.index)} className="text-[12px]">{c.title}</SelectItem>)}
+        </PanelSelect>
       </Row>
     </div>
   );
@@ -348,14 +369,14 @@ export default function ChartDesignPanel({
                         "group flex min-h-[82px] min-w-0 flex-col items-center justify-center gap-2 rounded-xl border px-1.5 py-2.5 text-center transition-colors",
                         FOCUS,
                         active
-                          ? "border-[#f6339a] bg-[#f6339a]/[0.08]"
-                          : "border-[#e4ddd4] bg-white hover:border-[#f6339a]/60 hover:bg-[#f7f4ef] dark:border-[#2c2824] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
+                          ? "border-[#0d99ff] bg-[#0d99ff]/[0.08]"
+                          : "border-[#e4ddd4] bg-white hover:border-[#0d99ff]/60 hover:bg-[#f7f4ef] dark:border-[#2c2824] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
                       )}
                     >
                       <Icon
                         aria-hidden
                         strokeWidth={1.6}
-                        className={cn("size-6 shrink-0 transition-colors group-hover:text-[#f6339a]", active ? "text-[#f6339a]" : "text-[#1c1916] dark:text-[#f4efe8]")}
+                        className={cn("size-6 shrink-0 transition-colors group-hover:text-[#0d99ff]", active ? "text-[#0d99ff]" : "text-[#1c1916] dark:text-[#f4efe8]")}
                       />
                       <span className="w-full break-words text-[11px] leading-[13px]">{c.label}</span>
                     </button>
@@ -393,7 +414,7 @@ export default function ChartDesignPanel({
         </button>
         <div className="min-w-0 flex-1">
           <h3 className="flex items-center gap-1.5 truncate text-[14px] font-medium">
-            <Icon className="size-4 shrink-0 text-[#f6339a]" aria-hidden />
+            <Icon className="size-4 shrink-0 text-[#0d99ff]" aria-hidden />
             {def.label}
           </h3>
           <p className={MUTED}>{category?.label}</p>
@@ -413,30 +434,31 @@ export default function ChartDesignPanel({
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5" data-visual-scroll="">
         <div className="pb-3">
           <Row label="Style" id={styleId}>
-            <select
+            <PanelSelect
               id={styleId}
               data-chart-style-select=""
-              className={INPUT}
               value={style.id}
-              onChange={(e) => {
+              onValueChange={(next) => {
                 const preserved = {};
                 for (const [k, v] of Object.entries(design.options || {})) {
                   if (PRESERVE_ON_STYLE.has(k) || k.startsWith("tooltip")) preserved[k] = v;
                 }
-                onChange({ ...design, style: e.target.value, options: preserved });
+                onChange({ ...design, style: next, options: preserved });
               }}
             >
               {spectrum.length ? (
                 <>
-                  <optgroup label="shadcn">
-                    {standard.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                  </optgroup>
-                  <optgroup label="Spectrum">
-                    {spectrum.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                  </optgroup>
+                  <SelectGroup>
+                    <SelectLabel className="text-[11px]">shadcn</SelectLabel>
+                    {standard.map((s) => <SelectItem key={s.id} value={s.id} className="text-[12px]">{s.label}</SelectItem>)}
+                  </SelectGroup>
+                  <SelectGroup>
+                    <SelectLabel className="text-[11px]">Spectrum</SelectLabel>
+                    {spectrum.map((s) => <SelectItem key={s.id} value={s.id} className="text-[12px]">{s.label}</SelectItem>)}
+                  </SelectGroup>
                 </>
-              ) : def.styles.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-            </select>
+              ) : def.styles.map((s) => <SelectItem key={s.id} value={s.id} className="text-[12px]">{s.label}</SelectItem>)}
+            </PanelSelect>
           </Row>
         </div>
 
@@ -444,7 +466,7 @@ export default function ChartDesignPanel({
           <div
             ref={dataSectionRef}
             data-chart-data-section=""
-            className={cn(tip === "data" && "rounded-lg ring-2 ring-[#f6339a] ring-offset-2 ring-offset-white dark:ring-offset-[#0B0A09]")}
+            className={cn(tip === "data" && "rounded-lg ring-2 ring-[#0d99ff] ring-offset-2 ring-offset-white dark:ring-offset-[#0B0A09]")}
           >
           {!hasSource ? (
             <p className={MUTED}>
@@ -458,7 +480,7 @@ export default function ChartDesignPanel({
           <div
             ref={mappingRef}
             data-chart-mapping-list=""
-            className={cn("flex flex-col gap-2.5", tip === "mapping" && "rounded-lg p-1 ring-2 ring-[#f6339a]")}
+            className={cn("flex flex-col gap-2.5", tip === "mapping" && "rounded-lg p-1 ring-2 ring-[#0d99ff]")}
           >
           {def.fields.map((f) => (
             <MappingControl
