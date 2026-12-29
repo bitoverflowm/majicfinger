@@ -206,12 +206,13 @@ export function FeatureTipCard({
   action,
   secondaryAction,
   step,
+  footerStart,
   children,
   className,
   titleId,
   descriptionId,
 }) {
-  const hasFooter = !!(action || secondaryAction || step);
+  const hasFooter = !!(action || secondaryAction || step || footerStart);
   return (
     <div className={cn("w-[264px] overflow-hidden rounded-[13px]", CARD_SURFACE, className)}>
       {title || onClose ? (
@@ -261,12 +262,13 @@ export function FeatureTipCard({
       {children ? <div className="px-4 pt-3">{children}</div> : null}
       {hasFooter ? (
         <div className="flex items-center gap-2 px-4 pb-4 pt-4">
+          {footerStart ? <div className="min-w-0 flex-1">{footerStart}</div> : null}
           {step ? (
             <span className="text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400">
               {step.current} of {step.total}
             </span>
           ) : null}
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className={cn("flex items-center gap-1.5", !footerStart && "ml-auto")}>
             <TipAction action={secondaryAction} />
             <TipAction action={action} primary />
           </div>

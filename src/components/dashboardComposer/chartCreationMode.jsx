@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { Check, ChevronDown, Database, FolderOpen, Newspaper, Table2, X } from "lucide-react";
-import { FeatureTip } from "@/components/ui/feature-tip";
+import { FeatureTip, useFeatureTipDismissal } from "@/components/ui/feature-tip";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { buildIntegrationPickerRows } from "@/lib/connectIntegrationPickerRows";
 import { chartSheetsFromTabs } from "@/lib/chartSources";
@@ -28,6 +28,7 @@ const ChartDesignRenderer = dynamic(
 );
 
 const MUTED = "text-[12px] leading-4 text-[#526174] dark:text-[#A7B4C4]";
+const CHART_DATA_TIPS_ID = "chart-data-tips";
 const HEADING = "text-[12px] font-medium text-[#17212E] dark:text-[#E6EDF5]";
 const PANEL = "min-h-0 min-w-0 rounded-[22px] border border-[#e4ddd4] shadow-2xl dark:border-[#2c2824]";
 const SIDE = "bg-white text-[#17212E] dark:bg-[#0B0A09] dark:text-[#E6EDF5]";
@@ -539,12 +540,28 @@ export default function ChartCreationMode({
   const mappingRef = useRef(null);
   const [catalogOpen, setCatalogOpen] = useState(!design);
   const [tipStep, setTipStep] = useState("data");
+  const { dismissed: chartTipsDismissed, dismiss: dismissChartTips } = useFeatureTipDismissal(CHART_DATA_TIPS_ID);
+  const hideChartTips = useCallback(() => {
+    dismissChartTips();
+    setTipStep("done");
+  }, [dismissChartTips]);
+  const dontShowAgain = (
+    <button
+      type="button"
+      data-chart-tip-dismiss=""
+      onClick={hideChartTips}
+      className="whitespace-nowrap text-left text-[11px] leading-4 text-neutral-500 transition-colors hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d99ff]/40 dark:text-neutral-400 dark:hover:text-neutral-100"
+    >
+      Don't show this message again
+    </button>
+  );
   const onCatalog = useCallback((open) => setCatalogOpen(open), []);
   const hasSelection = !!data.selected;
   const mappingComplete = data.columns.length > 0 || data.rows.length > 0 || Object.keys(design?.mapping || {}).length > 0;
-  const showDataTip = focused && !!design && !catalogOpen && !hasSelection && tipStep === "data";
-  const showSourceTip = focused && !!design && !catalogOpen && !hasSelection && tipStep === "sources";
-  const showMappingTip = focused && !!design && !catalogOpen && hasSelection && data.selected?.kind === "sheet" && !mappingComplete && tipStep !== "done";
+  const tipsAllowed = chartTipsDismissed === false;
+  const showDataTip = tipsAllowed && focused && !!design && !catalogOpen && !hasSelection && tipStep === "data";
+  const showSourceTip = tipsAllowed && focused && !!design && !catalogOpen && !hasSelection && tipStep === "sources";
+  const showMappingTip = tipsAllowed && focused && !!design && !catalogOpen && hasSelection && data.selected?.kind === "sheet" && !mappingComplete && tipStep !== "done";
   const tipOpen = showDataTip || showSourceTip || showMappingTip;
   const tipOpenRef = useRef(tipOpen);
   const tipStepRef = useRef(tipStep);
@@ -805,8 +822,10 @@ export default function ChartCreationMode({
           persist={false}
           updatePositionStrategy="always"
           contentClassName="z-[720]"
+          className="w-[320px]"
           title="Add data to this chart"
           description="Select data from this dashboard, another project, or a new integration to add real data to this chart."
+          footerStart={dontShowAgain}
           action={{ label: "OK", onClick: () => setTipStep("sources") }}
           closeOnAction
           onDismiss={() => setTipStep("sources")}
@@ -821,8 +840,10 @@ export default function ChartCreationMode({
           persist={false}
           updatePositionStrategy="always"
           contentClassName="z-[720]"
+          className="w-[320px]"
           title="Choose the data"
           description="Pick a data sheet on this dashboard, add another project, or select a new integration. Then select the columns or rows this chart should use."
+          footerStart={dontShowAgain}
           action={{ label: "OK", onClick: () => setTipStep("sources-done") }}
           closeOnAction
           onDismiss={() => setTipStep("sources-done")}
@@ -837,8 +858,10 @@ export default function ChartCreationMode({
           persist={false}
           updatePositionStrategy="always"
           contentClassName="z-[720]"
+          className="w-[320px]"
           title="Map the selected data"
           description="Select the column or row to use. Only the columns and rows you chose on the left are listed here."
+          footerStart={dontShowAgain}
           action={{ label: "OK", onClick: () => setTipStep("done") }}
           closeOnAction
           onDismiss={() => setTipStep("done")}
