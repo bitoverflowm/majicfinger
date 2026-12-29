@@ -63,6 +63,8 @@ const SOURCE_OPTIONS = [
   { id: "holders", label: "Holders", icon: Users },
   { id: "signal", label: "Signal", icon: Activity },
 ];
+const PRIMARY_SOURCE_IDS = ["dashboard", "empty", "projects"];
+const INTEGRATE_SOURCE_IDS = ["historical", "present", "news", "holders", "signal"];
 const SIGNAL_MARKS = [
   { id: "x", name: "X", logoPath: "/x.png" },
   { id: "polymarket", name: "Polymarket", logoPath: "/polymarket.png" },
@@ -802,29 +804,40 @@ export default function ChartCreationMode({
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain lg:mt-4" data-visual-scroll="">
             <h2 className="mb-3 text-[14px] font-medium tracking-[-0.01em]">Select data for this chart</h2>
             {sourceView === "grid" ? (
-              <div className="grid grid-cols-2 gap-2" data-chart-source-options="">
-                {SOURCE_OPTIONS.map((option) => {
-                  const Icon = option.icon;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      data-chart-source={option.id}
-                      onClick={() => chooseSource(option.id)}
-                      className={cn(
-                        "flex min-h-[118px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#e4ddd4] bg-[#f7f4ef] px-2 py-3 text-center hover:border-[#0d99ff] hover:bg-[#efe8df] dark:border-[#2c2824] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
-                        FOCUS,
-                      )}
-                    >
-                      <Icon className="size-6 text-[#1c1916] dark:text-[#f4efe8]" aria-hidden />
-                      <span className="text-[11px] font-medium leading-4">{option.label}</span>
-                      <VenueMarks items={sourceMarks[option.id]} source={option.id} />
-                      {option.description ? (
-                        <span className={cn(MUTED, "px-0.5 text-[10px] leading-3")}>{option.description}</span>
-                      ) : null}
-                    </button>
-                  );
-                })}
+              <div className="flex flex-col gap-4" data-chart-source-options="">
+                {[
+                  { id: "primary", label: "", ids: PRIMARY_SOURCE_IDS },
+                  { id: "integrate", label: "Integrate new data", ids: INTEGRATE_SOURCE_IDS },
+                ].map((group) => (
+                  <section key={group.id} aria-label={group.label || "Chart data"} data-chart-source-group={group.id}>
+                    {group.label ? <h3 className={cn(HEADING, "mb-2")}>{group.label}</h3> : null}
+                    <div className="grid grid-cols-2 gap-2">
+                      {group.ids.map((id) => {
+                        const option = SOURCE_OPTIONS.find((item) => item.id === id);
+                        const Icon = option.icon;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            data-chart-source={option.id}
+                            onClick={() => chooseSource(option.id)}
+                            className={cn(
+                              "flex min-h-[118px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#e4ddd4] bg-[#f7f4ef] px-2 py-3 text-center hover:border-[#0d99ff] hover:bg-[#efe8df] dark:border-[#2c2824] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
+                              FOCUS,
+                            )}
+                          >
+                            <Icon className="size-6 text-[#1c1916] dark:text-[#f4efe8]" aria-hidden />
+                            <span className="text-[11px] font-medium leading-4">{option.label}</span>
+                            <VenueMarks items={sourceMarks[option.id]} source={option.id} />
+                            {option.description ? (
+                              <span className={cn(MUTED, "px-0.5 text-[10px] leading-3")}>{option.description}</span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
               </div>
             ) : (
               <div>
