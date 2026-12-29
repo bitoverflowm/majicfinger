@@ -133,15 +133,20 @@ export default function ChartTextCiteControls({ menu, citations, onAdd, onCloseM
               key={citation.n}
               data-chart-cite-source={citation.n}
               className="min-w-0 break-words"
-              onMouseEnter={() => onHoverCitation?.(citation.n)}
-              onMouseLeave={() => onHoverCitation?.(null)}
             >
-              <span className="mr-1 align-super text-[9px]">{citation.n}</span>
-              {citation.href ? (
-                <a href={citation.href} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
-                  {citation.name}
-                </a>
-              ) : citation.name}
+              <span
+                data-chart-cite-source-text=""
+                className="inline"
+                onMouseEnter={() => onHoverCitation?.(citation.n)}
+                onMouseLeave={() => onHoverCitation?.(null)}
+              >
+                <span className="mr-1 align-super text-[9px]">{citation.n}</span>
+                {citation.href ? (
+                  <a href={citation.href} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+                    {citation.name}
+                  </a>
+                ) : citation.name}
+              </span>
             </li>
           ))}
         </ol>
