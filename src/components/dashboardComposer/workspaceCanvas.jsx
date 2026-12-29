@@ -2878,7 +2878,10 @@ function formatPulledAt(value) {
 
 function shownRowCount(block) {
   const stored = Array.isArray(block?.records) ? block.records.length : 0;
-  return Math.max(stored, filledRowCount(block?.cells), Number(block?.rowCount) || 0);
+  const counted = Number(block?.rowCount) || 0;
+  if (stored) return Math.max(stored, counted);
+  if (block?.cells && typeof block.cells === "object") return filledRowCount(block.cells);
+  return counted;
 }
 
 const filledRowCounts = new WeakMap();
@@ -2888,12 +2891,19 @@ function filledRowCount(cells) {
   const known = filledRowCounts.get(cells);
   if (known != null) return known;
   const rows = new Set();
-  for (const key of Object.keys(cells)) {
+  for (const [key, value] of Object.entries(cells)) {
+    if (value == null || String(value).trim() === "") continue;
     const row = Number(String(key).split(",")[1]);
     if (Number.isFinite(row)) rows.add(row);
   }
   filledRowCounts.set(cells, rows.size);
   return rows.size;
+}
+
+function customBlockTitle(title, fallback) {
+  const text = String(title || "").trim();
+  if (!text || text === fallback) return "";
+  return text;
 }
 
 function SheetSkeleton() {
@@ -3211,9 +3221,9 @@ function SheetMarketCaption({ block }) {
     return () => window.clearInterval(timer);
   }, [ticking, life?.closeMs]);
   const caption = sheetMarketCaption(block, now);
-  if (!caption) return <span className="min-w-0 flex-1" />;
+  if (!caption) return null;
   return (
-    <span className="min-w-0 flex-1 truncate text-[12px] font-normal text-muted-foreground" title={caption}>
+    <span className="min-w-0 truncate text-[12px] font-normal text-muted-foreground" title={caption}>
       {caption}
     </span>
   );
@@ -3343,12 +3353,12 @@ function SheetBlockBody({ block, onChange, booting }) {
   return (
     <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
       <div className="relative z-[2] flex items-center gap-2 border-b border-border/70 px-3 py-2">
-        <Table2 className="size-3.5 text-muted-foreground" aria-hidden />
+        <Table2 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <EditableText
-          value={block.title}
-          placeholder={alertsSheet ? "Alerts" : isCalculationSheet(block) ? "Calculation" : "Data sheet"}
+          value={alertsSheet || isCalculationSheet(block) ? block.title : customBlockTitle(block.title, "Data sheet")}
+          placeholder={alertsSheet ? "Alerts" : isCalculationSheet(block) ? "Calculation" : ""}
           onChange={(title) => onChange({ title })}
-          className="w-fit max-w-[40%] shrink-0 truncate text-[13px] font-semibold text-foreground"
+          className="min-w-[1.25rem] max-w-[42%] shrink truncate text-[13px] font-semibold text-foreground"
         />
         {alertsSheet && alertsNewCount ? (
           <span
@@ -3358,15 +3368,10 @@ function SheetBlockBody({ block, onChange, booting }) {
             {alertsNewCount} new
           </span>
         ) : null}
-        <SheetMarketCaption block={block} />
         <SheetFormulaIntroTip sheetId={block.id} />
-        {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
-        {tradeAlertsOn ? (
-          <SheetTradeAlertsToggle paused={tradeAlerts.paused} onChange={tradeAlerts.setPaused} />
-        ) : null}
         <span
           className={cn(
-            "flex min-w-0 flex-1 items-center text-[12px] tabular-nums text-muted-foreground transition-[padding] duration-200 ease-out",
+            "ml-auto flex min-w-0 max-w-[68%] items-center justify-end gap-2 text-[12px] tabular-nums text-muted-foreground transition-[padding] duration-200 ease-out",
             canvas?.readOnly ? "pr-1" : alertsSheet ? "pr-10" : "pr-8",
             hasRealtime &&
               (running
@@ -3374,7 +3379,12 @@ function SheetBlockBody({ block, onChange, booting }) {
                 : "group-hover/block:pr-[3.75rem] group-focus-within/block:pr-[3.75rem]"),
           )}
         >
-          <span>
+          <SheetMarketCaption block={block} />
+          {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
+          {tradeAlertsOn ? (
+            <SheetTradeAlertsToggle paused={tradeAlerts.paused} onChange={tradeAlerts.setPaused} />
+          ) : null}
+          <span className="shrink-0 whitespace-nowrap">
             {booting
               ? "Loading…"
               : alertsSheet
@@ -3383,17 +3393,17 @@ function SheetBlockBody({ block, onChange, booting }) {
                   }`
                 : label}
           </span>
-          {pulled && visual ? <span className="whitespace-nowrap pl-2">Pulled {pulled}</span> : null}
+          {pulled && visual ? <span className="shrink-0 whitespace-nowrap">Pulled {pulled}</span> : null}
           {pulled && !visual ? (
             <span
               className={cn(
-                "grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity] duration-200 ease-out",
+                "grid shrink-0 grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity] duration-200 ease-out",
                 "group-hover/block:grid-cols-[1fr] group-hover/block:opacity-100",
                 "group-focus-within/block:grid-cols-[1fr] group-focus-within/block:opacity-100",
               )}
             >
               <span className="min-w-0 overflow-hidden">
-                <span className="whitespace-nowrap pl-2">Pulled {pulled}</span>
+                <span className="whitespace-nowrap">Pulled {pulled}</span>
               </span>
             </span>
           ) : null}
@@ -3560,12 +3570,12 @@ function ChartCreationBlockBody({ block, onChange }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#f7f4ef] dark:bg-[#161310]">
       <div className="flex items-center gap-2 px-3 py-2 pr-9">
-        <BarChart3 className="size-3.5 text-muted-foreground" aria-hidden />
+        <BarChart3 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <EditableText
-          value={block.title}
-          placeholder="Chart"
+          value={customBlockTitle(block.title, "Chart")}
+          placeholder=""
           onChange={(title) => onChange({ title })}
-          className="min-w-0 flex-1 text-[13px] font-semibold text-foreground"
+          className="min-w-[1.25rem] max-w-[70%] truncate text-[13px] font-semibold text-foreground"
         />
       </div>
       {canvas?.readOnly ? (
@@ -3710,17 +3720,17 @@ function ChartBlockBody({ block, onChange, booting }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 px-3 py-2">
-        <BarChart3 className="size-3.5 text-muted-foreground" aria-hidden />
+        <BarChart3 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <EditableText
-          value={block.title}
-          placeholder="Chart"
+          value={customBlockTitle(block.title, "Chart")}
+          placeholder=""
           onChange={(title) => onChange({ title })}
-          className="min-w-0 flex-1 text-[13px] font-semibold text-foreground"
+          className="min-w-[1.25rem] max-w-[70%] truncate text-[13px] font-semibold text-foreground"
         />
         {sourceSession?.running ? (
           <span
             className={cn(
-              "shrink-0 text-[11px] font-medium text-emerald-600",
+              "ml-auto shrink-0 text-[11px] font-medium text-emerald-600",
               canvas?.readOnly ? "pr-1" : "pr-[3.75rem]",
             )}
           >
