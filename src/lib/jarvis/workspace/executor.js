@@ -1,0 +1,852 @@
+/**
+ * Workspace and visualization command adapters.
+ * Mutations go through the canonical document store with revision checks.
+ */
+
+import { emptyWorkspaceDashboard } from "@/lib/workspaceDashboardDocument";
+import { evaluateCellFormula, evaluateColumnFormula } from "@/lib/columnFormula";
+import { applyRefineQueryToRows, inferRefineColumnKind } from "@/lib/sheetOperations/refineQuery";
+import { aggregateBucketRows } from "@/lib/sheetOperations/aggregateBucketRows";
+import { formulaHasWhereSugar } from "@/lib/sheetFormulaRuntime/formulaModes";
+import { sanitizeTabMargins } from "@/lib/workspaceTabMargins";
+import { CHART_CREATION_SOURCE } from "@/lib/chartSources";
+import { parseJarvisCommand } from "../contract/command.js";
+import { assertServerActor } from "../contract/actor.js";
+import { familyCapabilityIds } from "../contract/families.js";
+import { arbitraryPatchProblem } from "./rejectPatch.js";
+import { errorResult, workspaceResult } from "./results.js";
+import { cloneDocument, columnIndex, findBlock, findSheet, findTab, makeSheetBlock, nextBlockPlacement, recordsOf, sheetAsChartSource, sheetHasRealRows, tabBlocks, writeRecords } from "./document.js";
+import { newWorkspaceId } from "./ids.js";
+import { safeLinkHref, safePlainText } from "./safeText.js";
+import {
+  applyChartMappingPatch,
+  applyChartOptionPatch,
+  applyChartTextPatch,
+  changeChartStyle,
+  changeChartType,
+  defaultDesignForSheet,
+  readResolvedChart,
+} from "./chartPatch.js";
+import { applyCanonicalPublish, previewPublication, publicPublicationView, unpublishPublication } from "./publish.js";
+import {
+  CHART_EXPORT_FORMATS,
+  SHEET_EXPORT_FORMATS,
+  chartExportDescriptor,
+  createExportRecord,
+  sheetExportPayload,
+} from "./exports.js";
+
+export const WORKSPACE_CAPABILITY_IDS = Object.freeze([
+  ...familyCapabilityIds().filter((id) =>
+    /^(workspace|tabs|sheets|charts|text|blocks|publish|exports)\./.test(id),
+  ),
+  "workspace.undo",
+  "layout.set_margins",
+]);
+
+const READ_IDS = new Set([
+  "workspace.list",
+  "workspace.open",
+  "workspace.read",
+  "sheets.read",
+  "charts.read",
+  "publish.preview",
+  "exports.preview",
+  "exports.download",
+]);
+
+const CONFIRM_IDS = new Set([
+  "tabs.remove",
+  "blocks.delete",
+  "publish.publish",
+  "publish.unpublish",
+]);
+
+function projectIdOf(command) {
+  return command.target?.projectId || command.args?.projectId || command.actor.authorizedProjectIds?.[0] || "";
+}
+
+function requireProject(store, command) {
+  const projectId = String(projectIdOf(command) || "");
+  if (!projectId) return { error: errorResult(command, "A project id is required.", "PROJECT_REQUIRED", { status: "needs_clarification" }) };
+  if (!store.owned(command.actor, projectId) && command.capabilityId !== "workspace.create") {
+    const row = store.get(projectId);
+    if (!row || row.userId !== command.actor.userId) {
+      return { error: errorResult(command, "This project is not available to the signed-in user.", "PERMISSION", { status: "permission_required" }) };
+    }
+  }
+  const row = store.get(projectId);
+  if (!row && command.capabilityId !== "workspace.list" && command.capabilityId !== "workspace.create") {
+    return { error: errorResult(command, "Project not found.", "NOT_FOUND") };
+  }
+  return { projectId, row };
+}
+
+function mutate(store, command, row, nextDocument) {
+  try {
+    return store.replace(row.projectId, command.expectedRevision ?? row.revision, nextDocument, {
+      commandId: command.commandId,
+      capabilityId: command.capabilityId,
+    });
+  } catch (error) {
+    if (error.code === "REVISION_CONFLICT") {
+      return {
+        conflict: errorResult(command, "The workspace changed since this command was prepared. Reload and retry.", "REVISION_CONFLICT", {
+          revision: error.currentRevision,
+          followUp: "Read the workspace again and reapply only the intended field.",
+        }),
+      };
+    }
+    throw error;
+  }
+}
+
+function ok(command, row, explanation, data, extra = {}) {
+  return workspaceResult({
+    status: extra.status || "success",
+    capabilityId: command.capabilityId,
+    operationId: command.commandId,
+    explanation,
+    revision: row?.revision,
+    refs: extra.refs || (row ? [{ kind: "workspace", projectId: row.projectId, revision: row.revision }] : []),
+    data,
+    followUp: extra.followUp,
+    counts: extra.counts,
+    sources: extra.sources,
+  });
+}
+
+function typedPatches(args) {
+  if (Array.isArray(args.fields) && args.fields.every((item) => item && typeof item === "object" && (item.field || item.key))) {
+    return args.fields.map((item) => ({ field: item.field || item.key, value: item.value }));
+  }
+  if (args.field || args.key) return [{ field: args.field || args.key, value: args.value }];
+  return [];
+}
+
+function handleWorkspace(store, command) {
+  const args = command.args || {};
+  if (command.capabilityId === "workspace.list") {
+    const items = store.list(command.actor);
+    return ok(command, null, `Listed ${items.length} projects.`, { items }, { counts: { returned: items.length, matched: items.length } });
+  }
+  if (command.capabilityId === "workspace.create") {
+    const document = emptyWorkspaceDashboard();
+    if (args.name) document.name = safePlainText(args.name, 120);
+    const row = store.insert({
+      actor: command.actor,
+      document,
+      projectId: args.projectId,
+    });
+    command.actor.authorizedProjectIds = [...new Set([...(command.actor.authorizedProjectIds || []), row.projectId])];
+    return ok(command, row, `Created project ${row.document.name}.`, { projectId: row.projectId, document: row.document });
+  }
+  const gate = requireProject(store, command);
+  if (gate.error) return gate.error;
+  const { row } = gate;
+
+  if (command.capabilityId === "workspace.open" || command.capabilityId === "workspace.read") {
+    return ok(command, row, `Read project ${row.document.name}.`, {
+      projectId: row.projectId,
+      revision: row.revision,
+      document: row.document,
+    });
+  }
+  if (command.capabilityId === "workspace.rename") {
+    const next = cloneDocument(row.document);
+    next.name = safePlainText(args.name, 120) || next.name;
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, `Renamed the project to ${saved.document.name}.`, { name: saved.document.name });
+  }
+  if (command.capabilityId === "workspace.duplicate") {
+    const copy = cloneDocument(row.document);
+    copy.name = safePlainText(args.name || `${row.document.name} copy`, 120);
+    const created = store.insert({ actor: command.actor, document: copy });
+    command.actor.authorizedProjectIds = [...new Set([...(command.actor.authorizedProjectIds || []), created.projectId])];
+    return ok(command, created, `Duplicated the project as ${created.document.name}.`, { projectId: created.projectId });
+  }
+  if (command.capabilityId === "workspace.undo") {
+    try {
+      const saved = store.undo(row.projectId, command.expectedRevision ?? row.revision);
+      return ok(command, saved, "Undid the last workspace mutation.", { document: saved.document });
+    } catch (error) {
+      if (error.code === "REVISION_CONFLICT") {
+        return errorResult(command, "The workspace changed since this undo was prepared.", "REVISION_CONFLICT", { revision: error.currentRevision });
+      }
+      return errorResult(command, error.message, error.code || "UNDO_FAILED");
+    }
+  }
+  return errorResult(command, `Unsupported workspace capability ${command.capabilityId}`, "UNSUPPORTED");
+}
+
+function handleTabs(store, command) {
+  const gate = requireProject(store, command);
+  if (gate.error) return gate.error;
+  const { row } = gate;
+  const args = command.args || {};
+  const next = cloneDocument(row.document);
+
+  if (command.capabilityId === "tabs.create") {
+    if (next.tabs.length >= 30) return errorResult(command, "This project already has the maximum number of tabs.", "TAB_LIMIT");
+    const id = safePlainText(args.tabId || newWorkspaceId("tab"), 80);
+    if (next.tabs.some((tab) => tab.id === id)) return errorResult(command, "That tab id already exists.", "TAB_EXISTS");
+    const tab = { id, name: safePlainText(args.name || "Untitled", 80) || "Untitled", blank: true };
+    if (args.margins) {
+      const margins = sanitizeTabMargins(args.margins);
+      if (margins) tab.margins = margins;
+    }
+    next.tabs.push(tab);
+    next.blocks[id] = [];
+    if (args.active) next.active_tab_id = id;
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, `Created tab ${tab.name}.`, { tab }, { refs: [{ kind: "tab", projectId: row.projectId, tabId: id, revision: saved.revision }] });
+  }
+
+  const tab = findTab(next, args.tabId);
+  if (!tab && command.capabilityId !== "tabs.reorder") {
+    return errorResult(command, "Tab not found.", "TAB_NOT_FOUND");
+  }
+
+  if (command.capabilityId === "tabs.rename") {
+    tab.name = safePlainText(args.name, 80) || tab.name;
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, `Renamed the tab to ${tab.name}.`, { tab });
+  }
+  if (command.capabilityId === "tabs.reorder") {
+    const order = Array.isArray(args.tabIds) ? args.tabIds.map(String) : [];
+    if (!order.length) return errorResult(command, "tabs.reorder needs tabIds.", "ARGS");
+    const byId = new Map(next.tabs.map((item) => [item.id, item]));
+    if (order.some((id) => !byId.has(id)) || order.length !== next.tabs.length) {
+      return errorResult(command, "tabIds must list every current tab once.", "TAB_ORDER");
+    }
+    next.tabs = order.map((id) => byId.get(id));
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, "Reordered tabs.", { tabs: saved.document.tabs });
+  }
+  if (command.capabilityId === "tabs.remove") {
+    if (next.tabs.length <= 1) return errorResult(command, "A project needs at least one tab.", "LAST_TAB");
+    next.tabs = next.tabs.filter((item) => item.id !== tab.id);
+    delete next.blocks[tab.id];
+    if (next.active_tab_id === tab.id) next.active_tab_id = next.tabs[0].id;
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, `Removed tab ${tab.name}.`, { tabId: tab.id });
+  }
+  return errorResult(command, `Unsupported tabs capability ${command.capabilityId}`, "UNSUPPORTED");
+}
+
+function handleLayout(store, command) {
+  const gate = requireProject(store, command);
+  if (gate.error) return gate.error;
+  const { row } = gate;
+  const next = cloneDocument(row.document);
+  const tab = findTab(next, command.args?.tabId);
+  if (!tab) return errorResult(command, "Tab not found.", "TAB_NOT_FOUND");
+  const margins = sanitizeTabMargins(command.args?.margins);
+  if (!margins) return errorResult(command, "margins must include left, right, top, and bottom.", "ARGS");
+  tab.margins = margins;
+  const saved = mutate(store, command, row, next);
+  if (saved.conflict) return saved.conflict;
+  return ok(command, saved, "Updated tab margins.", { tabId: tab.id, margins });
+}
+
+function resolveTabId(document, args) {
+  return String(args.tabId || document.active_tab_id);
+}
+
+function handleSheets(store, command) {
+  const gate = requireProject(store, command);
+  if (gate.error) return gate.error;
+  const { row } = gate;
+  const args = command.args || {};
+  const next = cloneDocument(row.document);
+  const tabId = resolveTabId(next, args);
+
+  if (command.capabilityId === "sheets.create") {
+    const list = tabBlocks(next, tabId);
+    const block = makeSheetBlock({
+      title: safePlainText(args.title || "Sheet", 200),
+      columns: args.columns,
+      records: Array.isArray(args.records) ? args.records : undefined,
+      role: args.role,
+    });
+    Object.assign(block, nextBlockPlacement(list), { w: 640, h: 360 });
+    if (args.datasetId) block.datasetId = String(args.datasetId).slice(0, 240);
+    list.push(block);
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, `Created sheet ${block.title}.`, { sheetId: block.id, tabId }, {
+      refs: [{ kind: "block", projectId: row.projectId, tabId, blockId: block.id, blockType: "sheet", revision: saved.revision }],
+    });
+  }
+
+  const found = findSheet(next, args.sheetId || command.target?.blockId, args.tabId);
+  if (!found) return errorResult(command, "Sheet not found.", "SHEET_NOT_FOUND");
+  const sheet = found.block;
+
+  if (command.capabilityId === "sheets.read") {
+    return ok(command, row, `Read sheet ${sheet.title}.`, {
+      sheetId: sheet.id,
+      tabId: found.tabId,
+      columns: sheet.columns,
+      records: recordsOf(sheet),
+      rowCount: Math.max(recordsOf(sheet).length, Number(sheet.rowCount) || 0),
+      datasetId: sheet.datasetId || "",
+      query: sheet.query || null,
+    }, { counts: { rows: recordsOf(sheet).length, returned: recordsOf(sheet).length } });
+  }
+
+  if (command.capabilityId === "sheets.mutate") {
+    if (args.title) sheet.title = safePlainText(args.title, 200);
+    if (args.renameColumn?.columnId && args.renameColumn?.title) {
+      const index = columnIndex(sheet, args.renameColumn.columnId);
+      if (index < 0) return errorResult(command, "Column id was not found.", "COLUMN_NOT_FOUND");
+      sheet.columns[index] = { ...sheet.columns[index], title: safePlainText(args.renameColumn.title, 120) };
+    }
+    if (args.addColumn?.id && args.addColumn?.title) {
+      sheet.columns = [...(sheet.columns || []), {
+        id: safePlainText(args.addColumn.id, 80),
+        title: safePlainText(args.addColumn.title, 120),
+        width: 120,
+        type: args.addColumn.type === "number" ? "number" : "text",
+      }];
+    }
+    if (args.cell) {
+      const col = Number.isInteger(args.cell.col) ? args.cell.col : columnIndex(sheet, args.cell.columnId);
+      const recs = recordsOf(sheet);
+      const rowIndex = Number(args.cell.row);
+      if (col < 0 || !Number.isInteger(rowIndex) || rowIndex < 0) return errorResult(command, "Cell needs a column id and row.", "ARGS");
+      while (recs.length <= rowIndex) recs.push({});
+      const columnId = sheet.columns[col]?.id;
+      recs[rowIndex][columnId] = args.cell.value;
+      writeRecords(sheet, recs);
+    }
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, `Updated sheet ${sheet.title}.`, { sheetId: sheet.id });
+  }
+
+  if (command.capabilityId === "sheets.sort") {
+    const columnId = String(args.columnId || "");
+    if (columnIndex(sheet, columnId) < 0) return errorResult(command, "Sort needs an exact column id.", "COLUMN_NOT_FOUND");
+    const direction = args.direction === "desc" ? "desc" : "asc";
+    const recs = recordsOf(sheet);
+    recs.sort((a, b) => {
+      const left = a?.[columnId];
+      const right = b?.[columnId];
+      const ln = Number(left);
+      const rn = Number(right);
+      const cmp = Number.isFinite(ln) && Number.isFinite(rn) ? ln - rn : String(left ?? "").localeCompare(String(right ?? ""));
+      return direction === "desc" ? -cmp : cmp;
+    });
+    writeRecords(sheet, recs);
+    sheet.query = { ...(sheet.query || {}), sortKeys: [{ columnId, direction }] };
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, `Sorted ${sheet.title} by ${columnId}.`, { sheetId: sheet.id, direction });
+  }
+
+  if (command.capabilityId === "sheets.filter") {
+    const columnId = String(args.columnId || "");
+    if (columnIndex(sheet, columnId) < 0) return errorResult(command, "Filter needs an exact column id.", "COLUMN_NOT_FOUND");
+    const recs = recordsOf(sheet);
+    const kind = inferRefineColumnKind(columnId, Object.fromEntries((sheet.columns || []).map((column) => [column.id, column.type])), recs);
+    const filtered = applyRefineQueryToRows(recs, {
+      filters: { and: [{ column: columnId, op: args.op || "eq", kind, value: args.value }] },
+    });
+    const list = tabBlocks(next, found.tabId);
+    const derived = makeSheetBlock({
+      title: safePlainText(args.title || `${sheet.title} filter`, 200),
+      columns: sheet.columns,
+      records: filtered,
+    });
+    derived.provenance = { kind: "enrichment", operation: "filter", parentSheetId: sheet.id, summary: `Filtered ${columnId}` };
+    Object.assign(derived, nextBlockPlacement(list));
+    list.push(derived);
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, `Created filtered sheet ${derived.title} with ${filtered.length} rows.`, {
+      sheetId: derived.id,
+      sourceSheetId: sheet.id,
+      rowCount: filtered.length,
+    }, { counts: { rows: filtered.length, returned: filtered.length } });
+  }
+
+  if (command.capabilityId === "sheets.bucket") {
+    const recs = recordsOf(sheet);
+    const bucketed = aggregateBucketRows(recs, {
+      bucketColumn: args.bucketColumn,
+      bucketOutputColumn: args.bucketOutputColumn || args.bucketColumn,
+      bucketMode: args.bucketMode || "category",
+      aggregations: args.aggregations || [{ column: args.valueColumn, op: args.op || "sum", as: args.as || "value" }],
+    });
+    const columns = Object.keys(bucketed[0] || { [args.bucketColumn || "bucket"]: "" }).map((id) => ({
+      id,
+      title: id,
+      width: 120,
+      type: id === (args.bucketOutputColumn || args.bucketColumn) ? "text" : "number",
+    }));
+    const list = tabBlocks(next, found.tabId);
+    const derived = makeSheetBlock({
+      title: safePlainText(args.title || `${sheet.title} buckets`, 200),
+      columns,
+      records: bucketed,
+    });
+    derived.provenance = { kind: "enrichment", operation: "bucket", parentSheetId: sheet.id };
+    Object.assign(derived, nextBlockPlacement(list));
+    list.push(derived);
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, `Created bucket sheet ${derived.title}.`, { sheetId: derived.id, rowCount: bucketed.length });
+  }
+
+  if (command.capabilityId === "sheets.derive") {
+    const formula = String(args.formula || "").trim();
+    const columnId = String(args.columnId || "derived");
+    if (!formula) return errorResult(command, "Derive needs a formula.", "ARGS");
+    const recs = recordsOf(sheet);
+    const columns = [...(sheet.columns || [])];
+    if (columnIndex({ columns }, columnId) < 0) {
+      columns.push({ id: columnId, title: args.title || columnId, width: 120, type: "number" });
+    }
+    const evaluated = evaluateColumnFormula(formula, columns, recs, { sheets: [{ id: sheet.id, title: sheet.title, columns, rows: recs }], sheetId: sheet.id });
+    if (evaluated.error) return errorResult(command, evaluated.error, "FORMULA_ERROR");
+    const nextRecords = recs.map((record, index) => ({ ...record, [columnId]: evaluated.values[index] }));
+    const list = tabBlocks(next, found.tabId);
+    const derived = makeSheetBlock({
+      title: safePlainText(args.sheetTitle || `${sheet.title} derived`, 200),
+      columns,
+      records: nextRecords,
+      role: "calculation",
+    });
+    derived.provenance = { kind: "enrichment", operation: "derive", parentSheetId: sheet.id };
+    Object.assign(derived, nextBlockPlacement(list));
+    list.push(derived);
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, `Derived column ${columnId}.`, { sheetId: derived.id });
+  }
+
+  if (command.capabilityId === "sheets.formula") {
+    const formulaRaw = String(args.formula ?? "").trim();
+    if (!formulaRaw) return errorResult(command, "formula is required.", "ARGS");
+    const formula = formulaRaw.startsWith("=") ? formulaRaw : `=${formulaRaw}`;
+    if (formulaHasWhereSugar(formula)) {
+      return errorResult(command, "WHERE sugar stays on the column formula path. Use SUMIF or FILTER-style formulas.", "FORMULA_UNSUPPORTED");
+    }
+    const col = Number.isInteger(args.col) ? args.col : columnIndex(sheet, args.columnId);
+    const rowIndex = Number(args.row);
+    if (col < 0 || !Number.isInteger(rowIndex) || rowIndex < 0) return errorResult(command, "Formula needs column and row.", "ARGS");
+    const recs = recordsOf(sheet);
+    while (recs.length <= rowIndex) recs.push({});
+    recs[rowIndex][sheet.columns[col].id] = formula;
+    writeRecords(sheet, recs);
+    const evaluated = evaluateCellFormula(formula, {
+      columns: sheet.columns,
+      rows: recs,
+      sheets: [{ id: sheet.id, title: sheet.title, columns: sheet.columns, rows: recs }],
+      sheetId: sheet.id,
+    });
+    if (evaluated.error) {
+      return errorResult(command, evaluated.error, "FORMULA_ERROR", { data: { formula, error: evaluated.error } });
+    }
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, `Set formula on ${sheet.title}.`, {
+      sheetId: sheet.id,
+      col,
+      row: rowIndex,
+      formula,
+      value: evaluated.value,
+    });
+  }
+
+  return errorResult(command, `Unsupported sheets capability ${command.capabilityId}`, "UNSUPPORTED");
+}
+
+function boundSheetForChart(document, chart, args) {
+  const sheetId = args.sheetId || chart?.sourceSheetId || chart?.chartData?.selected?.id;
+  const found = findSheet(document, sheetId, args.tabId || chart?.chartData?.selected?.tabId);
+  if (!found) return null;
+  const table = (document.tables || []).find((item) => item.id === found.block.id) || null;
+  return { found, summary: sheetAsChartSource(found.block, found.tabId, table) };
+}
+
+function handleCharts(store, command) {
+  const gate = requireProject(store, command);
+  if (gate.error) return gate.error;
+  const { row } = gate;
+  const args = command.args || {};
+  const next = cloneDocument(row.document);
+  const tabId = resolveTabId(next, args);
+
+  if (command.capabilityId === "charts.create") {
+    const bound = boundSheetForChart(next, null, args);
+    if (!bound) return errorResult(command, "Create a chart from a real sheet. No source sheet was found.", "CHART_NO_DATA", { status: "no_data" });
+    if (!sheetHasRealRows(bound.found.block) || !(bound.summary.rows || []).length) {
+      return errorResult(command, "The selected sheet has no rows. Real charts do not fall back to sample data.", "CHART_NO_DATA", { status: "no_data" });
+    }
+    let design;
+    try {
+      design = defaultDesignForSheet(args.type || "line", args.style, bound.summary, args.title || bound.found.block.title);
+    } catch (error) {
+      return errorResult(command, error.message, error.code || "CHART_PATCH_INVALID", { followUp: error.followUp, data: error.data });
+    }
+    const list = tabBlocks(next, tabId);
+    const block = {
+      id: newWorkspaceId("chart"),
+      type: "chart",
+      source: CHART_CREATION_SOURCE,
+      sourceSheetId: bound.found.block.id,
+      title: safePlainText(args.title || bound.found.block.title || "Chart", 200),
+      body: "",
+      ...nextBlockPlacement(list),
+      w: Number(args.width) > 0 ? Number(args.width) : 540,
+      h: Number(args.height) > 0 ? Number(args.height) : 360,
+      chartDesign: design,
+      chartData: {
+        projects: [],
+        selected: { kind: "sheet", id: bound.found.block.id, tabId: bound.found.tabId },
+        picked: [{ kind: "sheet", id: bound.found.block.id, tabId: bound.found.tabId }],
+        columns: (bound.summary.columns || []).map((_, index) => index),
+        rows: [],
+      },
+    };
+    list.push(block);
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    const persisted = findBlock(saved.document, block.id);
+    if (!persisted?.block?.chartDesign) {
+      return errorResult(command, "Chart design did not persist on the canonical document.", "CHART_PERSIST");
+    }
+    return ok(command, saved, `Created a ${design.type} chart from ${bound.found.block.title}.`, {
+      chartId: block.id,
+      chartDesign: persisted.block.chartDesign,
+      sample: false,
+      datasetId: bound.found.block.datasetId || "",
+    }, { refs: [{ kind: "block", projectId: row.projectId, tabId, blockId: block.id, blockType: "chart", revision: saved.revision }] });
+  }
+
+  const found = findBlock(next, args.chartId || command.target?.blockId, args.tabId);
+  if (!found || found.block.type !== "chart") return errorResult(command, "Chart not found.", "CHART_NOT_FOUND");
+  const chart = found.block;
+
+  if (command.capabilityId === "charts.read") {
+    const resolved = readResolvedChart(chart.chartDesign);
+    return ok(command, row, `Read chart ${chart.title}.`, {
+      chartId: chart.id,
+      chartDesign: chart.chartDesign || null,
+      resolved,
+      chartData: chart.chartData || null,
+      sourceSheetId: chart.sourceSheetId || "",
+      w: chart.w,
+      h: chart.h,
+      sample: false,
+    });
+  }
+
+  const patchChart = (apply) => {
+    try {
+      const result = apply();
+      chart.chartDesign = result.design;
+      if (result.design.options?.title) chart.title = result.design.options.title;
+      return result;
+    } catch (error) {
+      return { error };
+    }
+  };
+
+  if (["charts.update_config", "charts.update_style"].includes(command.capabilityId)) {
+    if (command.capabilityId === "charts.update_style" && args.style && !args.field && !args.fields) {
+      const result = patchChart(() => changeChartStyle(chart.chartDesign, args.style));
+      if (result.error) return errorResult(command, result.error.message, result.error.code);
+    } else {
+      const patches = typedPatches(args);
+      if (!patches.length) return errorResult(command, "Send typed field patches such as { field, value }.", "TYPED_PATCH_REQUIRED");
+      const result = patchChart(() => applyChartOptionPatch(chart.chartDesign, patches));
+      if (result.error) return errorResult(command, result.error.message, result.error.code, { followUp: result.error.followUp });
+    }
+  } else if (command.capabilityId === "charts.update_text") {
+    const result = patchChart(() => applyChartTextPatch(chart.chartDesign, args));
+    if (result.error) return errorResult(command, result.error.message, result.error.code);
+  } else if (command.capabilityId === "charts.update_mapping") {
+    const bound = boundSheetForChart(next, chart, args);
+    if (!bound) return errorResult(command, "Chart mapping needs the bound sheet.", "CHART_NO_DATA", { status: "no_data" });
+    const result = patchChart(() => applyChartMappingPatch(chart.chartDesign, args, bound.summary));
+    if (result.error) {
+      return errorResult(command, result.error.message, result.error.code, {
+        status: result.error.status,
+        followUp: result.error.followUp,
+        data: result.error.data,
+      });
+    }
+  } else if (command.capabilityId === "charts.change_type") {
+    const result = patchChart(() => changeChartType(chart.chartDesign, args.type, args.style));
+    if (result.error) return errorResult(command, result.error.message, result.error.code);
+    const bound = boundSheetForChart(next, chart, args);
+    if (bound && sheetHasRealRows(bound.found.block)) {
+      try {
+        chart.chartDesign = defaultDesignForSheet(chart.chartDesign.type, chart.chartDesign.style, bound.summary, chart.chartDesign.options?.title || chart.title);
+      } catch {
+        /* keep changed type even if automap cannot run */
+      }
+    }
+  } else if (command.capabilityId === "charts.resize") {
+    if (args.width != null) chart.w = Math.max(120, Number(args.width) || chart.w);
+    if (args.height != null) chart.h = Math.max(72, Number(args.height) || chart.h);
+    if (args.chartHeight != null && chart.chartDesign) {
+      const result = patchChart(() => applyChartOptionPatch(chart.chartDesign, [{ field: "height", value: args.chartHeight }]));
+      if (result.error) return errorResult(command, result.error.message, result.error.code);
+    }
+  } else if (command.capabilityId === "charts.move") {
+    if (args.x != null) chart.x = Number(args.x);
+    if (args.y != null) chart.y = Number(args.y);
+  }
+
+  const saved = mutate(store, command, row, next);
+  if (saved.conflict) return saved.conflict;
+  const persisted = findBlock(saved.document, chart.id);
+  return ok(command, saved, `Updated chart ${chart.id}.`, {
+    chartId: chart.id,
+    chartDesign: persisted?.block?.chartDesign || chart.chartDesign,
+    w: persisted?.block?.w,
+    h: persisted?.block?.h,
+    x: persisted?.block?.x,
+    y: persisted?.block?.y,
+  });
+}
+
+function handleText(store, command) {
+  const gate = requireProject(store, command);
+  if (gate.error) return gate.error;
+  const { row } = gate;
+  const args = command.args || {};
+  const next = cloneDocument(row.document);
+  const tabId = resolveTabId(next, args);
+
+  if (command.capabilityId === "text.create") {
+    const list = tabBlocks(next, tabId);
+    const block = {
+      id: newWorkspaceId("text"),
+      type: "text",
+      title: safePlainText(args.title || "", 200),
+      body: safePlainText(args.body || args.text || "", 4000),
+      ...nextBlockPlacement(list),
+      w: 420,
+      h: 120,
+    };
+    list.push(block);
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, "Created a text block.", { blockId: block.id, body: block.body });
+  }
+
+  const found = findBlock(next, args.blockId || command.target?.blockId, args.tabId);
+  if (!found || found.block.type !== "text") return errorResult(command, "Text block not found.", "TEXT_NOT_FOUND");
+
+  if (command.capabilityId === "text.update") {
+    if (args.title != null) found.block.title = safePlainText(args.title, 200);
+    if (args.body != null || args.text != null) found.block.body = safePlainText(args.body ?? args.text, 4000);
+    if (args.href) {
+      const href = safeLinkHref(args.href);
+      if (!href) return errorResult(command, "Links must be http(s) or a local path.", "UNSAFE_LINK");
+      found.block.body = `${found.block.body} ${href}`.trim();
+    }
+    const saved = mutate(store, command, row, next);
+    if (saved.conflict) return saved.conflict;
+    return ok(command, saved, "Updated the text block.", { blockId: found.block.id, body: found.block.body });
+  }
+
+  if (command.capabilityId === "text.style") {
+    return errorResult(
+      command,
+      "Workspace text blocks persist title and body only. Use charts.update_text for chart label fonts, sizes, weights, and styles.",
+      "TEXT_STYLE_UNAVAILABLE",
+      { status: "unavailable", followUp: "Edit the text body, or format chart labels with charts.update_text." },
+    );
+  }
+  return errorResult(command, `Unsupported text capability ${command.capabilityId}`, "UNSUPPORTED");
+}
+
+function handleBlocks(store, command) {
+  const gate = requireProject(store, command);
+  if (gate.error) return gate.error;
+  const { row } = gate;
+  const args = command.args || {};
+  const next = cloneDocument(row.document);
+  const found = findBlock(next, args.blockId || command.target?.blockId, args.tabId);
+  if (!found) return errorResult(command, "Block not found.", "BLOCK_NOT_FOUND");
+
+  if (command.capabilityId === "blocks.move") {
+    if (args.x != null) found.block.x = Number(args.x);
+    if (args.y != null) found.block.y = Number(args.y);
+    if (args.tabId && args.toTabId && args.toTabId !== found.tabId) {
+      tabBlocks(next, found.tabId).splice(found.index, 1);
+      tabBlocks(next, args.toTabId).push(found.block);
+    }
+  } else if (command.capabilityId === "blocks.resize") {
+    if (args.w != null || args.width != null) found.block.w = Math.max(120, Number(args.w ?? args.width));
+    if (args.h != null || args.height != null) found.block.h = Math.max(72, Number(args.h ?? args.height));
+  } else if (command.capabilityId === "blocks.copy") {
+    const copy = cloneDocument({ blocks: { t: [found.block] } }).blocks.t[0];
+    copy.id = newWorkspaceId(found.block.type || "block");
+    copy.x = (found.block.x || 0) + 24;
+    copy.y = (found.block.y || 0) + 24;
+    tabBlocks(next, args.toTabId || found.tabId).push(copy);
+  } else if (command.capabilityId === "blocks.delete") {
+    tabBlocks(next, found.tabId).splice(found.index, 1);
+  }
+
+  const saved = mutate(store, command, row, next);
+  if (saved.conflict) return saved.conflict;
+  return ok(command, saved, `Applied ${command.capabilityId} to ${found.block.id}.`, { blockId: found.block.id });
+}
+
+function handlePublish(store, command) {
+  if (command.capabilityId === "publish.configure_domain") {
+    return errorResult(
+      command,
+      "Custom domain hosting is not implemented on this product. Publishing still uses the Lychee handle and slug.",
+      "DOMAIN_UNAVAILABLE",
+      { status: "unavailable" },
+    );
+  }
+  const gate = requireProject(store, command);
+  if (gate.error) return gate.error;
+  const { row } = gate;
+  const existing = store.getPublication(row.projectId);
+  const project = { ...row.document, projectId: row.projectId };
+
+  if (command.capabilityId === "publish.preview") {
+    const preview = previewPublication({ project, existing, args: command.args || {}, handle: command.args?.handle || "fixture" });
+    if (preview.error) return errorResult(command, preview.error, preview.code);
+    return ok(command, row, "Previewed the canonical publication settings.", preview);
+  }
+  if (command.capabilityId === "publish.publish") {
+    const built = applyCanonicalPublish({ project, existing, args: command.args || {}, handle: command.args?.handle || "fixture" });
+    if (built.error) return errorResult(command, built.error, built.code);
+    const saved = store.setPublication(row.projectId, built.set);
+    return ok(command, row, "Published with canonical settings. Existing password fields were preserved unless the command changed them.", {
+      publication: publicPublicationView(saved, existing),
+    });
+  }
+  if (command.capabilityId === "publish.unpublish") {
+    const next = unpublishPublication(existing);
+    if (!next) return errorResult(command, "This project is not published.", "NOT_PUBLISHED");
+    store.setPublication(row.projectId, next);
+    return ok(command, row, "Unpublished the project.", { publication: publicPublicationView(next, existing) });
+  }
+  return errorResult(command, `Unsupported publish capability ${command.capabilityId}`, "UNSUPPORTED");
+}
+
+function handleExports(store, command) {
+  const gate = requireProject(store, command);
+  if (gate.error) return gate.error;
+  const { row } = gate;
+  const args = command.args || {};
+
+  if (command.capabilityId === "exports.download") {
+    const record = store.getExport(args.exportId);
+    if (!record || record.userId !== command.actor.userId) {
+      return errorResult(command, "Export not found for this user.", "EXPORT_NOT_FOUND", { status: "permission_required" });
+    }
+    return ok(command, row, "Returned the existing export without creating a new one.", record);
+  }
+
+  const found = findBlock(row.document, args.blockId || args.sheetId || args.chartId || command.target?.blockId, args.tabId);
+  if (!found) return errorResult(command, "Export target not found.", "BLOCK_NOT_FOUND");
+
+  if (found.block.type === "sheet") {
+    const format = SHEET_EXPORT_FORMATS.includes(args.format) ? args.format : "csv";
+    const payload = sheetExportPayload(found.block, format);
+    if (command.capabilityId === "exports.preview") {
+      return ok(command, row, `Previewed ${payload.rowCount} sheet rows for ${format} export.`, {
+        format,
+        rowCount: payload.rowCount,
+        headers: payload.headers,
+        sample: false,
+      }, { counts: { rows: payload.rowCount, returned: Math.min(payload.rowCount, 20) } });
+    }
+    const record = store.saveExport(createExportRecord({
+      actor: command.actor,
+      projectId: row.projectId,
+      blockId: found.block.id,
+      payload,
+    }));
+    return ok(command, row, `Created a ${format} export of ${payload.rowCount} rows.`, { exportId: record.exportId, rowCount: payload.rowCount, format });
+  }
+
+  if (found.block.type === "chart") {
+    const format = CHART_EXPORT_FORMATS.includes(args.format) ? args.format : "png";
+    const width = args.width || (args.preset === "x-portrait" ? 1080 : found.block.w);
+    const height = args.height || (args.preset === "x-portrait" ? 1350 : found.block.h);
+    const descriptor = chartExportDescriptor(found.block, { format, width, height });
+    if (!descriptor.chartDesign) {
+      return errorResult(command, "This chart has no saved design to export.", "CHART_NO_DESIGN");
+    }
+    if (command.capabilityId === "exports.preview") {
+      return ok(command, row, `Previewed a ${width}x${height} ${format} chart export from the current design.`, descriptor);
+    }
+    const record = store.saveExport(createExportRecord({
+      actor: command.actor,
+      projectId: row.projectId,
+      blockId: found.block.id,
+      payload: descriptor,
+    }));
+    return ok(command, row, `Prepared a ${format} chart export variant. The original chart was not changed.`, {
+      exportId: record.exportId,
+      ...descriptor,
+    });
+  }
+
+  return errorResult(command, "Only sheets and charts can be exported.", "EXPORT_UNSUPPORTED");
+}
+
+export function executeWorkspaceCommand(input, store) {
+  const command = parseJarvisCommand(input);
+  const actor = assertServerActor(command.actor);
+  command.actor = actor;
+
+  const replay = store.readIdempotency(actor, command.idempotencyKey);
+  if (replay) return replay;
+
+  if (!WORKSPACE_CAPABILITY_IDS.includes(command.capabilityId) && command.capabilityId !== "workspace.undo") {
+    return errorResult(command, `Capability ${command.capabilityId} is not a workspace adapter.`, "UNSUPPORTED");
+  }
+
+  const patchProblem = arbitraryPatchProblem(command.args);
+  if (patchProblem) return errorResult(command, patchProblem, "ARBITRARY_PATCH");
+
+  if (CONFIRM_IDS.has(command.capabilityId) && !command.confirmationToken) {
+    return workspaceResult({
+      status: "needs_confirmation",
+      capabilityId: command.capabilityId,
+      operationId: command.commandId,
+      explanation: "This action needs an explicit confirmation token bound to the same arguments.",
+      errorCode: "NEEDS_CONFIRMATION",
+    });
+  }
+
+  let result;
+  const family = command.capabilityId.split(".")[0];
+  if (family === "workspace") result = handleWorkspace(store, command);
+  else if (family === "tabs") result = handleTabs(store, command);
+  else if (family === "layout") result = handleLayout(store, command);
+  else if (family === "sheets") result = handleSheets(store, command);
+  else if (family === "charts") result = handleCharts(store, command);
+  else if (family === "text") result = handleText(store, command);
+  else if (family === "blocks") result = handleBlocks(store, command);
+  else if (family === "publish") result = handlePublish(store, command);
+  else if (family === "exports") result = handleExports(store, command);
+  else result = errorResult(command, `No workspace handler for ${command.capabilityId}`, "UNSUPPORTED");
+
+  if (result.status === "success" || result.status === "partial" || result.status === "unavailable" || result.status === "no_data") {
+    store.rememberIdempotency(actor, command.idempotencyKey, result);
+  }
+  void READ_IDS;
+  return result;
+}
