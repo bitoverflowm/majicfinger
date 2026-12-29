@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1.0.0",
+  "reservationId": "rsv-fixture-0001",
+  "actorUserId": "fixture-user-1",
+  "operationId": "op-fixture-0001",
+  "idempotencyKey": "idem-fixture-0001",
+  "capabilityId": "tool.discover",
+  "usageCategory": "orient",
+  "estimatedCredits": 0,
+  "reservedCredits": 0,
+  "actualCredits": 0,
+  "status": "quoted",
+  "priceScheduleVersion": "dev-mcp-placeholder-1",
+  "createdAt": "2026-12-29T16:00:00.000Z"
+}

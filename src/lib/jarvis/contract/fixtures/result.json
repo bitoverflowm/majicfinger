@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "1.0.0",
+  "status": "unavailable",
+  "capabilityId": "charts.update_text",
+  "operationId": "op-fixture-0001",
+  "explanation": "Chart text editing exists in the product UI. The Jarvis executor is not wired in this checkpoint.",
+  "refs": [
+    {
+      "kind": "block",
+      "projectId": "fixture-project-1",
+      "tabId": "tab-1",
+      "blockId": "chart-1",
+      "blockType": "chart",
+      "revision": 3
+    }
+  ],
+  "revision": 3,
+  "sources": [],
+  "followUp": "Use the chart label format controls until the charts.update_text executor lands."
+}
