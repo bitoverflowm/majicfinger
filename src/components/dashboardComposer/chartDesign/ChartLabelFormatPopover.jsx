@@ -45,7 +45,7 @@ export default function ChartLabelFormatPopover({
             data-chart-text-input=""
             aria-label={label || "Chart text"}
             value={text ?? ""}
-            maxLength={200}
+            maxLength={1000}
             onChange={(event) => onText?.(event.target.value)}
             className="mb-3 h-8 border-[#D6DEE7] bg-white px-2 text-[12px] text-[#17212E] focus-visible:border-[#0d99ff] focus-visible:ring-[#0d99ff] dark:border-[#2B3746] dark:bg-[#161310] dark:text-[#E6EDF5]"
           />

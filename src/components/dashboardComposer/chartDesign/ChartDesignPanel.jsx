@@ -242,7 +242,7 @@ function OptionControl({ option, value, onChange, columns, options }) {
       <input
         id={id}
         type="text"
-        maxLength={200}
+        maxLength={option.key === "title" || option.key === "subtitle" || option.key === "sourceCaption" ? 1000 : 200}
         className={INPUT}
         value={value ?? ""}
         placeholder={option.placeholder}
