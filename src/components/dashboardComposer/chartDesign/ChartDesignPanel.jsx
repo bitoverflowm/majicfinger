@@ -72,23 +72,21 @@ function Row({ label, children, id }) {
   );
 }
 
-function Section({ title, children, defaultOpen = false }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const expanded = open;
+function Section({ title, children, open, onToggle }) {
   const id = useId();
   return (
-    <section className="border-t border-[#e4ddd4] dark:border-[#2c2824]">
+    <section className="border-t border-[#e4ddd4] dark:border-[#2c2824]" data-chart-design-section={title}>
       <button
         type="button"
-        aria-expanded={expanded}
+        aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen((v) => !v)}
+        onClick={onToggle}
         className={cn("flex w-full items-center justify-between py-3 text-left text-[12px] font-medium", FOCUS)}
       >
         {title}
-        <ChevronDown className={cn("size-3.5 text-[#526174] transition-transform dark:text-[#A7B4C4]", expanded && "rotate-180")} aria-hidden />
+        <ChevronDown className={cn("size-3.5 text-[#526174] transition-transform dark:text-[#A7B4C4]", open && "rotate-180")} aria-hidden />
       </button>
-      {expanded ? <div id={id} className="flex flex-col gap-2.5 pb-3">{children}</div> : null}
+      {open ? <div id={id} className="flex flex-col gap-2.5 pb-3">{children}</div> : null}
     </section>
   );
 }
@@ -308,6 +306,7 @@ export default function ChartDesignPanel({
   tip = "", dataSectionRef, mappingRef, onCatalog,
 }) {
   const [catalog, setCatalog] = useState(!design);
+  const [openSection, setOpenSection] = useState("Data");
   useEffect(() => {
     onCatalog?.(catalog || !getChartType(design?.type));
   }, [catalog, design?.type, onCatalog]);
@@ -328,6 +327,10 @@ export default function ChartDesignPanel({
     }
     return [...map.entries()];
   }, [def]);
+  useEffect(() => {
+    setOpenSection("Data");
+  }, [def?.id]);
+  const toggleSection = (title) => setOpenSection((current) => (current === title ? "" : title));
 
   if (catalog || !def) {
     return (
@@ -462,7 +465,7 @@ export default function ChartDesignPanel({
           </Row>
         </div>
 
-        <Section title="Data" defaultOpen key={`${def.id}-data`}>
+        <Section title="Data" open={openSection === "Data"} onToggle={() => toggleSection("Data")} key={`${def.id}-data`}>
           <div
             ref={dataSectionRef}
             data-chart-data-section=""
@@ -510,7 +513,7 @@ export default function ChartDesignPanel({
         </Section>
 
         {groups.map(([group, list]) => (
-          <Section key={`${def.id}-${group}`} title={group} defaultOpen={group === def.options[0]?.group}>
+          <Section key={`${def.id}-${group}`} title={group} open={openSection === group} onToggle={() => toggleSection(group)}>
             {list.map((o) => (
               <div key={o.key} data-chart-option={o.key}>
                 <OptionControl option={o} value={options[o.key]} onChange={(v) => setOption(o.key, v)} columns={columns} options={options} />
