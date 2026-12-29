@@ -29,6 +29,9 @@
     "jarvis:eval": "node scripts/jarvis-eval.mjs",
     "jarvis:ask": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs ./scripts/jarvis-ask.mjs",
     "test:jarvis-contract": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/contract/contract.test.js src/lib/jarvis/inventory/inventory.test.js",
+    "test:jarvis-core": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/core/core.test.js",
+    "jarvis:worker": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-worker.mjs",
+    "jarvis:core-indexes": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-core-indexes.mjs",
     "jarvis:inventory": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-capability-inventory.mjs",
     "x-news:dry-run": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs ./scripts/x-news-dry-run.mjs"
   },
