@@ -3,6 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { chartPalette } from "@/lib/chartDesign";
+import ChartLabelFormatPopover from "./ChartLabelFormatPopover";
+import { readLabelFormat } from "./chartLabelFormat";
 import { retryImport } from "@/lib/retryImport";
 import { chartSourceCaption } from "@/lib/chartSources";
 import { buildChartModel, hasIndex } from "./chartModel";
@@ -169,6 +171,13 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
     else options.sourceCaption = value;
     onDesignChange({ ...design, options });
   };
+  const [labelAnchor, setLabelAnchor] = useState(null);
+  const [labelIndex, setLabelIndex] = useState(-1);
+  const labelFormat = readLabelFormat(design?.options);
+  const commitLabelFormat = (patch) => {
+    if (!onDesignChange || !design) return;
+    onDesignChange({ ...design, options: { ...(design.options || {}), ...patch } });
+  };
   const darkTheme = useDarkTheme();
   if (!model) return null;
   const o = model.options;
@@ -200,6 +209,16 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
         width: size.width,
         height: size.height,
         options: motionDuration > 0 ? { ...o, animation: true, animationDuration: motionDuration } : o,
+        labelFormat,
+        activeLabelIndex: labelAnchor ? labelIndex : -1,
+        onLabelFormat: onDesignChange
+          ? (event, index) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setLabelIndex(index);
+              setLabelAnchor({ x: event.clientX, y: event.clientY });
+            }
+          : null,
       };
       const animate = motionDuration > 0 || (o.animation && !reduced);
       const chartKey = `${type}:${design.style}:${replayKey}`;
@@ -254,6 +273,17 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
       <div className="min-h-0 flex-1 overflow-auto" style={o.height > 0 ? { flex: "0 0 auto", height: o.height } : undefined}>
         <ChartErrorBoundary resetKey={resetKey}>{body}</ChartErrorBoundary>
       </div>
+      {onDesignChange ? (
+        <ChartLabelFormatPopover
+          anchor={labelAnchor}
+          format={labelFormat}
+          onChange={commitLabelFormat}
+          onClose={() => {
+            setLabelAnchor(null);
+            setLabelIndex(-1);
+          }}
+        />
+      ) : null}
       {model.sample ? (
         <div className="shrink-0 pt-1 text-right text-[10px] text-[#526174] dark:text-[#A7B4C4]" data-chart-sample="">
           Sample data

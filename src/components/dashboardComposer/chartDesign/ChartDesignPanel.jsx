@@ -381,6 +381,7 @@ function MappingControl({ field, columns, value, onChange, hasSource }) {
 
 const PRESERVE_ON_STYLE = new Set([
   "title", "subtitle", "color", "color2", "color3", "color4", "color5", "color6", "palette", "background", "sourceCaption",
+  "labelFontSize", "labelFontWeight", "labelFontStyle",
 ]);
 
 export default function ChartDesignPanel({

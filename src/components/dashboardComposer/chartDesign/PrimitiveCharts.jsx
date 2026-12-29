@@ -98,12 +98,15 @@ export default function PrimitiveCharts({ model, animate }) {
     if (categorical) {
       items = payload.map((p, i) => {
         const item = unwrap(p.payload);
-        const idx = positive.indexOf(item);
+        const byRef = positive.indexOf(item);
+        const sliceLabel = item?.label ?? p.name ?? d.label;
+        const idx = byRef >= 0 ? byRef : positive.findIndex((row) => row.label === sliceLabel);
         const si = Math.max(0, series.findIndex((s) => s.key === p.dataKey));
+        const sliceColor = idx >= 0 ? colorAt(idx) : (p.color || p.fill || p.payload?.fill || colorAt(i));
         return {
           label: o.stackedRadial ? series[si]?.label : series[si]?.label || p.name,
           value: p.value,
-          color: o.stackedRadial || o.nested ? colorAt(si) : colorAt(idx >= 0 ? idx : i),
+          color: o.stackedRadial || o.nested ? colorAt(si) : sliceColor,
         };
       });
       const si = Math.max(0, series.findIndex((s) => s.key === payload[0].dataKey));
@@ -441,11 +444,30 @@ export default function PrimitiveCharts({ model, animate }) {
               onClick={(_, index) => { if (o.interactive) setActive(index); }}
               label={
                 o.pieLabels !== "none" && o.pieLabels !== "inside"
-                  ? ({ name, value, percent }) => {
-                      if (o.pieLabels === "value") return fmt(value);
-                      if (o.pieLabels === "both") return `${name}: ${fmt(value)}`;
-                      if (o.pieLabels === "percent") return `${name} ${Math.round((percent || 0) * 100)}%`;
-                      return name;
+                  ? (props) => {
+                      const { name, value, percent, x, y, textAnchor, fill, index } = props;
+                      let text = name;
+                      if (o.pieLabels === "value") text = fmt(value);
+                      else if (o.pieLabels === "both") text = `${name}: ${fmt(value)}`;
+                      else if (o.pieLabels === "percent") text = `${name} ${Math.round((percent || 0) * 100)}%`;
+                      const format = model.labelFormat || { fontSize: 12, fontWeight: "400", fontStyle: "normal" };
+                      return (
+                        <text
+                          x={x}
+                          y={y}
+                          textAnchor={textAnchor}
+                          fill={model.activeLabelIndex === index ? "#0d99ff" : fill}
+                          fontSize={format.fontSize}
+                          fontWeight={format.fontWeight}
+                          fontStyle={format.fontStyle}
+                          dominantBaseline="central"
+                          data-chart-label=""
+                          style={{ cursor: model.onLabelFormat ? "pointer" : undefined }}
+                          onClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}
+                        >
+                          {text}
+                        </text>
+                      );
                     }
                   : false
               }
@@ -456,7 +478,16 @@ export default function PrimitiveCharts({ model, animate }) {
                 const original = positive.indexOf(d);
                 return <Cell key={j} fill={colorAt(original)} />;
               })}
-              {o.pieLabels === "inside" ? <LabelList dataKey="label" position="inside" fill="#fff" fontSize={11} /> : null}
+              {o.pieLabels === "inside" ? (
+                <LabelList
+                  dataKey="label"
+                  position="inside"
+                  fill="#fff"
+                  fontSize={model.labelFormat?.fontSize || 11}
+                  fontWeight={model.labelFormat?.fontWeight || 400}
+                  fontStyle={model.labelFormat?.fontStyle || "normal"}
+                />
+              ) : null}
               {o.centerText && ri === 0 ? (
                 <Label
                   content={(props) => {

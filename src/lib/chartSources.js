@@ -250,5 +250,21 @@ export function cleanChartData(value) {
   const rows = (Array.isArray(value.rows) ? value.rows : [])
     .filter((n) => Number.isInteger(n) && n >= 0)
     .slice(0, 200);
-  return { projects, selected, columns, rows };
+  const picked = [];
+  const seen = new Set();
+  for (const item of Array.isArray(value.picked) ? value.picked : []) {
+    if (!item || typeof item !== "object" || item.kind !== "sheet" || !str(item.id)) continue;
+    const next = {
+      kind: "sheet",
+      id: str(item.id),
+      ...(str(item.projectId, 80) ? { projectId: str(item.projectId, 80) } : {}),
+      ...(str(item.tabId, 80) ? { tabId: str(item.tabId, 80) } : {}),
+    };
+    const key = `${next.projectId || ""}:${next.tabId || ""}:${next.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    picked.push(next);
+    if (picked.length >= 40) break;
+  }
+  return { projects, selected, picked, columns, rows };
 }

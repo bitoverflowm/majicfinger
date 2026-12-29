@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import {
-  Activity, Check, ChevronDown, Database, FolderOpen, Grid3x3, History,
+  Activity, Check, ChevronDown, Database, Download, FolderOpen, Grid3x3, History,
   LayoutDashboard, MoreHorizontal, Newspaper, Radio, Table2, Users, X,
 } from "lucide-react";
 import {
@@ -57,7 +57,7 @@ const PANEL = "min-h-0 min-w-0 rounded-[22px] border border-[#e4ddd4] shadow-2xl
 const SIDE = "bg-white text-[#17212E] dark:bg-[#0B0A09] dark:text-[#E6EDF5]";
 const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0d99ff]";
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-const EMPTY_DATA = { projects: [], selected: null, columns: [], rows: [] };
+const EMPTY_DATA = { projects: [], selected: null, picked: [], columns: [], rows: [] };
 
 const HISTORICAL = ["kalshiHistorical", "kalshiHistoricalV2", "polymarketHistorical"];
 const PRESENT = ["kalshiLive", "polymarket", "chainlink", "binance"];
@@ -364,6 +364,21 @@ function sameSelection(a, b) {
   return !!a && !!b && a.kind === b.kind && a.id === b.id && (a.projectId || "") === (b.projectId || "") && (a.tabId || "") === (b.tabId || "");
 }
 
+function sheetSelection(sheet, projectId = "") {
+  return {
+    kind: "sheet",
+    id: sheet.id,
+    ...(projectId ? { projectId } : {}),
+    ...(sheet.tabId ? { tabId: sheet.tabId } : {}),
+  };
+}
+
+function effectivePicked(data) {
+  if (Array.isArray(data?.picked) && data.picked.length) return data.picked;
+  if (data?.selected?.kind === "sheet") return [data.selected];
+  return [];
+}
+
 function sheetHaystack(sheet) {
   return `${sheet?.title || ""} ${sheet?.table || ""} ${sheet?.integrationId || ""} ${sheet?.provenance?.table || ""}`.toLowerCase();
 }
@@ -390,47 +405,68 @@ function findSheetBlock(pages, id) {
   return null;
 }
 
-function SheetList({ sheets, projectId = "", data, onSelect, onData, onRenameColumn, showTabs }) {
+function SheetMeta({ sheet, showTabs, className }) {
   return (
-    <div>
-      {sheets.map((sheet) => {
-        const selection = {
-          kind: "sheet",
-          id: sheet.id,
-          ...(projectId ? { projectId } : {}),
-          ...(sheet.tabId ? { tabId: sheet.tabId } : {}),
-        };
-        const selected = sameSelection(data.selected, selection);
+    <span className={cn(MUTED, "block truncate text-[11px]", className)}>
+      {showTabs && sheet.tabName ? `${sheet.tabName} · ` : ""}
+      {sheet.rowCount} {sheet.rowCount === 1 ? "row" : "rows"} · {sheet.columns.length}{" "}
+      {sheet.columns.length === 1 ? "column" : "columns"}
+    </span>
+  );
+}
+
+function SheetList({ sheets, projectId = "", data, onSelect, onData, onRenameColumn, showTabs }) {
+  const picked = effectivePicked(data);
+  const inList = (sheet) => picked.some((item) => sameSelection(item, sheetSelection(sheet, projectId)));
+  const listed = picked.length ? sheets.filter(inList) : sheets;
+  const hidden = picked.length ? sheets.filter((sheet) => !inList(sheet)) : [];
+
+  const choose = (sheet) => {
+    const selection = sheetSelection(sheet, projectId);
+    const active = sameSelection(data.selected, selection);
+    if (active) {
+      const nextPicked = picked.filter((item) => !sameSelection(item, selection));
+      const fallback = nextPicked.find((item) => sheets.some((row) => sameSelection(item, sheetSelection(row, projectId))));
+      onSelect(fallback || null, nextPicked);
+      return;
+    }
+    const nextPicked = picked.some((item) => sameSelection(item, selection)) ? picked : [...picked, selection];
+    onSelect(selection, nextPicked);
+  };
+
+  return (
+    <div data-chart-sheet-list={picked.length ? "selected" : "all"}>
+      {listed.map((sheet) => {
+        const selection = sheetSelection(sheet, projectId);
+        const active = sameSelection(data.selected, selection);
+        const chosen = picked.some((item) => sameSelection(item, selection));
         return (
           <div
             key={`${sheet.tabId}:${sheet.id}`}
             className="border-b border-[#D6DEE7] last:border-b-0 dark:border-[#2B3746]"
             data-chart-sheet={sheet.id}
+            data-chart-sheet-picked={chosen ? "" : undefined}
           >
             <button
               type="button"
-              aria-pressed={selected}
-              onClick={() => onSelect(selected ? null : selection)}
+              aria-pressed={active}
+              onClick={() => choose(sheet)}
               className={cn(
                 "my-1 flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors",
                 FOCUS,
-                selected
-                  ? "bg-[#e8f1ec] dark:bg-[#1b2b24]"
+                active || chosen
+                  ? "bg-[#0d99ff]/15 dark:bg-[#0d99ff]/20"
                   : "hover:bg-[#f7f4ef] dark:hover:bg-[#1c1916]",
               )}
             >
               <Table2 className="size-3.5 shrink-0 text-[#526174] dark:text-[#A7B4C4]" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12px] font-medium" title={sheet.title}>{sheet.title}</span>
-                <span className={cn(MUTED, "block truncate text-[11px]")}>
-                  {showTabs && sheet.tabName ? `${sheet.tabName} · ` : ""}
-                  {sheet.rowCount} {sheet.rowCount === 1 ? "row" : "rows"} · {sheet.columns.length}{" "}
-                  {sheet.columns.length === 1 ? "column" : "columns"}
-                </span>
+                <SheetMeta sheet={sheet} showTabs={showTabs} />
               </span>
-              {selected ? <Check className="size-3.5 shrink-0 text-[#0f7a58] dark:text-[#9ee0c4]" aria-hidden /> : null}
+              {chosen ? <Check className="size-3.5 shrink-0 text-[#0d99ff]" aria-hidden /> : null}
             </button>
-            {selected ? (
+            {active ? (
               <div className="flex flex-col gap-2 px-1 pb-2.5 pt-1" data-chart-sheet-details="">
                 {sheet.columns.length && sheet.rows.length ? (
                   <>
@@ -452,6 +488,40 @@ function SheetList({ sheets, projectId = "", data, onSelect, onData, onRenameCol
           </div>
         );
       })}
+      {hidden.length ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              data-chart-sheet-more=""
+              aria-label="Other sheets"
+              className={cn(
+                "mt-2 flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-[#D6DEE7] bg-white px-2.5 text-left text-[12px] hover:border-[#0d99ff] hover:bg-[#f7f4ef] dark:border-[#2B3746] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
+                FOCUS,
+              )}
+            >
+              <span className="truncate">Other sheets</span>
+              <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="z-[760] max-h-56 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto dark:border-[#2c2824] dark:bg-[#161310]">
+            {hidden.map((sheet) => (
+              <DropdownMenuItem
+                key={`${sheet.tabId}:${sheet.id}`}
+                data-chart-sheet-option={sheet.id}
+                onSelect={() => choose(sheet)}
+                className="group items-start gap-2 text-[12px] focus:bg-[#0d99ff] focus:text-white dark:focus:bg-[#0d99ff] dark:focus:text-white"
+              >
+                <Table2 className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium" title={sheet.title}>{sheet.title}</span>
+                  <SheetMeta sheet={sheet} showTabs={showTabs} className="group-focus:text-white/80" />
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
     </div>
   );
 }
@@ -584,6 +654,7 @@ export default function ChartCreationMode({
     () => ({
       projects: chart.chartData?.projects || EMPTY_DATA.projects,
       selected: chart.chartData?.selected || null,
+      picked: Array.isArray(chart.chartData?.picked) ? chart.chartData.picked : EMPTY_DATA.picked,
       columns: chart.chartData?.columns || EMPTY_DATA.columns,
       rows: chart.chartData?.rows || EMPTY_DATA.rows,
     }),
@@ -627,9 +698,15 @@ export default function ChartCreationMode({
     }
   }, [onDesignChange]);
   const onSelect = useCallback(
-    (selected) => {
+    (selected, picked) => {
       resetMapping();
-      onChange({ ...data, selected, columns: [], rows: [] });
+      const current = effectivePicked(data);
+      const nextPicked = Array.isArray(picked)
+        ? picked
+        : selected?.kind === "sheet" && !current.some((item) => sameSelection(item, selected))
+          ? [...current, selected]
+          : current;
+      onChange({ ...data, selected, picked: nextPicked, columns: [], rows: [] });
     },
     [data, onChange, resetMapping],
   );
@@ -770,6 +847,8 @@ export default function ChartCreationMode({
         if (document.querySelector("[role='listbox'][data-state='open']")) return;
         if (document.querySelector("[data-chart-source-more][data-state='open']")) return;
         if (document.querySelector("[data-chart-export][data-state='open']")) return;
+        if (document.querySelector("[data-chart-sheet-more][data-state='open']")) return;
+        if (document.querySelector("[data-chart-label-format]")) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (tipOpenRef.current) {
@@ -1077,6 +1156,7 @@ export default function ChartCreationMode({
                             onChange({
                               ...data,
                               projects: data.projects.filter((item) => item !== id),
+                              picked: (data.picked || []).filter((item) => item.projectId !== id),
                               ...(removedSelection ? { selected: null, columns: [], rows: [] } : {}),
                             });
                           }}
@@ -1231,12 +1311,15 @@ export default function ChartCreationMode({
                   type="button"
                   data-chart-export=""
                   disabled={exporting}
+                  aria-label="Export"
+                  title="Export"
+                  aria-busy={exporting || undefined}
                   className={cn(
-                    "inline-flex h-8 items-center rounded-md border border-[#ddd4c8] bg-white px-3 text-[13px] font-medium text-[#1c1916] hover:bg-[#f7f4ef] disabled:opacity-50 dark:border-[#3a342e] dark:bg-[#161310] dark:text-[#f4efe8] dark:hover:bg-[#221e1a]",
+                    "inline-flex size-8 items-center justify-center rounded-md border border-[#ddd4c8] bg-white text-[#1c1916] hover:bg-[#f7f4ef] disabled:opacity-50 dark:border-[#3a342e] dark:bg-[#161310] dark:text-[#f4efe8] dark:hover:bg-[#221e1a]",
                     FOCUS,
                   )}
                 >
-                  {exporting ? "Exporting…" : "Export"}
+                  <Download className="size-3.5" aria-hidden />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" side="top" className="z-[760] min-w-[8rem] dark:border-[#2c2824] dark:bg-[#161310]">
