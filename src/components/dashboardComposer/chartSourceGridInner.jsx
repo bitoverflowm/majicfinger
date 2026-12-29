@@ -10,7 +10,7 @@ export default function ChartSourceGridInner({ sheet, columns: selectedColumns, 
   const dark = useHtmlDarkClass();
   const ref = useRef(null);
   const gridRef = useRef(null);
-  const { renaming, setRenaming, onHeaderClicked, onHeaderDoubleClick } = useChartHeaderClicks(onToggleColumn, !!onRenameColumn);
+  const { renaming, setRenaming, onHeaderClicked, onHeaderDoubleClick } = useChartHeaderClicks(onToggleColumn, !!onRenameColumn, selectedColumns);
   const [width, setWidth] = useState(0);
   const [columnWidths, setColumnWidths] = useState({});
   useEffect(() => {

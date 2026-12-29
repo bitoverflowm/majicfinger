@@ -4,14 +4,38 @@ import { useEffect, useRef, useState } from "react";
 
 const DOUBLE_CLICK_MS = 450;
 
-/** Single header click selects. A second click on the same header renames it. */
-export function useChartHeaderClicks(onToggleColumn, canRename) {
+/** Single header click selects. A second click on the same header renames it and leaves it selected. */
+export function useChartHeaderClicks(onToggleColumn, canRename, selectedColumns = []) {
   const last = useRef({ index: -1, at: 0, renamed: false });
+  const pendingClear = useRef(0);
+  const pendingIndex = useRef(-1);
+  const selectedRef = useRef(selectedColumns);
+  const toggleRef = useRef(onToggleColumn);
+  selectedRef.current = selectedColumns;
+  toggleRef.current = onToggleColumn;
   const [renaming, setRenaming] = useState(-1);
+
+  const clearPending = () => {
+    if (!pendingClear.current) return -1;
+    window.clearTimeout(pendingClear.current);
+    const index = pendingIndex.current;
+    pendingClear.current = 0;
+    pendingIndex.current = -1;
+    return index;
+  };
+
+  const flushPending = () => {
+    const index = clearPending();
+    if (index >= 0 && selectedRef.current.includes(index)) toggleRef.current?.(index);
+  };
+
+  useEffect(() => () => clearPending(), []);
 
   const beginRename = (index) => {
     if (!canRename || index < 0) return;
+    clearPending();
     last.current = { index, at: Date.now(), renamed: true };
+    if (!selectedRef.current.includes(index)) toggleRef.current?.(index);
     setRenaming(index);
   };
 
@@ -21,7 +45,19 @@ export function useChartHeaderClicks(onToggleColumn, canRename) {
       if (!last.current.renamed) beginRename(index);
       return;
     }
+    flushPending();
+    const wasSelected = selectedRef.current.includes(index);
     last.current = { index, at: now, renamed: false };
+    // Selecting stays immediate. Clearing a selected header waits, so a double-click can rename without unselecting.
+    if (canRename && wasSelected) {
+      pendingIndex.current = index;
+      pendingClear.current = window.setTimeout(() => {
+        pendingClear.current = 0;
+        pendingIndex.current = -1;
+        if (selectedRef.current.includes(index)) toggleRef.current?.(index);
+      }, DOUBLE_CLICK_MS);
+      return;
+    }
     onToggleColumn?.(index);
   };
 

@@ -420,30 +420,6 @@ function SheetList({ sheets, projectId = "", data, onSelect, onData, onRenameCol
             </button>
             {selected ? (
               <div className="flex flex-col gap-2 px-1 pb-2.5 pt-1" data-chart-sheet-details="">
-                {sheet.columns.length ? (
-                  <div className="flex flex-wrap gap-1" role="group" aria-label={`Columns in ${sheet.title}`}>
-                    {sheet.columns.map((column, index) => {
-                      const active = data.columns.includes(index);
-                      return (
-                        <button
-                          key={`${index}-${column.id}`}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => onData({ ...data, columns: toggle(data.columns, index) })}
-                          className={cn(
-                            "max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-medium",
-                            FOCUS,
-                            active
-                              ? "border-[#17212E] bg-[#17212E] text-[#F8FAFC] dark:border-[#E6EDF5] dark:bg-[#E6EDF5] dark:text-[#171E27]"
-                              : "border-[#D6DEE7] text-[#526174] dark:border-[#2B3746] dark:text-[#A7B4C4]",
-                          )}
-                        >
-                          {column.title}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
                 {sheet.columns.length && sheet.rows.length ? (
                   <>
                     <p className={MUTED}>Select one or more columns or rows. Only those columns and rows appear in chart mapping.</p>
