@@ -9,6 +9,7 @@ import ChartTextCiteControls from "./ChartTextCiteControls";
 import {
   chartTextSelection,
   decorateChartCitations,
+  highlightChartCitation,
   nextCitationNumber,
   readCitations,
 } from "./chartCitations";
@@ -86,6 +87,19 @@ function useDarkTheme() {
   return dark;
 }
 
+const CHART_CITE_CSS = `
+.chart-design-render [data-chart-cite-quote][data-chart-cite-hot] {
+  background-color: #d946ef;
+  color: #ffffff;
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.chart-design-render svg [data-chart-cite-quote][data-chart-cite-hot] {
+  fill: #d946ef;
+}
+`;
+
 const CHART_INK_CSS = `
 .chart-design-render[data-chart-ink="dark"] [data-spectrum-root] :is(.dark\\:text-white, .dark\\:text-neutral-100, .dark\\:text-neutral-200, .dark\\:text-neutral-300, .text-neutral-950, .text-neutral-900):not([style*="color"]):not([role="tab"]) {
   color: #171717;
@@ -132,6 +146,7 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
   const [citeMenu, setCiteMenu] = useState(null);
   const savedCiteSelection = useRef(null);
   const citations = useMemo(() => readCitations(design?.options), [design?.options]);
+  const hoveredCitation = useRef(null);
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return undefined;
@@ -139,12 +154,17 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
     const apply = () => {
       observer?.disconnect();
       decorateChartCitations(root, citations);
+      highlightChartCitation(root, hoveredCitation.current);
       observer?.observe(root, { childList: true, subtree: true, characterData: true });
     };
     observer = new MutationObserver(apply);
     apply();
     return () => observer.disconnect();
   }, [citations, ref]);
+  const hoverCitation = (number) => {
+    hoveredCitation.current = number;
+    highlightChartCitation(ref.current, number);
+  };
   const rememberCiteSelection = () => {
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed || !selection.rangeCount) return;
@@ -289,6 +309,7 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
         openTextEdit(event, role);
       }}
     >
+      <style>{CHART_CITE_CSS}</style>
       {o.background ? <style>{CHART_INK_CSS}</style> : null}
       {(o.title || o.subtitle || textEdit?.role === "title" || textEdit?.role === "subtitle") && o.showHeader ? (
         <div className="min-w-0 shrink-0 px-1 pb-2" data-chart-heading="">
@@ -348,6 +369,7 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
             citations={citations}
             onAdd={addCitation}
             onCloseMenu={() => setCiteMenu(null)}
+            onHoverCitation={hoverCitation}
           />
         </div>
         {model.sample ? (
