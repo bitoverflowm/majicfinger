@@ -115,23 +115,25 @@ function VenueMarks({ items, source }) {
         <span
           key={item.id}
           title={item.name}
-          className="relative flex size-5 items-center justify-center rounded-full bg-white ring-1 ring-[#e4ddd4] dark:ring-[#2c2824]"
+          className="relative flex size-5 items-center justify-center rounded-md bg-white ring-1 ring-[#e4ddd4] dark:ring-[#2c2824]"
           style={
             String(item.id).startsWith("kalshi") || item.id === "kalshi"
               ? { backgroundColor: "#28CC95" }
-              : item.id === "binance" || item.id === "chainlink" || item.id === "x"
-                ? { backgroundColor: "#111111" }
-                : undefined
+              : String(item.id).includes("polymarket")
+                ? { backgroundColor: "#2E5CFF" }
+                : item.id === "binance" || item.id === "chainlink" || item.id === "x"
+                  ? { backgroundColor: "#111111" }
+                  : undefined
           }
         >
           {item.logoPath ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={item.logoPath} alt="" className="size-full rounded-full object-contain p-0.5" />
+            <img src={item.logoPath} alt="" className="size-full rounded-md object-contain p-0.5" />
           ) : (
             <Database className="size-2.5 text-[#526174]" aria-hidden />
           )}
           {item.id === "kalshiHistoricalV2" ? (
-            <span className="absolute -right-0.5 -top-0.5 rounded-full bg-[#17212E] px-0.5 text-[7px] font-semibold leading-3 text-white">2</span>
+            <span className="absolute -right-0.5 -top-0.5 rounded-sm bg-[#17212E] px-0.5 text-[7px] font-semibold leading-3 text-white dark:bg-[#E6EDF5] dark:text-[#171E27]">2</span>
           ) : null}
         </span>
       ))}
