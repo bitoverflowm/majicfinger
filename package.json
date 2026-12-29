@@ -32,6 +32,7 @@
     "test:jarvis-core": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/core/core.test.js",
     "jarvis:worker": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-worker.mjs",
     "jarvis:core-indexes": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-core-indexes.mjs",
+    "test:jarvis-workspace": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/workspace/chartCoverage.test.js src/lib/jarvis/workspace/revisionUndo.test.js src/lib/jarvis/workspace/workspaceCommands.test.js src/lib/jarvis/workspace/mongoCas.test.js src/lib/jarvis/workspace/chartDashboardText.test.js",
     "jarvis:inventory": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-capability-inventory.mjs",
     "x-news:dry-run": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs ./scripts/x-news-dry-run.mjs"
   },

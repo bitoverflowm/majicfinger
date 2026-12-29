@@ -26,4 +26,10 @@ test("inventory never marks Jarvis capabilities implemented", () => {
   }
   const rain = inventory.items.find((item) => item.id === "warroom.overlay.weather.rain");
   assert.equal(rain.productStatus, "unavailable");
+  const domain = inventory.items.find((item) => item.id === "capability.publish.configure_domain");
+  assert.equal(domain.productStatus, "unavailable");
+  assert.match(String(domain.unavailableReason), /no DNS, TLS, or domain-hosting path/);
+  const freeText = inventory.items.find((item) => item.id === "chart_dashboard.free_text");
+  assert.equal(freeText.productStatus, "product_present");
+  assert.match(String(freeText.unavailableReason), /chart_dashboard\.text_create/);
 });

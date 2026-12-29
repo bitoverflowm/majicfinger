@@ -27,6 +27,8 @@ const WorkspaceDashboardSchema = new mongoose.Schema(
     blocks: { type: Schema.Types.Mixed, default: () => ({}) },
     tables: { type: Schema.Types.Mixed, default: () => [] },
     charts: { type: Schema.Types.Mixed, default: () => [] },
+    /** Compare-and-swap revision. Missing on documents saved before this field existed. */
+    document_revision: { type: Number, default: 1 },
   },
   { timestamps: true },
 );

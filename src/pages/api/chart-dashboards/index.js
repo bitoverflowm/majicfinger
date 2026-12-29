@@ -105,6 +105,7 @@ export default async function handler(req, res) {
           user_id: new mongoose.Types.ObjectId(user_id),
           data_set_id: new mongoose.Types.ObjectId(data_set_id),
           last_edited_date: new Date(),
+          document_revision: 1,
           ...liveBackedDashboardFields(liveBacked),
         });
         return res.status(201).json({ success: true, data: doc });

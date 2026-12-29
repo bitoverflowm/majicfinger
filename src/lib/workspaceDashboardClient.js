@@ -52,15 +52,28 @@ function prepareWorkspaceSaveBody(payload) {
 function saveFailure(res, json, bytes = 0) {
   const status = Number(res?.status) || 0;
   const tooLarge = status === 413;
+  const conflict = status === 409;
   return {
     ok: false,
     status,
     tooLarge,
+    conflict,
     bytes,
+    documentRevision: json?.data?.document_revision,
     message: tooLarge
       ? json?.message || "Dashboard is too large to save."
-      : json?.message || "Could not save the dashboard.",
+      : conflict
+        ? json?.message || "Workspace revision conflict"
+        : json?.message || "Could not save the dashboard.",
   };
+}
+
+function withExpectedRevision(payload, expectedRevision) {
+  const body = payload && typeof payload === "object" ? { ...payload } : {};
+  if (expectedRevision != null && expectedRevision !== "") {
+    body.expected_revision = Number(expectedRevision);
+  }
+  return body;
 }
 
 function withParams(path, params) {
@@ -125,8 +138,8 @@ export async function createWorkspaceDashboard(draft, { project = "" } = {}) {
  * @param {string} id
  * @param {{ meta?: object, blocks?: Record<string, object[]>, remove_tabs?: string[], tables?: { upsert?: object[], remove?: string[] }, project?: { starred?: boolean, kind?: string, name?: string } }} patch
  */
-export async function patchWorkspaceDashboard(id, patch, { keepalive = false } = {}) {
-  const prepared = prepareWorkspaceSaveBody(patch || {});
+export async function patchWorkspaceDashboard(id, patch, { keepalive = false, expectedRevision } = {}) {
+  const prepared = prepareWorkspaceSaveBody(withExpectedRevision(patch || {}, expectedRevision ?? patch?.expected_revision));
   if (!prepared.ok) return prepared;
   const res = await fetch(`/api/workspace-dashboards/${id}`, {
     method: "PATCH",
@@ -140,8 +153,8 @@ export async function patchWorkspaceDashboard(id, patch, { keepalive = false } =
   return { ok: true, data: json.data, bytes: prepared.bytes };
 }
 
-export async function saveWorkspaceDashboard(id, draft, { keepalive = false } = {}) {
-  const prepared = prepareWorkspaceSaveBody(draft);
+export async function saveWorkspaceDashboard(id, draft, { keepalive = false, expectedRevision } = {}) {
+  const prepared = prepareWorkspaceSaveBody(withExpectedRevision(draft, expectedRevision ?? draft?.expected_revision ?? draft?.document_revision));
   if (!prepared.ok) return prepared;
   const res = await fetch(`/api/workspace-dashboards/${id}`, {
     method: "PUT",
@@ -197,8 +210,15 @@ export async function createWorkspaceProject(draft = {}, { includeInitial = fals
 }
 
 /** @param {{ starred?: boolean, kind?: "dashboard" | "terminal", name?: string }} fields */
-export function updateWorkspaceProject(id, fields) {
-  return patchWorkspaceDashboard(id, { project: fields });
+export async function updateWorkspaceProject(id, fields, { expectedRevision } = {}) {
+  const needsRevision = typeof fields?.name === "string" || fields?.kind === "dashboard" || fields?.kind === "terminal";
+  let revision = expectedRevision;
+  if (needsRevision && revision == null) {
+    const head = await loadWorkspaceProjectHead(id);
+    if (!head.ok) return head;
+    revision = head.data?.documentRevision ?? 1;
+  }
+  return patchWorkspaceDashboard(id, { project: fields }, { expectedRevision: revision });
 }
 
 export async function deleteWorkspaceProject(id) {
