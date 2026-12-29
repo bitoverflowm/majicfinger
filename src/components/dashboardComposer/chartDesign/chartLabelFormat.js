@@ -34,7 +34,7 @@ export const CHART_TEXT_FIELDS = [
   { role: "caption", label: "Caption", option: "caption" },
 ];
 
-const FORMAT_ONLY_ROLES = [
+export const FORMAT_ONLY_ROLES = [
   { role: "chartLabel", label: "Chart labels" },
   { role: "legend", label: "Legend" },
   { role: "axis", label: "Axis labels" },

@@ -32,6 +32,11 @@ export { meteringReservationSchema, METERING_POLICY } from "./metering.js";
 export { JARVIS_CAPABILITY_FAMILIES, familyCapabilityIds } from "./families.js";
 export {
   capabilityRecordSchema,
+  capabilityMeteringSchema,
+  productBindingSchema,
   listCheckpointCapabilities,
+  listRegisteredCapabilities,
+  listRegisteredExecutors,
+  listProductBindings,
   assertRegistryIntegrity,
 } from "./registry.js";
