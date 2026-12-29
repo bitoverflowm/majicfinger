@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { chartPalette } from "@/lib/chartDesign";
 import { retryImport } from "@/lib/retryImport";
@@ -30,6 +30,67 @@ class ChartErrorBoundary extends React.Component {
     }
     return this.props.children;
   }
+}
+
+const SOURCE_CAPTION = "shrink-0 pt-1 text-right text-[10px] text-[#526174] dark:text-[#A7B4C4]";
+
+function ChartSourceCaption({ text, editable, onCommit }) {
+  const [editing, setEditing] = useState(false);
+  const nodeRef = useRef(null);
+  const skipBlur = useRef(false);
+
+  useEffect(() => {
+    if (!editing || !nodeRef.current) return;
+    const node = nodeRef.current;
+    node.textContent = text;
+    node.focus();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  }, [editing, text]);
+
+  const finish = (value) => {
+    setEditing(false);
+    onCommit?.(String(value || "").replace(/\s+/g, " ").trim().slice(0, 200));
+  };
+
+  return (
+    <div
+      ref={nodeRef}
+      className={`${SOURCE_CAPTION} outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]`}
+      data-chart-source=""
+      contentEditable={editing}
+      suppressContentEditableWarning
+      role={editing ? "textbox" : undefined}
+      aria-label={editing ? "Chart source" : undefined}
+      onDoubleClick={editable && !editing ? () => setEditing(true) : undefined}
+      onBlur={(event) => {
+        if (!editing) return;
+        if (skipBlur.current) {
+          skipBlur.current = false;
+          return;
+        }
+        finish(event.currentTarget.textContent);
+      }}
+      onKeyDown={(event) => {
+        if (!editing) return;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          skipBlur.current = true;
+          finish(event.currentTarget.textContent);
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          skipBlur.current = true;
+          event.currentTarget.textContent = text;
+          setEditing(false);
+        }
+      }}
+    >
+      {editing ? null : text}
+    </div>
+  );
 }
 
 function Message({ children }) {
@@ -86,7 +147,7 @@ const CHART_INK_CSS = `
 }
 `;
 
-export default function ChartDesignRenderer({ design, sheet, selection, sourceSheets = [], loadingData = false, error = "", compact = false }) {
+export default function ChartDesignRenderer({ design, sheet, selection, sourceSheets = [], loadingData = false, error = "", compact = false, onDesignChange }) {
   const [ref, size] = useSize();
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
@@ -98,7 +159,16 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
   }, []);
 
   const model = useMemo(() => buildChartModel(design, sheet, selection), [design, sheet, selection]);
-  const sourceCaption = model && !model.sample ? chartSourceCaption(sheet, sourceSheets) : "";
+  const defaultSourceCaption = model && !model.sample ? chartSourceCaption(sheet, sourceSheets) : "";
+  const savedSourceCaption = typeof design?.options?.sourceCaption === "string" ? design.options.sourceCaption.trim() : "";
+  const sourceCaption = savedSourceCaption || defaultSourceCaption;
+  const commitSourceCaption = (value) => {
+    if (!onDesignChange || !design) return;
+    const options = { ...(design.options || {}) };
+    if (!value || value === defaultSourceCaption) delete options.sourceCaption;
+    else options.sourceCaption = value;
+    onDesignChange({ ...design, options });
+  };
   const darkTheme = useDarkTheme();
   if (!model) return null;
   const o = model.options;
@@ -183,9 +253,7 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
           Sample data
         </div>
       ) : sourceCaption ? (
-        <div className="shrink-0 pt-1 text-right text-[10px] text-[#526174] dark:text-[#A7B4C4]" data-chart-source="">
-          {sourceCaption}
-        </div>
+        <ChartSourceCaption text={sourceCaption} editable={!!onDesignChange} onCommit={commitSourceCaption} />
       ) : null}
     </div>
   );

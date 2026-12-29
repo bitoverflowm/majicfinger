@@ -1168,7 +1168,7 @@ export default function ChartCreationMode({
             style={{ transformOrigin: "0 0" }}
           >
             {design ? (
-              <ChartDesignRenderer design={design} selection={data} {...selectedData} />
+              <ChartDesignRenderer design={design} selection={data} {...selectedData} onDesignChange={onDesignChange} />
             ) : <EmptyChartAxes large />}
           </div>
         </main>
