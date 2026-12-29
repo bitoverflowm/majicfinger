@@ -197,7 +197,7 @@ function StatCard({
       }
     >
       <div className="flex min-w-0 flex-col justify-between">
-        <p data-chart-text="label" className="truncate text-[13px] text-neutral-500 dark:text-neutral-400">{label}</p>
+        <p data-chart-text="label" className="break-words text-[13px] text-neutral-500 dark:text-neutral-400">{label}</p>
         <p className="mt-1.5 text-[27px] font-medium leading-none tracking-tight text-neutral-950 dark:text-white">
           <RollingNumber
             value={hover != null ? shown : displayValue}

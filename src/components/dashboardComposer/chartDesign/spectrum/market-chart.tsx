@@ -314,7 +314,7 @@ export function MarketChart({
             <span data-chart-text="symbol" className="font-mono text-[12px] font-medium tracking-wide text-neutral-950 dark:text-white">
               {symbol}
             </span>
-            <span data-chart-text="name" className="truncate text-[12px] text-neutral-500 dark:text-neutral-400">{name}</span>
+            <span data-chart-text="name" className="break-words text-[12px] text-neutral-500 dark:text-neutral-400">{name}</span>
             {live ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-neutral-500 dark:bg-white/[0.08] dark:text-neutral-400">
                 <span

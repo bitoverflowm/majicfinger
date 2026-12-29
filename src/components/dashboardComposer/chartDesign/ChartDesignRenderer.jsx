@@ -43,7 +43,7 @@ class ChartErrorBoundary extends React.Component {
   }
 }
 
-const SOURCE_CAPTION = "shrink-0 pt-1 text-right text-[#526174] dark:text-[#A7B4C4]";
+const SOURCE_CAPTION = "min-w-0 shrink-0 break-words pt-1 text-right text-[#526174] dark:text-[#A7B4C4]";
 
 function Message({ children }) {
   return (
@@ -239,14 +239,13 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
     >
       {o.background ? <style>{CHART_INK_CSS}</style> : null}
       {(o.title || o.subtitle || textEdit?.role === "title" || textEdit?.role === "subtitle") && o.showHeader ? (
-        <div className="shrink-0 px-1 pb-2" data-chart-heading="">
+        <div className="min-w-0 shrink-0 px-1 pb-2" data-chart-heading="">
           {o.title || textEdit?.role === "title" ? (
             <ChartEditableText
               role="title"
               text={o.title || ""}
               format={compact ? { ...textFormats.title, fontSize: Math.min(textFormats.title.fontSize, 12) } : textFormats.title}
               editable={!!onDesignChange}
-              className="truncate"
               onEdit={openTextEdit}
               onCommit={(value) => commitText("title", value)}
               onClose={() => setTextEdit(null)}
@@ -259,7 +258,7 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
               text={o.subtitle || ""}
               format={textFormats.subtitle}
               editable={!!onDesignChange}
-              className="truncate text-[#526174] dark:text-[#A7B4C4]"
+              className="text-[#526174] dark:text-[#A7B4C4]"
               onEdit={openTextEdit}
               onCommit={(value) => commitText("subtitle", value)}
               onClose={() => setTextEdit(null)}
@@ -292,7 +291,7 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
       ) : null}
       {model.sample ? (
         <div
-          className="shrink-0 pt-1 text-right text-[#526174] dark:text-[#A7B4C4]"
+          className="min-w-0 shrink-0 break-words pt-1 text-right text-[#526174] dark:text-[#A7B4C4]"
           data-chart-sample=""
           data-chart-text="sample"
           style={textCss(textFormats.sample)}

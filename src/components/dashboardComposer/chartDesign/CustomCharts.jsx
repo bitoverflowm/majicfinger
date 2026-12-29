@@ -48,9 +48,9 @@ function HeatTiles({ tiles, model, width, height, maxWeight, maxHeat, total }) {
           transition: o.animation ? `background-color ${o.animationDuration}ms` : undefined,
         }}
       >
-        {o.labels && w > 36 && h > 20 ? <div className="truncate font-medium" data-chart-text="chartLabel" style={model.textFormats?.chartLabel ? textCss(model.textFormats.chartLabel) : undefined}>{tile.name}</div> : null}
+        {o.labels && w > 36 && h > 20 ? <div className="break-words font-medium" data-chart-text="chartLabel" style={model.textFormats?.chartLabel ? textCss(model.textFormats.chartLabel) : undefined}>{tile.name}</div> : null}
         {o.labels && o.tileValue !== "none" && w > 36 && h > 36 ? (
-          <div className="truncate tabular-nums opacity-85" data-chart-text="chartLabel" style={model.textFormats?.chartLabel ? textCss(model.textFormats.chartLabel) : undefined}>
+          <div className="break-words tabular-nums opacity-85" data-chart-text="chartLabel" style={model.textFormats?.chartLabel ? textCss(model.textFormats.chartLabel) : undefined}>
             {o.tileValue === "percent"
               ? `${total ? ((tile.weight / total) * 100).toFixed(1) : 0}%`
               : formatChartValue(tile.weight, o)}
@@ -151,7 +151,7 @@ function Heatmap({ model }) {
               const list = data.all.filter((t) => t.group === g.group);
               return (
                 <div key={g.group} className="absolute flex flex-col overflow-hidden p-0.5" style={{ left: g.x, top: g.y, width: g.w, height: g.h }}>
-                  <div className="shrink-0 truncate px-1 text-[11px] font-medium">{g.group || "(Empty)"}</div>
+                  <div className="shrink-0 break-words px-1 text-[11px] font-medium">{g.group || "(Empty)"}</div>
                   <div className="min-h-0 flex-1">
                     <GroupedHeatmap model={model} tiles={{ named: list, rest: null, groups: data.groups, scale: data.scale }} />
                   </div>
