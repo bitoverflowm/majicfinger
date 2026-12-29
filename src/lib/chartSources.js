@@ -1,4 +1,34 @@
+import { listFormulaReferences } from "@/lib/columnFormula";
+import { deriveSheetFormulaAlias } from "@/lib/calculationSheet";
+
 export const CHART_CREATION_SOURCE = "chart-creation";
+
+const LAKE_LABEL = {
+  kalshi: "Kalshi",
+  polymarket: "Polymarket",
+};
+
+const INTEGRATION_LABEL = {
+  kalshiHistorical: "Kalshi",
+  kalshiHistoricalV2: "Kalshi",
+  kalshiLive: "Kalshi",
+  polymarketHistorical: "Polymarket",
+  polymarket: "Polymarket",
+  historicalNews: "Historical News",
+  newsLive: "News Live",
+  chainlink: "Chainlink",
+  binance: "Binance",
+};
+
+const TABLE_LABEL = {
+  markets: "market data",
+  trades: "trades",
+  holders: "holders",
+  orderbook: "order book",
+  candlesticks: "candlesticks",
+  headlines: "headlines",
+  headlines_live: "headlines",
+};
 
 export function isChartCreationBlock(block) {
   return block?.type === "chart" && block.source === CHART_CREATION_SOURCE;
@@ -56,6 +86,18 @@ export function chartSheetSummary(sheet, tab = null, table = null, limit = PREVI
       }),
     );
   }
+  const formulas = [];
+  const rememberFormula = (value) => {
+    if (typeof value !== "string") return;
+    const formula = value.trim();
+    if (formula.startsWith("=") && !formulas.includes(formula)) formulas.push(formula);
+  };
+  for (const value of Object.values(cells)) rememberFormula(value);
+  for (const record of records) {
+    if (Array.isArray(record)) record.forEach(rememberFormula);
+    else if (record && typeof record === "object") Object.values(record).forEach(rememberFormula);
+  }
+  const query = sheet.query && typeof sheet.query === "object" ? sheet.query : table?.query;
   return {
     id: String(sheet.id),
     title: String(sheet.title || "Data sheet"),
@@ -67,7 +109,99 @@ export function chartSheetSummary(sheet, tab = null, table = null, limit = PREVI
     })),
     rowCount: Math.max(Number(sheet.rowCount) || 0, records.length, cellRows),
     rows,
+    role: sheet.role === "calculation" ? "calculation" : "",
+    integrationId: String(sheet.integrationId || sheet.provenance?.integrationId || query?.integrationId || "").trim(),
+    table: String(sheet.table || sheet.provenance?.table || sheet.pull?.table || query?.tableId || "").trim(),
+    provenance: sheet.provenance && typeof sheet.provenance === "object" ? sheet.provenance : query?.provenance || null,
+    pull: sheet.pull && typeof sheet.pull === "object" ? sheet.pull : query?.pull || null,
+    formulas,
   };
+}
+
+function lakeName(value) {
+  const lake = String(value || "").trim().toLowerCase();
+  if (!lake) return "";
+  if (LAKE_LABEL[lake]) return LAKE_LABEL[lake];
+  if (lake.includes("polymarket")) return "Polymarket";
+  if (lake.includes("kalshi")) return "Kalshi";
+  return "";
+}
+
+function tablePhrase(table) {
+  const id = String(table || "").trim();
+  if (!id) return "";
+  if (TABLE_LABEL[id]) return TABLE_LABEL[id];
+  const lower = id.toLowerCase();
+  if (lower.includes("holder")) return "holders";
+  if (lower.includes("trade")) return "trades";
+  if (lower.includes("market")) return "market data";
+  if (lower.includes("headline") || lower.includes("news")) return "headlines";
+  return id.replace(/_/g, " ");
+}
+
+/** Researcher-facing name from the sheet provenance the dashboard already stores. */
+export function chartSourceName(sheet) {
+  if (!sheet) return "";
+  if (sheet.role === "calculation") return "calculation";
+  const provenance = sheet.provenance && typeof sheet.provenance === "object" ? sheet.provenance : null;
+  const integrationId = String(sheet.integrationId || provenance?.integrationId || "").trim();
+  const venue = INTEGRATION_LABEL[integrationId] || lakeName(provenance?.lake || sheet.pull?.lake);
+  const table = String(sheet.table || provenance?.table || sheet.pull?.table || "").trim();
+  const dataset = tablePhrase(table);
+  if (venue && dataset && venue !== "Historical News" && venue !== "News Live") return `${venue} ${dataset}`;
+  if (venue) return venue;
+  if (provenance?.summary) return String(provenance.summary).trim();
+  return String(sheet.title || "").trim();
+}
+
+function addSource(labels, name) {
+  const text = String(name || "").trim();
+  if (text && !labels.includes(text)) labels.push(text);
+}
+
+function sheetById(sheets, id) {
+  return (sheets || []).find((sheet) => String(sheet.id) === String(id)) || null;
+}
+
+/** Sources behind one chart sheet, including calculation inputs and joined datasets. */
+export function chartSourceNames(sheet, sheets = []) {
+  const labels = [];
+  if (!sheet) return labels;
+  addSource(labels, chartSourceName(sheet));
+  const parentId = String(sheet.provenance?.parentSheetId || "").trim();
+  if (parentId) addSource(labels, chartSourceName(sheetById(sheets, parentId)));
+  const join = sheet.provenance?.join;
+  if (join?.role === "trades" && tablePhrase(sheet.table) !== "trades") {
+    const venue = chartSourceName({ ...sheet, role: "", table: "trades" }).replace(/ trades$/, "");
+    addSource(labels, venue ? `${venue} trades` : "trades");
+  }
+  if (sheet.role === "calculation") {
+    const formulaSheets = (sheets || []).map((item) => ({
+      id: item.id,
+      title: item.title,
+      alias: deriveSheetFormulaAlias(item.title),
+      columns: item.columns || [],
+      rows: item.rows || [],
+    }));
+    for (const formula of sheet.formulas || []) {
+      let refs = [];
+      try {
+        refs = listFormulaReferences(formula, sheet.columns || [], sheet.rows || [], { sheets: formulaSheets, sheetId: sheet.id });
+      } catch {
+        refs = [];
+      }
+      for (const ref of refs) {
+        if (!ref?.sheetId || String(ref.sheetId) === String(sheet.id)) continue;
+        addSource(labels, chartSourceName(sheetById(sheets, ref.sheetId)));
+      }
+    }
+  }
+  return labels;
+}
+
+export function chartSourceCaption(sheet, sheets = []) {
+  const names = chartSourceNames(sheet, sheets);
+  return names.length ? `Source: ${names.join(", ")}` : "";
 }
 
 /**

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { chartPalette } from "@/lib/chartDesign";
 import { retryImport } from "@/lib/retryImport";
+import { chartSourceCaption } from "@/lib/chartSources";
 import { buildChartModel, hasIndex } from "./chartModel";
 import { useSize } from "./shared";
 
@@ -85,7 +86,7 @@ const CHART_INK_CSS = `
 }
 `;
 
-export default function ChartDesignRenderer({ design, sheet, selection, loadingData = false, error = "", compact = false }) {
+export default function ChartDesignRenderer({ design, sheet, selection, sourceSheets = [], loadingData = false, error = "", compact = false }) {
   const [ref, size] = useSize();
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
@@ -97,6 +98,7 @@ export default function ChartDesignRenderer({ design, sheet, selection, loadingD
   }, []);
 
   const model = useMemo(() => buildChartModel(design, sheet, selection), [design, sheet, selection]);
+  const sourceCaption = model && !model.sample ? chartSourceCaption(sheet, sourceSheets) : "";
   const darkTheme = useDarkTheme();
   if (!model) return null;
   const o = model.options;
@@ -179,6 +181,10 @@ export default function ChartDesignRenderer({ design, sheet, selection, loadingD
       {model.sample ? (
         <div className="shrink-0 pt-1 text-right text-[10px] text-[#526174] dark:text-[#A7B4C4]" data-chart-sample="">
           Sample data
+        </div>
+      ) : sourceCaption ? (
+        <div className="shrink-0 pt-1 text-right text-[10px] text-[#526174] dark:text-[#A7B4C4]" data-chart-source="">
+          {sourceCaption}
         </div>
       ) : null}
     </div>

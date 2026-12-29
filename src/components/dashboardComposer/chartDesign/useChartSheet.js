@@ -46,8 +46,22 @@ export function useChartSheet(selection, pages, tables = [], projectId = "") {
     : null;
   const { data, error, isLoading } = useSWR(url, fetcher, { revalidateOnFocus: false });
   const remote = useMemo(() => findChartSheet(data?.sheets, selected), [data, selected]);
+  const sourceSheets = useMemo(() => {
+    if (remoteProject) return Array.isArray(data?.sheets) ? data.sheets : [];
+    const out = [];
+    for (const [tabId, list] of Object.entries(pages || {})) {
+      if (!Array.isArray(list)) continue;
+      for (const block of list) {
+        if (block?.type !== "sheet") continue;
+        const table = (tables || []).find((item) => item && String(item.id) === String(block.id)) || null;
+        out.push(chartSheetSummary(block, { id: tabId }, table, CHART_ROW_LIMIT));
+      }
+    }
+    return out;
+  }, [pages, tables, remoteProject, data]);
   return {
     sheet: local || remote,
+    sourceSheets,
     loadingData: !!url && isLoading,
     error: url && error ? error.message : "",
   };

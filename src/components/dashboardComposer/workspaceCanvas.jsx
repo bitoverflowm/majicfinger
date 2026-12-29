@@ -3404,23 +3404,22 @@ function SavedChartDesign({ block, compact = true }) {
     for (const [page, list] of Object.entries(canvas?.blocksByPage || {})) {
       if (!Array.isArray(list)) continue;
       const tab = tabIdFromPage(page);
-      if (selected.tabId && String(selected.tabId) !== String(tab)) continue;
       const found = list.find((item) => item?.type === "sheet" && String(item.id) === String(selected.id));
-      if (!found) continue;
-      const datasetId = String(found.datasetId || "").trim();
-      let sheet = found;
-      if (datasetId && liveTradeDatasetStore.selectCount(datasetId) > 0) {
-        const count = liveTradeDatasetStore.selectCount(datasetId);
-        const records = [];
-        for (let i = 0; i < Math.min(count, 1000); i += 1) {
-          const row = liveTradeDatasetStore.getRowAt(datasetId, i);
-          if (row) records.push(row);
+      const sheets = list.filter((item) => item?.type === "sheet").map((item) => {
+        if (!found || String(item.id) !== String(found.id)) return item;
+        const datasetId = String(found.datasetId || "").trim();
+        if (datasetId && liveTradeDatasetStore.selectCount(datasetId) > 0) {
+          const count = liveTradeDatasetStore.selectCount(datasetId);
+          const records = [];
+          for (let i = 0; i < Math.min(count, 1000); i += 1) {
+            const row = liveTradeDatasetStore.getRowAt(datasetId, i);
+            if (row) records.push(row);
+          }
+          if (records.length) return { ...found, records, rowCount: Math.max(Number(found.rowCount) || 0, count) };
         }
-        if (records.length) sheet = { ...found, records, rowCount: Math.max(Number(found.rowCount) || 0, count) };
-      } else {
-        sheet = liveBlock(found, { ...canvas, pageId: page });
-      }
-      out[tab] = [sheet];
+        return liveBlock(found, { ...canvas, pageId: page });
+      });
+      if (sheets.length) out[tab] = sheets;
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
