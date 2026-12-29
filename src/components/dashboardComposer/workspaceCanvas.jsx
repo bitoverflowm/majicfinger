@@ -547,6 +547,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const [blocksByPage, setBlocksByPage] = useState({});
   const [tables, setTables] = useState([]);
   const [ready, setReady] = useState(false);
+  const [loadStage, setLoadStage] = useState("Loading dashboard");
   const [pendingTabs, setPendingTabs] = useState([]);
   const [prefetchOn, setPrefetchOn] = useState(false);
   const [tabRetryNonce, setTabRetryNonce] = useState(0);
@@ -696,6 +697,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
 
     let cancel = false;
     setReady(false);
+    setLoadStage("Loading dashboard");
     (async () => {
       const projectId = projectIdRef.current;
       const fresh = !readOnly ? getFreshDashboard(projectId, owner) : null;
@@ -717,6 +719,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       if (!loaded.ok) {
         failProjectLaunch({ projectId, message: loaded.message || "Could not load the dashboard." });
       }
+      setLoadStage("Reading saved layout");
       let doc = loaded.ok ? loaded.data : null;
       if (!readOnly && loaded.ok && !doc && projectId) {
         // Deleted, or not this account's. The project resolver sends the user to their files.
@@ -781,7 +784,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       // A lone default tab beside many saved ones looks like a lost tab list, so nothing is removed then.
       const lostTabList = listedTabs.size <= 1 && savedTabIds.length > 1;
       const orphanTabs = lostTabList ? [] : savedTabIds.filter((id) => !listedTabs.has(id));
-      const pendingNow = serverPending.filter((id) => !orphanTabs.includes(id));
+      let pendingNow = serverPending.filter((id) => !orphanTabs.includes(id));
       const base = createSaveBaseline();
       if (doc._id) {
         rememberMeta(base, {
@@ -809,6 +812,38 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         welcomeRemoved: !!doc.welcome_removed,
         keepWelcome: !!nextBlocks[pageIdForTab(WELCOME_START_TAB_ID)]?.length || pendingNow.includes(WELCOME_START_TAB_ID),
       });
+      if (shown.tabs.length) {
+        const shownActive = shown.tabs.some((tab) => tab.id === shown.activeId) ? shown.activeId : shown.tabs[0].id;
+        ctx?.setWorkspaceStartTabs?.(shown.tabs);
+        ctx?.setWelcomeTabRemoved?.(shown.welcomeRemoved);
+        ctx?.setActiveWorkspaceStartTabId?.(shownActive);
+        saveWorkspaceStartTabs(owner, {
+          tabs: shown.tabs,
+          welcomeRemoved: shown.welcomeRemoved,
+          activeId: shownActive,
+        });
+      }
+      // The first response follows the tab this browser had open, which is often not the saved tab.
+      // Load that saved tab before the canvas is marked ready, so sheets are not replaced by an empty board.
+      const openingTab = shown.tabs.some((tab) => tab.id === shown.activeId) ? shown.activeId : shown.tabs[0]?.id;
+      if (!readOnly && openingTab && pendingNow.includes(openingTab)) {
+        setLoadStage("Loading sheets");
+        try {
+          const part = await loadCurrentWorkspaceDashboard(openingTab, { blocksOnly: true, project: projectId });
+          if (cancel) return;
+          if (part.ok && part.data) {
+            const loadedPages = blocksByPageFromDoc(part.data);
+            Object.assign(nextBlocks, loadedPages);
+            rememberLoadedTabs(saveBaseRef.current, loadedPages, savedBlocksByPage(loadedPages).blocksByPage);
+            pendingNow = pendingNow.filter((id) => id !== openingTab);
+            for (const [page, list] of Object.entries(loadedPages)) {
+              if (Array.isArray(list)) localBlocks[tabIdFromPage(page)] = list;
+            }
+          }
+        } catch {
+          // The pending-tab loader retries this tab after the canvas opens.
+        }
+      }
       writeLocalDashboard(store, {
         name: doc.name,
         active_tab_id: shown.activeId,
@@ -829,17 +864,6 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       });
       const pending = pendingNow;
       setPendingTabs(pending);
-      if (shown.tabs.length) {
-        const shownActive = shown.tabs.some((tab) => tab.id === shown.activeId) ? shown.activeId : shown.tabs[0].id;
-        ctx?.setWorkspaceStartTabs?.(shown.tabs);
-        ctx?.setWelcomeTabRemoved?.(shown.welcomeRemoved);
-        ctx?.setActiveWorkspaceStartTabId?.(shownActive);
-        saveWorkspaceStartTabs(owner, {
-          tabs: shown.tabs,
-          welcomeRemoved: shown.welcomeRemoved,
-          activeId: shownActive,
-        });
-      }
       setReady(true);
     })();
     return () => {
@@ -2652,6 +2676,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       clearTab,
       readOnly,
       ready,
+      loadStage,
       tabLoading: pendingTabs.includes(tabIdFromPage(pageId)),
       markTabSettled,
       pageId,
@@ -2728,7 +2753,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [chartCreation, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [chartCreation, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
@@ -5025,7 +5050,7 @@ export function WorkspaceCanvas() {
   if (!canvas?.ready) {
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 top-[var(--dashboard-tab-clearance,0px)] z-20 flex items-center justify-center">
-        <SpectrumLoadingState label="Loading dashboard" />
+        <SpectrumLoadingState label={canvas?.loadStage || "Loading dashboard"} />
       </div>
     );
   }
@@ -5037,7 +5062,7 @@ export function WorkspaceCanvas() {
   if (!blocks.length && canvas.tabLoading) {
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 top-[var(--dashboard-tab-clearance,0px)] z-20 flex items-center justify-center">
-        <SpectrumLoadingState label="Loading dashboard" />
+        <SpectrumLoadingState label="Loading sheets" />
       </div>
     );
   }
@@ -5165,7 +5190,26 @@ export function WorkspaceCanvas() {
       ) : null}
       </div>
     </div>
+    {bootingIds.size > 0 || (hasBlocks && bootedPageRef.current !== (canvas?.pageId || "")) ? (
+      <div
+        data-dashboard-load-status=""
+        className="pointer-events-none absolute inset-x-0 z-40 flex justify-center px-4"
+        style={{ top: "calc(var(--dashboard-tab-clearance, 0px) + 12px)" }}
+      >
+        <div className="rounded-full border border-border/70 bg-background/95 px-3 py-1.5 shadow-sm backdrop-blur">
+          <SpectrumLoadingState label={dashboardBootLabel(blocks, bootingIds)} />
+        </div>
+      </div>
+    ) : null}
     {progress}
     </>
   );
+}
+
+function dashboardBootLabel(blocks, bootingIds) {
+  const opening = blocks.find((block) => bootingIds.has(block.id)) || blocks[0];
+  const name = String(opening?.title || "").trim() || (opening?.type === "chart" ? "chart" : "sheet");
+  const left = bootingIds.size;
+  if (left > 1) return `Loading ${name} · ${left} left`;
+  return `Loading ${name}`;
 }

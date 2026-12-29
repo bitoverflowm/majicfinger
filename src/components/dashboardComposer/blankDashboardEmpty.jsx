@@ -118,7 +118,7 @@ export function BlankDashboardEmpty() {
   const [busyId, setBusyId] = useState("");
   // Homepage `#demo` explore is a closed loop — never offer freeform Add sheet / Chart / Integration.
   if (ctx?.landingDemo && isLandingExploreSurface(ctx?.landingDemoSurface)) return null;
-  if (!canvas?.ready || canvas?.runFeed || (canvas?.blocks || []).length > 0) return null;
+  if (!canvas?.ready || canvas?.tabLoading || canvas?.runFeed || (canvas?.blocks || []).length > 0) return null;
 
   const openProjectShortcut = (id) => {
     if (busyId) return;
@@ -237,6 +237,7 @@ export function WorkspaceTabsLayer({ viewing, navChromeExpanded, connectHome }) 
     !landingConnect &&
     !terminalLayingOut &&
     !!canvas?.ready &&
+    !canvas?.tabLoading &&
     !(canvas?.blocks || []).length &&
     !canvas?.runFeed;
   const cover = !canvasTab;
