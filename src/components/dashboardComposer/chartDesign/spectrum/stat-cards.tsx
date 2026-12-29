@@ -197,7 +197,7 @@ function StatCard({
       }
     >
       <div className="flex min-w-0 flex-col justify-between">
-        <p data-chart-text="label" className="break-words text-[13px] text-neutral-500 dark:text-neutral-400">{label}</p>
+        <p data-chart-text="label" className="whitespace-pre-wrap break-words text-[13px] text-neutral-500 dark:text-neutral-400">{label}</p>
         <p className="mt-1.5 text-[27px] font-medium leading-none tracking-tight text-neutral-950 dark:text-white">
           <RollingNumber
             value={hover != null ? shown : displayValue}
@@ -211,11 +211,11 @@ function StatCard({
               day {hover + 1} of {n}
             </span>
           ) : delta != null ? (
-            <span data-chart-text="deltaLabel" style={{ color }}>
+            <span data-chart-text="deltaLabel" className="whitespace-pre-wrap break-words" style={{ color }}>
               {rising ? '↑' : '↓'} {Math.abs(delta).toFixed(0)}% {deltaLabel}
             </span>
           ) : (
-            <span data-chart-text="caption" className="text-neutral-500 dark:text-neutral-400">{caption ?? ' '}</span>
+            <span data-chart-text="caption" className="whitespace-pre-wrap break-words text-neutral-500 dark:text-neutral-400">{caption ?? ' '}</span>
           )}
         </p>
       </div>

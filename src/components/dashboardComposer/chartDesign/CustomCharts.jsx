@@ -292,7 +292,7 @@ function AnimatedStats({ model, animate }) {
         } : undefined}
       />
       <div className="pointer-events-none absolute left-4 top-4 z-10">
-        <div className="text-[13px] font-medium" data-chart-text="label" style={model.textFormats?.label ? textCss(model.textFormats.label) : undefined}>{o.label || model.titleOf(m.y)}</div>
+        <div className="whitespace-pre-wrap break-words text-[13px] font-medium" data-chart-text="label" style={model.textFormats?.label ? textCss(model.textFormats.label) : undefined}>{o.label || model.titleOf(m.y)}</div>
         <div className="font-semibold tabular-nums" style={{ fontSize: o.statSize, color }}>{headlineText}</div>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${o.label || model.titleOf(m.y)} animated statistics`}>
