@@ -12,6 +12,13 @@ import { hasIndex } from "./chartModel";
 import { ChartLegendList, TooltipCard, tooltipPositionStyle } from "./shared";
 import { svgTextProps } from "./chartLabelFormat";
 
+function labelFill(model, index, fallback) {
+  const color = model.textFormats?.chartLabel?.color || model.labelFormat?.color;
+  if (color) return color;
+  if (model.activeLabelIndex === index) return "#0d99ff";
+  return fallback;
+}
+
 function chartText(model, role, extra = {}) {
   const format = model.textFormats?.[role] || (role === "chartLabel" ? model.labelFormat : null) || { fontSize: 12, fontWeight: "400", fontStyle: "normal", fontFamily: "sans", underline: false };
   return {
@@ -269,7 +276,7 @@ export default function PrimitiveCharts({ model, animate }) {
               ty = Number(y) + Number(height) / 2 + 4;
               anchor = "start";
             }
-            return <text x={tx} y={ty} textAnchor={anchor} fill={o.labelPosition === "insideLeft" ? "#fff" : "currentColor"} {...chartText(model, "chartLabel")} onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}>{labelText(value, index)}</text>;
+            return <text x={tx} y={ty} textAnchor={anchor} {...chartText(model, "chartLabel")} fill={labelFill(model, index, o.labelPosition === "insideLeft" ? "#fff" : "currentColor")} onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}>{labelText(value, index)}</text>;
           }}
         />
       ) : null;
@@ -477,10 +484,10 @@ export default function PrimitiveCharts({ model, animate }) {
                           x={tx}
                           y={ty}
                           textAnchor={inside ? "middle" : textAnchor}
-                          fill={model.activeLabelIndex === index ? "#0d99ff" : inside ? "#fff" : fill}
                           dominantBaseline="central"
                           data-chart-label=""
                           {...chartText(model, "chartLabel")}
+                          fill={labelFill(model, index, inside ? "#fff" : fill)}
                           onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}
                         >
                           {text}
@@ -647,7 +654,7 @@ export default function PrimitiveCharts({ model, animate }) {
                   const { x, y, value, index } = props;
                   if (value == null) return null;
                   return (
-                    <text x={x} y={y} fill="#fff" data-chart-label="" {...chartText(model, "chartLabel")} onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}>
+                    <text x={x} y={y} data-chart-label="" {...chartText(model, "chartLabel")} fill={labelFill(model, index, "#fff")} onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}>
                       {value}
                     </text>
                   );

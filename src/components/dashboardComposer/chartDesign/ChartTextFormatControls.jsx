@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import ChartColorPicker from "./ChartColorPicker";
 import { LABEL_FONT_SIZES, LABEL_FONT_STYLES, LABEL_FONT_WEIGHTS, TEXT_FONTS } from "./chartLabelFormat";
 
 const ITEM = "h-7 min-w-7 px-2 text-[11px] text-[#1c1916] hover:bg-[#efe8df] data-[state=on]:bg-[#0d99ff] data-[state=on]:text-white dark:text-[#f4efe8] dark:hover:bg-[#221e1a] dark:data-[state=on]:bg-[#0d99ff] dark:data-[state=on]:text-white";
@@ -15,6 +17,7 @@ function FormatRow({ label, children }) {
 }
 
 export default function ChartTextFormatControls({ format, onChange, idPrefix = "chart-text" }) {
+  const [colorOpen, setColorOpen] = useState(false);
   const emphasis = [
     format.fontWeight === "700" ? "bold" : null,
     format.fontStyle === "italic" ? "italic" : null,
@@ -86,6 +89,33 @@ export default function ChartTextFormatControls({ format, onChange, idPrefix = "
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
+      </FormatRow>
+      <FormatRow label="Color">
+        <div className="flex min-w-0 flex-col gap-2" data-chart-text-color="">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-chart-text-color-swatch=""
+              aria-label="Text color"
+              aria-expanded={colorOpen}
+              onClick={() => setColorOpen((next) => !next)}
+              className="size-7 shrink-0 rounded-md border border-[#D6DEE7] dark:border-[#2B3746]"
+              style={{ backgroundColor: format.color || "transparent" }}
+            />
+            <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-[#526174] dark:text-[#A7B4C4]">{format.color || "Automatic"}</span>
+            {format.color ? (
+              <button
+                type="button"
+                aria-label="Reset text color"
+                onClick={() => onChange({ color: "" })}
+                className="rounded px-1.5 py-0.5 text-[11px] text-[#526174] hover:bg-[#efe8df] dark:text-[#A7B4C4] dark:hover:bg-[#221e1a]"
+              >
+                Reset
+              </button>
+            ) : null}
+          </div>
+          {colorOpen ? <ChartColorPicker value={format.color} onChange={(color) => onChange({ color })} /> : null}
+        </div>
       </FormatRow>
       <FormatRow label="Style">
         <ToggleGroup
