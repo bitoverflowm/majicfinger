@@ -1048,30 +1048,6 @@ export default function ChartCreationMode({
                     <p className={cn(MUTED, "mb-2")}>Type values into the blank sheet. Click a column header or a row number to use it in the chart.</p>
                     {blankBlock ? (
                       <>
-                        {blankSheet?.columns?.length ? (
-                          <div className="mb-2 flex flex-wrap gap-1" role="group" aria-label="Columns in blank sheet">
-                            {blankSheet.columns.map((column, index) => {
-                              const active = data.columns.includes(index);
-                              return (
-                                <button
-                                  key={`${index}-${column.id}`}
-                                  type="button"
-                                  aria-pressed={active}
-                                  onClick={() => onSheetData({ ...data, columns: toggle(data.columns, index) })}
-                                  className={cn(
-                                    "max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-medium",
-                                    FOCUS,
-                                    active
-                                      ? "border-[#17212E] bg-[#17212E] text-[#F8FAFC] dark:border-[#E6EDF5] dark:bg-[#E6EDF5] dark:text-[#171E27]"
-                                      : "border-[#D6DEE7] text-[#526174] dark:border-[#2B3746] dark:text-[#A7B4C4]",
-                                  )}
-                                >
-                                  {column.title}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : null}
                         <ChartBlankGrid
                           block={blankBlock}
                           columns={data.columns}
