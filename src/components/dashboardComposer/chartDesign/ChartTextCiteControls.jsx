@@ -127,7 +127,7 @@ export default function ChartTextCiteControls({ menu, citations, onAdd, onCloseM
         </DialogContent>
       </Dialog>
       {citations.length ? (
-        <ol data-chart-citations="" className="mt-2 grid shrink-0 gap-1 text-[11px] text-[#526174] dark:text-[#A7B4C4]">
+        <ol data-chart-citations="" className="grid min-w-0 gap-1 text-[11px] text-[#526174] dark:text-[#A7B4C4]">
           {citations.map((citation) => (
             <li key={citation.n} className="min-w-0 break-words">
               <span className="mr-1 align-super text-[9px]">{citation.n}</span>

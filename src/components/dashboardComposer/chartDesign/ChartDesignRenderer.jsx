@@ -50,7 +50,7 @@ class ChartErrorBoundary extends React.Component {
   }
 }
 
-const SOURCE_CAPTION = "min-w-0 shrink-0 break-words pt-1 text-right text-[#526174] dark:text-[#A7B4C4]";
+const SOURCE_CAPTION = "ml-auto min-w-0 max-w-[48%] shrink-0 break-words text-right text-[#526174] dark:text-[#A7B4C4]";
 
 function Message({ children }) {
   return (
@@ -341,34 +341,38 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
           onClose={() => setTextEdit(null)}
         />
       ) : null}
-      {model.sample ? (
-        <div
-          className="min-w-0 shrink-0 break-words pt-1 text-right text-[#526174] dark:text-[#A7B4C4]"
-          data-chart-sample=""
-          data-chart-text="sample"
-          style={textCss(textFormats.sample)}
-        >
-          Sample data
+      <div data-chart-footer="" className="mt-1 flex items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <ChartTextCiteControls
+            menu={citeMenu}
+            citations={citations}
+            onAdd={addCitation}
+            onCloseMenu={() => setCiteMenu(null)}
+          />
         </div>
-      ) : sourceCaption ? (
-        <ChartEditableText
-          role="sourceCaption"
-          text={sourceCaption}
-          format={textFormats.sourceCaption}
-          editable={!!onDesignChange}
-          className={SOURCE_CAPTION}
-          onEdit={openTextEdit}
-          onCommit={(value) => commitText("sourceCaption", value)}
-          onClose={() => setTextEdit(null)}
-          open={textEdit?.role === "sourceCaption"}
-        />
-      ) : null}
-      <ChartTextCiteControls
-        menu={citeMenu}
-        citations={citations}
-        onAdd={addCitation}
-        onCloseMenu={() => setCiteMenu(null)}
-      />
+        {model.sample ? (
+          <div
+            className="ml-auto min-w-0 max-w-[48%] shrink-0 break-words text-right text-[#526174] dark:text-[#A7B4C4]"
+            data-chart-sample=""
+            data-chart-text="sample"
+            style={textCss(textFormats.sample)}
+          >
+            Sample data
+          </div>
+        ) : sourceCaption ? (
+          <ChartEditableText
+            role="sourceCaption"
+            text={sourceCaption}
+            format={textFormats.sourceCaption}
+            editable={!!onDesignChange}
+            className={SOURCE_CAPTION}
+            onEdit={openTextEdit}
+            onCommit={(value) => commitText("sourceCaption", value)}
+            onClose={() => setTextEdit(null)}
+            open={textEdit?.role === "sourceCaption"}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }
