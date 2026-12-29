@@ -547,6 +547,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const [blocksByPage, setBlocksByPage] = useState({});
   const [tables, setTables] = useState([]);
   const [ready, setReady] = useState(false);
+  const [loadStage, setLoadStage] = useState("Loading dashboard");
   const [pendingTabs, setPendingTabs] = useState([]);
   const [prefetchOn, setPrefetchOn] = useState(false);
   const [tabRetryNonce, setTabRetryNonce] = useState(0);
@@ -696,6 +697,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
 
     let cancel = false;
     setReady(false);
+    setLoadStage("Loading dashboard");
     (async () => {
       const projectId = projectIdRef.current;
       const fresh = !readOnly ? getFreshDashboard(projectId, owner) : null;
@@ -717,6 +719,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       if (!loaded.ok) {
         failProjectLaunch({ projectId, message: loaded.message || "Could not load the dashboard." });
       }
+      setLoadStage("Reading saved layout");
       let doc = loaded.ok ? loaded.data : null;
       if (!readOnly && loaded.ok && !doc && projectId) {
         // Deleted, or not this account's. The project resolver sends the user to their files.
@@ -781,7 +784,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       // A lone default tab beside many saved ones looks like a lost tab list, so nothing is removed then.
       const lostTabList = listedTabs.size <= 1 && savedTabIds.length > 1;
       const orphanTabs = lostTabList ? [] : savedTabIds.filter((id) => !listedTabs.has(id));
-      const pendingNow = serverPending.filter((id) => !orphanTabs.includes(id));
+      let pendingNow = serverPending.filter((id) => !orphanTabs.includes(id));
       const base = createSaveBaseline();
       if (doc._id) {
         rememberMeta(base, {
@@ -809,6 +812,38 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         welcomeRemoved: !!doc.welcome_removed,
         keepWelcome: !!nextBlocks[pageIdForTab(WELCOME_START_TAB_ID)]?.length || pendingNow.includes(WELCOME_START_TAB_ID),
       });
+      if (shown.tabs.length) {
+        const shownActive = shown.tabs.some((tab) => tab.id === shown.activeId) ? shown.activeId : shown.tabs[0].id;
+        ctx?.setWorkspaceStartTabs?.(shown.tabs);
+        ctx?.setWelcomeTabRemoved?.(shown.welcomeRemoved);
+        ctx?.setActiveWorkspaceStartTabId?.(shownActive);
+        saveWorkspaceStartTabs(owner, {
+          tabs: shown.tabs,
+          welcomeRemoved: shown.welcomeRemoved,
+          activeId: shownActive,
+        });
+      }
+      // The first response follows the tab this browser had open, which is often not the saved tab.
+      // Load that saved tab before the canvas is marked ready, so sheets are not replaced by an empty board.
+      const openingTab = shown.tabs.some((tab) => tab.id === shown.activeId) ? shown.activeId : shown.tabs[0]?.id;
+      if (!readOnly && openingTab && pendingNow.includes(openingTab)) {
+        setLoadStage("Loading sheets");
+        try {
+          const part = await loadCurrentWorkspaceDashboard(openingTab, { blocksOnly: true, project: projectId });
+          if (cancel) return;
+          if (part.ok && part.data) {
+            const loadedPages = blocksByPageFromDoc(part.data);
+            Object.assign(nextBlocks, loadedPages);
+            rememberLoadedTabs(saveBaseRef.current, loadedPages, savedBlocksByPage(loadedPages).blocksByPage);
+            pendingNow = pendingNow.filter((id) => id !== openingTab);
+            for (const [page, list] of Object.entries(loadedPages)) {
+              if (Array.isArray(list)) localBlocks[tabIdFromPage(page)] = list;
+            }
+          }
+        } catch {
+          // The pending-tab loader retries this tab after the canvas opens.
+        }
+      }
       writeLocalDashboard(store, {
         name: doc.name,
         active_tab_id: shown.activeId,
@@ -829,17 +864,6 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       });
       const pending = pendingNow;
       setPendingTabs(pending);
-      if (shown.tabs.length) {
-        const shownActive = shown.tabs.some((tab) => tab.id === shown.activeId) ? shown.activeId : shown.tabs[0].id;
-        ctx?.setWorkspaceStartTabs?.(shown.tabs);
-        ctx?.setWelcomeTabRemoved?.(shown.welcomeRemoved);
-        ctx?.setActiveWorkspaceStartTabId?.(shownActive);
-        saveWorkspaceStartTabs(owner, {
-          tabs: shown.tabs,
-          welcomeRemoved: shown.welcomeRemoved,
-          activeId: shownActive,
-        });
-      }
       setReady(true);
     })();
     return () => {
@@ -2652,6 +2676,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       clearTab,
       readOnly,
       ready,
+      loadStage,
       tabLoading: pendingTabs.includes(tabIdFromPage(pageId)),
       markTabSettled,
       pageId,
@@ -2728,7 +2753,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [chartCreation, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [chartCreation, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
@@ -2853,7 +2878,10 @@ function formatPulledAt(value) {
 
 function shownRowCount(block) {
   const stored = Array.isArray(block?.records) ? block.records.length : 0;
-  return Math.max(stored, filledRowCount(block?.cells), Number(block?.rowCount) || 0);
+  const counted = Number(block?.rowCount) || 0;
+  if (stored) return Math.max(stored, counted);
+  if (block?.cells && typeof block.cells === "object") return filledRowCount(block.cells);
+  return counted;
 }
 
 const filledRowCounts = new WeakMap();
@@ -2863,12 +2891,19 @@ function filledRowCount(cells) {
   const known = filledRowCounts.get(cells);
   if (known != null) return known;
   const rows = new Set();
-  for (const key of Object.keys(cells)) {
+  for (const [key, value] of Object.entries(cells)) {
+    if (value == null || String(value).trim() === "") continue;
     const row = Number(String(key).split(",")[1]);
     if (Number.isFinite(row)) rows.add(row);
   }
   filledRowCounts.set(cells, rows.size);
   return rows.size;
+}
+
+function customBlockTitle(title, fallback) {
+  const text = String(title || "").trim();
+  if (!text || text === fallback) return "";
+  return text;
 }
 
 function SheetSkeleton() {
@@ -3186,9 +3221,9 @@ function SheetMarketCaption({ block }) {
     return () => window.clearInterval(timer);
   }, [ticking, life?.closeMs]);
   const caption = sheetMarketCaption(block, now);
-  if (!caption) return <span className="min-w-0 flex-1" />;
+  if (!caption) return null;
   return (
-    <span className="min-w-0 flex-1 truncate text-[12px] font-normal text-muted-foreground" title={caption}>
+    <span className="min-w-0 truncate text-[12px] font-normal text-muted-foreground" title={caption}>
       {caption}
     </span>
   );
@@ -3318,12 +3353,12 @@ function SheetBlockBody({ block, onChange, booting }) {
   return (
     <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
       <div className="relative z-[2] flex items-center gap-2 border-b border-border/70 px-3 py-2">
-        <Table2 className="size-3.5 text-muted-foreground" aria-hidden />
+        <Table2 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <EditableText
-          value={block.title}
-          placeholder={alertsSheet ? "Alerts" : isCalculationSheet(block) ? "Calculation" : "Data sheet"}
+          value={alertsSheet || isCalculationSheet(block) ? block.title : customBlockTitle(block.title, "Data sheet")}
+          placeholder={alertsSheet ? "Alerts" : isCalculationSheet(block) ? "Calculation" : ""}
           onChange={(title) => onChange({ title })}
-          className="w-fit max-w-[40%] shrink-0 truncate text-[13px] font-semibold text-foreground"
+          className="min-w-[1.25rem] max-w-[42%] shrink truncate text-[13px] font-semibold text-foreground"
         />
         {alertsSheet && alertsNewCount ? (
           <span
@@ -3333,15 +3368,10 @@ function SheetBlockBody({ block, onChange, booting }) {
             {alertsNewCount} new
           </span>
         ) : null}
-        <SheetMarketCaption block={block} />
         <SheetFormulaIntroTip sheetId={block.id} />
-        {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
-        {tradeAlertsOn ? (
-          <SheetTradeAlertsToggle paused={tradeAlerts.paused} onChange={tradeAlerts.setPaused} />
-        ) : null}
         <span
           className={cn(
-            "flex min-w-0 flex-1 items-center text-[12px] tabular-nums text-muted-foreground transition-[padding] duration-200 ease-out",
+            "ml-auto flex min-w-0 max-w-[68%] items-center justify-end gap-2 text-[12px] tabular-nums text-muted-foreground transition-[padding] duration-200 ease-out",
             canvas?.readOnly ? "pr-1" : alertsSheet ? "pr-10" : "pr-8",
             hasRealtime &&
               (running
@@ -3349,7 +3379,12 @@ function SheetBlockBody({ block, onChange, booting }) {
                 : "group-hover/block:pr-[3.75rem] group-focus-within/block:pr-[3.75rem]"),
           )}
         >
-          <span>
+          <SheetMarketCaption block={block} />
+          {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
+          {tradeAlertsOn ? (
+            <SheetTradeAlertsToggle paused={tradeAlerts.paused} onChange={tradeAlerts.setPaused} />
+          ) : null}
+          <span className="shrink-0 whitespace-nowrap">
             {booting
               ? "Loading…"
               : alertsSheet
@@ -3358,17 +3393,17 @@ function SheetBlockBody({ block, onChange, booting }) {
                   }`
                 : label}
           </span>
-          {pulled && visual ? <span className="whitespace-nowrap pl-2">Pulled {pulled}</span> : null}
+          {pulled && visual ? <span className="shrink-0 whitespace-nowrap">Pulled {pulled}</span> : null}
           {pulled && !visual ? (
             <span
               className={cn(
-                "grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity] duration-200 ease-out",
+                "grid shrink-0 grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity] duration-200 ease-out",
                 "group-hover/block:grid-cols-[1fr] group-hover/block:opacity-100",
                 "group-focus-within/block:grid-cols-[1fr] group-focus-within/block:opacity-100",
               )}
             >
               <span className="min-w-0 overflow-hidden">
-                <span className="whitespace-nowrap pl-2">Pulled {pulled}</span>
+                <span className="whitespace-nowrap">Pulled {pulled}</span>
               </span>
             </span>
           ) : null}
@@ -3535,12 +3570,12 @@ function ChartCreationBlockBody({ block, onChange }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#f7f4ef] dark:bg-[#161310]">
       <div className="flex items-center gap-2 px-3 py-2 pr-9">
-        <BarChart3 className="size-3.5 text-muted-foreground" aria-hidden />
+        <BarChart3 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <EditableText
-          value={block.title}
-          placeholder="Chart"
+          value={customBlockTitle(block.title, "Chart")}
+          placeholder=""
           onChange={(title) => onChange({ title })}
-          className="min-w-0 flex-1 text-[13px] font-semibold text-foreground"
+          className="min-w-[1.25rem] max-w-[70%] truncate text-[13px] font-semibold text-foreground"
         />
       </div>
       {canvas?.readOnly ? (
@@ -3685,17 +3720,17 @@ function ChartBlockBody({ block, onChange, booting }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 px-3 py-2">
-        <BarChart3 className="size-3.5 text-muted-foreground" aria-hidden />
+        <BarChart3 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <EditableText
-          value={block.title}
-          placeholder="Chart"
+          value={customBlockTitle(block.title, "Chart")}
+          placeholder=""
           onChange={(title) => onChange({ title })}
-          className="min-w-0 flex-1 text-[13px] font-semibold text-foreground"
+          className="min-w-[1.25rem] max-w-[70%] truncate text-[13px] font-semibold text-foreground"
         />
         {sourceSession?.running ? (
           <span
             className={cn(
-              "shrink-0 text-[11px] font-medium text-emerald-600",
+              "ml-auto shrink-0 text-[11px] font-medium text-emerald-600",
               canvas?.readOnly ? "pr-1" : "pr-[3.75rem]",
             )}
           >
@@ -5025,7 +5060,7 @@ export function WorkspaceCanvas() {
   if (!canvas?.ready) {
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 top-[var(--dashboard-tab-clearance,0px)] z-20 flex items-center justify-center">
-        <SpectrumLoadingState label="Loading dashboard" />
+        <SpectrumLoadingState label={canvas?.loadStage || "Loading dashboard"} />
       </div>
     );
   }
@@ -5037,7 +5072,7 @@ export function WorkspaceCanvas() {
   if (!blocks.length && canvas.tabLoading) {
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 top-[var(--dashboard-tab-clearance,0px)] z-20 flex items-center justify-center">
-        <SpectrumLoadingState label="Loading dashboard" />
+        <SpectrumLoadingState label="Loading sheets" />
       </div>
     );
   }
@@ -5165,7 +5200,26 @@ export function WorkspaceCanvas() {
       ) : null}
       </div>
     </div>
+    {bootingIds.size > 0 || (hasBlocks && bootedPageRef.current !== (canvas?.pageId || "")) ? (
+      <div
+        data-dashboard-load-status=""
+        className="pointer-events-none absolute inset-x-0 z-40 flex justify-center px-4"
+        style={{ top: "calc(var(--dashboard-tab-clearance, 0px) + 12px)" }}
+      >
+        <div className="rounded-full border border-border/70 bg-background/95 px-3 py-1.5 shadow-sm backdrop-blur">
+          <SpectrumLoadingState label={dashboardBootLabel(blocks, bootingIds)} />
+        </div>
+      </div>
+    ) : null}
     {progress}
     </>
   );
+}
+
+function dashboardBootLabel(blocks, bootingIds) {
+  const opening = blocks.find((block) => bootingIds.has(block.id)) || blocks[0];
+  const name = String(opening?.title || "").trim() || (opening?.type === "chart" ? "chart" : "sheet");
+  const left = bootingIds.size;
+  if (left > 1) return `Loading ${name} · ${left} left`;
+  return `Loading ${name}`;
 }

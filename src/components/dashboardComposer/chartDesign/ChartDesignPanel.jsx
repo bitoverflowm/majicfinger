@@ -21,19 +21,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import {
-  TAILWIND_CHART_FAMILIES,
-  TAILWIND_CHART_SHADES,
-  isTailwindChartColor,
-  tailwindFamilyFor,
-} from "@/components/dashboardComposer/chartDesign/tailwindChartColors";
-import ChartTextFormatControls from "@/components/dashboardComposer/chartDesign/ChartTextFormatControls";
-import {
-  chartTextFields,
-  isTextFormatKey,
-  readTextFormat,
-  textFormatPatch,
-} from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
+import ChartColorPicker from "@/components/dashboardComposer/chartDesign/ChartColorPicker";
+import { isTextFormatKey } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
 
 const ICONS = {
   market: TrendingUp,
@@ -139,15 +128,7 @@ function NumberInput({ id, option, value, onChange }) {
 
 function ColorControl({ id, label, value, fallback, onChange, onReset, canReset }) {
   const current = value || fallback;
-  const matched = tailwindFamilyFor(current);
   const [open, setOpen] = useState(false);
-  const [familyName, setFamilyName] = useState(matched?.family || "");
-  const family = TAILWIND_CHART_FAMILIES.find((item) => item.name === familyName) || null;
-
-  const chooseShade = (hex) => {
-    if (!isTailwindChartColor(hex)) return;
-    onChange(hex);
-  };
 
   return (
     <div className="flex min-w-0 flex-col gap-2" data-chart-color={label}>
@@ -160,10 +141,7 @@ function ColorControl({ id, label, value, fallback, onChange, onReset, canReset 
             aria-label={label}
             aria-expanded={open}
             data-chart-color-swatch=""
-            onClick={() => {
-              setOpen((next) => !next);
-              if (matched) setFamilyName(matched.family);
-            }}
+            onClick={() => setOpen((next) => !next)}
             className={cn("size-8 shrink-0 cursor-pointer rounded-md", FOCUS)}
             style={{ backgroundColor: current }}
           />
@@ -175,51 +153,7 @@ function ColorControl({ id, label, value, fallback, onChange, onReset, canReset 
           ) : null}
         </div>
       </div>
-      {open ? (
-        <div className="flex min-w-0 flex-col gap-2" data-chart-color-picker="">
-          <div className="flex flex-wrap gap-1" data-chart-color-bases="" role="listbox" aria-label="Tailwind colors">
-            {TAILWIND_CHART_FAMILIES.map((item) => {
-              const selected = familyName === item.name;
-              return (
-                <button
-                  key={item.name}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  aria-label={item.name}
-                  title={item.name}
-                  data-chart-color-base={item.name}
-                  onClick={() => setFamilyName(item.name)}
-                  className={cn("size-4 shrink-0 rounded-sm", FOCUS, selected && "outline outline-2 outline-offset-1 outline-[#0d99ff]")}
-                  style={{ backgroundColor: item.shades[500] }}
-                />
-              );
-            })}
-          </div>
-          {family ? (
-            <div className="flex flex-wrap gap-1" data-chart-color-shades={family.name} role="listbox" aria-label={`${family.name} shades`}>
-              {TAILWIND_CHART_SHADES.map((shade) => {
-                const hex = family.shades[shade];
-                const selected = String(current).toLowerCase() === hex;
-                return (
-                  <button
-                    key={shade}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    aria-label={`${family.name} ${shade}`}
-                    title={`${family.name} ${shade}`}
-                    data-chart-color-shade={shade}
-                    onClick={() => chooseShade(hex)}
-                    className={cn("size-4 shrink-0 rounded-sm", FOCUS, selected && "outline outline-2 outline-offset-1 outline-[#0d99ff]")}
-                    style={{ backgroundColor: hex }}
-                  />
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+      {open ? <ChartColorPicker key={open ? "open" : "closed"} value={current} onChange={onChange} /> : null}
     </div>
   );
 }
@@ -491,12 +425,13 @@ export default function ChartDesignPanel({
   const style = getChartStyle(def.id, design.style);
   const hasSource = selection?.selected?.kind === "sheet" && !!sheet;
   const setOption = (key, value) => onChange({ ...design, options: { ...(design.options || {}), [key]: value } });
-  const setTextFormat = (role, patch) => {
-    const current = readTextFormat(design.options || {}, role);
-    onChange({ ...design, options: { ...(design.options || {}), ...textFormatPatch(role, { ...current, ...patch }) } });
-  };
-  const textFields = chartTextFields(chartOptions(def.id));
   const setMapping = (key, value) => onChange({ ...design, mapping: { ...(design.mapping || {}), [key]: value } });
+  const chartTextOn = (role) => String(options[role] || "").trim().length > 0;
+  const setChartText = (role, value) => {
+    const next = { ...(design.options || {}), [role]: value };
+    if (value) next.showHeader = true;
+    onChange({ ...design, options: next });
+  };
 
   const standard = def.styles.filter((s) => !s.group);
   const spectrum = def.styles.filter((s) => s.group === "Spectrum");
@@ -620,31 +555,23 @@ export default function ChartDesignPanel({
         </Section>
 
         <Section title="Text" open={openSection === "Text"} onToggle={() => toggleSection("Text")}>
-          {textFields.map((field) => {
-            const format = readTextFormat(design.options || {}, field.role);
-            const editable = !!field.option;
+          {[
+            { role: "title", label: "Chart title", add: "Chart title" },
+            { role: "subtitle", label: "Subtitle", add: "Subtitle" },
+          ].map((field) => {
+            const on = chartTextOn(field.role);
             return (
-              <div key={field.role} className="flex flex-col gap-2 rounded-lg border border-[#e4ddd4] p-2 dark:border-[#2c2824]" data-chart-text-field={field.role}>
-                <div className="text-[12px] font-medium">{field.label}</div>
-                {editable ? (
-                  <input
-                    type="text"
-                    maxLength={200}
-                    data-chart-text-value={field.role}
-                    aria-label={field.label}
-                    className={INPUT}
-                    value={field.option === "sourceCaption" ? (design.options?.sourceCaption || "") : (options[field.option] ?? "")}
-                    placeholder={field.role === "title" ? "Chart type" : undefined}
-                    onChange={(event) => setOption(field.option, event.target.value)}
-                  />
-                ) : (
-                  <p className={MUTED}>Formatting applies to this chart text.</p>
-                )}
-                <ChartTextFormatControls
-                  format={format}
-                  onChange={(patch) => setTextFormat(field.role, patch)}
-                  idPrefix={`chart-text-${field.role}`}
-                />
+              <div key={field.role} className="flex items-center justify-between gap-2" data-chart-text-field={field.role}>
+                <span className="text-[12px] font-medium">{field.label}</span>
+                <button
+                  type="button"
+                  data-chart-text-toggle={field.role}
+                  aria-label={`${on ? "Remove" : "Add"} ${field.label}`}
+                  onClick={() => setChartText(field.role, on ? "" : field.add)}
+                  className={cn("rounded-md px-2 py-1 text-[11px] font-medium text-[#0d99ff] hover:bg-[#0d99ff]/10", FOCUS)}
+                >
+                  {on ? "Remove" : "Add"}
+                </button>
               </div>
             );
           })}

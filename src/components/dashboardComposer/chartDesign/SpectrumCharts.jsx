@@ -498,11 +498,17 @@ export default function SpectrumCharts({ model, design, animate, compact }) {
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root || !model.textFormats) return;
+    root.querySelectorAll("[data-spectrum-axis='x'], [data-spectrum-axis='y'], .recharts-cartesian-axis").forEach((node) => {
+      node.setAttribute("data-chart-text", "axis");
+    });
     root.querySelectorAll("[data-chart-text]").forEach((node) => {
       const role = node.getAttribute("data-chart-text");
       const format = role ? model.textFormats[role] : null;
       if (!format) return;
       Object.assign(node.style, textCss(format));
+      if (role === "axis" && format.color) {
+        node.querySelectorAll("text").forEach((tick) => { tick.style.fill = format.color; });
+      }
     });
   });
 

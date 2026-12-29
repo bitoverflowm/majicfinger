@@ -1,3 +1,5 @@
+import { isTailwindChartColor } from "./tailwindChartColors";
+
 export const LABEL_FONT_SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32];
 export const LABEL_FONT_WEIGHTS = [
   { value: "400", label: "Regular" },
@@ -66,6 +68,7 @@ export function defaultTextFormat(role, options = {}) {
     fontStyle: "normal",
     fontFamily: "sans",
     underline: false,
+    color: "",
   };
   if (role === "title") return { ...base, fontSize: 16, fontWeight: "500" };
   if (role === "subtitle") return { ...base, fontSize: 11 };
@@ -97,6 +100,7 @@ function normalizeFormat(input, fallback) {
     fontStyle: input?.fontStyle === "italic" ? "italic" : "normal",
     fontFamily: TEXT_FONTS.some((item) => item.value === family) ? family : fallback.fontFamily,
     underline: input?.underline === true || input?.underline === "true",
+    color: isTailwindChartColor(input?.color) ? String(input.color).toLowerCase() : "",
   };
 }
 
@@ -143,16 +147,19 @@ export function textCss(format = {}) {
     fontStyle: next.fontStyle,
     fontFamily: fontCss(next.fontFamily),
     textDecoration: next.underline ? "underline" : "none",
+    ...(next.color ? { color: next.color } : {}),
   };
 }
 
 export function svgTextProps(format) {
+  const next = normalizeFormat(format || {}, defaultTextFormat("label"));
   return {
-    fontSize: format.fontSize,
-    fontWeight: format.fontWeight,
-    fontStyle: format.fontStyle,
-    fontFamily: fontCss(format.fontFamily),
-    textDecoration: format.underline ? "underline" : undefined,
+    fontSize: next.fontSize,
+    fontWeight: next.fontWeight,
+    fontStyle: next.fontStyle,
+    fontFamily: fontCss(next.fontFamily),
+    textDecoration: next.underline ? "underline" : undefined,
+    ...(next.color ? { fill: next.color } : {}),
   };
 }
 

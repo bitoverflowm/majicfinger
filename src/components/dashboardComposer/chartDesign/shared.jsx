@@ -168,12 +168,7 @@ export function ChartLegendList({ items, position = "bottom", align = "center", 
         position === "top" ? "pb-2" : "pt-2",
         align === "left" ? "justify-start" : align === "right" ? "justify-end" : "justify-center",
       )}
-      style={format ? {
-        fontSize: format.fontSize,
-        fontWeight: format.fontWeight,
-        fontStyle: format.fontStyle,
-        textDecoration: format.underline ? "underline" : undefined,
-      } : { fontSize: 11 }}
+      style={format ? textCss(format) : { fontSize: 11 }}
     >
       {items.map((item, i) => (
         <li key={`${item.label}-${i}`} className="flex items-center gap-1.5">

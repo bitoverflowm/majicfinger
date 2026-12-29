@@ -12,6 +12,13 @@ import { hasIndex } from "./chartModel";
 import { ChartLegendList, TooltipCard, tooltipPositionStyle } from "./shared";
 import { svgTextProps } from "./chartLabelFormat";
 
+function labelFill(model, index, fallback) {
+  const color = model.textFormats?.chartLabel?.color || model.labelFormat?.color;
+  if (color) return color;
+  if (model.activeLabelIndex === index) return "#0d99ff";
+  return fallback;
+}
+
 function chartText(model, role, extra = {}) {
   const format = model.textFormats?.[role] || (role === "chartLabel" ? model.labelFormat : null) || { fontSize: 12, fontWeight: "400", fontStyle: "normal", fontFamily: "sans", underline: false };
   return {
@@ -269,7 +276,7 @@ export default function PrimitiveCharts({ model, animate }) {
               ty = Number(y) + Number(height) / 2 + 4;
               anchor = "start";
             }
-            return <text x={tx} y={ty} textAnchor={anchor} fill={o.labelPosition === "insideLeft" ? "#fff" : "currentColor"} {...chartText(model, "chartLabel")} onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}>{labelText(value, index)}</text>;
+            return <text x={tx} y={ty} textAnchor={anchor} {...chartText(model, "chartLabel")} fill={labelFill(model, index, o.labelPosition === "insideLeft" ? "#fff" : "currentColor")} onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}>{labelText(value, index)}</text>;
           }}
         />
       ) : null;
@@ -459,22 +466,28 @@ export default function PrimitiveCharts({ model, animate }) {
               activeShape={(props) => <Sector {...props} outerRadius={props.outerRadius + 10} />}
               onClick={(_, index) => { if (o.interactive) setActive(index); }}
               label={
-                o.pieLabels !== "none" && o.pieLabels !== "inside"
+                o.pieLabels !== "none"
                   ? (props) => {
-                      const { name, value, percent, x, y, textAnchor, fill, index } = props;
+                      const { name, value, percent, x, y, cx, cy, midAngle, innerRadius, outerRadius, textAnchor, fill, index } = props;
                       let text = name;
                       if (o.pieLabels === "value") text = fmt(value);
                       else if (o.pieLabels === "both") text = `${name}: ${fmt(value)}`;
                       else if (o.pieLabels === "percent") text = `${name} ${Math.round((percent || 0) * 100)}%`;
+                      const inside = o.pieLabels === "inside";
+                      const radius = Number(innerRadius) + (Number(outerRadius) - Number(innerRadius)) * 0.55;
+                      const angle = (-Number(midAngle) * Math.PI) / 180;
+                      const tx = inside ? Number(cx) + radius * Math.cos(angle) : x;
+                      const ty = inside ? Number(cy) + radius * Math.sin(angle) : y;
+                      if (!Number.isFinite(tx) || !Number.isFinite(ty)) return null;
                       return (
                         <text
-                          x={x}
-                          y={y}
-                          textAnchor={textAnchor}
-                          fill={model.activeLabelIndex === index ? "#0d99ff" : fill}
+                          x={tx}
+                          y={ty}
+                          textAnchor={inside ? "middle" : textAnchor}
                           dominantBaseline="central"
                           data-chart-label=""
                           {...chartText(model, "chartLabel")}
+                          fill={labelFill(model, index, inside ? "#fff" : fill)}
                           onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}
                         >
                           {text}
@@ -490,31 +503,6 @@ export default function PrimitiveCharts({ model, animate }) {
                 const original = positive.indexOf(d);
                 return <Cell key={j} fill={colorAt(original)} />;
               })}
-              {o.pieLabels === "inside" ? (
-                <LabelList
-                  dataKey="label"
-                  position="inside"
-                  fill="#fff"
-                  content={(props) => {
-                    const { x, y, value, index } = props;
-                    if (value == null || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return null;
-                    return (
-                      <text
-                        x={x}
-                        y={y}
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fill="#fff"
-                        data-chart-label=""
-                        {...chartText(model, "chartLabel")}
-                        onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}
-                      >
-                        {value}
-                      </text>
-                    );
-                  }}
-                />
-              ) : null}
               {o.centerText && ri === 0 ? (
                 <Label
                   content={(props) => {
@@ -666,7 +654,7 @@ export default function PrimitiveCharts({ model, animate }) {
                   const { x, y, value, index } = props;
                   if (value == null) return null;
                   return (
-                    <text x={x} y={y} fill="#fff" data-chart-label="" {...chartText(model, "chartLabel")} onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}>
+                    <text x={x} y={y} data-chart-label="" {...chartText(model, "chartLabel")} fill={labelFill(model, index, "#fff")} onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}>
                       {value}
                     </text>
                   );

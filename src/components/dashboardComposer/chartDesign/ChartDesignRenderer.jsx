@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { chartPalette } from "@/lib/chartDesign";
 import ChartEditableText from "./ChartEditableText";
@@ -44,72 +44,6 @@ class ChartErrorBoundary extends React.Component {
 }
 
 const SOURCE_CAPTION = "shrink-0 pt-1 text-right text-[#526174] dark:text-[#A7B4C4]";
-
-function ChartSourceCaption({ text, format, editable, onCommit, onEdit }) {
-  const [editing, setEditing] = useState(false);
-  const nodeRef = useRef(null);
-  const skipBlur = useRef(false);
-
-  useEffect(() => {
-    if (!editing || !nodeRef.current) return;
-    const node = nodeRef.current;
-    node.textContent = text;
-    node.focus();
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const selection = window.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-  }, [editing, text]);
-
-  const finish = (value) => {
-    setEditing(false);
-    onCommit?.(String(value || "").replace(/\s+/g, " ").trim().slice(0, 200));
-  };
-
-  return (
-    <div
-      ref={nodeRef}
-      className={`${SOURCE_CAPTION} outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]`}
-      style={textCss(format || {})}
-      data-chart-source=""
-      data-chart-text="sourceCaption"
-      contentEditable={editing}
-      suppressContentEditableWarning
-      role={editing ? "textbox" : undefined}
-      aria-label={editing ? "Chart source" : undefined}
-      onDoubleClick={editable ? (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!editing) setEditing(true);
-        onEdit?.(event, "sourceCaption");
-      } : undefined}
-      onBlur={(event) => {
-        if (!editing) return;
-        if (skipBlur.current) {
-          skipBlur.current = false;
-          return;
-        }
-        finish(event.currentTarget.textContent);
-      }}
-      onKeyDown={(event) => {
-        if (!editing) return;
-        if (event.key === "Enter") {
-          event.preventDefault();
-          skipBlur.current = true;
-          finish(event.currentTarget.textContent);
-        } else if (event.key === "Escape") {
-          event.preventDefault();
-          skipBlur.current = true;
-          event.currentTarget.textContent = text;
-          setEditing(false);
-        }
-      }}
-    >
-      {editing ? null : text}
-    </div>
-  );
-}
 
 function Message({ children }) {
   return (
@@ -315,6 +249,8 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
               className="truncate"
               onEdit={openTextEdit}
               onCommit={(value) => commitText("title", value)}
+              onClose={() => setTextEdit(null)}
+              open={textEdit?.role === "title"}
             />
           ) : null}
           {o.subtitle || textEdit?.role === "subtitle" ? (
@@ -326,6 +262,8 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
               className="truncate text-[#526174] dark:text-[#A7B4C4]"
               onEdit={openTextEdit}
               onCommit={(value) => commitText("subtitle", value)}
+              onClose={() => setTextEdit(null)}
+              open={textEdit?.role === "subtitle"}
             />
           ) : null}
         </div>
@@ -362,12 +300,16 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
           Sample data
         </div>
       ) : sourceCaption ? (
-        <ChartSourceCaption
+        <ChartEditableText
+          role="sourceCaption"
           text={sourceCaption}
           format={textFormats.sourceCaption}
           editable={!!onDesignChange}
-          onCommit={commitSourceCaption}
+          className={SOURCE_CAPTION}
           onEdit={openTextEdit}
+          onCommit={(value) => commitText("sourceCaption", value)}
+          onClose={() => setTextEdit(null)}
+          open={textEdit?.role === "sourceCaption"}
         />
       ) : null}
     </div>
