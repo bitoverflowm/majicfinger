@@ -206,7 +206,7 @@ function SourceIconBar({ value, onChange }) {
   return (
     <div
       ref={rowRef}
-      className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden"
+      className="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1 overflow-hidden"
       data-chart-source-tabs=""
       role="toolbar"
       aria-label="Chart data sources"
@@ -1156,18 +1156,33 @@ export default function ChartCreationMode({
           </div>
         </main>
 
-        <aside aria-label="Chart design" data-chart-panel="right" className={cn(PANEL, SIDE, "order-3 h-[70dvh] p-4 lg:order-none lg:h-auto")}>
-          <ChartDesignPanel
-            design={design}
-            onChange={(next) => onDesignChange?.(next)}
-            sheet={selectedData.sheet}
-            selection={data}
-            loadingData={selectedData.loadingData}
-            tip={showDataTip ? "data" : showMappingTip ? "mapping" : ""}
-            dataSectionRef={dataSectionRef}
-            mappingRef={mappingRef}
-            onCatalog={onCatalog}
-          />
+        <aside aria-label="Chart design" data-chart-panel="right" className={cn(PANEL, SIDE, "order-3 flex h-[70dvh] flex-col p-4 lg:order-none lg:h-auto")}>
+          <div className="min-h-0 flex-1">
+            <ChartDesignPanel
+              design={design}
+              onChange={(next) => onDesignChange?.(next)}
+              sheet={selectedData.sheet}
+              selection={data}
+              loadingData={selectedData.loadingData}
+              tip={showDataTip ? "data" : showMappingTip ? "mapping" : ""}
+              dataSectionRef={dataSectionRef}
+              mappingRef={mappingRef}
+              onCatalog={onCatalog}
+            />
+          </div>
+          <div className="mt-3 flex shrink-0 justify-end">
+            <button
+              type="button"
+              data-chart-add-dashboard=""
+              onClick={close}
+              className={cn(
+                "inline-flex h-8 items-center rounded-md bg-[#0d99ff] px-3 text-[13px] font-medium text-white hover:bg-[#0b87e0]",
+                FOCUS,
+              )}
+            >
+              Add to Dashboard
+            </button>
+          </div>
         </aside>
       </div>
       {showDataTip ? (
