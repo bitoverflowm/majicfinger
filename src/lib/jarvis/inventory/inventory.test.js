@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { CHART_TYPES } from "../../chartDesign.js";
 import { DATASETS } from "../../mcp/data/flowsCatalog.js";
 import { buildCapabilityInventory, MCP_TOOL_IDS } from "./buildInventory.js";
+import { listTerminalControls } from "../terminals/controlManifest.js";
 
 test("inventory covers every chart type and catalog dataset", () => {
   const inventory = buildCapabilityInventory();
@@ -23,6 +24,9 @@ test("inventory never marks Jarvis capabilities implemented", () => {
   for (const item of inventory.items) {
     assert.notEqual(item.jarvisStatus, "implemented");
     assert.notEqual(item.jarvisStatus, "done");
+    if (item.jarvisStatus === "jarvis_wired") {
+      assert.ok(item.controller, `${item.id} is wired without a controller`);
+    }
   }
   const rain = inventory.items.find((item) => item.id === "warroom.overlay.weather.rain");
   assert.equal(rain.productStatus, "unavailable");
@@ -32,4 +36,17 @@ test("inventory never marks Jarvis capabilities implemented", () => {
   const freeText = inventory.items.find((item) => item.id === "chart_dashboard.free_text");
   assert.equal(freeText.productStatus, "product_present");
   assert.match(String(freeText.unavailableReason), /chart_dashboard\.text_create/);
+  const rainControl = inventory.items.find((item) => item.id === "terminal.control.war-room.overlay.weather.rain");
+  assert.equal(rainControl.productStatus, "unavailable");
+  assert.equal(rainControl.unavailableReason, "Rain radar isn't connected yet");
+});
+
+test("inventory enumerates every terminal controller function", () => {
+  const inventory = buildCapabilityInventory();
+  const ids = new Set(inventory.items.map((item) => item.id));
+  for (const control of listTerminalControls()) {
+    assert.ok(ids.has(`terminal.control.${control.id}`), `missing ${control.id}`);
+  }
+  assert.equal(ids.has("audit.holder_terminal_controls"), false);
+  assert.equal(ids.has("audit.war_room_controls"), false);
 });

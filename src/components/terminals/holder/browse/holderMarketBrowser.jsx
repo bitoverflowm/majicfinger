@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, CalendarDays, LayoutGrid, List, Loader2, Pause, Play } from "lucide-react";
 import { toast } from "sonner";
 import { useMyStateV2 } from "@/context/stateContextV2";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { cn } from "@/lib/utils";
 import {
   CATEGORIES,
@@ -290,6 +291,26 @@ export function HolderMarketBrowser({ onPick, heading, onReveal, className }) {
   const [retry, setRetry] = useState(0);
   const pausedRef = useRef(false);
   pausedRef.current = paused;
+  useRegisterTerminalHost("markets", {
+    clientId: "browser",
+    read: () => ({
+      surface: "markets",
+      feed,
+      categoryId: feed.startsWith("cat:") ? feed.slice(4) : "",
+      view,
+      sort,
+      livePaused,
+      alertsPaused: paused,
+    }),
+    write: (next) => {
+      if (next.categoryId) setFeed(`cat:${next.categoryId}`);
+      else if (next.feed) setFeed(next.feed);
+      if (next.view) setView(next.view);
+      if (next.sort) setSort(next.sort);
+      if (typeof next.livePaused === "boolean") setLivePaused(next.livePaused);
+      if (typeof next.alertsPaused === "boolean") setPaused(next.alertsPaused);
+    },
+  });
   const toastRef = useRef(null);
   const sectionRef = useRef(null);
 

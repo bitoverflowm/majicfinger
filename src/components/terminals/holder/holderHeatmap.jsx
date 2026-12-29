@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { Loader2 } from "lucide-react";
 import { layoutHolderTiles } from "@/lib/visualizations/holderTreemap";
 import { cn } from "@/lib/utils";
@@ -344,6 +345,15 @@ function Legend({ mode, scale, outcomes }) {
  */
 export function HolderHeatmap({ sides, outcomes, loading, details, onVisible, enabled, onPickTrader }) {
   const [mode, setMode] = useState("size");
+  const heatmapHost = {
+    clientId: "browser",
+    read: () => ({ heatmapMode: mode }),
+    write: (next) => {
+      if (next.heatmapMode) setMode(String(next.heatmapMode));
+    },
+  };
+  useRegisterTerminalHost("markets", heatmapHost);
+  useRegisterTerminalHost("holders", heatmapHost);
   const scale = useMemo(() => {
     let shares = 0;
     let pnl = 0;

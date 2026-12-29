@@ -67,6 +67,8 @@ export function PortfolioChart({
   label = 'Portfolio',
   ranges = MARKET_RANGES,
   defaultRange = '1Y',
+  rangeValue,
+  onRangeChange,
   showDrawdown = true,
   height = 400,
   status = 'ready',
@@ -75,9 +77,14 @@ export function PortfolioChart({
   const reduce = usePrefersReducedMotion();
   const [wrapRef, width] = useElementWidth();
   const svgRef = React.useRef(null);
-  const [rangeLabel, setRangeLabel] = React.useState(
+  const [ownRangeLabel, setOwnRangeLabel] = React.useState(
     () => ranges.find((r) => r.label === defaultRange)?.label ?? ranges[ranges.length - 1].label,
   );
+  const rangeLabel = rangeValue ?? ownRangeLabel;
+  const setRangeLabel = (next) => {
+    setOwnRangeLabel(next);
+    onRangeChange?.(next);
+  };
   const [hoverIndex, setHoverIndex] = React.useState(null);
 
   const range = ranges.find((r) => r.label === rangeLabel) ?? ranges[ranges.length - 1];

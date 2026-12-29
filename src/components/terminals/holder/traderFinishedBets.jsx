@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { Area, CartesianGrid, ComposedChart, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
 import { Loader2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -550,6 +551,13 @@ const FILTERS = [
 export function FinishedBetsTable({ bets, part, onPickMarket }) {
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState(null);
+  useRegisterTerminalHost("holders", {
+    clientId: "browser",
+    read: () => ({ finishedFilter: filter }),
+    write: (next) => {
+      if (next.finishedFilter) setFilter(next.finishedFilter);
+    },
+  });
   const counts = useMemo(() => {
     let won = 0;
     let lost = 0;

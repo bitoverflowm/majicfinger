@@ -172,7 +172,29 @@ function tradeFlow(sheet) {
   return filling ? { filling: true, from: Number(filling.from) || 0, label: filling.label || "" } : { filling: false };
 }
 
-function TradeMarketChart({ sheet, rows, live, snapshot, onSnapshot, mode = "trades", flow = null }) {
+function outcomeChoice(chartOutcome, outcomes) {
+  const raw = String(chartOutcome || "").trim();
+  if (!raw || raw === "both" || raw === BOTH_OUTCOMES) return BOTH_OUTCOMES;
+  if (outcomes.includes(raw)) return raw;
+  const lower = raw.toLowerCase();
+  if (lower === "yes") return outcomes.find((item) => item.toLowerCase() === "yes") || outcomes[0] || BOTH_OUTCOMES;
+  if (lower === "no") return outcomes.find((item) => item.toLowerCase() === "no") || outcomes[1] || BOTH_OUTCOMES;
+  return BOTH_OUTCOMES;
+}
+
+function TradeMarketChart({
+  sheet,
+  rows,
+  live,
+  snapshot,
+  onSnapshot,
+  mode = "trades",
+  flow = null,
+  chartOutcome,
+  onChartOutcomeChange,
+  chartTimeframe,
+  onChartTimeframeChange,
+}) {
   const built = useMemo(
     () => (mode === "ohlc" ? ohlcRowsToCandles(sheet?.columns, rows) : tradesToCandles(sheet?.columns, rows)),
     [mode, rows, sheet?.columns],
@@ -201,7 +223,12 @@ function TradeMarketChart({ sheet, rows, live, snapshot, onSnapshot, mode = "tra
 
   const outcomes = useMemo(() => (mode === "trades" ? tradeOutcomes(sheet?.columns, rows) : []), [mode, rows, sheet?.columns]);
   const split = outcomes.length > 1;
-  const [picked, setPicked] = useState(BOTH_OUTCOMES);
+  const [pickedState, setPickedState] = useState(BOTH_OUTCOMES);
+  const picked = chartOutcome != null ? outcomeChoice(chartOutcome, outcomes) : pickedState;
+  const setPicked = (next) => {
+    setPickedState(next);
+    onChartOutcomeChange?.(next === BOTH_OUTCOMES ? "both" : next);
+  };
   const choice = picked === BOTH_OUTCOMES || outcomes.includes(picked) ? picked : BOTH_OUTCOMES;
   const both = split && choice === BOTH_OUTCOMES;
   const times = useMemo(
@@ -213,7 +240,12 @@ function TradeMarketChart({ sheet, rows, live, snapshot, onSnapshot, mode = "tra
     () => (fillFrom != null ? ALL_RANGE : times.length ? rangesForCandles(times) : ranges),
     [fillFrom, ranges, times],
   );
-  const [rangeLabel, setRangeLabel] = useState("All");
+  const [rangeState, setRangeState] = useState("All");
+  const rangeLabel = chartTimeframe || rangeState;
+  const setRangeLabel = (next) => {
+    setRangeState(next);
+    onChartTimeframeChange?.(next);
+  };
   const range = shownRanges.find((item) => item.label === rangeLabel) || shownRanges[shownRanges.length - 1];
   const since = fillFrom ?? (times.length && range?.ms != null ? times[times.length - 1] - range.ms : null);
   const chartFlow = flow ? { ...flow, from: fillFrom ?? flow.from } : null;
@@ -459,14 +491,27 @@ function OutcomeLinesChart({ lines, picked, onPick, name, fallbackSymbol = "", l
   );
 }
 
-function PriceHistorySheetChart({ sheet, live }) {
+function PriceHistorySheetChart({ sheet, live, chartOutcome, onChartOutcomeChange, chartTimeframe, onChartTimeframeChange }) {
   const lines = useMemo(() => priceHistoryLines(sheet).filter((line) => line.points.length), [sheet]);
-  const [picked, setPicked] = useState(BOTH_OUTCOMES);
+  const outcomes = lines.map((line) => line.outcome);
+  const [pickedState, setPickedState] = useState(BOTH_OUTCOMES);
+  const picked = chartOutcome != null ? outcomeChoice(chartOutcome, outcomes) : pickedState;
+  const setPicked = (next) => {
+    setPickedState(next);
+    onChartOutcomeChange?.(next === BOTH_OUTCOMES ? "both" : next);
+  };
+  const [rangeState, setRangeState] = useState("All");
+  const rangeLabel = chartTimeframe || rangeState;
   return (
     <OutcomeLinesChart
       lines={lines}
       picked={picked}
       onPick={setPicked}
+      rangeValue={rangeLabel}
+      onRangeChange={(next) => {
+        setRangeState(next);
+        onChartTimeframeChange?.(next);
+      }}
       name={String(sheet?.pull?.marketTitle || sheet?.title || "Price").trim()}
       fallbackSymbol={String(sheet?.pull?.side || priceHistoryOutcome(sheet) || "").trim()}
       live={live}
@@ -477,7 +522,22 @@ function PriceHistorySheetChart({ sheet, live }) {
 
 const SUMMARY_VIEWS = new Set(["metric", "spec", "overview", "bars", "diverging", "quote", "quote-table"]);
 
-export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, lastDelta = null, view = "", vizCustom = false, onViewChange, onOpenRow, onFitHeight }) {
+export function SheetBlockChart({
+  sheet,
+  snapshot,
+  onSnapshot,
+  live = false,
+  lastDelta = null,
+  view = "",
+  vizCustom = false,
+  onViewChange,
+  onOpenRow,
+  onFitHeight,
+  chartOutcome,
+  onChartOutcomeChange,
+  chartTimeframe,
+  onChartTimeframeChange,
+}) {
   const storedSheet = useReadyTradeSheet(sheet?.id);
   const fullSheet = usesHistoricalTradeSheet(sheet) ? storedSheet : null;
   const liveline = view === "liveline" || (!view && isPriceStreamSheet(sheet));
@@ -551,7 +611,13 @@ export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, las
     return <PortfolioTreemap sheet={sheet} dataset={dataset} onOpenRow={onOpenRow} />;
   }
   if (resolved?.view === "portfolio") {
-    return <PnlPortfolioChart sheet={sheet} />;
+    return (
+      <PnlPortfolioChart
+        sheet={sheet}
+        chartTimeframe={chartTimeframe}
+        onChartTimeframeChange={onChartTimeframeChange}
+      />
+    );
   }
   if (resolved?.view === "activity-calendar") {
     return <ActivityCalendarChart sheet={sheet} />;
@@ -560,7 +626,16 @@ export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, las
     return <ActivityStackChart sheet={sheet} />;
   }
   if (resolved?.view === "price") {
-    return <PriceHistorySheetChart sheet={sheet} live={live} />;
+    return (
+      <PriceHistorySheetChart
+        sheet={sheet}
+        live={live}
+        chartOutcome={chartOutcome}
+        onChartOutcomeChange={onChartOutcomeChange}
+        chartTimeframe={chartTimeframe}
+        onChartTimeframeChange={onChartTimeframeChange}
+      />
+    );
   }
   if (resolved?.view === "event-lines") {
     return <EventLinesChart sheet={sheet} dataset={dataset} />;
@@ -588,7 +663,16 @@ export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, las
   }
 
   if (priceHistory) {
-    return <PriceHistorySheetChart sheet={sheet} live={live} />;
+    return (
+      <PriceHistorySheetChart
+        sheet={sheet}
+        live={live}
+        chartOutcome={chartOutcome}
+        onChartOutcomeChange={onChartOutcomeChange}
+        chartTimeframe={chartTimeframe}
+        onChartTimeframeChange={onChartTimeframeChange}
+      />
+    );
   }
 
   if (resolved?.view === "trade-price" || trade) {
@@ -603,6 +687,10 @@ export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, las
         onSnapshot={onSnapshot}
         mode="trades"
         flow={tradeFlow(sheet)}
+        chartOutcome={chartOutcome}
+        onChartOutcomeChange={onChartOutcomeChange}
+        chartTimeframe={chartTimeframe}
+        onChartTimeframeChange={onChartTimeframeChange}
       />
     );
   }
@@ -640,6 +728,10 @@ export function SheetBlockChart({ sheet, snapshot, onSnapshot, live = false, las
         onSnapshot={onSnapshot}
         mode={candle ? "ohlc" : "trades"}
         flow={tradeFlow(sheet)}
+        chartOutcome={chartOutcome}
+        onChartOutcomeChange={onChartOutcomeChange}
+        chartTimeframe={chartTimeframe}
+        onChartTimeframeChange={onChartTimeframeChange}
       />
     );
   }
