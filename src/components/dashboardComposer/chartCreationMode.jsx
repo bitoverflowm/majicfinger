@@ -5,11 +5,15 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import {
   Activity, Check, ChevronDown, Database, FolderOpen, Grid3x3, History,
-  LayoutDashboard, Newspaper, PanelLeftClose, PanelLeftOpen, Radio, Table2, Users, X,
+  LayoutDashboard, MoreHorizontal, Newspaper, Radio, Table2, Users, X,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { FeatureTip, useFeatureTipDismissal } from "@/components/ui/feature-tip";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { buildIntegrationPickerRows } from "@/lib/connectIntegrationPickerRows";
 import { chartSheetsFromTabs } from "@/lib/chartSources";
@@ -140,6 +144,117 @@ function VenueMarks({ items, source }) {
         </span>
       ))}
     </span>
+  );
+}
+
+const SOURCE_ICON = 32;
+const SOURCE_ICON_GAP = 4;
+
+function SourceIconBar({ value, onChange }) {
+  const rowRef = useRef(null);
+  const [visibleCount, setVisibleCount] = useState(SOURCE_OPTIONS.length);
+
+  useLayoutEffect(() => {
+    const el = rowRef.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const width = el.clientWidth;
+      const all = SOURCE_OPTIONS.length;
+      const allWidth = all * SOURCE_ICON + (all - 1) * SOURCE_ICON_GAP;
+      if (allWidth <= width) {
+        setVisibleCount(all);
+        return;
+      }
+      const available = Math.max(0, width - SOURCE_ICON - SOURCE_ICON_GAP);
+      const count = Math.max(1, Math.floor((available + SOURCE_ICON_GAP) / (SOURCE_ICON + SOURCE_ICON_GAP)));
+      setVisibleCount(Math.min(all - 1, count));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const visible = SOURCE_OPTIONS.slice(0, visibleCount);
+  const overflow = SOURCE_OPTIONS.slice(visibleCount);
+  const overflowSelected = overflow.some((option) => option.id === value);
+
+  const iconButton = (option, selected) => {
+    const Icon = option.icon;
+    return (
+      <button
+        key={option.id}
+        type="button"
+        aria-label={option.label}
+        aria-pressed={selected}
+        title={option.label}
+        data-chart-source-tab={option.id}
+        onClick={() => onChange(option.id)}
+        className={cn(
+          "inline-flex size-8 shrink-0 items-center justify-center rounded-lg",
+          FOCUS,
+          selected
+            ? "bg-[#0d99ff] text-white"
+            : "text-[#526174] hover:bg-[#efe8df] hover:text-[#17212E] dark:text-[#A7B4C4] dark:hover:bg-[#221e1a] dark:hover:text-[#E6EDF5]",
+        )}
+      >
+        <Icon className="size-3.5" aria-hidden />
+      </button>
+    );
+  };
+
+  return (
+    <div
+      ref={rowRef}
+      className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden"
+      data-chart-source-tabs=""
+      role="toolbar"
+      aria-label="Chart data sources"
+    >
+      {visible.map((option) => iconButton(option, option.id === value))}
+      {overflow.length ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="More sources"
+              title="More sources"
+              data-chart-source-more=""
+              className={cn(
+                "inline-flex size-8 shrink-0 items-center justify-center rounded-lg",
+                FOCUS,
+                overflowSelected
+                  ? "bg-[#0d99ff] text-white"
+                  : "text-[#526174] hover:bg-[#efe8df] hover:text-[#17212E] dark:text-[#A7B4C4] dark:hover:bg-[#221e1a] dark:hover:text-[#E6EDF5]",
+              )}
+            >
+              <MoreHorizontal className="size-3.5" aria-hidden />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="z-[760] min-w-[10.5rem] dark:border-[#2c2824] dark:bg-[#161310]">
+            {overflow.map((option) => {
+              const Icon = option.icon;
+              const selected = option.id === value;
+              return (
+                <DropdownMenuItem
+                  key={option.id}
+                  data-chart-source-tab={option.id}
+                  aria-label={option.label}
+                  onSelect={() => onChange(option.id)}
+                  className={cn(
+                    "gap-2 text-[12px] dark:focus:bg-[#221e1a]",
+                    selected && "bg-[#0d99ff] text-white focus:bg-[#0d99ff] focus:text-white dark:focus:bg-[#0d99ff]",
+                  )}
+                >
+                  <Icon className="size-3.5" aria-hidden />
+                  {option.label}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+    </div>
   );
 }
 
@@ -467,7 +582,6 @@ export default function ChartCreationMode({
   const dropdownRef = useRef(null);
   const dropdownButtonRef = useRef(null);
   const [sourceView, setSourceView] = useState(() => sourceViewForChart(chart));
-  const [tabsOpen, setTabsOpen] = useState(true);
   const [blankSheetId, setBlankSheetId] = useState("");
 
   const data = useMemo(
@@ -631,6 +745,7 @@ export default function ChartCreationMode({
     const onKey = (event) => {
       if (event.key === "Escape") {
         if (document.querySelector("[role='listbox'][data-state='open']")) return;
+        if (document.querySelector("[data-chart-source-more][data-state='open']")) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (tipOpenRef.current) {
@@ -705,7 +820,6 @@ export default function ChartCreationMode({
     if (id) setBlankSheetId(id);
   }, [blankSheetId, onAddBlankSheet, pages]);
   const chooseSource = useCallback((id) => {
-    setTabsOpen(true);
     if (id === "empty") openEmptyGrid();
     else setSourceView(id);
   }, [openEmptyGrid]);
@@ -791,16 +905,19 @@ export default function ChartCreationMode({
           data-chart-panel="left"
           className={cn(PANEL, SIDE, "order-2 flex flex-col p-4 lg:order-none", showSourceTip && "ring-2 ring-[#f6339a]")}
         >
-          <button
-            type="button"
-            onClick={close}
-            className={cn(
-              "hidden h-8 w-fit shrink-0 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-3 text-[12px] font-medium text-[#1c1916] hover:bg-[#e7dfd4] lg:inline-flex dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8] dark:hover:bg-[#2a2520]",
-              FOCUS,
-            )}
-          >
-            Back
-          </button>
+          <div className={cn("flex items-center", sourceView === "grid" ? "" : "gap-3")}>
+            <button
+              type="button"
+              onClick={close}
+              className={cn(
+                "hidden h-8 w-fit shrink-0 items-center rounded-full border border-[#ddd4c8] bg-[#efe8df] px-3 text-[12px] font-medium text-[#1c1916] hover:bg-[#e7dfd4] lg:inline-flex dark:border-[#3a342e] dark:bg-[#221e1a] dark:text-[#f4efe8] dark:hover:bg-[#2a2520]",
+                FOCUS,
+              )}
+            >
+              Back
+            </button>
+            {sourceView === "grid" ? null : <SourceIconBar value={sourceView} onChange={chooseSource} />}
+          </div>
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain lg:mt-4" data-visual-scroll="">
             <h2 className="mb-3 text-[14px] font-medium tracking-[-0.01em]">Select data for this chart</h2>
             {sourceView === "grid" ? (
@@ -841,47 +958,6 @@ export default function ChartCreationMode({
               </div>
             ) : (
               <div>
-                <div className="mb-3 flex items-start gap-1" data-chart-source-tabs="">
-                  {tabsOpen ? (
-                    <Tabs value={sourceView} onValueChange={chooseSource} className="min-w-0 flex-1">
-                      <TabsList className="grid h-auto w-full grid-cols-4 gap-1 rounded-xl bg-[#f7f4ef] p-1 dark:bg-[#161310]">
-                        {SOURCE_OPTIONS.map((option) => {
-                          const Icon = option.icon;
-                          return (
-                            <TabsTrigger
-                              key={option.id}
-                              value={option.id}
-                              aria-label={option.label}
-                              title={option.label}
-                              data-chart-source-tab={option.id}
-                              className={cn(
-                                "h-8 rounded-lg px-0 text-[#526174] shadow-none data-[state=active]:bg-[#0d99ff] data-[state=active]:text-white data-[state=active]:shadow-none dark:text-[#A7B4C4] dark:data-[state=active]:bg-[#0d99ff] dark:data-[state=active]:text-white",
-                                "focus-visible:ring-[#0d99ff] focus-visible:ring-offset-0",
-                              )}
-                            >
-                              <Icon className="size-3.5" aria-hidden />
-                            </TabsTrigger>
-                          );
-                        })}
-                      </TabsList>
-                    </Tabs>
-                  ) : (
-                    <p className={cn(HEADING, "min-w-0 flex-1 pt-1.5")}>{sourceLabel}</p>
-                  )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    data-chart-source-tabs-toggle=""
-                    aria-expanded={tabsOpen}
-                    aria-label={tabsOpen ? "Hide source tabs" : "Show source tabs"}
-                    onClick={() => setTabsOpen((open) => !open)}
-                    className="size-8 shrink-0 rounded-lg text-[#526174] hover:bg-[#efe8df] hover:text-[#17212E] focus-visible:ring-[#0d99ff] dark:text-[#A7B4C4] dark:hover:bg-[#221e1a] dark:hover:text-[#E6EDF5]"
-                  >
-                    {tabsOpen ? <PanelLeftClose className="size-3.5" aria-hidden /> : <PanelLeftOpen className="size-3.5" aria-hidden />}
-                  </Button>
-                </div>
-
                 {sourceView === "dashboard" ? (
                   <section aria-label="This dashboard" data-chart-section="current">
                     <h3 className={cn(HEADING, "mb-1")}>This dashboard</h3>
