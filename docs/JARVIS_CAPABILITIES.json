@@ -2144,7 +2144,7 @@
       "humanAction": "Edit chart-dashboard free-text heading and paragraph rows",
       "source": "src/components/dashboardComposer/DashboardComposerPage.jsx",
       "productStatus": "product_present",
-      "unavailableReason": "Free-text rows live on ChartDashboard layout documents saved through /api/chart-dashboards. The workspace project composer owns WorkspaceDashboard canvas blocks, not those rows."
+      "unavailableReason": "ChartDashboard free-text rows save through /api/chart-dashboards. Typed commands chart_dashboard.text_create, chart_dashboard.text_update, and chart_dashboard.text_style persist textVariant and textTheme on those rows."
     },
     {
       "jarvisStatus": "not_implemented",

@@ -8,6 +8,7 @@ import mongoose from "mongoose";
 import { emptyWorkspaceDashboard, sanitizeWorkspaceDashboard } from "@/lib/workspaceDashboardDocument";
 import { liveTabIds } from "@/lib/server/workspaceProjects";
 import { nextDocumentRevision, readDocumentRevision, revisionFilter } from "@/lib/workspaceRevision";
+import { writeChartDashboard } from "@/lib/server/chartDashboardSave";
 import { cloneJson } from "./ids.js";
 
 function notFound() {
@@ -52,6 +53,7 @@ export function createMongoWorkspaceStore(options = {}) {
   const CommandState = options.CommandState;
   const Idempotency = options.Idempotency;
   const ExportRecord = options.ExportRecord;
+  const ChartDashboard = options.ChartDashboard;
 
   async function models() {
     await connect();
@@ -61,6 +63,7 @@ export function createMongoWorkspaceStore(options = {}) {
       CommandState: CommandState || (await import("@/models/WorkspaceCommandState")).WorkspaceCommandState,
       Idempotency: Idempotency || (await import("@/models/WorkspaceCommandState")).WorkspaceIdempotency,
       ExportRecord: ExportRecord || (await import("@/models/WorkspaceCommandState")).WorkspaceExportRecord,
+      ChartDashboard: ChartDashboard || (await import("@/models/ChartDashboards")).default,
     };
   }
 
@@ -270,6 +273,42 @@ export function createMongoWorkspaceStore(options = {}) {
     };
   }
 
+  function chartRowFromDoc(doc) {
+    if (!doc) return null;
+    const raw = typeof doc.toObject === "function" ? doc.toObject() : doc;
+    return {
+      dashboardId: String(raw._id),
+      userId: String(raw.user_id),
+      revision: readDocumentRevision(raw),
+      document: raw,
+    };
+  }
+
+  async function getChartDashboard(dashboardId) {
+    const id = asObjectId(dashboardId);
+    if (!id) return null;
+    const { ChartDashboard: Model } = await models();
+    const doc = await Model.findOne({ _id: id }).lean();
+    return chartRowFromDoc(doc);
+  }
+
+  async function saveChartDashboardLayout(dashboardId, expectedRevision, layout) {
+    const current = await getChartDashboard(dashboardId);
+    if (!current) throw notFound();
+    const expected = expectedRevision == null ? current.revision : Number(expectedRevision);
+    if (expected !== current.revision) throw conflict(current.revision, expected);
+    const { ChartDashboard: Model } = await models();
+    const written = await writeChartDashboard(Model, {
+      id: asObjectId(dashboardId),
+      userId: current.userId,
+      $set: { layout },
+      expectedRevision: expected,
+    });
+    if (!written.ok && written.status === 409) throw conflict(written.document_revision, expected);
+    if (!written.ok) throw notFound();
+    return chartRowFromDoc(written.data);
+  }
+
   return {
     durable: true,
     owned,
@@ -284,5 +323,7 @@ export function createMongoWorkspaceStore(options = {}) {
     setPublication,
     saveExport,
     getExport,
+    getChartDashboard,
+    saveChartDashboardLayout,
   };
 }

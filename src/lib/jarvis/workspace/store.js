@@ -11,6 +11,7 @@ export function createMemoryWorkspaceStore() {
   const publications = new Map();
   const idempotency = new Map();
   const exportsById = new Map();
+  const chartDashboards = new Map();
 
   function owned(actor, projectId) {
     if (!actor?.userId) return false;
@@ -134,6 +135,53 @@ export function createMemoryWorkspaceStore() {
     return row ? cloneJson(row) : null;
   }
 
+  function chartRow(row) {
+    return row
+      ? {
+          dashboardId: row.dashboardId,
+          userId: row.userId,
+          revision: row.revision,
+          document: cloneJson(row.document),
+        }
+      : null;
+  }
+
+  function insertChartDashboard({ actor, document, dashboardId }) {
+    const id = String(dashboardId || newWorkspaceId("dash"));
+    const row = {
+      dashboardId: id,
+      userId: actor.userId,
+      revision: 1,
+      document: cloneJson(document || { layout: { version: 1, rows: [] } }),
+    };
+    chartDashboards.set(id, row);
+    return chartRow(row);
+  }
+
+  function getChartDashboard(dashboardId) {
+    return chartRow(chartDashboards.get(String(dashboardId)));
+  }
+
+  function saveChartDashboardLayout(dashboardId, expectedRevision, layout) {
+    const row = chartDashboards.get(String(dashboardId));
+    if (!row) {
+      const error = new Error("Chart dashboard not found");
+      error.code = "NOT_FOUND";
+      throw error;
+    }
+    const expected = expectedRevision == null ? row.revision : Number(expectedRevision);
+    if (expected !== row.revision) {
+      const error = new Error("Chart dashboard revision conflict");
+      error.code = "REVISION_CONFLICT";
+      error.currentRevision = row.revision;
+      error.expectedRevision = expected;
+      throw error;
+    }
+    row.document = { ...cloneJson(row.document), layout: cloneJson(layout) };
+    row.revision += 1;
+    return chartRow(row);
+  }
+
   return {
     durable: false,
     owned,
@@ -148,5 +196,8 @@ export function createMemoryWorkspaceStore() {
     setPublication,
     saveExport,
     getExport,
+    insertChartDashboard,
+    getChartDashboard,
+    saveChartDashboardLayout,
   };
 }

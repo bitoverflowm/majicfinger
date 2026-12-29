@@ -30,6 +30,7 @@ import {
   readResolvedChart,
 } from "./chartPatch.js";
 import { applyCanonicalPublish, previewPublication, publicPublicationView, unpublishPublication } from "./publish.js";
+import { CHART_DASHBOARD_TEXT_CAPABILITY_IDS, handleChartDashboardText } from "./chartDashboardText.js";
 import {
   BROWSER_CHART_FORMATS,
   BROWSER_SHEET_FORMATS,
@@ -48,6 +49,7 @@ export const WORKSPACE_CAPABILITY_IDS = Object.freeze([
   ),
   "workspace.undo",
   "layout.set_margins",
+  ...CHART_DASHBOARD_TEXT_CAPABILITY_IDS,
 ]);
 
 const READ_IDS = new Set([
@@ -902,6 +904,7 @@ export async function executeWorkspaceCommand(input, store) {
   else if (family === "sheets") result = await handleSheets(store, command);
   else if (family === "charts") result = await handleCharts(store, command);
   else if (family === "text") result = await handleText(store, command);
+  else if (family === "chart_dashboard") result = await handleChartDashboardText(store, command);
   else if (family === "blocks") result = await handleBlocks(store, command);
   else if (family === "publish") result = await handlePublish(store, command);
   else if (family === "exports") result = await handleExports(store, command);
