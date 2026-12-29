@@ -198,10 +198,10 @@ export function DepthChart({
       <div data-spectrum-header="" className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div>
           <div className="flex items-baseline gap-2">
-            <span className="font-mono text-[12px] font-medium tracking-wide text-neutral-950 dark:text-white">
+            <span data-chart-text="symbol" className="font-mono text-[12px] font-medium tracking-wide text-neutral-950 dark:text-white">
               {symbol}
             </span>
-            <span className="text-[12px] text-neutral-500 dark:text-neutral-400">{name}</span>
+            <span data-chart-text="name" className="text-[12px] text-neutral-500 dark:text-neutral-400">{name}</span>
           </div>
           <p className="mt-1 font-mono text-[22px] font-medium leading-none tabular-nums text-neutral-950 dark:text-white">
             {formatMoney(book.mid)}

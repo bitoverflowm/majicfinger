@@ -3,8 +3,17 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { chartPalette } from "@/lib/chartDesign";
+import ChartEditableText from "./ChartEditableText";
 import ChartLabelFormatPopover from "./ChartLabelFormatPopover";
-import { readLabelFormat } from "./chartLabelFormat";
+import {
+  CHART_TEXT_FIELDS,
+  editableTextRole,
+  readLabelFormat,
+  readTextFormat,
+  readTextFormats,
+  textCss,
+  textFormatPatch,
+} from "./chartLabelFormat";
 import { retryImport } from "@/lib/retryImport";
 import { chartSourceCaption } from "@/lib/chartSources";
 import { buildChartModel, hasIndex } from "./chartModel";
@@ -34,9 +43,9 @@ class ChartErrorBoundary extends React.Component {
   }
 }
 
-const SOURCE_CAPTION = "shrink-0 pt-1 text-right text-[10px] text-[#526174] dark:text-[#A7B4C4]";
+const SOURCE_CAPTION = "shrink-0 pt-1 text-right text-[#526174] dark:text-[#A7B4C4]";
 
-function ChartSourceCaption({ text, editable, onCommit }) {
+function ChartSourceCaption({ text, format, editable, onCommit, onEdit }) {
   const [editing, setEditing] = useState(false);
   const nodeRef = useRef(null);
   const skipBlur = useRef(false);
@@ -62,12 +71,19 @@ function ChartSourceCaption({ text, editable, onCommit }) {
     <div
       ref={nodeRef}
       className={`${SOURCE_CAPTION} outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]`}
+      style={textCss(format || {})}
       data-chart-source=""
+      data-chart-text="sourceCaption"
       contentEditable={editing}
       suppressContentEditableWarning
       role={editing ? "textbox" : undefined}
       aria-label={editing ? "Chart source" : undefined}
-      onDoubleClick={editable && !editing ? () => setEditing(true) : undefined}
+      onDoubleClick={editable ? (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!editing) setEditing(true);
+        onEdit?.(event, "sourceCaption");
+      } : undefined}
       onBlur={(event) => {
         if (!editing) return;
         if (skipBlur.current) {
@@ -171,12 +187,33 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
     else options.sourceCaption = value;
     onDesignChange({ ...design, options });
   };
-  const [labelAnchor, setLabelAnchor] = useState(null);
-  const [labelIndex, setLabelIndex] = useState(-1);
+  const [textEdit, setTextEdit] = useState(null);
+  const textFormats = readTextFormats(design?.options);
   const labelFormat = readLabelFormat(design?.options);
-  const commitLabelFormat = (patch) => {
+  const commitOptions = (patch) => {
     if (!onDesignChange || !design) return;
     onDesignChange({ ...design, options: { ...(design.options || {}), ...patch } });
+  };
+  const openTextEdit = (event, role, index = -1) => {
+    if (!onDesignChange) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setTextEdit({ role, index, x: event.clientX, y: event.clientY });
+  };
+  const textValue = (role) => {
+    if (role === "sourceCaption") return sourceCaption;
+    const field = CHART_TEXT_FIELDS.find((item) => item.role === role);
+    const saved = field ? design?.options?.[field.option] : "";
+    return typeof saved === "string" ? saved : "";
+  };
+  const commitText = (role, value) => {
+    if (role === "sourceCaption") {
+      commitSourceCaption(value);
+      return;
+    }
+    const field = CHART_TEXT_FIELDS.find((item) => item.role === role);
+    if (!field) return;
+    commitOptions({ [field.option]: value });
   };
   const darkTheme = useDarkTheme();
   if (!model) return null;
@@ -210,15 +247,12 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
         height: size.height,
         options: motionDuration > 0 ? { ...o, animation: true, animationDuration: motionDuration } : o,
         labelFormat,
-        activeLabelIndex: labelAnchor ? labelIndex : -1,
+        textFormats,
+        activeLabelIndex: textEdit?.role === "chartLabel" ? textEdit.index : -1,
         onLabelFormat: onDesignChange
-          ? (event, index) => {
-              event.preventDefault();
-              event.stopPropagation();
-              setLabelIndex(index);
-              setLabelAnchor({ x: event.clientX, y: event.clientY });
-            }
+          ? (event, index) => openTextEdit(event, "chartLabel", index)
           : null,
+        onChartText: onDesignChange ? openTextEdit : null,
       };
       const animate = motionDuration > 0 || (o.animation && !reduced);
       const chartKey = `${type}:${design.style}:${replayKey}`;
@@ -262,12 +296,38 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
       data-chart-ink={ink}
       className="chart-design-render relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl bg-[#f7f4ef] text-[#1c1916] [--chart-design-grid:#e4ddd4] [--chart-design-muted:#526174] [--chart-design-surface:#f7f4ef] dark:bg-[#161310] dark:text-[#f4efe8] dark:[--chart-design-grid:#3a342e] dark:[--chart-design-muted:#A7B4C4] dark:[--chart-design-surface:#161310]"
       style={vars}
+      onDoubleClick={(event) => {
+        const node = event.target instanceof Element ? event.target.closest("[data-chart-text]") : null;
+        const role = node?.getAttribute("data-chart-text");
+        if (!role || role === "title" || role === "subtitle") return;
+        openTextEdit(event, role);
+      }}
     >
       {o.background ? <style>{CHART_INK_CSS}</style> : null}
-      {(o.title || o.subtitle) && o.showHeader ? (
-        <div className="shrink-0 px-1 pb-2">
-          {o.title ? <div className={compact ? "truncate text-[12px] font-medium" : "truncate text-[16px] font-medium"}>{o.title}</div> : null}
-          {o.subtitle ? <div className="truncate text-[11px] text-[#526174] dark:text-[#A7B4C4]">{o.subtitle}</div> : null}
+      {(o.title || o.subtitle || textEdit?.role === "title" || textEdit?.role === "subtitle") && o.showHeader ? (
+        <div className="shrink-0 px-1 pb-2" data-chart-heading="">
+          {o.title || textEdit?.role === "title" ? (
+            <ChartEditableText
+              role="title"
+              text={o.title || ""}
+              format={compact ? { ...textFormats.title, fontSize: Math.min(textFormats.title.fontSize, 12) } : textFormats.title}
+              editable={!!onDesignChange}
+              className="truncate"
+              onEdit={openTextEdit}
+              onCommit={(value) => commitText("title", value)}
+            />
+          ) : null}
+          {o.subtitle || textEdit?.role === "subtitle" ? (
+            <ChartEditableText
+              role="subtitle"
+              text={o.subtitle || ""}
+              format={textFormats.subtitle}
+              editable={!!onDesignChange}
+              className="truncate text-[#526174] dark:text-[#A7B4C4]"
+              onEdit={openTextEdit}
+              onCommit={(value) => commitText("subtitle", value)}
+            />
+          ) : null}
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-auto" style={o.height > 0 ? { flex: "0 0 auto", height: o.height } : undefined}>
@@ -275,21 +335,40 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
       </div>
       {onDesignChange ? (
         <ChartLabelFormatPopover
-          anchor={labelAnchor}
-          format={labelFormat}
-          onChange={commitLabelFormat}
-          onClose={() => {
-            setLabelAnchor(null);
-            setLabelIndex(-1);
+          anchor={textEdit}
+          role={textEdit?.role}
+          label={CHART_TEXT_FIELDS.find((field) => field.role === textEdit?.role)?.label || (textEdit?.role === "chartLabel" ? "Chart labels" : "Text format")}
+          text={textEdit ? textValue(textEdit.role) : ""}
+          editableText={!!textEdit && editableTextRole(textEdit.role)}
+          format={textEdit ? readTextFormat(design?.options, textEdit.role) : labelFormat}
+          onFormat={(patch) => {
+            if (!textEdit) return;
+            const current = readTextFormat(design?.options, textEdit.role);
+            commitOptions(textFormatPatch(textEdit.role, { ...current, ...patch }));
           }}
+          onText={(value) => {
+            if (textEdit) commitText(textEdit.role, value);
+          }}
+          onClose={() => setTextEdit(null)}
         />
       ) : null}
       {model.sample ? (
-        <div className="shrink-0 pt-1 text-right text-[10px] text-[#526174] dark:text-[#A7B4C4]" data-chart-sample="">
+        <div
+          className="shrink-0 pt-1 text-right text-[#526174] dark:text-[#A7B4C4]"
+          data-chart-sample=""
+          data-chart-text="sample"
+          style={textCss(textFormats.sample)}
+        >
           Sample data
         </div>
       ) : sourceCaption ? (
-        <ChartSourceCaption text={sourceCaption} editable={!!onDesignChange} onCommit={commitSourceCaption} />
+        <ChartSourceCaption
+          text={sourceCaption}
+          format={textFormats.sourceCaption}
+          editable={!!onDesignChange}
+          onCommit={commitSourceCaption}
+          onEdit={openTextEdit}
+        />
       ) : null}
     </div>
   );

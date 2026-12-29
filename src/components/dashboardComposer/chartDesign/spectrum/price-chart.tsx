@@ -152,8 +152,8 @@ export function PriceChart({
       <div data-spectrum-header="" className="mb-1 flex items-end justify-between gap-3 px-0.5">
         <div className="min-w-0">
           <p className="font-mono text-[11px] tracking-wide text-neutral-500">
-            {symbol}
-            <span className="ml-1.5 text-neutral-400 dark:text-neutral-500">{name}</span>
+            <span data-chart-text="symbol">{symbol}</span>
+            <span data-chart-text="name" className="ml-1.5 text-neutral-400 dark:text-neutral-500">{name}</span>
           </p>
           <p className="font-mono text-lg font-medium tabular-nums text-neutral-950 dark:text-white">
             {displayFormat(last)}

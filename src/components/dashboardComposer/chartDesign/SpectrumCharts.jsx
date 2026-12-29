@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DAY, aggregate, chartPalette, formatChartValue, parseDate, parseNumber } from "@/lib/chartDesign";
 import { hasIndex, sampleIdentity } from "./chartModel";
 import { TooltipCard, tooltipPositionStyle, useSize } from "./shared";
+import { textCss } from "./chartLabelFormat";
 import { SpectrumViewContext } from "./spectrum/view-context";
 import { MARKET_RANGES } from "./spectrum/chart-engine";
 import { MarketChart } from "./spectrum/market-chart";
@@ -493,6 +494,17 @@ export default function SpectrumCharts({ model, design, animate, compact }) {
     ${o.glow && type !== "price" && type !== "candlestick" ? "[data-spectrum-root] svg path { filter: drop-shadow(0 0 3px var(--spectrum-chart-1)); }" : ""}
     [data-spectrum-root] .recharts-tooltip-wrapper { visibility: hidden; }
   `;
+
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root || !model.textFormats) return;
+    root.querySelectorAll("[data-chart-text]").forEach((node) => {
+      const role = node.getAttribute("data-chart-text");
+      const format = role ? model.textFormats[role] : null;
+      if (!format) return;
+      Object.assign(node.style, textCss(format));
+    });
+  });
 
   const tooltipRows = probe ? (probe.source ? [probe.source] : probe.sources || []) : [];
   const tooltipItems = probe ? probe.items.map((item, i) => ({ ...item, color: item.color || palette[i % palette.length] })) : [];

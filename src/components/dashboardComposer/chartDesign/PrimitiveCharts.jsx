@@ -10,6 +10,22 @@ import { ChartContainer } from "@/components/ui/chart";
 import { aggregate, chartPalette, formatChartValue } from "@/lib/chartDesign";
 import { hasIndex } from "./chartModel";
 import { ChartLegendList, TooltipCard, tooltipPositionStyle } from "./shared";
+import { svgTextProps } from "./chartLabelFormat";
+
+function chartText(model, role, extra = {}) {
+  const format = model.textFormats?.[role] || (role === "chartLabel" ? model.labelFormat : null) || { fontSize: 12, fontWeight: "400", fontStyle: "normal", fontFamily: "sans", underline: false };
+  return {
+    "data-chart-text": role,
+    ...svgTextProps(format),
+    ...extra,
+    style: { cursor: model.onChartText || model.onLabelFormat ? "pointer" : undefined, ...(extra.style || {}) },
+    onDoubleClick: role === "chartLabel"
+      ? undefined
+      : model.onChartText
+        ? (event) => model.onChartText(event, role)
+        : undefined,
+  };
+}
 
 const SURFACE = "var(--chart-design-surface)";
 const AXIS = "var(--chart-design-muted)";
@@ -173,7 +189,7 @@ export default function PrimitiveCharts({ model, animate }) {
   let chart;
   if (["area", "bar", "line"].includes(type)) {
     const Chart = type === "area" ? AreaChart : type === "bar" ? BarChart : LineChart;
-    const tick = { fill: AXIS, fontSize: o.fontSize };
+    const tick = { fill: AXIS, ...chartText(model, "axis") };
     const numericX = o.xScale === "number" && model.xColumn?.type === "number";
     const chartData = numericX ? data.map((d) => ({ ...d, numericLabel: Number(d.label) })) : data;
 
@@ -181,8 +197,8 @@ export default function PrimitiveCharts({ model, animate }) {
       o.yMin !== "" && o.yMin != null ? o.yMin : o.yScale === "log" ? "auto" : o.yAuto ? "auto" : (min) => Math.min(0, min),
       o.yMax !== "" && o.yMax != null ? o.yMax : o.yAuto ? "auto" : (max) => Math.max(0, max),
     ];
-    const axisLabel = (value, position) => value
-      ? { value, position, fill: AXIS, fontSize: o.fontSize, offset: position === "insideLeft" || position === "insideRight" ? 0 : -2 }
+    const axisLabel = (value, position, role) => value
+      ? { value, position, fill: AXIS, ...chartText(model, role), offset: position === "insideLeft" || position === "insideRight" ? 0 : -2 }
       : undefined;
 
     const categoryProps = {
@@ -193,7 +209,7 @@ export default function PrimitiveCharts({ model, animate }) {
       axisLine: o.xLine,
       tickLine: o.xTicks,
       tick,
-      label: axisLabel(o.xLabel, horizontal ? "insideLeft" : "insideBottom"),
+      label: axisLabel(o.xLabel, horizontal ? "insideLeft" : "insideBottom", "xLabel"),
     };
     const valueProps = {
       type: "number",
@@ -208,7 +224,7 @@ export default function PrimitiveCharts({ model, animate }) {
       domain: o.stacking === "expand" ? [0, 1] : domain,
       tickFormatter: (v) => (o.stacking === "expand" ? `${Math.round(v * 100)}%` : fmt(v)),
       allowDataOverflow: o.yMin !== "" || o.yMax !== "",
-      label: axisLabel(o.yLabel, horizontal ? "insideBottom" : "insideTop"),
+      label: axisLabel(o.yLabel, horizontal ? "insideBottom" : "insideTop", "yLabel"),
     };
 
     const labelText = (value, index) => {
@@ -253,7 +269,7 @@ export default function PrimitiveCharts({ model, animate }) {
               ty = Number(y) + Number(height) / 2 + 4;
               anchor = "start";
             }
-            return <text x={tx} y={ty} textAnchor={anchor} fill={o.labelPosition === "insideLeft" ? "#fff" : "currentColor"} fontSize={o.fontSize}>{labelText(value, index)}</text>;
+            return <text x={tx} y={ty} textAnchor={anchor} fill={o.labelPosition === "insideLeft" ? "#fff" : "currentColor"} {...chartText(model, "chartLabel")} onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}>{labelText(value, index)}</text>;
           }}
         />
       ) : null;
@@ -349,7 +365,7 @@ export default function PrimitiveCharts({ model, animate }) {
       ? ({ x, y, payload }) => (
           <g transform={`translate(${x},${y + 12})`}>
             <circle r={10} fill={palette[0]} fillOpacity={0.18} />
-            <text textAnchor="middle" dominantBaseline="central" fill="currentColor" fontSize={9}>{String(payload.value).slice(0, 1)}</text>
+            <text textAnchor="middle" dominantBaseline="central" fill="currentColor" {...chartText(model, "axis")}>{String(payload.value).slice(0, 1)}</text>
             <title>{String(payload.value)}</title>
           </g>
         )
@@ -394,7 +410,7 @@ export default function PrimitiveCharts({ model, animate }) {
             {...(horizontal ? { x: reference } : { y: reference })}
             stroke={AXIS}
             strokeDasharray="4 4"
-            label={o.referenceLabel ? { value: o.referenceLabel, fill: AXIS, fontSize: o.fontSize } : undefined}
+            label={o.referenceLabel ? { value: o.referenceLabel, fill: AXIS, ...chartText(model, "referenceLabel") } : undefined}
           />
         ) : null}
         {marks}
@@ -411,7 +427,7 @@ export default function PrimitiveCharts({ model, animate }) {
       return (
         <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle">
           <tspan x={cx} y={cy - 4} fill="currentColor" fontSize={28} fontWeight={600}>{fmt(value)}</tspan>
-          <tspan x={cx} y={cy + 20} fill={AXIS} fontSize={12}>{label}</tspan>
+          <tspan x={cx} y={cy + 20} fill={AXIS} {...chartText(model, "centerLabel")}>{label}</tspan>
         </text>
       );
     };
@@ -450,20 +466,16 @@ export default function PrimitiveCharts({ model, animate }) {
                       if (o.pieLabels === "value") text = fmt(value);
                       else if (o.pieLabels === "both") text = `${name}: ${fmt(value)}`;
                       else if (o.pieLabels === "percent") text = `${name} ${Math.round((percent || 0) * 100)}%`;
-                      const format = model.labelFormat || { fontSize: 12, fontWeight: "400", fontStyle: "normal" };
                       return (
                         <text
                           x={x}
                           y={y}
                           textAnchor={textAnchor}
                           fill={model.activeLabelIndex === index ? "#0d99ff" : fill}
-                          fontSize={format.fontSize}
-                          fontWeight={format.fontWeight}
-                          fontStyle={format.fontStyle}
                           dominantBaseline="central"
                           data-chart-label=""
-                          style={{ cursor: model.onLabelFormat ? "pointer" : undefined }}
-                          onClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}
+                          {...chartText(model, "chartLabel")}
+                          onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}
                         >
                           {text}
                         </text>
@@ -483,9 +495,24 @@ export default function PrimitiveCharts({ model, animate }) {
                   dataKey="label"
                   position="inside"
                   fill="#fff"
-                  fontSize={model.labelFormat?.fontSize || 11}
-                  fontWeight={model.labelFormat?.fontWeight || 400}
-                  fontStyle={model.labelFormat?.fontStyle || "normal"}
+                  content={(props) => {
+                    const { x, y, value, index } = props;
+                    if (value == null || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return null;
+                    return (
+                      <text
+                        x={x}
+                        y={y}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fill="#fff"
+                        data-chart-label=""
+                        {...chartText(model, "chartLabel")}
+                        onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}
+                      >
+                        {value}
+                      </text>
+                    );
+                  }}
                 />
               ) : null}
               {o.centerText && ri === 0 ? (
@@ -525,15 +552,15 @@ export default function PrimitiveCharts({ model, animate }) {
           tickFormatter={(v) => data[Number(v)]?.label ?? v}
           tick={o.showX ? (o.labels
             ? ({ x, y, payload, textAnchor }) => (
-                <text x={x} y={y} textAnchor={textAnchor} fill="currentColor" fontSize={11}>
+                <text x={x} y={y} textAnchor={textAnchor} fill="currentColor" {...chartText(model, "chartLabel")}>
                   <tspan x={x}>{data[Number(payload.value)]?.label}</tspan>
                   <tspan x={x} dy={13} fill={AXIS}>{first ? fmt(data[Number(payload.value)]?.[first.key]) : ""}</tspan>
                 </text>
               )
-            : { fill: AXIS, fontSize: 11 }) : false}
+            : { fill: AXIS, ...chartText(model, "axis") }) : false}
         />
         <PolarRadiusAxis
-          tick={o.showY ? { fill: AXIS, fontSize: 10 } : false}
+          tick={o.showY ? { fill: AXIS, ...chartText(model, "axis") } : false}
           axisLine={false}
           tickFormatter={fmt}
           domain={[o.yMin !== "" ? o.yMin : 0, o.yMax !== "" ? o.yMax : "auto"]}
@@ -598,7 +625,7 @@ export default function PrimitiveCharts({ model, animate }) {
                 return (
                   <text x={viewBox.cx} y={viewBox.cy} textAnchor="middle">
                     <tspan x={viewBox.cx} y={viewBox.cy} fill="currentColor" fontSize={28} fontWeight={600}>{fmt(centerValue)}</tspan>
-                    <tspan x={viewBox.cx} y={viewBox.cy + 22} fill={AXIS} fontSize={12}>
+                    <tspan x={viewBox.cx} y={viewBox.cy + 22} fill={AXIS} {...chartText(model, "centerLabel")}>
                       {o.centerLabel || (o.single ? radialData[0]?.label : "Total")}
                     </tspan>
                   </text>
@@ -630,7 +657,22 @@ export default function PrimitiveCharts({ model, animate }) {
             {...animation}
           >
             {radialData.map((d, i) => <Cell key={i} fill={colorAt(i)} />)}
-            {o.labels ? <LabelList dataKey="label" position="insideStart" fill="#fff" fontSize={11} /> : null}
+            {o.labels ? (
+              <LabelList
+                dataKey="label"
+                position="insideStart"
+                fill="#fff"
+                content={(props) => {
+                  const { x, y, value, index } = props;
+                  if (value == null) return null;
+                  return (
+                    <text x={x} y={y} fill="#fff" data-chart-label="" {...chartText(model, "chartLabel")} onDoubleClick={model.onLabelFormat ? (event) => model.onLabelFormat(event, index) : undefined}>
+                      {value}
+                    </text>
+                  );
+                }}
+              />
+            ) : null}
           </RadialBar>
         ) : null}
       </RadialBarChart>
@@ -639,11 +681,11 @@ export default function PrimitiveCharts({ model, animate }) {
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      {o.legend && o.legendPosition === "top" ? <ChartLegendList items={legendItems} position="top" align={o.legendAlign} /> : null}
+      {o.legend && o.legendPosition === "top" ? <ChartLegendList items={legendItems} position="top" align={o.legendAlign} model={model} /> : null}
       <ChartContainer config={config} className="aspect-auto min-h-0 w-full flex-1">
         {chart}
       </ChartContainer>
-      {o.legend && o.legendPosition !== "top" ? <ChartLegendList items={legendItems} position="bottom" align={o.legendAlign} /> : null}
+      {o.legend && o.legendPosition !== "top" ? <ChartLegendList items={legendItems} position="bottom" align={o.legendAlign} model={model} /> : null}
     </div>
   );
 }

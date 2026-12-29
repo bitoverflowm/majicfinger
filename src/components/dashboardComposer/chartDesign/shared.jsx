@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { chartPalette, formatChartValue, parseNumber } from "@/lib/chartDesign";
 import { cn } from "@/lib/utils";
+import { textCss } from "./chartLabelFormat";
 
 export function useSize() {
   const ref = useRef(null);
@@ -43,7 +44,7 @@ export function TooltipCard({ model, title, items = [], rows = [], totalBase = n
       }}
     >
       {o.tooltipLabel && (o.tooltipTitle || (title != null && title !== "")) ? (
-        <div className="mb-1.5 font-medium">{o.tooltipTitle || String(title)}</div>
+        <div className="mb-1.5 font-medium" data-chart-text="tooltipTitle" style={model.textFormats?.tooltipTitle ? textCss(model.textFormats.tooltipTitle) : undefined}>{o.tooltipTitle || String(title)}</div>
       ) : null}
       <div className="grid gap-1">
         {items.filter((item) => item && item.value != null && item.value !== "").map((item, index) => {
@@ -157,20 +158,27 @@ export function HoverTooltip({ model, children, onProbe, className = "" }) {
   );
 }
 
-export function ChartLegendList({ items, position = "bottom", align = "center" }) {
+export function ChartLegendList({ items, position = "bottom", align = "center", model }) {
   if (!items?.length) return null;
+  const format = model?.textFormats?.legend;
   return (
     <ul
       className={cn(
-        "flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 text-[11px]",
+        "flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1",
         position === "top" ? "pb-2" : "pt-2",
         align === "left" ? "justify-start" : align === "right" ? "justify-end" : "justify-center",
       )}
+      style={format ? {
+        fontSize: format.fontSize,
+        fontWeight: format.fontWeight,
+        fontStyle: format.fontStyle,
+        textDecoration: format.underline ? "underline" : undefined,
+      } : { fontSize: 11 }}
     >
       {items.map((item, i) => (
         <li key={`${item.label}-${i}`} className="flex items-center gap-1.5">
           <span className="size-2 shrink-0 rounded-[2px]" style={{ background: item.color }} aria-hidden />
-          <span>{item.label}</span>
+          <span data-chart-text="legend">{item.label}</span>
         </li>
       ))}
     </ul>

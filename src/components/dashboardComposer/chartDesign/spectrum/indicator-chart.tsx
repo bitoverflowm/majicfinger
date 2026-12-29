@@ -310,10 +310,10 @@ export function IndicatorChart({
       <div data-spectrum-header="" className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div>
           <div className="flex items-baseline gap-2">
-            <span className="font-mono text-[12px] font-medium tracking-wide text-neutral-950 dark:text-white">
+            <span data-chart-text="symbol" className="font-mono text-[12px] font-medium tracking-wide text-neutral-950 dark:text-white">
               {symbol}
             </span>
-            <span className="text-[12px] text-neutral-500 dark:text-neutral-400">{name}</span>
+            <span data-chart-text="name" className="text-[12px] text-neutral-500 dark:text-neutral-400">{name}</span>
           </div>
           <div className="mt-1 flex items-end gap-2.5">
             <span className="font-mono text-[24px] font-medium leading-none tabular-nums text-neutral-950 dark:text-white">

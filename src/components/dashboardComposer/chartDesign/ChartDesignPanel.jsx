@@ -27,6 +27,13 @@ import {
   isTailwindChartColor,
   tailwindFamilyFor,
 } from "@/components/dashboardComposer/chartDesign/tailwindChartColors";
+import ChartTextFormatControls from "@/components/dashboardComposer/chartDesign/ChartTextFormatControls";
+import {
+  chartTextFields,
+  isTextFormatKey,
+  readTextFormat,
+  textFormatPatch,
+} from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
 
 const ICONS = {
   market: TrendingUp,
@@ -384,6 +391,10 @@ const PRESERVE_ON_STYLE = new Set([
   "labelFontSize", "labelFontWeight", "labelFontStyle",
 ]);
 
+function keepChartOption(key) {
+  return PRESERVE_ON_STYLE.has(key) || key.startsWith("tooltip") || isTextFormatKey(key);
+}
+
 export default function ChartDesignPanel({
   design, onChange, sheet, selection, loadingData = false,
   tip = "", dataSectionRef, mappingRef, onCatalog, onClose,
@@ -445,7 +456,7 @@ export default function ChartDesignPanel({
                         if (!active) {
                           const preserved = {};
                           for (const [k, v] of Object.entries(design?.options || {})) {
-                            if (PRESERVE_ON_STYLE.has(k) || k.startsWith("tooltip")) preserved[k] = v;
+                            if (keepChartOption(k)) preserved[k] = v;
                           }
                           onChange({ type: c.id, style: c.styles[0].id, mapping: {}, options: preserved });
                         }
@@ -480,6 +491,11 @@ export default function ChartDesignPanel({
   const style = getChartStyle(def.id, design.style);
   const hasSource = selection?.selected?.kind === "sheet" && !!sheet;
   const setOption = (key, value) => onChange({ ...design, options: { ...(design.options || {}), [key]: value } });
+  const setTextFormat = (role, patch) => {
+    const current = readTextFormat(design.options || {}, role);
+    onChange({ ...design, options: { ...(design.options || {}), ...textFormatPatch(role, { ...current, ...patch }) } });
+  };
+  const textFields = chartTextFields(chartOptions(def.id));
   const setMapping = (key, value) => onChange({ ...design, mapping: { ...(design.mapping || {}), [key]: value } });
 
   const standard = def.styles.filter((s) => !s.group);
@@ -535,7 +551,7 @@ export default function ChartDesignPanel({
               onValueChange={(next) => {
                 const preserved = {};
                 for (const [k, v] of Object.entries(design.options || {})) {
-                  if (PRESERVE_ON_STYLE.has(k) || k.startsWith("tooltip")) preserved[k] = v;
+                  if (keepChartOption(k)) preserved[k] = v;
                 }
                 onChange({ ...design, style: next, options: preserved });
               }}
@@ -603,9 +619,40 @@ export default function ChartDesignPanel({
           ) : null}
         </Section>
 
+        <Section title="Text" open={openSection === "Text"} onToggle={() => toggleSection("Text")}>
+          {textFields.map((field) => {
+            const format = readTextFormat(design.options || {}, field.role);
+            const editable = !!field.option;
+            return (
+              <div key={field.role} className="flex flex-col gap-2 rounded-lg border border-[#e4ddd4] p-2 dark:border-[#2c2824]" data-chart-text-field={field.role}>
+                <div className="text-[12px] font-medium">{field.label}</div>
+                {editable ? (
+                  <input
+                    type="text"
+                    maxLength={200}
+                    data-chart-text-value={field.role}
+                    aria-label={field.label}
+                    className={INPUT}
+                    value={field.option === "sourceCaption" ? (design.options?.sourceCaption || "") : (options[field.option] ?? "")}
+                    placeholder={field.role === "title" ? "Chart type" : undefined}
+                    onChange={(event) => setOption(field.option, event.target.value)}
+                  />
+                ) : (
+                  <p className={MUTED}>Formatting applies to this chart text.</p>
+                )}
+                <ChartTextFormatControls
+                  format={format}
+                  onChange={(patch) => setTextFormat(field.role, patch)}
+                  idPrefix={`chart-text-${field.role}`}
+                />
+              </div>
+            );
+          })}
+        </Section>
+
         {groups.map(([group, list]) => (
           <Section key={`${def.id}-${group}`} title={group} open={openSection === group} onToggle={() => toggleSection(group)}>
-            {list.map((o) => (
+            {list.filter((o) => o.kind !== "text" || o.key === "prefix" || o.key === "suffix").map((o) => (
               <div key={o.key} data-chart-option={o.key}>
                 <OptionControl option={o} value={options[o.key]} onChange={(v) => setOption(o.key, v)} columns={columns} options={options} />
               </div>
