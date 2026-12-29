@@ -27,13 +27,7 @@ import {
   isTailwindChartColor,
   tailwindFamilyFor,
 } from "@/components/dashboardComposer/chartDesign/tailwindChartColors";
-import ChartTextFormatControls from "@/components/dashboardComposer/chartDesign/ChartTextFormatControls";
-import {
-  chartTextFields,
-  isTextFormatKey,
-  readTextFormat,
-  textFormatPatch,
-} from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
+import { isTextFormatKey } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
 
 const ICONS = {
   market: TrendingUp,
@@ -491,12 +485,13 @@ export default function ChartDesignPanel({
   const style = getChartStyle(def.id, design.style);
   const hasSource = selection?.selected?.kind === "sheet" && !!sheet;
   const setOption = (key, value) => onChange({ ...design, options: { ...(design.options || {}), [key]: value } });
-  const setTextFormat = (role, patch) => {
-    const current = readTextFormat(design.options || {}, role);
-    onChange({ ...design, options: { ...(design.options || {}), ...textFormatPatch(role, { ...current, ...patch }) } });
-  };
-  const textFields = chartTextFields(chartOptions(def.id));
   const setMapping = (key, value) => onChange({ ...design, mapping: { ...(design.mapping || {}), [key]: value } });
+  const chartTextOn = (role) => String(options[role] || "").trim().length > 0;
+  const setChartText = (role, value) => {
+    const next = { ...(design.options || {}), [role]: value };
+    if (value) next.showHeader = true;
+    onChange({ ...design, options: next });
+  };
 
   const standard = def.styles.filter((s) => !s.group);
   const spectrum = def.styles.filter((s) => s.group === "Spectrum");
@@ -620,31 +615,23 @@ export default function ChartDesignPanel({
         </Section>
 
         <Section title="Text" open={openSection === "Text"} onToggle={() => toggleSection("Text")}>
-          {textFields.map((field) => {
-            const format = readTextFormat(design.options || {}, field.role);
-            const editable = !!field.option;
+          {[
+            { role: "title", label: "Chart title", add: "Chart title" },
+            { role: "subtitle", label: "Subtitle", add: "Subtitle" },
+          ].map((field) => {
+            const on = chartTextOn(field.role);
             return (
-              <div key={field.role} className="flex flex-col gap-2 rounded-lg border border-[#e4ddd4] p-2 dark:border-[#2c2824]" data-chart-text-field={field.role}>
-                <div className="text-[12px] font-medium">{field.label}</div>
-                {editable ? (
-                  <input
-                    type="text"
-                    maxLength={200}
-                    data-chart-text-value={field.role}
-                    aria-label={field.label}
-                    className={INPUT}
-                    value={field.option === "sourceCaption" ? (design.options?.sourceCaption || "") : (options[field.option] ?? "")}
-                    placeholder={field.role === "title" ? "Chart type" : undefined}
-                    onChange={(event) => setOption(field.option, event.target.value)}
-                  />
-                ) : (
-                  <p className={MUTED}>Formatting applies to this chart text.</p>
-                )}
-                <ChartTextFormatControls
-                  format={format}
-                  onChange={(patch) => setTextFormat(field.role, patch)}
-                  idPrefix={`chart-text-${field.role}`}
-                />
+              <div key={field.role} className="flex items-center justify-between gap-2" data-chart-text-field={field.role}>
+                <span className="text-[12px] font-medium">{field.label}</span>
+                <button
+                  type="button"
+                  data-chart-text-toggle={field.role}
+                  aria-label={`${on ? "Remove" : "Add"} ${field.label}`}
+                  onClick={() => setChartText(field.role, on ? "" : field.add)}
+                  className={cn("rounded-md px-2 py-1 text-[11px] font-medium text-[#0d99ff] hover:bg-[#0d99ff]/10", FOCUS)}
+                >
+                  {on ? "Remove" : "Add"}
+                </button>
               </div>
             );
           })}
