@@ -14,6 +14,7 @@ import {
   resolveMapping,
   resolveOptions,
 } from "@/lib/chartDesign";
+import { chartSeriesId } from "@/lib/chartSeriesBinding";
 import { cleanSavedChartDesign } from "@/lib/cleanChartDesign";
 import {
   LABEL_FONT_SIZES,
@@ -247,14 +248,88 @@ function bindAnnotationSource(items, sheet) {
   });
 }
 
+function parseAnnotationValue(value) {
+  if (typeof value !== "string") return value;
+  const raw = value.trim();
+  if (!raw) return value;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return value;
+  }
+}
+
+function columnLetter(index) {
+  let n = index + 1;
+  let out = "";
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+function plottedYIndexes(design, sheet) {
+  const columns = describeColumns(sheet);
+  const mapping = resolveMapping(design, columns);
+  const y = mapping?.y;
+  if (Array.isArray(y)) return y.map(Number).filter((item) => Number.isInteger(item) && item >= 0);
+  return Number.isInteger(y) ? [y] : [];
+}
+
+function resolveAnnotationSeriesId(design, sheet, hint) {
+  const ys = plottedYIndexes(design, sheet);
+  const columns = Array.isArray(sheet?.columns) ? sheet.columns : [];
+  const raw = String(hint || "").trim();
+  if (!raw) {
+    if (ys.length === 1) return chartSeriesId(ys[0]);
+    throw fail("Annotation needs the plotted series", {
+      followUp: "Send the series column title, column letter, or series id.",
+    });
+  }
+  if (ys.some((y) => chartSeriesId(y) === raw)) return raw;
+  const needle = raw.toLowerCase();
+  const columnIndex = columns.findIndex((column, index) => (
+    String(column?.title || "").toLowerCase() === needle
+    || String(column?.id || "").toLowerCase() === needle
+    || columnLetter(index).toLowerCase() === needle
+  ));
+  if (columnIndex >= 0 && ys.includes(columnIndex)) return chartSeriesId(columnIndex);
+  throw fail(`Annotation series ${raw} is not a plotted series`, {
+    followUp: "Use the chart's plotted series id or its sheet column.",
+  });
+}
+
+function spokenAnnotationRecords(value, sheet) {
+  let parsed = parseAnnotationValue(value);
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    if (Array.isArray(parsed.annotations)) parsed = parsed.annotations;
+    else if (Array.isArray(parsed.items)) parsed = parsed.items;
+    else if (parsed.mode || parsed.rows || parsed.cells || parsed.columns) return annotationsFromDraft(parsed, sheet);
+    else if (parsed.x || parsed.timestamp || parsed.time || parsed.label) parsed = [parsed];
+  }
+  if (!Array.isArray(parsed)) throw fail("annotations must be a list or a sheet-row draft");
+  return parsed.map((item) => {
+    if (!item || typeof item !== "object") return item;
+    const x = item.x || item.timestamp || item.time;
+    return {
+      ...item,
+      ...(x != null && x !== "" ? { x: String(x) } : {}),
+      seriesHint: item.seriesId || item.series || item.seriesName || "",
+    };
+  });
+}
+
 export function applyChartAnnotationPatch(design, value, sheet) {
   const current = canonicalizeChartDesign(design);
   if (!current) throw fail("Chart design is missing or uses an unknown type");
   if (!sheet?.id) throw fail("Annotations need the bound sheet.", { status: "no_data", code: "CHART_NO_DATA" });
-  const drafted = value && typeof value === "object" && !Array.isArray(value) && (value.mode || value.rows || value.cells || value.columns)
-    ? annotationsFromDraft(value, sheet)
-    : value;
-  if (!Array.isArray(drafted)) throw fail("annotations must be a list or a sheet-row draft");
+  const drafted = spokenAnnotationRecords(value, sheet).map((item) => ({
+    ...item,
+    sourceId: item?.sourceId || sheet.id,
+    seriesId: resolveAnnotationSeriesId(current, sheet, item?.seriesHint || item?.seriesId || ""),
+  }));
   const items = bindAnnotationSource(drafted, sheet);
   return applyChartOptionPatch(current, [{ field: "annotations", value: items }]);
 }

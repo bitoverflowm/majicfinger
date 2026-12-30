@@ -273,6 +273,30 @@ test("bar chart color commands accept the product base-color label", async () =>
   assert.equal(series.data.chartDesign.options.color, "#2563eb");
 });
 
+test("spoken annotation JSON binds the plotted series and timestamp", async () => {
+  const { store, projectId, sheetId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "line", sheetId, title: "Edit proof" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  const chartId = created.data.chartId;
+  const annotated = await run(
+    store,
+    "charts.update_config",
+    { chartId, field: "annotations", value: "[{\"x\":\"2026-01-02\",\"y\":12,\"series\":\"Close\",\"label\":\"Peak\"}]" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(annotated.status, "success", annotated.explanation);
+  assert.equal(annotated.data.chartDesign.options.annotations.length, 1);
+  assert.equal(annotated.data.chartDesign.options.annotations[0].x, "2026-01-02");
+  assert.equal(annotated.data.chartDesign.options.annotations[0].label, "Peak");
+  assert.equal(annotated.data.chartDesign.options.annotations[0].sourceId, sheetId);
+  assert.match(String(annotated.data.chartDesign.options.annotations[0].seriesId), /^y-\d+$/);
+});
+
 test("spoken Y axis title and bold weight persist on the product text controls", async () => {
   const { store, projectId, sheetId } = await seedWorkspace();
   const created = await run(
