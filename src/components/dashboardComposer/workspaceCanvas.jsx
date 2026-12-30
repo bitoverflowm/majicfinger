@@ -420,6 +420,35 @@ function metaFromLive(live) {
   };
 }
 
+function cloneSaveBaseline(base) {
+  return {
+    meta: base.meta,
+    lists: new Map(base.lists),
+    sigs: new Map(base.sigs),
+    tables: new Map(base.tables),
+    tableSigs: new Map(base.tableSigs),
+    serverTabs: new Set(base.serverTabs),
+  };
+}
+
+/** True when the open page matches the last successful save. Pending tabs stay unsaved. */
+function liveDocumentMatchesSave(base, live, removedTabs) {
+  if (!base || !live?.tabs?.length || live.pendingTabs?.length) return false;
+  const settled = settledBlocksByPage(live.blocksByPage);
+  const saved = savedBlocksByPage(settled);
+  const built = buildSavePatch(cloneSaveBaseline(base), {
+    meta: metaFromLive(live),
+    tabIds: live.tabs.map((tab) => tab.id),
+    blocksByPage: settled,
+    savedBlocks: saved.blocksByPage,
+    tables: live.tables,
+    savedTableList: savedTables(live.tables, live.blocksByPage),
+    pendingTabs: live.pendingTabs,
+    removedTabs,
+  });
+  return !built.patch;
+}
+
 /** The whole dashboard, for a first create and the local backup. Tabs still loading keep their last local copy. */
 function draftFromLive(live) {
   const settled = settledBlocksByPage(live.blocksByPage);
@@ -1218,6 +1247,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       .then(() => {
         if (!result.patch) {
           for (const id of result.removedTabs) removedTabsRef.current.delete(id);
+          // A save with nothing left to write is still a completed save. Leaving dirty set keeps the Unsaved edits chip and the command readback dirty.
+          if (liveDocumentMatchesSave(saveBaseRef.current, liveRef.current, removedTabsRef.current)) {
+            dirtyRef.current = false;
+          }
           return { ok: true, cacheOk: true };
         }
         const patchBytes = Number(patchCapMeta?.bytes) || utf8JsonBytes(result.patch);
@@ -1527,6 +1560,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       const list = prev[page] || [];
       if (!id || !list.some((block) => block.id === id)) return { ok: false, error: "no_chart" };
       const wasDirty = dirtyRef.current;
+      const cleanBefore = liveDocumentMatchesSave(saveBaseRef.current, liveRef.current, removedTabsRef.current);
       const nextList = list.map((block) => (block.id === id ? { ...block, ...patch } : block));
       const nextBlocks = { ...prev, [page]: nextList };
       liveRef.current = { ...liveRef.current, blocksByPage: nextBlocks };
@@ -1534,7 +1568,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       if (revision != null && revision !== "") {
         revisionRef.current = readDocumentRevision({ document_revision: revision });
         saveConflictRef.current = false;
-        if (!wasDirty) {
+        // Adopted revision is clean when the page was already saved. A stale dirty flag must not keep the readback or chip dirty.
+        if (!wasDirty || cleanBefore) {
           const base = saveBaseRef.current;
           if (base) rememberLoadedTabs(base, nextBlocks, savedBlocksByPage(nextBlocks).blocksByPage);
           adoptCleanSaveRef.current = true;

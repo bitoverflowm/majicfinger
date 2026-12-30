@@ -1,5 +1,6 @@
 import { LABEL_FONT_SIZES } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
 import { readTextFormat } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
+import { resolveChartFontWeight, resolveChartTextRole } from "../workspace/chartCatalog.js";
 import { sanitizeClientContext } from "./clientContext.js";
 
 const SERIES_WORDS = Object.freeze({
@@ -109,6 +110,10 @@ export function resolveProjectTarget({ command, context, mutation = false } = {}
 
 export function expandChartSpeechArgs({ args = {}, design } = {}) {
   const next = { ...(args || {}) };
+  if (next.role) next.role = resolveChartTextRole(next.role);
+  if (next.format && typeof next.format === "object" && next.format.fontWeight != null) {
+    next.format = { ...next.format, fontWeight: resolveChartFontWeight(next.format.fontWeight) };
+  }
   const seriesIndex =
     next.seriesIndex != null
       ? seriesIndexFromReference(next.seriesIndex)

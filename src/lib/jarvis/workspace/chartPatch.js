@@ -32,7 +32,9 @@ import {
   listChartTextControls,
   mappingField,
   optionSpec,
+  resolveChartFontWeight,
   resolveChartOptionKey,
+  resolveChartTextRole,
 } from "./chartCatalog.js";
 import { exactChartColor } from "../ui/referenceResolve.js";
 import { safePlainText } from "./safeText.js";
@@ -287,7 +289,7 @@ export function applyChartOverlayPatch(design, value, sheet) {
 export function applyChartTextPatch(design, args) {
   const current = canonicalizeChartDesign(design);
   if (!current) throw fail("Chart design is missing or uses an unknown type");
-  const role = String(args.role || "").trim();
+  const role = resolveChartTextRole(args.role);
   const controls = listChartTextControls();
   if (!controls.formatRoles.includes(role) && role !== "sourceCaption") {
     throw fail(`Unknown chart text role ${role || "(missing)"}`);
@@ -310,9 +312,11 @@ export function applyChartTextPatch(design, args) {
     changed.push(option);
   }
   if (args.format && typeof args.format === "object") {
+    const format = { ...args.format };
+    if (format.fontWeight != null) format.fontWeight = resolveChartFontWeight(format.fontWeight);
     Object.assign(nextOptions, textFormatPatch(role === "sourceCaption" ? "sourceCaption" : role, {
       ...readTextFormat(nextOptions, role === "sourceCaption" ? "sourceCaption" : role),
-      ...args.format,
+      ...format,
     }));
     changed.push(textFormatKey(role === "sourceCaption" ? "sourceCaption" : role));
   }

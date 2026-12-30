@@ -273,6 +273,36 @@ test("bar chart color commands accept the product base-color label", async () =>
   assert.equal(series.data.chartDesign.options.color, "#2563eb");
 });
 
+test("spoken Y axis title and bold weight persist on the product text controls", async () => {
+  const { store, projectId, sheetId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "line", sheetId, title: "Edit proof" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  const chartId = created.data.chartId;
+  const titled = await run(
+    store,
+    "charts.update_text",
+    { chartId, role: "title", format: { fontWeight: "bold", fontFamily: "serif", underline: true } },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(titled.status, "success", titled.explanation);
+  assert.match(String(titled.data.chartDesign.options.titleFormat), /"fontWeight":"700"/);
+  assert.match(String(titled.data.chartDesign.options.titleFormat), /"fontFamily":"serif"/);
+  assert.match(String(titled.data.chartDesign.options.titleFormat), /"underline":true/);
+  const axis = await run(
+    store,
+    "charts.update_text",
+    { chartId, role: "yAxis", text: "Price" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(axis.status, "success", axis.explanation);
+  assert.equal(axis.data.chartDesign.options.yLabel, "Price");
+});
+
 test("chart title format accepts black, white, font family, and underline", async () => {
   const { store, projectId, sheetId } = await seedWorkspace();
   const created = await run(

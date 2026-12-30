@@ -116,13 +116,62 @@ export function knownChartOptionKey(type, key) {
 
 const COLOR_FIELD_ALIASES = new Set(["base", "base color", "main color", "bar color", "series", "series color"]);
 
+const TEXT_ROLE_ALIASES = new Map([
+  ["chart title", "title"],
+  ["x axis", "xLabel"],
+  ["x axis title", "xLabel"],
+  ["xaxis", "xLabel"],
+  ["xaxis title", "xLabel"],
+  ["x label", "xLabel"],
+  ["xlabel", "xLabel"],
+  ["y axis", "yLabel"],
+  ["y axis title", "yLabel"],
+  ["yaxis", "yLabel"],
+  ["yaxis title", "yLabel"],
+  ["y label", "yLabel"],
+  ["ylabel", "yLabel"],
+]);
+
+const FONT_WEIGHT_ALIASES = new Map([
+  ["regular", "400"],
+  ["normal", "400"],
+  ["medium", "500"],
+  ["semibold", "600"],
+  ["semi bold", "600"],
+  ["bold", "700"],
+]);
+
+function spokenNeedle(value) {
+  return String(value || "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+}
+
 /** Resolve a spoken or model field name to the product option key for this chart type. */
 export function resolveChartOptionKey(type, key) {
   const raw = String(key || "").trim();
   if (!raw || knownChartOptionKey(type, raw)) return raw;
-  const needle = raw.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  const needle = spokenNeedle(raw);
   const labeled = chartOptions(type).find((option) => String(option.label || "").toLowerCase() === needle);
   if (labeled) return labeled.key;
   if (COLOR_FIELD_ALIASES.has(needle) && knownChartOptionKey(type, "color")) return "color";
   return raw;
+}
+
+/** Resolve a spoken or model text role to the product role, including Y axis title -> yLabel. */
+export function resolveChartTextRole(role) {
+  const raw = String(role || "").trim();
+  if (!raw) return raw;
+  const controls = listChartTextControls();
+  if (controls.formatRoles.includes(raw) || raw === "sourceCaption") return raw;
+  const needle = spokenNeedle(raw);
+  if (TEXT_ROLE_ALIASES.has(needle)) return TEXT_ROLE_ALIASES.get(needle);
+  const labeled = CHART_TEXT_FIELDS.find((field) => String(field.label || "").toLowerCase() === needle);
+  return labeled ? labeled.role : raw;
+}
+
+/** Resolve a spoken font weight such as bold onto the product weight value. */
+export function resolveChartFontWeight(weight) {
+  if (weight == null || weight === "") return weight;
+  const raw = String(weight).trim();
+  if (LABEL_FONT_WEIGHTS.some((item) => item.value === raw)) return raw;
+  return FONT_WEIGHT_ALIASES.get(spokenNeedle(raw)) || raw;
 }
