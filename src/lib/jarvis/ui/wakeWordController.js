@@ -59,6 +59,8 @@ export function createWakeWordController({
   let lastRms = 0;
   let noisy = false;
   let permission = "unknown";
+  let initToken = 0;
+  let heartbeatTimer = null;
   const lock =
     tabLock ||
     createWakeTabLock({
@@ -112,10 +114,35 @@ export function createWakeWordController({
     }
   }
 
+  function stopHeartbeat() {
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    lock.stopHeartbeat?.();
+  }
+
+  function startHeartbeat() {
+    stopHeartbeat();
+    if (typeof lock.startHeartbeat === "function") {
+      lock.startHeartbeat(1500);
+      return;
+    }
+    heartbeatTimer = setInterval(() => {
+      const beat = lock.heartbeat?.();
+      if (beat && beat.ok === false) {
+        void suspend("ownership_lost");
+      }
+    }, 1500);
+    if (heartbeatTimer && typeof heartbeatTimer.unref === "function") heartbeatTimer.unref();
+  }
+
   async function suspend(nextReason) {
+    initToken += 1;
     loopToken += 1;
     activating = false;
     sessionActive = false;
+    stopHeartbeat();
     await stopListener();
     releaseMic();
     lock.release();
@@ -124,6 +151,7 @@ export function createWakeWordController({
   }
 
   async function arm() {
+    const tokenAtStart = ++initToken;
     if (!enabled) return setState("disabled", "opt_out");
     if (!signedIn()) {
       await suspend("signed_out");
@@ -143,7 +171,12 @@ export function createWakeWordController({
         return setState("disabled", "unsupported");
       }
       try {
-        stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+        const nextStream = await mediaDevices.getUserMedia({ audio: true, video: false });
+        if (tokenAtStart !== initToken || !enabled || !signedIn() || getVisibility() === "hidden") {
+          stopStream(nextStream);
+          return snapshot();
+        }
+        stream = nextStream;
         permission = "granted";
         for (const track of stream.getAudioTracks?.() || []) {
           track.addEventListener?.("ended", () => {
@@ -167,7 +200,12 @@ export function createWakeWordController({
     await stopListener();
     try {
       if (typeof loadRuntime === "function") await loadRuntime();
+      if (tokenAtStart !== initToken) return snapshot();
       listenerHandle = await createListener({ stream });
+      if (tokenAtStart !== initToken) {
+        await stopListener();
+        return snapshot();
+      }
     } catch (error) {
       await stopListener();
       releaseMic();
@@ -179,6 +217,7 @@ export function createWakeWordController({
     }
 
     const token = ++loopToken;
+    startHeartbeat();
     setState("local-listening", "armed");
     void listenLoop(token);
     return snapshot();
@@ -196,6 +235,11 @@ export function createWakeWordController({
         return;
       }
       if (token !== loopToken) return;
+      if (!lock.isOwner()) {
+        await suspend("ownership_lost");
+        return;
+      }
+      lock.heartbeat?.();
       const decision = shouldAcceptWakeDetection({
         detection,
         rms: lastRms,

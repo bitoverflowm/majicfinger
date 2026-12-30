@@ -435,7 +435,7 @@ test("rapid phrase-to-command transition starts capture on the same stream", asy
   order.push("armed");
   harness.listener.push({ name: "hey_jarvis", confidence: 0.94 });
   await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(order, ["armed", "activate", "mint", "listening"]);
+  assert.deepEqual(order, ["armed", "activate", "listening"]);
   assert.equal(harness.stream.track.stopped, false);
 });
 

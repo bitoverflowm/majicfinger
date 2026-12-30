@@ -5,6 +5,8 @@ import { executeDataCapability } from "../data/execute.js";
 import { WORKSPACE_CAPABILITY_IDS } from "../workspace/executor.js";
 import { executeWorkspaceCommand } from "../workspace/executor.js";
 import { TERMINAL_EXECUTORS, executeTerminalCapability } from "../terminals/execute.js";
+import { deliverClientIntent } from "../ui/clientIntentBus.js";
+import { getClientContext } from "../ui/clientContextStore.js";
 import { executeAlertOrWatch } from "./alerts.js";
 import { getPlatformWorkspaceStore } from "./stores.js";
 
@@ -74,7 +76,65 @@ export async function executeJarvisCapability(command, deps = {}) {
   }
 
   if (TERMINAL_IDS.has(capabilityId)) {
-    return executeTerminalCapability(capabilityId, args);
+    const actor = command?.actor || {};
+    const context = getClientContext(actor.userId, actor.clientId);
+    const local = executeTerminalCapability(capabilityId, {
+      ...args,
+      clientId: args.clientId || actor.clientId,
+      userId: actor.userId,
+      surface: args.surface || context?.surface || context?.terminal?.surface,
+    });
+    if (local?.status === "partial" && local?.data?.pending && actor.userId && actor.clientId) {
+      const surface = args.surface || context?.surface || local.data.surface;
+      const delivered = await deliverClientIntent(
+        {
+          userId: actor.userId,
+          clientId: actor.clientId,
+          kind: capabilityId === "terminal.read_state" ? "terminal.read" : capabilityId === "terminal.open" ? "terminal.open" : "terminal.apply",
+          surface,
+          target: { surface, clientId: actor.clientId },
+          payload: {
+            control:
+              args.control ||
+              args.controlId ||
+              ({
+                "map.set_view": "set_view",
+                "map.set_projection": "set_projection",
+                "map.set_filters": args.categoryId || args.category ? "set_category" : args.feed || args.exploreFeedId ? "set_explore_feed" : "set_venues",
+                "map.toggle_supported_layer": "toggle_overlay",
+              }[capabilityId] || ""),
+            args,
+          },
+        },
+        { requireLive: true, timeoutMs: 4000 },
+      );
+      if (delivered.ok) {
+        return asCapabilityResult(
+          {
+            status: "success",
+            capabilityId,
+            operationId: command.commandId || local.operationId,
+            explanation: `Applied ${capabilityId} on the active client.`,
+            data: { state: delivered.readback, clientApplied: true, operationId: delivered.intent.operationId },
+          },
+          capabilityId,
+        );
+      }
+      if (delivered.reason !== "client_unavailable") {
+        return asCapabilityResult(
+          {
+            status: "error",
+            capabilityId,
+            operationId: command.commandId || local.operationId,
+            explanation: "The active client did not acknowledge the view change.",
+            errorCode: delivered.reason || "ack_missing",
+            data: { pending: true, surface, clientApplied: false },
+          },
+          capabilityId,
+        );
+      }
+    }
+    return local;
   }
 
   if (workspaceOwns(capabilityId, args)) {

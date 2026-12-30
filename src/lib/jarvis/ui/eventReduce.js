@@ -21,10 +21,17 @@ export function reduceJarvisEvents(conversation, events = []) {
     runId: conversation.runId || null,
     runStatus: conversation.runStatus || "idle",
     streamingText: conversation.streamingText || "",
+    appliedEventIds: [...(conversation.appliedEventIds || [])],
   };
+  const seen = new Set(next.appliedEventIds);
 
   for (const raw of events) {
     const event = parseJarvisEvent(raw);
+    if (event.eventId && seen.has(event.eventId)) continue;
+    if (event.eventId) {
+      seen.add(event.eventId);
+      next.appliedEventIds.push(event.eventId);
+    }
     next.runId = event.runId || next.runId;
     const payload = event.payload || {};
 
@@ -74,9 +81,9 @@ export function reduceJarvisEvents(conversation, events = []) {
           : step,
       );
     }
-    if (event.type === "confirmation.requested") {
+    if (event.type === "confirmation.requested" && payload.confirmationId) {
       next.pendingApproval = {
-        confirmationId: payload.confirmationId || event.eventId,
+        confirmationId: payload.confirmationId,
         title: payload.title || "Approve this action?",
         operation: payload.operation || payload.capabilityId || "Requested action",
         scope: payload.scope || "Current selection",

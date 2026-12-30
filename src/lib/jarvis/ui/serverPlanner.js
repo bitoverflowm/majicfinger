@@ -126,6 +126,14 @@ export async function submitUiTurn(turn) {
     text: turn.text,
   });
 
+  if (turn.clientContext) {
+    await runtime.sessions.saveWorkingContext({
+      actor,
+      conversationId: resolved.conversation.conversationId,
+      workingContext: { clientContext: turn.clientContext },
+    });
+  }
+
   const run = await runtime.runs.create({
     actor: { ...actor, clientId: turn.clientId },
     sessionId: resolved.session.sessionId,
@@ -284,5 +292,10 @@ export function resetUiRuntimeForTests() {
 }
 
 export async function getUiRuntimeForTests() {
+  return uiRuntime();
+}
+
+/** Call site for voice metering. Does not change session or conversation stores. */
+export async function getUiRuntimeForActor() {
   return uiRuntime();
 }

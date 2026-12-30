@@ -6,6 +6,7 @@ import { failProjectLaunch, useProjectLaunchReady } from "@/components/projects/
 import dynamic from "next/dynamic";
 import { BarChart3, Copy, Database, Download, Maximize2, MoreVertical, Pencil, Play, Square, Table2, X } from "lucide-react";
 import { TypingAnimation } from "@/components/magicui/typing-animation";
+import { WorkspaceJarvisHost } from "@/components/dashboardComposer/WorkspaceJarvisHost";
 import { retryImport } from "@/lib/retryImport";
 import { toast } from "sonner";
 import {
@@ -572,6 +573,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const blocks = blocksByPage[pageId] || [];
   const docIdRef = useRef("");
   const revisionRef = useRef(1);
+  const dirtyRef = useRef(false);
+  const dirtyPrimedRef = useRef(false);
   const saveConflictRef = useRef(false);
   const saveBaseRef = useRef(createSaveBaseline());
   const removedTabsRef = useRef(new Set());
@@ -1182,6 +1185,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
             return { ok: false, cacheOk: true, status: response.status, tooLarge: Boolean(response.tooLarge) };
           }
           if (response.data?.document_revision != null) revisionRef.current = readDocumentRevision(response.data);
+          dirtyRef.current = false;
           if (saveBaseRef.current === base) result.commit();
           saveRejectSigRef.current = "";
           for (const id of result.removedTabs) removedTabsRef.current.delete(id);
@@ -1223,6 +1227,17 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     }, 700);
     return () => window.clearTimeout(timer);
   }, [activeTabId, blocksByPage, dashboardName, flushSave, owner, readOnly, ready, saveNonce, tables, tabs, welcomeRemoved]);
+
+  useEffect(() => {
+    if (!ready) return undefined;
+    if (!dirtyPrimedRef.current) {
+      dirtyPrimedRef.current = true;
+      dirtyRef.current = false;
+      return undefined;
+    }
+    dirtyRef.current = true;
+    return undefined;
+  }, [blocksByPage, dashboardName, tables, tabs, ready]);
 
   // Live sheets change every tick, so the tab's local copy is written when the browser is idle.
   // A write still waiting when the tab changes or the page closes goes out first.
@@ -2708,6 +2723,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       blocks,
       blocksByPage,
       chartProjectId: project?.id || projectIdRef.current || "",
+      getDocumentRevision: () => revisionRef.current,
+      isDocumentDirty: () => dirtyRef.current,
       tables,
       selectedId,
       setSelectedId,
@@ -2781,6 +2798,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   return (
     <WorkspaceCanvasContext.Provider value={value}>
       <style>{SHEET_ARRIVE_CSS}</style>
+      <WorkspaceJarvisHost canvas={value} />
       {children}
       {chartCreation ? (
         <ChartCreationHost

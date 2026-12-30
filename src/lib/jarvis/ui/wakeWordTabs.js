@@ -1,4 +1,5 @@
 export const WAKEWORD_TAB_LOCK_KEY = "lychee.jarvis.wake.owner";
+export const WAKEWORD_WEB_LOCK = "lychee.jarvis.wake";
 
 export function createWakeTabLock({
   tabId,
@@ -6,8 +7,12 @@ export function createWakeTabLock({
   now = () => Date.now(),
   ttlMs = 4000,
   key = WAKEWORD_TAB_LOCK_KEY,
+  locks = typeof navigator !== "undefined" ? navigator.locks : null,
 } = {}) {
   const id = String(tabId || "tab");
+  let webLockHeld = false;
+  let webLockRelease = null;
+  let heartbeatTimer = null;
 
   function read() {
     try {
@@ -34,12 +39,12 @@ export function createWakeTabLock({
     return now() - Number(record.expiresAt || 0) > 0;
   }
 
-  function claim() {
+  function claimLease() {
     const current = read();
     if (current && current.tabId !== id && !expired(current)) {
       return { ok: false, owner: current.tabId };
     }
-    const record = { tabId: id, expiresAt: now() + ttlMs };
+    const record = { tabId: id, expiresAt: now() + ttlMs, renewedAt: now() };
     write(record);
     const confirmed = read();
     if (confirmed && confirmed.tabId !== id && !expired(confirmed)) {
@@ -48,14 +53,47 @@ export function createWakeTabLock({
     return { ok: true, owner: id };
   }
 
+  function claim() {
+    const leased = claimLease();
+    if (leased.ok && locks?.request && !webLockHeld) {
+      void locks.request(WAKEWORD_WEB_LOCK, { ifAvailable: true }, async (lock) => {
+        if (!lock) return;
+        webLockHeld = true;
+        await new Promise((resolve) => {
+          webLockRelease = resolve;
+        });
+        webLockHeld = false;
+      });
+    }
+    return leased;
+  }
+
   function heartbeat() {
     const current = read();
-    if (!current || current.tabId !== id) return claim();
-    write({ tabId: id, expiresAt: now() + ttlMs });
+    if (!current || current.tabId !== id) return claimLease();
+    write({ tabId: id, expiresAt: now() + ttlMs, renewedAt: now() });
     return { ok: true, owner: id };
   }
 
+  function startHeartbeat(intervalMs = 1500) {
+    stopHeartbeat();
+    heartbeat();
+    heartbeatTimer = setInterval(() => {
+      heartbeat();
+    }, intervalMs);
+    if (heartbeatTimer && typeof heartbeatTimer.unref === "function") heartbeatTimer.unref();
+    return heartbeatTimer;
+  }
+
+  function stopHeartbeat() {
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+
   function release() {
+    stopHeartbeat();
     const current = read();
     if (current?.tabId === id) {
       try {
@@ -64,6 +102,11 @@ export function createWakeTabLock({
         write({ tabId: "", expiresAt: 0 });
       }
     }
+    if (typeof webLockRelease === "function") {
+      webLockRelease();
+      webLockRelease = null;
+    }
+    webLockHeld = false;
     return { ok: true };
   }
 
@@ -72,7 +115,7 @@ export function createWakeTabLock({
     return Boolean(current && current.tabId === id && !expired(current));
   }
 
-  return { claim, heartbeat, release, isOwner, read, tabId: id };
+  return { claim, heartbeat, startHeartbeat, stopHeartbeat, release, isOwner, read, tabId: id };
 }
 
 export function createMemoryTabStorage(initial = {}) {

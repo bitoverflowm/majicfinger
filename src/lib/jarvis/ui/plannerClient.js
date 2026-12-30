@@ -33,6 +33,8 @@ export function createPlannerClient({ transport, gate } = {}) {
     segmentId,
     turnId,
     isFinal = true,
+    clientContext,
+    clientId: turnClientId,
   }) {
     const trimmed = String(text || "").trim();
     if (!trimmed) return { skipped: true, reason: "empty" };
@@ -41,7 +43,7 @@ export function createPlannerClient({ transport, gate } = {}) {
       const decision = transcriptGate.consider({
         text: trimmed,
         segmentId,
-        turnId: turnId || conversationId,
+        turnId: turnId || createJarvisId("vturn"),
         isFinal,
         source,
       });
@@ -61,8 +63,9 @@ export function createPlannerClient({ transport, gate } = {}) {
         source,
         segmentId,
         turnId,
-        clientId,
+        clientId: turnClientId || clientId,
         idempotencyKey,
+        clientContext: clientContext || null,
       });
     }
 
@@ -72,16 +75,25 @@ export function createPlannerClient({ transport, gate } = {}) {
       source,
       segmentId: segmentId || null,
       turnId: turnId || null,
-      clientId,
+      clientId: turnClientId || clientId,
       idempotencyKey,
+      clientContext: clientContext || null,
     });
   }
 
-  async function resolveApproval({ runId, decision, confirmationId }) {
-    if (transport?.resolveApproval) {
-      return transport.resolveApproval({ runId, decision, confirmationId });
+  async function resolveApproval({ runId, decision, confirmationId, clientId: confirmClientId }) {
+    if (!runId || !confirmationId || (decision !== "approved" && decision !== "denied")) {
+      return { ok: false, skipped: true, reason: "confirmation_required" };
     }
-    return postJson("/api/jarvis/ui/confirm", { runId, decision, confirmationId });
+    if (transport?.resolveApproval) {
+      return transport.resolveApproval({ runId, decision, confirmationId, clientId: confirmClientId });
+    }
+    return postJson("/api/jarvis/ui/confirm", {
+      runId,
+      confirmationId,
+      decision,
+      clientId: confirmClientId || clientId,
+    });
   }
 
   async function cancelRun(runId) {

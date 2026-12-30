@@ -21,6 +21,16 @@ import { wakeWordLabel } from "@/lib/jarvis/ui/wakeWordGate";
 import { JarvisContext } from "./JarvisContext";
 import { JarvisEntryButton } from "./JarvisEntryButton";
 import { JarvisPanel } from "./JarvisPanel";
+import { JarvisClientBridge } from "./JarvisClientBridge";
+import { jarvisClientId, publicContextChips, readBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
+import { followOwnedRunEvents, resumeOwnedConversation } from "@/lib/jarvis/ui/runStreamClient";
+import {
+  matchesVoiceShortcut,
+  readVoiceShortcut,
+  shortcutMicAction,
+  shouldIgnoreVoiceShortcut,
+  writeVoiceShortcut,
+} from "@/lib/jarvis/ui/voiceShortcut";
 
 const MARKETING_PATHS = new Set(["/", "/jarvis", "/charts", "/help", "/privacy", "/terms", "/university"]);
 
@@ -63,7 +73,7 @@ async function speakPlannerText(text) {
 export function JarvisRoot({ enabled = false, children }) {
   const user = useUser();
   const pathname = usePathname();
-  const userId = user?._id || user?.id || user?.userId || null;
+  const userId = user?.userId || user?._id || user?.id || user?.email || null;
   const store = useMemo(
     () =>
       createConversationStore(
@@ -98,6 +108,11 @@ export function JarvisRoot({ enabled = false, children }) {
     enabled: false,
     label: wakeWordLabel("disabled"),
   });
+  const [voiceShortcut, setVoiceShortcut] = useState({ enabled: true, label: "Shift+J" });
+  const micStateRef = useRef("idle");
+  micStateRef.current = micState;
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
   const voiceRef = useRef(null);
   const selectedRef = useRef(null);
   const wakeRef = useRef(null);
@@ -113,7 +128,25 @@ export function JarvisRoot({ enabled = false, children }) {
     setPanel(storedPanel);
     setConversations(storedConversations);
     setViewportWidth(window.innerWidth);
+    setVoiceShortcut(readVoiceShortcut(window.localStorage));
     setHydrated(true);
+    const selected = store.selected(storedConversations);
+    void resumeOwnedConversation({
+      conversationId: selected?.serverOwned ? selected.id : null,
+    }).then((restored) => {
+      if (!restored?.conversation) return;
+      setConversations((prev) => {
+        const exists = prev.conversations.some((item) => item.id === restored.conversation.id);
+        const next = exists
+          ? store.update(prev, restored.conversation.id, restored.conversation)
+          : store.update(
+              { conversations: [restored.conversation, ...prev.conversations], selectedId: restored.conversation.id },
+              restored.conversation.id,
+              restored.conversation,
+            );
+        return store.select(next, restored.conversation.id);
+      });
+    });
   }, [store]);
 
   useEffect(() => {
@@ -124,8 +157,7 @@ export function JarvisRoot({ enabled = false, children }) {
     }
     previousUserIdRef.current = userId;
     if (!userId || previousUserId !== userId) {
-      const storedConversations = store.load();
-      setConversations(storedConversations);
+      setConversations(store.load());
     }
   }, [hydrated, store, userId]);
 
@@ -145,17 +177,37 @@ export function JarvisRoot({ enabled = false, children }) {
 
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === "Escape" && panel.open) {
-        setPanel((prev) => ({ ...prev, open: false, full: false }));
+      if (event.key === "Escape") {
+        if (micStateRef.current && micStateRef.current !== "idle" && micStateRef.current !== "ended") {
+          event.preventDefault();
+          void voiceRef.current?.end?.();
+          void wakeRef.current?.resumeAfterManualVoice?.();
+        }
+        if (panel.open) {
+          setPanel((prev) => ({ ...prev, open: false, full: false }));
+        }
+        return;
       }
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "j") {
+      if (
+        matchesVoiceShortcut(event, voiceShortcut) &&
+        !shouldIgnoreVoiceShortcut(event, {
+          enabled: voiceShortcut.enabled,
+          featureEnabled: enabled,
+          activeTab: document.visibilityState === "visible",
+        })
+      ) {
         event.preventDefault();
-        setPanel((prev) => ({ ...prev, open: !prev.open }));
+        setPanel((prev) => ({ ...prev, open: true, collapsed: false }));
+        const action = shortcutMicAction(micStateRef.current);
+        if (action === "suppress") return;
+        if (action === "finalize" || action === "interrupt" || action === "start") {
+          void onMicRef.current?.();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [panel.open]);
+  }, [panel.open, voiceShortcut, enabled]);
 
   const layout = computePanelLayout({
     viewportWidth,
@@ -182,24 +234,34 @@ export function JarvisRoot({ enabled = false, children }) {
 
   const persistConversation = useCallback(
     (nextConversation) => {
-      setConversations((prev) => store.update(prev, nextConversation.id, nextConversation));
+      setConversations((prev) => {
+        const next = store.update(prev, nextConversation.id, nextConversation);
+        conversationsRef.current = next;
+        return next;
+      });
     },
     [store],
   );
 
   const applyTurnResult = useCallback(
     (conversation, text, result) => {
+      const latest =
+        conversationsRef.current.conversations.find((item) => item.id === conversation.id) || conversation;
+      const last = latest.messages?.[latest.messages.length - 1];
+      const alreadyRecorded = last?.role === "user" && last?.content === text;
       const withUser = {
-        ...conversation,
-        messages: [
-          ...(conversation.messages || []),
-          {
-            id: createJarvisId("msg"),
-            role: "user",
-            content: text,
-            createdAt: nowIso(),
-          },
-        ],
+        ...latest,
+        messages: alreadyRecorded
+          ? [...(latest.messages || [])]
+          : [
+              ...(latest.messages || []),
+              {
+                id: createJarvisId("msg"),
+                role: "user",
+                content: text,
+                createdAt: nowIso(),
+              },
+            ],
         title:
           conversation.messages?.length || conversation.title !== "New conversation"
             ? conversation.title
@@ -222,12 +284,54 @@ export function JarvisRoot({ enabled = false, children }) {
       try {
         const result = await planner.submitTurn({
           text,
-          conversationId: conversation.id,
+          conversationId: conversation.serverOwned ? conversation.id : null,
           source,
+          clientId: jarvisClientId(),
+          clientContext: readBrowserClientContext(),
           ...extra,
         });
         if (result?.skipped) return result;
-        const spoken = applyTurnResult(conversation, text, result);
+        const ownedId = result?.conversationId || conversation.id;
+        if (result?.conversationId && result.conversationId !== conversation.id) {
+          setConversations((prev) =>
+            store.select(
+              store.update(prev, conversation.id, {
+                id: result.conversationId,
+                serverOwned: true,
+                conversationId: result.conversationId,
+              }),
+              result.conversationId,
+            ),
+          );
+        } else if (result?.conversationId) {
+          persistConversation({
+            ...(selectedRef.current || conversation),
+            serverOwned: true,
+            conversationId: result.conversationId,
+          });
+        }
+        const ownedConversation = {
+          ...(selectedRef.current || conversation),
+          id: ownedId,
+          serverOwned: Boolean(result?.conversationId) || conversation.serverOwned,
+          conversationId: result?.conversationId || conversation.conversationId,
+        };
+        const terminal = (result?.events || []).some((event) =>
+          ["run.completed", "run.failed", "run.canceled", "confirmation.requested"].includes(event?.type),
+        );
+        if (result?.runId && !terminal) {
+          followOwnedRunEvents({
+            runId: result.runId,
+            streamUrl: result.streamUrl,
+            onEvent: (event) => {
+              const current =
+                conversationsRef.current.conversations.find((item) => item.id === ownedId) ||
+                ownedConversation;
+              persistConversation(reduceJarvisEvents({ ...current, id: ownedId }, [event]));
+            },
+          });
+        }
+        const spoken = applyTurnResult(ownedConversation, text, result);
         return { ...result, spokenText: spoken };
       } catch (error) {
         const signedOut = error.status === 401;
@@ -310,6 +414,7 @@ export function JarvisRoot({ enabled = false, children }) {
       wakeWaitRef.current = { resolve };
     });
 
+  const onMicRef = useRef(null);
   const onMic = async () => {
     const voice = voiceRef.current;
     if (!voice) return;
@@ -341,6 +446,7 @@ export function JarvisRoot({ enabled = false, children }) {
       setVoiceHint("Listening. Tap the mic again to send.");
     }
   };
+  onMicRef.current = onMic;
 
   useEffect(() => {
     if (!enabled || typeof window === "undefined") return undefined;
@@ -467,6 +573,7 @@ export function JarvisRoot({ enabled = false, children }) {
 
   return (
     <JarvisContext.Provider value={value}>
+      <JarvisClientBridge enabled={enabled} signedIn={Boolean(user)} />
       <div
         className="min-h-svh"
         style={
@@ -526,12 +633,15 @@ export function JarvisRoot({ enabled = false, children }) {
                 setConversations((prev) => store.remove(prev, id))
               }
               onDecide={async (decision) => {
-                if (!selected?.runId) return;
+                const confirmationId = selected?.pendingApproval?.confirmationId;
+                if (!selected?.runId || !confirmationId) return;
                 const result = await planner.resolveApproval({
                   runId: selected.runId,
-                  decision,
-                  confirmationId: selected.pendingApproval?.confirmationId,
+                  confirmationId,
+                  decision: decision === "approved" ? "approved" : "denied",
+                  clientId: jarvisClientId(),
                 });
+                if (result?.skipped) return;
                 persistConversation(reduceJarvisEvents(selected, result?.events || []));
               }}
               onClose={() => setPanel((prev) => ({ ...prev, open: false, full: false }))}
@@ -571,6 +681,13 @@ export function JarvisRoot({ enabled = false, children }) {
               wakeEnabled={wake.enabled}
               wakeReason={!user ? "signed_out" : wake.reason}
               onWakeToggle={(next) => void onWakeToggle(next)}
+              voiceShortcutLabel={voiceShortcut.label}
+              voiceShortcutEnabled={voiceShortcut.enabled}
+              onVoiceShortcutEnabled={(next) => {
+                const saved = writeVoiceShortcut(window.localStorage, { ...voiceShortcut, enabled: next });
+                setVoiceShortcut(saved);
+              }}
+              contextChips={publicContextChips(readBrowserClientContext())}
             />
           </div>
         </div>
