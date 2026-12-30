@@ -152,4 +152,34 @@ test("fresh runtime: subscribe without hydrate would throw; bind path does not",
   binding.unbind();
 });
 
+test("saved rows without trade_id still plot after reload", () => {
+  const store = createLiveTradeDatasetStore();
+  const datasetId = "ds:reload:missing-id";
+  const records = [
+    { created_time: 1798615471519, yes_price_dollars: 0.71, no_price_dollars: 0.29, count_fp: 303.69, taker_outcome_side: "yes", ticker: "KXPRESPARTY-2028-D" },
+    { created_time: 1798615472519, yes_price_dollars: 0.72, no_price_dollars: 0.28, count_fp: 10, taker_outcome_side: "no", ticker: "KXPRESPARTY-2028-D" },
+  ];
+  const sheetMeta = {
+    type: "sheet",
+    datasetId,
+    title: "Trades · KXPRESPARTY-2028-D",
+    integrationId: "kalshiLive",
+    table: "trades",
+    records,
+  };
+  // Empty Place-time seed: dataset exists, but the hidden trade_id column dropped every row.
+  store.ensureDataset(datasetId, { venue: "kalshi", ticker: "KXPRESPARTY-2028-D", feedKind: "trades" }, []);
+  assert.equal(store.selectCount(datasetId), 0);
+  const binding = bindLiveTradeChartEngine({
+    datasetId,
+    timeframe: "all",
+    sheetMeta,
+    store,
+  });
+  assert.equal(binding.ready, true);
+  assert.equal(store.selectCount(datasetId), records.length);
+  assert.equal(binding.getEngine().getSeriesLength(), records.length);
+  binding.unbind();
+});
+
 console.log("PASS liveTradeChartBinding.reload");

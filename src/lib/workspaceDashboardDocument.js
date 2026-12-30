@@ -541,6 +541,7 @@ function cleanBlock(block) {
     ...(type === "terminal" && block.fit ? { fit: true } : {}),
     ...(block.sourceSheetId ? { sourceSheetId: cleanText(block.sourceSheetId, MAX_BLOCK_ID) } : {}),
     ...(cleanText(block.datasetId, 240) ? { datasetId: cleanText(block.datasetId, 240) } : {}),
+    ...(type === "sheet" && block.realtimeLive ? { realtimeLive: true } : {}),
     ...(isSavedChartView(block.chartView) ? { chartView: block.chartView } : {}),
     ...(block.vizCustom ? { vizCustom: true } : {}),
     x: num(block.x),

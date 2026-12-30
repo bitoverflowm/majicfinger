@@ -117,6 +117,11 @@ test("polled rows land on columns by id", () => {
     [{ ticker: "KX-1", yes_price_dollars: 0.56 }],
   );
   assert.equal(records[0].yes_price_dollars, 0.56);
+  const keptId = liveRecordsFromRows(
+    [{ id: "yes_price_dollars", title: "Yes price dollars", type: "number" }],
+    [{ yes_price_dollars: 0.56, trade_id: "trade-9" }],
+  );
+  assert.equal(keptId[0].trade_id, "trade-9");
   const priced = patchPriceRecords(
     [{ id: "symbol" }, { id: "price", type: "number" }],
     [{ symbol: "btc/usd", price: 1 }],

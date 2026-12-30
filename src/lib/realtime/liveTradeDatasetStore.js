@@ -54,6 +54,30 @@ function tradeIdOf(row) {
   return String(row?.trade_id || "").trim();
 }
 
+/**
+ * Saved chart pulls used to drop trade_id when that column was hidden.
+ * Give those rows a stable id so the sheet and chart still plot after reload.
+ */
+function fallbackTradeId(row, index) {
+  return [
+    "saved",
+    String(row?.ticker || ""),
+    String(row?.created_time ?? row?.timestamp ?? row?.time ?? ""),
+    String(row?.yes_price_dollars ?? row?.yes_price ?? row?.price ?? ""),
+    String(row?.count_fp ?? row?.size ?? row?.quantity ?? ""),
+    String(row?.taker_outcome_side ?? row?.taker_side ?? row?.outcome ?? ""),
+    String(index),
+  ].join(":");
+}
+
+function withTradeIds(incoming) {
+  return (Array.isArray(incoming) ? incoming : []).map((row, index) => {
+    if (!row || typeof row !== "object") return row;
+    if (tradeIdOf(row)) return row;
+    return { ...row, trade_id: fallbackTradeId(row, index) };
+  });
+}
+
 function quantityOf(row) {
   const n = Number(row?.count_fp ?? row?.size ?? row?.quantity ?? 0);
   return Number.isFinite(n) ? n : 0;
@@ -107,7 +131,7 @@ export function dedupeBatchByTradeId(incoming) {
   /** @type {Map<string, object>} */
   const lastById = new Map();
   let seen = 0;
-  for (const row of Array.isArray(incoming) ? incoming : []) {
+  for (const row of withTradeIds(incoming)) {
     if (!row || typeof row !== "object") continue;
     const id = tradeIdOf(row);
     if (!id) continue;
@@ -462,7 +486,7 @@ export function createLiveTradeDatasetStore() {
     /** @type {object[]} */
     const missing = [];
     let skippedExisting = 0;
-    for (const row of Array.isArray(cachedRows) ? cachedRows : []) {
+    for (const row of withTradeIds(cachedRows)) {
       const tid = String(row?.trade_id || "").trim();
       if (!tid) continue;
       if (entry.byId.has(tid)) {

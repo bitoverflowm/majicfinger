@@ -254,6 +254,12 @@ const raw = recordsFromRows(
   [{ current_value: 361500, title: "Arsenal" }],
 );
 assert.equal(raw[0].current_value, 361500);
+const tradeRaw = recordsFromRows(
+  [{ id: "created_time" }, { id: "yes_price_dollars" }],
+  [{ created_time: 1798615471519, yes_price_dollars: 0.71, trade_id: "trade-1" }],
+);
+assert.equal(tradeRaw[0].trade_id, "trade-1");
+assert.equal(tradeRaw[0].created_time, 1798615471519);
 assert.equal(
   sheetRecords({
     columns: [{ id: "current_value" }],
@@ -295,6 +301,22 @@ assert.equal(walletPull.blocks.welcome[0].pull.kind, "profile");
 
 assert.equal(withRecords.blocks.welcome[0].records[0].current_value, 361500);
 assert.equal(withRecords.blocks.welcome[0].cells, undefined);
+const liveSaved = sanitizeWorkspaceDashboard({
+  tabs: [{ id: "welcome", name: "Welcome" }],
+  blocks: {
+    welcome: [{
+      id: "run-live-trades",
+      type: "sheet",
+      title: "Trades",
+      table: "trades",
+      integrationId: "kalshiLive",
+      realtimeLive: true,
+      columns: [{ id: "created_time", title: "Created", type: "number" }],
+      records: [{ created_time: 1, trade_id: "t1" }],
+    }],
+  },
+});
+assert.equal(liveSaved.blocks.welcome[0].realtimeLive, true);
 
 const lifted = sanitizeWorkspaceDashboard({
   tabs: [{ id: "welcome", name: "Welcome" }],

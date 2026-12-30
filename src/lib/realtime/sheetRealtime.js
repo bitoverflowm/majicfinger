@@ -405,6 +405,11 @@ export function liveRecordsFromRows(columns, rows) {
           if (text && text !== "[object Object]") record[id] = text;
         }
       }
+      // Keep trade_id when the sheet hides that column, so live polls upsert instead of duplicating.
+      if (row && typeof row === "object" && record.trade_id == null) {
+        const tradeId = String(row.trade_id || "").trim();
+        if (tradeId) record.trade_id = tradeId;
+      }
       return record;
     })
     .filter((record) => Object.keys(record).length > 0);

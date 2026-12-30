@@ -640,12 +640,76 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     });
   }, []);
   const ownerScope = user?.userId || signedInRef.current || "local";
-  const { realtimeById, startSheetRealtime, stopSheetRealtime, stopPageRealtime } = useSheetRealtime(blocksByPage, pageId, commitLiveCells, {
+  const {
+    realtimeById,
+    startSheetRealtime: startSheetRealtimeSession,
+    stopSheetRealtime: stopSheetRealtimeSession,
+    stopPageRealtime,
+  } = useSheetRealtime(blocksByPage, pageId, commitLiveCells, {
     ownerScope,
   });
+  const stampSheetLive = useCallback((sheetId, live, explicitPageId) => {
+    const raw = String(sheetId || "");
+    const id = raw.includes(":") ? raw.slice(raw.lastIndexOf(":") + 1) : raw;
+    if (!id) return;
+    setBlocksByPage((prev) => {
+      let page = explicitPageId || "";
+      if (!page || !(prev[page] || []).some((block) => block.id === id)) {
+        page = Object.keys(prev).find((key) => (prev[key] || []).some((block) => block.id === id)) || pageId;
+      }
+      const list = prev[page] || [];
+      let changed = false;
+      const next = list.map((block) => {
+        if (block.id !== id || block.type !== "sheet") return block;
+        if (Boolean(block.realtimeLive) === Boolean(live)) return block;
+        changed = true;
+        if (live) return { ...block, realtimeLive: true };
+        const copy = { ...block };
+        delete copy.realtimeLive;
+        return copy;
+      });
+      return changed ? { ...prev, [page]: next } : prev;
+    });
+  }, [pageId]);
+  const startSheetRealtime = useCallback((id, explicitPageId) => {
+    startSheetRealtimeSession(id, explicitPageId);
+    stampSheetLive(id, true, explicitPageId);
+  }, [stampSheetLive, startSheetRealtimeSession]);
+  const stopSheetRealtime = useCallback((id) => {
+    stopSheetRealtimeSession(id);
+    stampSheetLive(id, false);
+  }, [stampSheetLive, stopSheetRealtimeSession]);
   const [realtimeModeByPage, setRealtimeModeByPage] = useState({});
   const realtimeModeRef = useRef(realtimeModeByPage);
   realtimeModeRef.current = realtimeModeByPage;
+  const resumedLiveRef = useRef(new Set());
+  useEffect(() => {
+    if (!ready || readOnly) return;
+    const livePages = [];
+    for (const [page, list] of Object.entries(blocksByPage || {})) {
+      for (const block of list || []) {
+        if (block?.type !== "sheet" || !block.realtimeLive) continue;
+        if (!realtimeTargetForBlock(block) || sheetMarketClosed(block)) continue;
+        const key = realtimeSessionKey(page, block.id);
+        if (resumedLiveRef.current.has(key)) continue;
+        resumedLiveRef.current.add(key);
+        livePages.push(page);
+        if (!realtimeById?.[key]?.running) startSheetRealtime(block.id, page);
+      }
+    }
+    if (livePages.length) {
+      setRealtimeModeByPage((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const page of livePages) {
+          if (next[page]) continue;
+          next[page] = true;
+          changed = true;
+        }
+        return changed ? next : prev;
+      });
+    }
+  }, [blocksByPage, readOnly, ready, realtimeById, startSheetRealtime]);
   /** Post-Place dialog: which newly placed feeds should go live vs stay static. */
   const [realtimePlacePrompt, setRealtimePlacePrompt] = useState(null);
   const [chartLiveChoice, setChartLiveChoice] = useState(null);
@@ -2355,6 +2419,21 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         .filter(([, live]) => live)
         .map(([id]) => id);
       if (prompt.chart) setChartLiveChoice({ pending: false, liveIds });
+      setBlocksByPage((prev) => {
+        const list = prev[page] || [];
+        let changed = false;
+        const next = list.map((block) => {
+          if (block?.type !== "sheet" || choices[block.id] == null) return block;
+          const live = Boolean(choices[block.id]);
+          if (Boolean(block.realtimeLive) === live) return block;
+          changed = true;
+          if (live) return { ...block, realtimeLive: true };
+          const copy = { ...block };
+          delete copy.realtimeLive;
+          return copy;
+        });
+        return changed ? { ...prev, [page]: next } : prev;
+      });
       const arm = () => {
         if (liveIds.length) {
           setRealtimeModeByPage((prev) => (prev[page] ? prev : { ...prev, [page]: true }));
@@ -3046,7 +3125,7 @@ function liveBlock(block, canvas) {
 
 function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPendingTab, setBlocksByPage }) {
   const canvas = useWorkspaceCanvas();
-  const { blocksByPage, tabs, tables, pageId } = canvas;
+  const { blocksByPage, tabs, tables } = canvas;
   const chart = (blocksByPage[session.pageId] || []).find((block) => block.id === session.id);
 
   useEffect(() => {
@@ -3055,8 +3134,10 @@ function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPend
 
   const missing = !chart;
   useEffect(() => {
-    if (missing || pageId !== session.pageId) onClose();
-  }, [missing, onClose, pageId, session.pageId]);
+    // Chart pulls can switch tabs while sheets land. Keep the editor open so the
+    // default chart for that pull can still open when no chart was created first.
+    if (missing) onClose();
+  }, [missing, onClose]);
 
   const pages = useMemo(() => {
     const out = {};
@@ -3183,7 +3264,7 @@ function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPend
     [setBlocksByPage],
   );
 
-  if (!chart || pageId !== session.pageId) return null;
+  if (!chart) return null;
   return (
     <ChartCreationMode
       chart={chart}

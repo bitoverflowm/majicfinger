@@ -60,8 +60,8 @@ export function bindLiveTradeChartEngine({
   }
 
   // Reload: saved datasetId must be registered in this JS runtime before subscribe.
-  // Use the singleton store only — hydrate from sheet/chart saved state when missing.
-  if (!store.getDataset?.(id)) {
+  // A Place-time seed that dropped rows leaves an empty dataset; refill from saved rows.
+  if (!store.getDataset?.(id) || !(store.selectCount?.(id) > 0)) {
     hydrateLiveTradeDatasetFromSaved(store, id, sheetMeta);
   }
   if (!store.getDataset?.(id)) {

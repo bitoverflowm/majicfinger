@@ -66,6 +66,12 @@ export function recordsFromRows(columns, rows) {
         else if (typeof value === "boolean") record[id] = value;
         else if (typeof value === "string" && value.trim()) record[id] = value;
       });
+      // Live trade charts key rows by trade_id. Keep it even when that column is hidden.
+      if (row && typeof row === "object" && record.trade_id == null) {
+        const tradeId = typeof row.trade_id === "string" ? row.trade_id.trim() : row.trade_id;
+        if (typeof tradeId === "number" && Number.isFinite(tradeId)) record.trade_id = String(tradeId);
+        else if (typeof tradeId === "string" && tradeId) record.trade_id = tradeId;
+      }
       return record;
     })
     .filter((record) => Object.keys(record).length > 0);
