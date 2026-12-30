@@ -32,7 +32,9 @@ import {
   listChartTextControls,
   mappingField,
   optionSpec,
+  resolveChartOptionKey,
 } from "./chartCatalog.js";
+import { exactChartColor } from "../ui/referenceResolve.js";
 import { safePlainText } from "./safeText.js";
 import { cleanCitation, nextCitationNumber, readCitations } from "@/components/dashboardComposer/chartDesign/chartCitations";
 import { annotationsFromDraft, cleanChartAnnotations } from "@/lib/chartAnnotations";
@@ -165,8 +167,9 @@ function validateCatalogValue(type, key, value) {
   }
   if (spec.kind === "color") {
     if (value === "") return "";
-    if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) throw fail(`${key} must be an exact #rrggbb color`);
-    return value.toLowerCase();
+    const exact = exactChartColor(value);
+    if (!exact) throw fail(`${key} must be an exact #rrggbb color`);
+    return exact;
   }
   if (spec.kind === "select") {
     if (!spec.choices.some((choice) => choice.value === value)) {
@@ -195,7 +198,7 @@ export function applyChartOptionPatch(design, patches) {
   const nextOptions = { ...(current.options || {}) };
   const changed = [];
   for (const patch of patches) {
-    const key = String(patch.field || patch.key || "").trim();
+    const key = resolveChartOptionKey(current.type, patch.field || patch.key);
     if (!key) throw fail("Each chart patch needs a field");
     if (!knownChartOptionKey(current.type, key)) {
       throw fail(`Chart type ${current.type} does not support ${key}`);

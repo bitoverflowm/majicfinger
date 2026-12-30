@@ -245,6 +245,34 @@ test("chart annotations and overlays persist from the bound sheet", async () => 
   assert.equal(overlaid.data.chartDesign.options.annotations.length, 2);
 });
 
+test("bar chart color commands accept the product base-color label", async () => {
+  const { store, projectId, sheetId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "bar", sheetId, title: "Same title" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  const chartId = created.data.chartId;
+  const base = await run(
+    store,
+    "charts.update_style",
+    { chartId, field: "base", value: "#2563eb" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(base.status, "success", base.explanation);
+  assert.equal(base.data.chartDesign.options.color, "#2563eb");
+  const series = await run(
+    store,
+    "charts.update_style",
+    { chartId, field: "series", value: "#2563eb" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(series.status, "success", series.explanation);
+  assert.equal(series.data.chartDesign.options.color, "#2563eb");
+});
+
 test("chart title format accepts black, white, font family, and underline", async () => {
   const { store, projectId, sheetId } = await seedWorkspace();
   const created = await run(

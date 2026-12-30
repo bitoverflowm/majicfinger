@@ -113,3 +113,16 @@ export function knownChartOptionKey(type, key) {
   }
   return false;
 }
+
+const COLOR_FIELD_ALIASES = new Set(["base", "base color", "main color", "bar color", "series", "series color"]);
+
+/** Resolve a spoken or model field name to the product option key for this chart type. */
+export function resolveChartOptionKey(type, key) {
+  const raw = String(key || "").trim();
+  if (!raw || knownChartOptionKey(type, raw)) return raw;
+  const needle = raw.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  const labeled = chartOptions(type).find((option) => String(option.label || "").toLowerCase() === needle);
+  if (labeled) return labeled.key;
+  if (COLOR_FIELD_ALIASES.has(needle) && knownChartOptionKey(type, "color")) return "color";
+  return raw;
+}
