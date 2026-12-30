@@ -11,6 +11,8 @@ import {
   resolveDatasetLiveBacked,
   liveBackedDashboardFields,
 } from "@/lib/liveFeeds/publicLiveConfig";
+import { writeChartDashboard } from "@/lib/server/chartDashboardSave";
+import { expectedRevisionOf, withDocumentRevision } from "@/lib/workspaceRevision";
 
 function collectChartIdsFromLayoutWithValidation(layout) {
   const ids = new Set();
@@ -58,7 +60,7 @@ export default async function handler(req, res) {
         if (String(dash.user_id) !== String(session.userId)) {
           return res.status(403).json({ success: false, message: "Forbidden" });
         }
-        return res.status(200).json({ success: true, data: dash });
+        return res.status(200).json({ success: true, data: withDocumentRevision(dash) });
       } catch (e) {
         return res.status(400).json({ success: false });
       }
@@ -150,12 +152,21 @@ export default async function handler(req, res) {
           // Empty slug = unpublish (private draft). Slug + is_public false = private published.
           if (!raw) {
             $set.is_public = false;
-            const updated = await ChartDashboard.findByIdAndUpdate(
+            const written = await writeChartDashboard(ChartDashboard, {
               id,
-              { $set, $unset: { public_slug: "" } },
-              { new: true, runValidators: true },
-            );
-            return res.status(200).json({ success: true, data: updated });
+              userId: session.userId,
+              $set,
+              $unset: { public_slug: "" },
+              expectedRevision: expectedRevisionOf(req.body),
+            });
+            if (!written.ok) {
+              return res.status(written.status).json({
+                success: false,
+                message: written.message,
+                ...(written.document_revision != null ? { data: { document_revision: written.document_revision } } : {}),
+              });
+            }
+            return res.status(200).json({ success: true, data: written.data });
           }
 
           if (!isValidChartEmbedSlug(raw)) {
@@ -198,8 +209,20 @@ export default async function handler(req, res) {
           }
         }
 
-        const updated = await ChartDashboard.findByIdAndUpdate(id, { $set }, { new: true, runValidators: true });
-        return res.status(200).json({ success: true, data: updated });
+        const written = await writeChartDashboard(ChartDashboard, {
+          id,
+          userId: session.userId,
+          $set,
+          expectedRevision: expectedRevisionOf(req.body),
+        });
+        if (!written.ok) {
+          return res.status(written.status).json({
+            success: false,
+            message: written.message,
+            ...(written.document_revision != null ? { data: { document_revision: written.document_revision } } : {}),
+          });
+        }
+        return res.status(200).json({ success: true, data: written.data });
       } catch (e) {
         return res.status(400).json({ success: false, message: e.message });
       }

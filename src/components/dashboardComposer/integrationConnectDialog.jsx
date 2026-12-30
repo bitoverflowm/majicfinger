@@ -162,7 +162,7 @@ const HISTORICAL_NEWS_ROW = {
   name: "Historical News",
   description:
     "News headlines since 2019 — add keywords, pick a date range, and land matching articles in a sheet.",
-  listCaption: "Headlines from 2019 to now",
+  listCaption: "Every headline from 2019 - now from major news outlets",
   listCaptionKey: null,
   logoPath: null,
   available: true,
@@ -197,6 +197,49 @@ function whenIdle(work) {
 }
 
 const IntegrationConnectContext = createContext(null);
+const ChartConnectContext = createContext(false);
+
+const CHART_CONNECT_CSS = `
+[data-chart-connect] {
+  --background: #161310;
+  --foreground: #f4efe8;
+  --card: #161310;
+  --card-foreground: #f4efe8;
+  --popover: #161310;
+  --popover-foreground: #f4efe8;
+  --primary: #0d99ff;
+  --primary-foreground: #ffffff;
+  --secondary: #221e1a;
+  --secondary-foreground: #f4efe8;
+  --muted: #221e1a;
+  --muted-foreground: #a7b4c4;
+  --accent: #221e1a;
+  --accent-foreground: #f4efe8;
+  --border: #2c2824;
+  --input: #2c2824;
+  --ring: #0d99ff;
+  background: #161310;
+  color: #f4efe8;
+  border-color: #2c2824;
+  color-scheme: dark;
+}
+[data-chart-connect] :focus-visible {
+  outline: 2px solid #0d99ff;
+  outline-offset: -2px;
+}
+[data-chart-connect] > button.absolute {
+  color: #f4efe8;
+}
+[data-chart-connect] aside button:hover,
+[data-chart-connect] aside button:focus-visible,
+[data-chart-connect] aside button[aria-current="true"] {
+  background: #221e1a;
+}
+[data-chart-connect] [class*="bg-[#e6edf3]"],
+[data-chart-connect] [class*="bg-[#1c232b]"] {
+  background-color: #0B0A09 !important;
+}
+`;
 
 export function useIntegrationConnect() {
   return useContext(IntegrationConnectContext);
@@ -399,6 +442,7 @@ function PreviewBody({ row, description }) {
 }
 
 function PreviewPane({ row, description }) {
+  const chart = useContext(ChartConnectContext);
   const signature = `${row?.id || ""}\0${description || ""}`;
   const latestRef = useRef({ signature, row, description });
   const paneRef = useRef(null);
@@ -417,7 +461,10 @@ function PreviewPane({ row, description }) {
   return (
     <div
       ref={paneRef}
-      className="flex min-h-0 flex-1 flex-col justify-start overflow-y-auto bg-[#e6edf3] px-6 pb-6 pt-12 dark:bg-[#1c232b]"
+      className={cn(
+        "flex min-h-0 flex-1 flex-col justify-start overflow-y-auto px-6 pb-6 pt-12",
+        chart ? "bg-[#0B0A09]" : "bg-[#e6edf3] dark:bg-[#1c232b]",
+      )}
     >
       <div className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
         <Database className="size-4 text-muted-foreground" aria-hidden />
@@ -501,6 +548,7 @@ function IntegrationOption({
   nested = false,
   locked = false,
 }) {
+  const chart = useContext(ChartConnectContext);
   const liveCaption = cutoffCaption(row, cutoffLabel);
   const caption = pillCaption(row, cutoffLabel);
   return (
@@ -515,11 +563,18 @@ function IntegrationOption({
         "flex w-full items-start gap-3 rounded-xl border px-3 py-3 text-left transition-colors duration-200",
         nested && "ml-4 w-[calc(100%-1rem)]",
         locked && "opacity-80",
+        chart && "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0d99ff]",
         active
-          ? "border-[#2f6fed] bg-[#e7f0ff] dark:border-blue-400 dark:bg-blue-500/15"
+          ? chart
+            ? "border-[#0d99ff] bg-[#0d99ff]/15"
+            : "border-[#2f6fed] bg-[#e7f0ff] dark:border-blue-400 dark:bg-blue-500/15"
           : hovered
-            ? "border-foreground/20 bg-muted"
-            : "border-border/70 bg-background",
+            ? chart
+              ? "border-[#0d99ff]/60 bg-[#221e1a]"
+              : "border-foreground/20 bg-muted"
+            : chart
+              ? "border-[#2c2824] bg-[#161310]"
+              : "border-border/70 bg-background",
       )}
     >
       <Logo row={row} />
@@ -538,7 +593,7 @@ function IntegrationOption({
         )}
       </span>
       {active && !locked ? (
-        <Check className="ml-1 size-4 shrink-0 self-center text-[#2f6fed] dark:text-blue-400" aria-hidden />
+        <Check className={cn("ml-1 size-4 shrink-0 self-center", chart ? "text-[#0d99ff]" : "text-[#2f6fed] dark:text-blue-400")} aria-hidden />
       ) : null}
     </button>
   );
@@ -558,6 +613,7 @@ function KalshiHistoricalBranch({
   cutoffLoading,
   lockedIds,
 }) {
+  const chart = useContext(ChartConnectContext);
   const childActive = selectedId === v1?.id || selectedId === v2?.id;
   const parentHovered = hoveredId === "kalshiHistoricalGroup" && !childActive;
   return (
@@ -570,10 +626,16 @@ function KalshiHistoricalBranch({
         className={cn(
           "flex w-full items-start gap-3 rounded-xl border px-3 py-3 text-left transition-colors duration-200",
           childActive || expanded
-            ? "border-[#2f6fed]/70 bg-[#e7f0ff]/70 dark:border-blue-400/70 dark:bg-blue-500/10"
+            ? chart
+              ? "border-[#0d99ff]/70 bg-[#0d99ff]/15"
+              : "border-[#2f6fed]/70 bg-[#e7f0ff]/70 dark:border-blue-400/70 dark:bg-blue-500/10"
             : parentHovered
-              ? "border-foreground/20 bg-muted"
-              : "border-border/70 bg-background",
+              ? chart
+                ? "border-[#0d99ff]/60 bg-[#221e1a]"
+                : "border-foreground/20 bg-muted"
+              : chart
+                ? "border-[#2c2824] bg-[#161310]"
+                : "border-border/70 bg-background",
         )}
       >
         <Logo row={v1 || { id: "kalshiHistorical", name: "Kalshi Historical" }} />
@@ -641,10 +703,12 @@ function IntegrationConnectFlow({
   onLockedSelect,
   startIntegrationId = null,
   takeRecipeRequests = false,
+  chart = false,
+  surface = null,
 }) {
   const ctx = useMyStateV2();
-  const historicalSurface = ctx?.landingDemoSurface === "historical";
-  const presentSurface = ctx?.landingDemoSurface === "present";
+  const historicalSurface = surface ? surface === "historical" : ctx?.landingDemoSurface === "historical";
+  const presentSurface = surface ? surface === "present" : ctx?.landingDemoSurface === "present";
   const curatedSurface = historicalSurface || presentSurface;
   const catalogRows = useMemo(() => buildIntegrationPickerRows(), []);
   const rows = useMemo(() => {
@@ -794,34 +858,27 @@ function IntegrationConnectFlow({
     return subscribeLandingDemoRecipe(take);
   }, [takeRecipeRequests]);
 
-  if (phase === "build" && selected) {
-    if (selected.id === "historicalNews") {
-      return (
-        <>
-          <Title className="sr-only">Historical News</Title>
-          <HistoricalNewsBuild onBack={() => changePhase("pick")} Title={Title} Description={Description} />
-        </>
-      );
-    }
-    if (selected.id === "newsLive") {
-      return (
-        <>
-          <Title className="sr-only">News Live</Title>
-          <NewsLiveBuild onBack={() => changePhase("pick")} Title={Title} Description={Description} />
-        </>
-      );
-    }
-    return (
+  const flow = phase === "build" && selected ? (
+    selected.id === "historicalNews" ? (
+      <>
+        <Title className="sr-only">Historical News</Title>
+        <HistoricalNewsBuild onBack={() => changePhase("pick")} Title={Title} Description={Description} />
+      </>
+    ) : selected.id === "newsLive" ? (
+      <>
+        <Title className="sr-only">News Live</Title>
+        <NewsLiveBuild onBack={() => changePhase("pick")} Title={Title} Description={Description} />
+      </>
+    ) : (
       <>
         <Title className="sr-only">{selected.name} preview</Title>
         <IntegrationBuildWorkspace integrationId={selected.id} onBack={() => changePhase("pick")} />
       </>
-    );
-  }
+    )
+  ) : null;
 
   const Recipe = phase === "recipe" ? RECIPE_VIEWS[recipeId] : null;
-  if (Recipe) {
-    return (
+  const body = flow || (Recipe ? (
       <div className="relative isolate flex min-h-0 flex-1">
         <RecipesSidebar
           activeId={recipeId}
@@ -834,10 +891,7 @@ function IntegrationConnectFlow({
         />
         <Recipe onBack={() => changePhase("pick")} Title={Title} Description={Description} />
       </div>
-    );
-  }
-
-  return (
+  ) : (
       <div className="relative isolate flex min-h-0 flex-1">
         <RecipesSidebar
           onOpen={openRecipe}
@@ -971,6 +1025,86 @@ function IntegrationConnectFlow({
           ) : null}
         </div>
       </div>
+  ));
+
+  return (
+    <ChartConnectContext.Provider value={chart}>
+      {body}
+    </ChartConnectContext.Provider>
+  );
+}
+
+export function ChartIntegrationConnectDialog({ open, onOpenChange, surface = null, choice = null }) {
+  const [phase, setPhase] = useState("pick");
+
+  useEffect(() => {
+    if (!open) setPhase("pick");
+  }, [open]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        data-chart-connect=""
+        data-chart-connect-choice={choice || undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          event.currentTarget?.focus?.();
+        }}
+        onPointerDownOutside={(event) => {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onFocusOutside={(event) => {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onInteractOutside={(event) => {
+          if (
+            shouldIgnoreDialogOutsideDismiss(event, {
+              alsoIgnore: () =>
+                Boolean(document.querySelector("[data-realtime-leave-prompt]")),
+            })
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onEscapeKeyDown={(event) => {
+          if (shouldIgnoreDialogEscapeDismiss()) {
+            event.preventDefault();
+          }
+        }}
+        overlayClassName="z-[840] bg-black/70"
+        className={cn(
+          "z-[840] flex max-w-none flex-col gap-0 overflow-hidden rounded-[22px] border-[#2c2824] bg-[#161310] p-0 text-[#f4efe8] shadow-2xl sm:rounded-[22px]",
+          phase === "build"
+            ? "h-[min(900px,94vh)] w-[min(1180px,calc(100vw-1.5rem))]"
+            : "h-[min(880px,92vh)] w-[min(1180px,calc(100vw-2rem))]",
+        )}
+      >
+        <style>{CHART_CONNECT_CSS}</style>
+        {open ? (
+          <IntegrationConnectFlow
+            key={surface || "chart"}
+            chart
+            surface={surface}
+            onCancel={() => onOpenChange(false)}
+            onPhaseChange={setPhase}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }
 

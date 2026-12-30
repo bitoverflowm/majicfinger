@@ -112,6 +112,7 @@ import "@/components/dashboardComposer/crossVenueSideMapping.node.test.js";
 import "@/components/dashboardComposer/recipes/polymarketTradeHistorySource.node.test.js";
 import "@/components/dashboardComposer/integrationRunSheets.layout.test.js";
 import "@/lib/workspaceDashboardDocument.untitled.test.js";
+import "@/lib/workspaceTextTheme.node.test.js";
 import "@/lib/markets/marketCardTitleParts.node.test.js";
 import "@/components/dashboardComposer/integrationProvenance.node.test.js";
 import "@/components/dashboardComposer/sheetRecordCache.node.test.js";

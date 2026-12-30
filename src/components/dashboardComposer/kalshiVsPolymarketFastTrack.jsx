@@ -30,6 +30,7 @@ import {
   clearKalshiVsPolymarketDuplicateRerun,
   peekKalshiVsPolymarketDuplicateRerun,
 } from "@/lib/kalshiVsPolymarketDuplicateRerun";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import {
   armRelatedExploreSeed,
   clearRelatedExploreSeed,
@@ -1005,6 +1006,40 @@ export function KalshiVsPolymarketFastTrackDialog({
   const [placing, setPlacing] = useState(false);
   const matchSeq = useRef(0);
   const rulesSeq = useRef(0);
+  useRegisterTerminalHost("kalshi-vs-polymarket", {
+    clientId: "browser",
+    read: () => ({
+      open: open || embedded,
+      step,
+      sourceVenue,
+      seedId: seed?.ticker || seed?.conditionId || "",
+      seedVenue: sourceVenue || "",
+      polyOutcome: polyOutcome || "",
+      selectedMatchId: selectedMatch?.ticker || selectedMatch?.conditionId || "",
+      joinIds: [...(joinIds || [])],
+    }),
+    write: (next) => {
+      if (next.step) setStep(next.step);
+      if (next.polyOutcome) setPolyOutcome(next.polyOutcome);
+      if (Array.isArray(next.joinIds)) setJoinIds(new Set(next.joinIds));
+      if (next.open === false) onOpenChange?.(false);
+      if (next.seedId && next.seedVenue) {
+        pickExploreMarketRef.current?.({
+          venue: next.seedVenue,
+          ticker: next.seedVenue === "kalshi" ? next.seedId : undefined,
+          conditionId: next.seedVenue === "polymarket" ? next.seedId : undefined,
+          title: next.seedId,
+        });
+      }
+      if (next.selectedMatchId) {
+        const hit = (candidates || []).find((candidate) => {
+          const id = String(candidate?.ticker || candidate?.conditionId || candidate?.id || "");
+          return id === next.selectedMatchId;
+        });
+        if (hit) setSelectedMatch(hit);
+      }
+    },
+  });
 
   const reset = useCallback(() => {
     setStep("explore");
@@ -1476,7 +1511,7 @@ export function KalshiVsPolymarketFastTrackDialog({
             <DualVenueMarketExplore
               defaultView="cards"
               defaultFeed="volume"
-              height={480}
+              height={embedded ? 816 : 480}
               selectedId={selectedExploreKey}
               onPick={pickExploreMarket}
               className="min-h-0 flex-1"
@@ -1561,7 +1596,10 @@ export function KalshiVsPolymarketFastTrackDialog({
         data-compare-step={step}
         className={
           embedded
-            ? "relative flex h-[min(800px,calc(100dvh-8rem))] min-h-[32rem] w-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-background shadow-sm"
+            ? cn(
+                "relative flex min-h-[32rem] w-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-background shadow-sm",
+                step === "explore" ? "h-auto" : "h-[min(800px,calc(100dvh-8rem))]",
+              )
             : undefined
         }
       >

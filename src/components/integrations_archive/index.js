@@ -66,10 +66,10 @@ const Integrations = () => {
                         stepName && 
                             <div className='mt-4 pt-4 px-10 bg-white/30'>
                                 <div className='text-xl text-slate-500'>Hi there,  </div>
-                                <div className='pt-1 text-xl text-slate-500'>With each "action" you are querying the entire integration platform.  </div>
-                                <div className='pt-1 text-xl text-slate-500'>That's billions upon billions of data points</div>
+                                <div className='pt-1 text-xl text-slate-500'>With each &quot;action&quot; you are querying the entire integration platform.  </div>
+                                <div className='pt-1 text-xl text-slate-500'>That&apos;s billions upon billions of data points</div>
                                 <div className='pt-1 text-xl text-slate-500'>If you think Twitter is a lot of data, think about Twitter + Instagram + linkedin + quickbooks ... </div>
-                                <div className='pt-1 text-xl text-slate-500'>With Lychee you have the world's data at your fingertips</div>
+                                <div className='pt-1 text-xl text-slate-500'>With Lychee you have the world&apos;s data at your fingertips</div>
                                 <div className='pt-4 text-2xl'>Options</div>
                                 <div className='pt-1'>Each option in a given action has a specific meaning and function listed below: </div>
                                 

@@ -102,6 +102,11 @@ const ChartDashboardSchema = new mongoose.Schema({
   live_backed_at: {
     type: Date,
   },
+  /** Compare-and-swap revision. Missing on documents saved before this field existed. */
+  document_revision: {
+    type: Number,
+    default: 1,
+  },
 });
 
 // Only enforce uniqueness when a real embed slug exists. A *sparse* unique index still

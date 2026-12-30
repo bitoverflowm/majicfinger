@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
+import { useProjectLaunchReady } from "@/components/projects/projectLaunchLoading";
+import { useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -15,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { API_INTEGRATIONS, integrations_list } from "./integrationsConfig";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { ConnectProgressWithLabel } from "./integrationPlayground/integrations/polymarketHistorical/ConnectProgressWithLabel";
 import { useBeckerHistoricalWarmIntegrationsConnect } from "./integrationPlayground/integrations/polymarketHistorical/useBeckerHistoricalWarmIntegrationsConnect";
 import { DemoSignUpBadge } from "@/components/demo/DemoSignUpBadge";
@@ -29,7 +32,24 @@ import {
 const tags_categories = [...new Set(integrations_list.flatMap(integration => integration.tags))];
 
 const IntegrationsView = () => {
+  const workspaceProject = useWorkspaceProject();
+  useProjectLaunchReady({
+    ready: !!workspaceProject?.id,
+    projectId: workspaceProject?.id || "",
+    path: "/dashboard",
+    part: "integrations",
+    requiredKey: "main,integrations",
+  });
   const [selectedTag, setSelectedTag] = useState(null);
+  const clickHandlerRef = useRef(null);
+  useRegisterTerminalHost("integrations", {
+    clientId: "browser",
+    read: () => ({ selectedTag }),
+    write: (next) => {
+      if (next.selectedTag !== undefined) setSelectedTag(next.selectedTag);
+      if (next.selectedIntegrationId) clickHandlerRef.current?.(next.selectedIntegrationId);
+    },
+  });
   const context = useMyStateV2();
   const isDemo = context?.isDemo;
   const setViewing = context?.setViewing;
@@ -89,6 +109,7 @@ const IntegrationsView = () => {
       setRightPanelOpen?.(true);
     }
   };
+  clickHandlerRef.current = clickHandler;
 
   const handleTagClick = (tag) => {
     setSelectedTag(tag);
@@ -186,7 +207,7 @@ const IntegrationsView = () => {
               </div>
               <div className="max-w-md">
                 <p className="text-sm text-muted-foreground pb-4">
-                  Lychee makes it easy by taking care of everything, end-to-end so you can you can focus on <code className="relative rounded bg-muted px-[0.3rem] py-[0.2rem] mr-2 font-mono font-semibold"> discovering something great. </code> Instantly pull data cleaner than a nun's browser history.
+                  Lychee makes it easy by taking care of everything, end-to-end so you can you can focus on <code className="relative rounded bg-muted px-[0.3rem] py-[0.2rem] mr-2 font-mono font-semibold"> discovering something great. </code> Instantly pull data cleaner than a nun&apos;s browser history.
                 </p>
                 <p className="text-xs text-muted-foreground pb-2">Want to see how to use Lychee Integrations?</p>
                 <Link className="text-xs pt-1 pb-1 px-2 underline font-bold bg-lychee_green flex w-96 place-items-center gap-2" rel="noopener noreferrer" target="_blank" href="https://misterrpink.beehiiv.com/p/how-to-use-lychee-integrations-coingecko"><code> CoinGecko API: Pull Crypto Market Data </code> <ExternalLink className="w-4 h-4"/></Link>

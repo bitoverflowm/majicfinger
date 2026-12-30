@@ -1,4 +1,5 @@
 "use client";
+import { useProjectSavedContent } from "@/components/projects/workspaceProjectContext";
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
@@ -478,6 +479,7 @@ export default function ConnectDataStep1({
   const setRightPanelOpen = context?.setRightPanelOpen;
   const setRightPanelTab = context?.setRightPanelTab;
   const savedDataSets = context?.savedDataSets;
+  useProjectSavedContent(["dataSets"]);
   const userHandle = context?.userHandle;
   const setUserHandle = context?.setUserHandle;
   const profilePic = context?.profilePic;

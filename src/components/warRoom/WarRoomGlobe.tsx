@@ -56,6 +56,8 @@ export type WarRoomGlobeProps = {
   keepGlobe?: boolean;
   /** Increment to ease the camera back to the opening globe framing. */
   resetNonce?: number;
+  /** globe is the product default. mercator is the existing MapLibre 2D projection. */
+  projection?: "globe" | "mercator";
 };
 
 /** Opening camera — shared by mount + the War Room reset control. */
@@ -111,11 +113,14 @@ function pickHit(
   return null;
 }
 
-function applyProjection(map: {
-  setProjection?: (p: { type: string }) => void;
-}) {
+function applyProjection(
+  map: {
+    setProjection?: (p: { type: string }) => void;
+  },
+  projection: "globe" | "mercator" = "globe",
+) {
   try {
-    map.setProjection?.({ type: "globe" });
+    map.setProjection?.({ type: projection === "mercator" ? "mercator" : "globe" });
   } catch {
     /* older MapLibre without globe */
   }
@@ -134,6 +139,7 @@ export function WarRoomGlobe({
   initialCenter = null,
   keepGlobe = false,
   resetNonce = 0,
+  projection = "globe",
 }: WarRoomGlobeProps) {
   const { dark } = useWarRoomTheme();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -154,6 +160,8 @@ export function WarRoomGlobe({
   selectedRef.current = selectedMarketId;
   const darkRef = useRef(dark);
   darkRef.current = dark;
+  const projectionRef = useRef(projection);
+  projectionRef.current = projection;
   const styleReadyRef = useRef(false);
   const flushTimer = useRef<number | null>(null);
   const focusKeyRef = useRef<string | number | null>(null);
@@ -257,7 +265,7 @@ export function WarRoomGlobe({
         stripAttribution(instance);
         instance.on("style.load", () => {
           stripAttribution(instance);
-          applyProjection(instance);
+          applyProjection(instance, projectionRef.current);
           const isDark = darkRef.current;
           const space = warRoomSpaceColor(isDark);
           if (isDark) {
@@ -497,6 +505,19 @@ export function WarRoomGlobe({
       mapRef.current = null;
     };
   }, [interactive, keepGlobe]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReadyRef.current) return;
+    applyProjection(map, projection);
+    if (projection === "mercator") {
+      try {
+        map.easeTo({ pitch: 0, duration: 400, essential: true });
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [projection]);
 
   // Swap OpenFreeMap basemap when next-themes resolves light ↔ dark.
   useEffect(() => {

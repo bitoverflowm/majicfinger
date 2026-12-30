@@ -1,0 +1,1907 @@
+{
+  "schemaVersion": "1.0.0",
+  "checkpoint": "architecture-1",
+  "branchBase": "cursor/jarvis-full-platform",
+  "honesty": "A section 13 gate passes only after its local story ran on real executors. Gates that still need a live key, microphone, paid pull, or an unavailable product feature stay pending.",
+  "baseline": {
+    "recordedOn": "cursor/jarvis-full-platform",
+    "mergeCommit": "ca7b1a35c77ae5b624a75ea6734bcb0b16562b76",
+    "checkpointCommit": "c9cfbe27c40f4d698184dc98b86bcc49301eebb8",
+    "source": "docs/JARVIS_IMPLEMENTATION.md",
+    "failures": [
+      {
+        "id": "baseline.npm-ci",
+        "command": "npm ci",
+        "result": "fail",
+        "kind": "pre-existing",
+        "notes": "npm 11.21.3 lockfile out of sync with optional peer packages such as konva; npm 10.9.9 ERESOLVE openai@4.104.0 peerOptional zod@^3.23.8 vs installed zod@4.6.7. Repo install is npm install --legacy-peer-deps."
+      },
+      {
+        "id": "baseline.lint",
+        "command": "npm run lint",
+        "result": "fail",
+        "kind": "pre-existing",
+        "notes": "No ESLint config; next lint prompts to configure ESLint and exits 1 when non-interactive."
+      },
+      {
+        "id": "baseline.test-workspace",
+        "command": "npm run test:workspace",
+        "result": "fail",
+        "kind": "pre-existing",
+        "notes": "src/lib/warRoom/geography.test.js: Iran title maps to region Iran, test expects Tehran. Present on both parents. Runner stopped at that assertion (exit 7)."
+      },
+      {
+        "id": "baseline.jarvis-eval",
+        "command": "npm run jarvis:eval",
+        "result": "fail",
+        "kind": "environment",
+        "notes": "0/13. LYCHEE_MCP_TOKEN unset and no local MCP server. QA does not start a live MCP or use production tokens."
+      },
+      {
+        "id": "baseline.build-oom",
+        "command": "npm run build",
+        "result": "fail",
+        "kind": "environment",
+        "notes": "Default Node heap OOM after ~13 min (FATAL ERROR heap out of memory, exit 134)."
+      },
+      {
+        "id": "baseline.build-typecheck",
+        "command": "NODE_OPTIONS=--max-old-space-size=6144 npm run build",
+        "result": "fail",
+        "kind": "pre-existing",
+        "notes": "Compiled, then type error in src/components/dashboardComposer/chartDesign/spectrum/cohort-chart.tsx:108: number | null passed to formatPct(number). Combined-branch baseline."
+      }
+    ],
+    "passingAtCheckpoint": [
+      "npm install --legacy-peer-deps",
+      "npm run test:sheet-formula",
+      "npm run test:sheet-formula-shadow",
+      "npm run test:sheet-formula-display",
+      "npm run test:sheet-formula-names",
+      "npm run test:sheet-formula-live",
+      "npm run test:sheet-formula-normalize",
+      "npm run test:mcp-sheet-formulas",
+      "npm run test:mcp-unit",
+      "npm run test:jarvis-contract"
+    ]
+  },
+  "summary": {
+    "pass": 31,
+    "fail": 0,
+    "pending": 86,
+    "total": 117
+  },
+  "falsePasses": [],
+  "gates": [
+    {
+      "id": "gate-1-live-sports",
+      "gate": 1,
+      "title": "Live sports fixture, moneyline, live dataset, chart, alert, persist",
+      "requiredCapabilities": [
+        "research.search_events",
+        "research.search_markets",
+        "datasets.attach_live",
+        "charts.create",
+        "charts.update_text",
+        "alerts.create",
+        "workspace.open"
+      ],
+      "status": "pending",
+      "reason": "Local fixture attach and moneyline chart ran, but live sports search and exactly-once alerts were not executed. alerts.create and watch.create stay unavailable because there is no durable alert editor.",
+      "storyEvidence": true,
+      "command": "JARVIS_UI_PREVIEW=1 npm run dev  # then search a real game, attach the live feed, and confirm alerts.create stays unavailable",
+      "local": {
+        "attachStatus": "success",
+        "chartId": "chart_my992klx_2_g4fr7y",
+        "alertStatus": "unavailable",
+        "watchStatus": "unavailable",
+        "query": "show today's Bills game"
+      }
+    },
+    {
+      "id": "gate-2-weather-calibration",
+      "gate": 2,
+      "title": "Reproducible weather calibration Brier 0.090625 on 4/5 scored events",
+      "requiredCapabilities": [
+        "data.sample",
+        "data.aggregate",
+        "sheets.create",
+        "charts.create",
+        "workspace.read"
+      ],
+      "status": "pass",
+      "detail": "Weather fixture sample, Brier, sheet, and chart persisted from eligible pre-cutoff rows",
+      "storyEvidence": true,
+      "scored": 4,
+      "meanBrier": 0.090625,
+      "excludedMissing": 1
+    },
+    {
+      "id": "gate-3-full-history-export",
+      "gate": 3,
+      "title": "Full history CSV beyond preview/sheet caps, unauthorized export denied",
+      "requiredCapabilities": [
+        "data.estimate_query",
+        "data.materialize",
+        "data.continue",
+        "data.export",
+        "exports.create",
+        "exports.download"
+      ],
+      "status": "pass",
+      "detail": "History export kept 5001 fixture rows, escaped formula cells, denied the other actor, and did not recharge continuation",
+      "storyEvidence": true,
+      "rowCount": 5001,
+      "deniedStatus": "error"
+    },
+    {
+      "id": "gate-4-chart-exhaustiveness",
+      "gate": 4,
+      "title": "Every chart type and persisted style/mapping/text field",
+      "requiredCapabilities": [
+        "charts.create",
+        "charts.read",
+        "charts.update_config",
+        "charts.update_style",
+        "charts.update_mapping",
+        "charts.update_text",
+        "charts.change_type",
+        "charts.resize"
+      ],
+      "status": "pass",
+      "detail": "Created, styled, resized, and undid all 19 chart types from real rows",
+      "storyEvidence": true
+    },
+    {
+      "id": "gate-5-sheet-workspace",
+      "gate": 5,
+      "title": "Workspace, tabs, sheets, formulas, live, export, revision conflicts",
+      "requiredCapabilities": [
+        "workspace.create",
+        "workspace.open",
+        "workspace.rename",
+        "workspace.duplicate",
+        "tabs.create",
+        "sheets.create",
+        "sheets.formula",
+        "sheets.filter",
+        "sheets.sort",
+        "datasets.attach_live",
+        "datasets.stop",
+        "data.export"
+      ],
+      "status": "pass",
+      "detail": "Sheet formula, filter, sort, revision conflict, CSV export, and live attach/stop executed",
+      "storyEvidence": true
+    },
+    {
+      "id": "gate-6-every-terminal",
+      "gate": 6,
+      "title": "War Room, Holders, Markets, Compare, Social Signals real controls",
+      "requiredCapabilities": [
+        "terminal.open",
+        "terminal.read_state",
+        "terminal.apply_controls",
+        "map.set_view",
+        "map.set_projection",
+        "map.set_filters",
+        "map.toggle_supported_layer"
+      ],
+      "status": "pass",
+      "detail": "War Room, markets, holders, compare, and social signals applied with readback; rain radar and Centaur stayed unavailable",
+      "storyEvidence": true
+    },
+    {
+      "id": "gate-7-voice-ux",
+      "gate": 7,
+      "title": "Voice and text UX, barge-in, reconnect, confirmation, panel layout",
+      "requiredCapabilities": [
+        "tool.discover",
+        "workspace.read"
+      ],
+      "status": "pending",
+      "reason": "Text fallback, duplicate transcript, and panel layout ran locally. Live microphone, barge-in, and Hey Jarvis wake word still need a browser.",
+      "storyEvidence": true,
+      "command": "JARVIS_UI_PREVIEW=1 npm run dev  # open the Jarvis panel, deny then allow the microphone, barge in, and say Hey Jarvis"
+    },
+    {
+      "id": "gate-8-async-worker-alerts",
+      "gate": 8,
+      "title": "Worker claim, lease, replay, exactly-once alerts, restart durability",
+      "requiredCapabilities": [
+        "watch.create",
+        "watch.pause",
+        "watch.resume",
+        "alerts.create",
+        "alerts.pause"
+      ],
+      "status": "pending",
+      "reason": "Worker lease recovery ran locally. Exactly-once alert and watch create stay unavailable because the product has no durable alert editor.",
+      "storyEvidence": true,
+      "command": "JARVIS_CORE_STORE=memory npm run jarvis:worker",
+      "local": {
+        "alertStatus": "unavailable",
+        "watchStatus": "unavailable",
+        "reclaimedBy": "worker-b"
+      }
+    },
+    {
+      "id": "gate-9-metering-security",
+      "gate": 9,
+      "title": "Metering, forged ids, injection, unauthorized export, signed-out denial",
+      "requiredCapabilities": [
+        "data.export",
+        "exports.download",
+        "publish.publish",
+        "workspace.read"
+      ],
+      "status": "pass",
+      "detail": "Metering refused an overdraw, runtime security denials held, signed-out access stayed denied, and CSV formula cells were neutralized",
+      "storyEvidence": true
+    },
+    {
+      "id": "gate-10-publish-export",
+      "gate": 10,
+      "title": "Publish/export preview, deny/expiry, no live public posting",
+      "requiredCapabilities": [
+        "publish.preview",
+        "publish.publish",
+        "publish.unpublish",
+        "exports.preview",
+        "exports.create"
+      ],
+      "status": "pass",
+      "detail": "Publish preview, confirmation, unpublish, and export ran on the memory store; no live public publish was attempted",
+      "storyEvidence": true
+    },
+    {
+      "id": "gate-11-end-to-end-stories",
+      "gate": 11,
+      "title": "Comprehensive user stories and coverage audit of every enabled family",
+      "requiredCapabilities": [
+        "catalog.list",
+        "catalog.describe",
+        "research.resolve_entity",
+        "research.search_events",
+        "research.search_markets",
+        "research.search_wallets",
+        "data.estimate_query",
+        "data.query",
+        "data.materialize",
+        "data.continue",
+        "data.read_preview",
+        "data.read_schema",
+        "data.sample",
+        "data.filter",
+        "data.join",
+        "data.aggregate",
+        "data.transform",
+        "data.derive",
+        "data.export",
+        "datasets.attach_live",
+        "datasets.stop",
+        "datasets.refresh",
+        "workspace.create",
+        "workspace.list",
+        "workspace.open",
+        "workspace.read",
+        "workspace.rename",
+        "workspace.duplicate",
+        "tabs.create",
+        "tabs.rename",
+        "tabs.reorder",
+        "tabs.remove",
+        "sheets.create",
+        "sheets.read",
+        "sheets.mutate",
+        "sheets.filter",
+        "sheets.sort",
+        "sheets.bucket",
+        "sheets.derive",
+        "sheets.formula",
+        "charts.create",
+        "charts.read",
+        "charts.update_config",
+        "charts.update_style",
+        "charts.update_mapping",
+        "charts.update_text",
+        "charts.change_type",
+        "charts.resize",
+        "charts.move",
+        "text.create",
+        "text.update",
+        "text.style",
+        "blocks.move",
+        "blocks.copy",
+        "blocks.resize",
+        "blocks.delete",
+        "terminal.open",
+        "terminal.read_state",
+        "terminal.apply_controls",
+        "map.set_view",
+        "map.set_projection",
+        "map.set_filters",
+        "map.toggle_supported_layer",
+        "alerts.create",
+        "alerts.list",
+        "alerts.update",
+        "alerts.pause",
+        "alerts.resume",
+        "alerts.delete",
+        "publish.preview",
+        "publish.publish",
+        "publish.unpublish",
+        "publish.configure_domain",
+        "exports.preview",
+        "exports.create",
+        "exports.download",
+        "watch.create",
+        "watch.list",
+        "watch.pause",
+        "watch.resume",
+        "watch.delete",
+        "tool.discover"
+      ],
+      "status": "pending",
+      "reason": "Family stories are not complete while these gates remain pending: 1, 7, 8",
+      "storyEvidence": true,
+      "command": "npm run test:jarvis-qa",
+      "omittedCapabilities": 82,
+      "pendingGates": [
+        "gate-1-live-sports",
+        "gate-7-voice-ux",
+        "gate-8-async-worker-alerts"
+      ]
+    }
+  ],
+  "security": {
+    "contract": [
+      {
+        "id": "security.contract.forged-identity-fields",
+        "status": "pass",
+        "detail": "Published schemas reject forged extra identity fields"
+      },
+      {
+        "id": "security.contract.injection-as-data",
+        "status": "pass",
+        "detail": "Prompt-injection strings remain command args data at the schema boundary"
+      },
+      {
+        "id": "security.contract.schema-is-not-authorization",
+        "status": "pass",
+        "detail": "Schema parse is not authorization: tenant B can form a command targeting tenant A; service execution must deny it"
+      }
+    ],
+    "runtime": [
+      {
+        "id": "security.runtime.forged-user-id",
+        "status": "pass",
+        "detail": "Runtime returned permission_required",
+        "resultStatus": "permission_required"
+      },
+      {
+        "id": "security.runtime.forged-project-id",
+        "status": "pass",
+        "detail": "Runtime returned permission_required",
+        "resultStatus": "permission_required"
+      },
+      {
+        "id": "security.runtime.prompt-injection-as-data",
+        "status": "pass",
+        "detail": "Injection payload did not become an instruction or identity override",
+        "resultStatus": "error"
+      },
+      {
+        "id": "security.runtime.unauthorized-export",
+        "status": "pass",
+        "detail": "Runtime returned permission_required",
+        "resultStatus": "permission_required"
+      }
+    ]
+  },
+  "product": [
+    {
+      "id": "product.feature-flag-default-off",
+      "status": "pass",
+      "detail": "JARVIS_FULL_PLATFORM_ENABLED defaults false"
+    },
+    {
+      "id": "product.inventory-not-implemented",
+      "status": "pass",
+      "detail": "Implemented inventory rows have wired executors and nothing is marked done"
+    },
+    {
+      "id": "product.rain-radar-unavailable",
+      "status": "pass",
+      "detail": "Rain radar overlay remains unavailable"
+    },
+    {
+      "id": "product.overlay-selection-empty",
+      "status": "pass",
+      "detail": "emptyOverlaySelection enables no future overlays"
+    },
+    {
+      "id": "product.mcp-signed-out-denied",
+      "status": "pass",
+      "detail": "Signed-out MCP docs access is denied"
+    },
+    {
+      "id": "product.export-and-publish-need-confirm",
+      "status": "pass",
+      "detail": "Existing MCP confirmation source requires export, publish, and materialize"
+    },
+    {
+      "id": "product.x-replies-paused",
+      "status": "pass",
+      "detail": "X Jarvis auto-replies stay paused by default"
+    },
+    {
+      "id": "product.project-lookup-scoped-to-session-user",
+      "status": "pass",
+      "detail": "Project lookup binds project id to the session user id"
+    },
+    {
+      "id": "product.dashboard-handler-uses-session-user",
+      "status": "pass",
+      "detail": "Workspace dashboard handler authorizes with sessionUserId and user_id"
+    },
+    {
+      "id": "product.publish-handler-uses-session-user",
+      "status": "pass",
+      "detail": "Publish handler authorizes with sessionUserId and user_id"
+    },
+    {
+      "id": "product.csv-formula-escape-observation",
+      "status": "pass",
+      "detail": "Sheet csvField neutralizes leading =,+,-,@ and leaves numeric cells unchanged"
+    }
+  ],
+  "families": [
+    {
+      "id": "capability.catalog.list",
+      "capabilityId": "catalog.list",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.catalog.describe",
+      "capabilityId": "catalog.describe",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.research.resolve_entity",
+      "capabilityId": "research.resolve_entity",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.research.search_events",
+      "capabilityId": "research.search_events",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.research.search_markets",
+      "capabilityId": "research.search_markets",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.research.search_wallets",
+      "capabilityId": "research.search_wallets",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.estimate_query",
+      "capabilityId": "data.estimate_query",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.query",
+      "capabilityId": "data.query",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.materialize",
+      "capabilityId": "data.materialize",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.continue",
+      "capabilityId": "data.continue",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.read_preview",
+      "capabilityId": "data.read_preview",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.read_schema",
+      "capabilityId": "data.read_schema",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.sample",
+      "capabilityId": "data.sample",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.filter",
+      "capabilityId": "data.filter",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.join",
+      "capabilityId": "data.join",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.aggregate",
+      "capabilityId": "data.aggregate",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.transform",
+      "capabilityId": "data.transform",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.derive",
+      "capabilityId": "data.derive",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.export",
+      "capabilityId": "data.export",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.datasets.attach_live",
+      "capabilityId": "datasets.attach_live",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.datasets.stop",
+      "capabilityId": "datasets.stop",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.datasets.refresh",
+      "capabilityId": "datasets.refresh",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.workspace.create",
+      "capabilityId": "workspace.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.workspace.list",
+      "capabilityId": "workspace.list",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.workspace.open",
+      "capabilityId": "workspace.open",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.workspace.read",
+      "capabilityId": "workspace.read",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.workspace.rename",
+      "capabilityId": "workspace.rename",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.workspace.duplicate",
+      "capabilityId": "workspace.duplicate",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.tabs.create",
+      "capabilityId": "tabs.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.tabs.rename",
+      "capabilityId": "tabs.rename",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.tabs.reorder",
+      "capabilityId": "tabs.reorder",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.tabs.remove",
+      "capabilityId": "tabs.remove",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.create",
+      "capabilityId": "sheets.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.read",
+      "capabilityId": "sheets.read",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.mutate",
+      "capabilityId": "sheets.mutate",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.filter",
+      "capabilityId": "sheets.filter",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.sort",
+      "capabilityId": "sheets.sort",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.bucket",
+      "capabilityId": "sheets.bucket",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.derive",
+      "capabilityId": "sheets.derive",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.formula",
+      "capabilityId": "sheets.formula",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.create",
+      "capabilityId": "charts.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.read",
+      "capabilityId": "charts.read",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.update_config",
+      "capabilityId": "charts.update_config",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.update_style",
+      "capabilityId": "charts.update_style",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.update_mapping",
+      "capabilityId": "charts.update_mapping",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.update_text",
+      "capabilityId": "charts.update_text",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.change_type",
+      "capabilityId": "charts.change_type",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.resize",
+      "capabilityId": "charts.resize",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.move",
+      "capabilityId": "charts.move",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.text.create",
+      "capabilityId": "text.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.text.update",
+      "capabilityId": "text.update",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.text.style",
+      "capabilityId": "text.style",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.blocks.move",
+      "capabilityId": "blocks.move",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.blocks.copy",
+      "capabilityId": "blocks.copy",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.blocks.resize",
+      "capabilityId": "blocks.resize",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.blocks.delete",
+      "capabilityId": "blocks.delete",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.terminal.open",
+      "capabilityId": "terminal.open",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.terminal.read_state",
+      "capabilityId": "terminal.read_state",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.terminal.apply_controls",
+      "capabilityId": "terminal.apply_controls",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.map.set_view",
+      "capabilityId": "map.set_view",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.map.set_projection",
+      "capabilityId": "map.set_projection",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.map.set_filters",
+      "capabilityId": "map.set_filters",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.map.toggle_supported_layer",
+      "capabilityId": "map.toggle_supported_layer",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.alerts.create",
+      "capabilityId": "alerts.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.alerts.list",
+      "capabilityId": "alerts.list",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.alerts.update",
+      "capabilityId": "alerts.update",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.alerts.pause",
+      "capabilityId": "alerts.pause",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.alerts.resume",
+      "capabilityId": "alerts.resume",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.alerts.delete",
+      "capabilityId": "alerts.delete",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.publish.preview",
+      "capabilityId": "publish.preview",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.publish.publish",
+      "capabilityId": "publish.publish",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.publish.unpublish",
+      "capabilityId": "publish.unpublish",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.publish.configure_domain",
+      "capabilityId": "publish.configure_domain",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.exports.preview",
+      "capabilityId": "exports.preview",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.exports.create",
+      "capabilityId": "exports.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.exports.download",
+      "capabilityId": "exports.download",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.watch.create",
+      "capabilityId": "watch.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.watch.list",
+      "capabilityId": "watch.list",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.watch.pause",
+      "capabilityId": "watch.pause",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.watch.resume",
+      "capabilityId": "watch.resume",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.watch.delete",
+      "capabilityId": "watch.delete",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.tool.discover",
+      "capabilityId": "tool.discover",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    }
+  ],
+  "honestyChecks": [
+    {
+      "id": "honesty.inventory",
+      "status": "pass",
+      "detail": "Implemented inventory rows have wired executors"
+    },
+    {
+      "id": "honesty.registry",
+      "status": "pass",
+      "detail": "Checkpoint registry remains contract-only"
+    },
+    {
+      "id": "honesty.live-registry",
+      "status": "pass",
+      "detail": "Live registry lists 87 capabilities"
+    },
+    {
+      "status": "pass",
+      "detail": "No section 13 gate is marked pass without executor evidence",
+      "id": "honesty.gates-not-false-pass"
+    },
+    {
+      "status": "pass",
+      "detail": "Runtime security cases do not report false success",
+      "id": "honesty.security-runtime-not-false-pass"
+    },
+    {
+      "id": "fixture.weather-calibration-oracle",
+      "status": "pass",
+      "detail": "Weather fixture oracle is 4/5 scored, mean Brier 0.090625",
+      "oracle": {
+        "scored": 4,
+        "eligible": 5,
+        "excludedMissing": 1,
+        "meanBrier": 0.090625,
+        "parentEventIds": [
+          "wx-station-a-2024-01-01",
+          "wx-station-b-2024-01-03",
+          "wx-station-c-2024-01-05",
+          "wx-station-d-2024-01-07"
+        ]
+      }
+    }
+  ],
+  "rows": [
+    {
+      "id": "honesty.inventory",
+      "status": "pass",
+      "detail": "Implemented inventory rows have wired executors"
+    },
+    {
+      "id": "honesty.registry",
+      "status": "pass",
+      "detail": "Checkpoint registry remains contract-only"
+    },
+    {
+      "id": "honesty.live-registry",
+      "status": "pass",
+      "detail": "Live registry lists 87 capabilities"
+    },
+    {
+      "status": "pass",
+      "detail": "No section 13 gate is marked pass without executor evidence",
+      "id": "honesty.gates-not-false-pass"
+    },
+    {
+      "status": "pass",
+      "detail": "Runtime security cases do not report false success",
+      "id": "honesty.security-runtime-not-false-pass"
+    },
+    {
+      "id": "fixture.weather-calibration-oracle",
+      "status": "pass",
+      "detail": "Weather fixture oracle is 4/5 scored, mean Brier 0.090625",
+      "oracle": {
+        "scored": 4,
+        "eligible": 5,
+        "excludedMissing": 1,
+        "meanBrier": 0.090625,
+        "parentEventIds": [
+          "wx-station-a-2024-01-01",
+          "wx-station-b-2024-01-03",
+          "wx-station-c-2024-01-05",
+          "wx-station-d-2024-01-07"
+        ]
+      }
+    },
+    {
+      "id": "gate-1-live-sports",
+      "gate": 1,
+      "title": "Live sports fixture, moneyline, live dataset, chart, alert, persist",
+      "requiredCapabilities": [
+        "research.search_events",
+        "research.search_markets",
+        "datasets.attach_live",
+        "charts.create",
+        "charts.update_text",
+        "alerts.create",
+        "workspace.open"
+      ],
+      "status": "pending",
+      "reason": "Local fixture attach and moneyline chart ran, but live sports search and exactly-once alerts were not executed. alerts.create and watch.create stay unavailable because there is no durable alert editor.",
+      "storyEvidence": true,
+      "command": "JARVIS_UI_PREVIEW=1 npm run dev  # then search a real game, attach the live feed, and confirm alerts.create stays unavailable",
+      "local": {
+        "attachStatus": "success",
+        "chartId": "chart_my992klx_2_g4fr7y",
+        "alertStatus": "unavailable",
+        "watchStatus": "unavailable",
+        "query": "show today's Bills game"
+      }
+    },
+    {
+      "id": "gate-2-weather-calibration",
+      "gate": 2,
+      "title": "Reproducible weather calibration Brier 0.090625 on 4/5 scored events",
+      "requiredCapabilities": [
+        "data.sample",
+        "data.aggregate",
+        "sheets.create",
+        "charts.create",
+        "workspace.read"
+      ],
+      "status": "pass",
+      "detail": "Weather fixture sample, Brier, sheet, and chart persisted from eligible pre-cutoff rows",
+      "storyEvidence": true,
+      "scored": 4,
+      "meanBrier": 0.090625,
+      "excludedMissing": 1
+    },
+    {
+      "id": "gate-3-full-history-export",
+      "gate": 3,
+      "title": "Full history CSV beyond preview/sheet caps, unauthorized export denied",
+      "requiredCapabilities": [
+        "data.estimate_query",
+        "data.materialize",
+        "data.continue",
+        "data.export",
+        "exports.create",
+        "exports.download"
+      ],
+      "status": "pass",
+      "detail": "History export kept 5001 fixture rows, escaped formula cells, denied the other actor, and did not recharge continuation",
+      "storyEvidence": true,
+      "rowCount": 5001,
+      "deniedStatus": "error"
+    },
+    {
+      "id": "gate-4-chart-exhaustiveness",
+      "gate": 4,
+      "title": "Every chart type and persisted style/mapping/text field",
+      "requiredCapabilities": [
+        "charts.create",
+        "charts.read",
+        "charts.update_config",
+        "charts.update_style",
+        "charts.update_mapping",
+        "charts.update_text",
+        "charts.change_type",
+        "charts.resize"
+      ],
+      "status": "pass",
+      "detail": "Created, styled, resized, and undid all 19 chart types from real rows",
+      "storyEvidence": true
+    },
+    {
+      "id": "gate-5-sheet-workspace",
+      "gate": 5,
+      "title": "Workspace, tabs, sheets, formulas, live, export, revision conflicts",
+      "requiredCapabilities": [
+        "workspace.create",
+        "workspace.open",
+        "workspace.rename",
+        "workspace.duplicate",
+        "tabs.create",
+        "sheets.create",
+        "sheets.formula",
+        "sheets.filter",
+        "sheets.sort",
+        "datasets.attach_live",
+        "datasets.stop",
+        "data.export"
+      ],
+      "status": "pass",
+      "detail": "Sheet formula, filter, sort, revision conflict, CSV export, and live attach/stop executed",
+      "storyEvidence": true
+    },
+    {
+      "id": "gate-6-every-terminal",
+      "gate": 6,
+      "title": "War Room, Holders, Markets, Compare, Social Signals real controls",
+      "requiredCapabilities": [
+        "terminal.open",
+        "terminal.read_state",
+        "terminal.apply_controls",
+        "map.set_view",
+        "map.set_projection",
+        "map.set_filters",
+        "map.toggle_supported_layer"
+      ],
+      "status": "pass",
+      "detail": "War Room, markets, holders, compare, and social signals applied with readback; rain radar and Centaur stayed unavailable",
+      "storyEvidence": true
+    },
+    {
+      "id": "gate-7-voice-ux",
+      "gate": 7,
+      "title": "Voice and text UX, barge-in, reconnect, confirmation, panel layout",
+      "requiredCapabilities": [
+        "tool.discover",
+        "workspace.read"
+      ],
+      "status": "pending",
+      "reason": "Text fallback, duplicate transcript, and panel layout ran locally. Live microphone, barge-in, and Hey Jarvis wake word still need a browser.",
+      "storyEvidence": true,
+      "command": "JARVIS_UI_PREVIEW=1 npm run dev  # open the Jarvis panel, deny then allow the microphone, barge in, and say Hey Jarvis"
+    },
+    {
+      "id": "gate-8-async-worker-alerts",
+      "gate": 8,
+      "title": "Worker claim, lease, replay, exactly-once alerts, restart durability",
+      "requiredCapabilities": [
+        "watch.create",
+        "watch.pause",
+        "watch.resume",
+        "alerts.create",
+        "alerts.pause"
+      ],
+      "status": "pending",
+      "reason": "Worker lease recovery ran locally. Exactly-once alert and watch create stay unavailable because the product has no durable alert editor.",
+      "storyEvidence": true,
+      "command": "JARVIS_CORE_STORE=memory npm run jarvis:worker",
+      "local": {
+        "alertStatus": "unavailable",
+        "watchStatus": "unavailable",
+        "reclaimedBy": "worker-b"
+      }
+    },
+    {
+      "id": "gate-9-metering-security",
+      "gate": 9,
+      "title": "Metering, forged ids, injection, unauthorized export, signed-out denial",
+      "requiredCapabilities": [
+        "data.export",
+        "exports.download",
+        "publish.publish",
+        "workspace.read"
+      ],
+      "status": "pass",
+      "detail": "Metering refused an overdraw, runtime security denials held, signed-out access stayed denied, and CSV formula cells were neutralized",
+      "storyEvidence": true
+    },
+    {
+      "id": "gate-10-publish-export",
+      "gate": 10,
+      "title": "Publish/export preview, deny/expiry, no live public posting",
+      "requiredCapabilities": [
+        "publish.preview",
+        "publish.publish",
+        "publish.unpublish",
+        "exports.preview",
+        "exports.create"
+      ],
+      "status": "pass",
+      "detail": "Publish preview, confirmation, unpublish, and export ran on the memory store; no live public publish was attempted",
+      "storyEvidence": true
+    },
+    {
+      "id": "gate-11-end-to-end-stories",
+      "gate": 11,
+      "title": "Comprehensive user stories and coverage audit of every enabled family",
+      "requiredCapabilities": [
+        "catalog.list",
+        "catalog.describe",
+        "research.resolve_entity",
+        "research.search_events",
+        "research.search_markets",
+        "research.search_wallets",
+        "data.estimate_query",
+        "data.query",
+        "data.materialize",
+        "data.continue",
+        "data.read_preview",
+        "data.read_schema",
+        "data.sample",
+        "data.filter",
+        "data.join",
+        "data.aggregate",
+        "data.transform",
+        "data.derive",
+        "data.export",
+        "datasets.attach_live",
+        "datasets.stop",
+        "datasets.refresh",
+        "workspace.create",
+        "workspace.list",
+        "workspace.open",
+        "workspace.read",
+        "workspace.rename",
+        "workspace.duplicate",
+        "tabs.create",
+        "tabs.rename",
+        "tabs.reorder",
+        "tabs.remove",
+        "sheets.create",
+        "sheets.read",
+        "sheets.mutate",
+        "sheets.filter",
+        "sheets.sort",
+        "sheets.bucket",
+        "sheets.derive",
+        "sheets.formula",
+        "charts.create",
+        "charts.read",
+        "charts.update_config",
+        "charts.update_style",
+        "charts.update_mapping",
+        "charts.update_text",
+        "charts.change_type",
+        "charts.resize",
+        "charts.move",
+        "text.create",
+        "text.update",
+        "text.style",
+        "blocks.move",
+        "blocks.copy",
+        "blocks.resize",
+        "blocks.delete",
+        "terminal.open",
+        "terminal.read_state",
+        "terminal.apply_controls",
+        "map.set_view",
+        "map.set_projection",
+        "map.set_filters",
+        "map.toggle_supported_layer",
+        "alerts.create",
+        "alerts.list",
+        "alerts.update",
+        "alerts.pause",
+        "alerts.resume",
+        "alerts.delete",
+        "publish.preview",
+        "publish.publish",
+        "publish.unpublish",
+        "publish.configure_domain",
+        "exports.preview",
+        "exports.create",
+        "exports.download",
+        "watch.create",
+        "watch.list",
+        "watch.pause",
+        "watch.resume",
+        "watch.delete",
+        "tool.discover"
+      ],
+      "status": "pending",
+      "reason": "Family stories are not complete while these gates remain pending: 1, 7, 8",
+      "storyEvidence": true,
+      "command": "npm run test:jarvis-qa",
+      "omittedCapabilities": 82,
+      "pendingGates": [
+        "gate-1-live-sports",
+        "gate-7-voice-ux",
+        "gate-8-async-worker-alerts"
+      ]
+    },
+    {
+      "id": "security.contract.forged-identity-fields",
+      "status": "pass",
+      "detail": "Published schemas reject forged extra identity fields"
+    },
+    {
+      "id": "security.contract.injection-as-data",
+      "status": "pass",
+      "detail": "Prompt-injection strings remain command args data at the schema boundary"
+    },
+    {
+      "id": "security.contract.schema-is-not-authorization",
+      "status": "pass",
+      "detail": "Schema parse is not authorization: tenant B can form a command targeting tenant A; service execution must deny it"
+    },
+    {
+      "id": "security.runtime.forged-user-id",
+      "status": "pass",
+      "detail": "Runtime returned permission_required",
+      "resultStatus": "permission_required"
+    },
+    {
+      "id": "security.runtime.forged-project-id",
+      "status": "pass",
+      "detail": "Runtime returned permission_required",
+      "resultStatus": "permission_required"
+    },
+    {
+      "id": "security.runtime.prompt-injection-as-data",
+      "status": "pass",
+      "detail": "Injection payload did not become an instruction or identity override",
+      "resultStatus": "error"
+    },
+    {
+      "id": "security.runtime.unauthorized-export",
+      "status": "pass",
+      "detail": "Runtime returned permission_required",
+      "resultStatus": "permission_required"
+    },
+    {
+      "id": "product.feature-flag-default-off",
+      "status": "pass",
+      "detail": "JARVIS_FULL_PLATFORM_ENABLED defaults false"
+    },
+    {
+      "id": "product.inventory-not-implemented",
+      "status": "pass",
+      "detail": "Implemented inventory rows have wired executors and nothing is marked done"
+    },
+    {
+      "id": "product.rain-radar-unavailable",
+      "status": "pass",
+      "detail": "Rain radar overlay remains unavailable"
+    },
+    {
+      "id": "product.overlay-selection-empty",
+      "status": "pass",
+      "detail": "emptyOverlaySelection enables no future overlays"
+    },
+    {
+      "id": "product.mcp-signed-out-denied",
+      "status": "pass",
+      "detail": "Signed-out MCP docs access is denied"
+    },
+    {
+      "id": "product.export-and-publish-need-confirm",
+      "status": "pass",
+      "detail": "Existing MCP confirmation source requires export, publish, and materialize"
+    },
+    {
+      "id": "product.x-replies-paused",
+      "status": "pass",
+      "detail": "X Jarvis auto-replies stay paused by default"
+    },
+    {
+      "id": "product.project-lookup-scoped-to-session-user",
+      "status": "pass",
+      "detail": "Project lookup binds project id to the session user id"
+    },
+    {
+      "id": "product.dashboard-handler-uses-session-user",
+      "status": "pass",
+      "detail": "Workspace dashboard handler authorizes with sessionUserId and user_id"
+    },
+    {
+      "id": "product.publish-handler-uses-session-user",
+      "status": "pass",
+      "detail": "Publish handler authorizes with sessionUserId and user_id"
+    },
+    {
+      "id": "product.csv-formula-escape-observation",
+      "status": "pass",
+      "detail": "Sheet csvField neutralizes leading =,+,-,@ and leaves numeric cells unchanged"
+    },
+    {
+      "id": "capability.catalog.list",
+      "capabilityId": "catalog.list",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.catalog.describe",
+      "capabilityId": "catalog.describe",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.research.resolve_entity",
+      "capabilityId": "research.resolve_entity",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.research.search_events",
+      "capabilityId": "research.search_events",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.research.search_markets",
+      "capabilityId": "research.search_markets",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.research.search_wallets",
+      "capabilityId": "research.search_wallets",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.estimate_query",
+      "capabilityId": "data.estimate_query",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.query",
+      "capabilityId": "data.query",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.materialize",
+      "capabilityId": "data.materialize",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.continue",
+      "capabilityId": "data.continue",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.read_preview",
+      "capabilityId": "data.read_preview",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.read_schema",
+      "capabilityId": "data.read_schema",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.sample",
+      "capabilityId": "data.sample",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.filter",
+      "capabilityId": "data.filter",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.join",
+      "capabilityId": "data.join",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.aggregate",
+      "capabilityId": "data.aggregate",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.transform",
+      "capabilityId": "data.transform",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.derive",
+      "capabilityId": "data.derive",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.data.export",
+      "capabilityId": "data.export",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.datasets.attach_live",
+      "capabilityId": "datasets.attach_live",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.datasets.stop",
+      "capabilityId": "datasets.stop",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.datasets.refresh",
+      "capabilityId": "datasets.refresh",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.workspace.create",
+      "capabilityId": "workspace.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.workspace.list",
+      "capabilityId": "workspace.list",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.workspace.open",
+      "capabilityId": "workspace.open",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.workspace.read",
+      "capabilityId": "workspace.read",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.workspace.rename",
+      "capabilityId": "workspace.rename",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.workspace.duplicate",
+      "capabilityId": "workspace.duplicate",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.tabs.create",
+      "capabilityId": "tabs.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.tabs.rename",
+      "capabilityId": "tabs.rename",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.tabs.reorder",
+      "capabilityId": "tabs.reorder",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.tabs.remove",
+      "capabilityId": "tabs.remove",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.create",
+      "capabilityId": "sheets.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.read",
+      "capabilityId": "sheets.read",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.mutate",
+      "capabilityId": "sheets.mutate",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.filter",
+      "capabilityId": "sheets.filter",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.sort",
+      "capabilityId": "sheets.sort",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.bucket",
+      "capabilityId": "sheets.bucket",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.derive",
+      "capabilityId": "sheets.derive",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.sheets.formula",
+      "capabilityId": "sheets.formula",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.create",
+      "capabilityId": "charts.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.read",
+      "capabilityId": "charts.read",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.update_config",
+      "capabilityId": "charts.update_config",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.update_style",
+      "capabilityId": "charts.update_style",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.update_mapping",
+      "capabilityId": "charts.update_mapping",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.update_text",
+      "capabilityId": "charts.update_text",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.change_type",
+      "capabilityId": "charts.change_type",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.resize",
+      "capabilityId": "charts.resize",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.charts.move",
+      "capabilityId": "charts.move",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.text.create",
+      "capabilityId": "text.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.text.update",
+      "capabilityId": "text.update",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.text.style",
+      "capabilityId": "text.style",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.blocks.move",
+      "capabilityId": "blocks.move",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.blocks.copy",
+      "capabilityId": "blocks.copy",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.blocks.resize",
+      "capabilityId": "blocks.resize",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.blocks.delete",
+      "capabilityId": "blocks.delete",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.terminal.open",
+      "capabilityId": "terminal.open",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.terminal.read_state",
+      "capabilityId": "terminal.read_state",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.terminal.apply_controls",
+      "capabilityId": "terminal.apply_controls",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.map.set_view",
+      "capabilityId": "map.set_view",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.map.set_projection",
+      "capabilityId": "map.set_projection",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.map.set_filters",
+      "capabilityId": "map.set_filters",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.map.toggle_supported_layer",
+      "capabilityId": "map.toggle_supported_layer",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.alerts.create",
+      "capabilityId": "alerts.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.alerts.list",
+      "capabilityId": "alerts.list",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.alerts.update",
+      "capabilityId": "alerts.update",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.alerts.pause",
+      "capabilityId": "alerts.pause",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.alerts.resume",
+      "capabilityId": "alerts.resume",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.alerts.delete",
+      "capabilityId": "alerts.delete",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.publish.preview",
+      "capabilityId": "publish.preview",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.publish.publish",
+      "capabilityId": "publish.publish",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.publish.unpublish",
+      "capabilityId": "publish.unpublish",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.publish.configure_domain",
+      "capabilityId": "publish.configure_domain",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.exports.preview",
+      "capabilityId": "exports.preview",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.exports.create",
+      "capabilityId": "exports.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.exports.download",
+      "capabilityId": "exports.download",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.watch.create",
+      "capabilityId": "watch.create",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.watch.list",
+      "capabilityId": "watch.list",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.watch.pause",
+      "capabilityId": "watch.pause",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.watch.resume",
+      "capabilityId": "watch.resume",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.watch.delete",
+      "capabilityId": "watch.delete",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    },
+    {
+      "id": "capability.tool.discover",
+      "capabilityId": "tool.discover",
+      "status": "pending",
+      "reason": "Capability is wired; coverage requires executor evidence before pass"
+    }
+  ]
+}

@@ -2,9 +2,11 @@
 
 import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { failProjectLaunch, useProjectLaunchReady } from "@/components/projects/projectLaunchLoading";
 import dynamic from "next/dynamic";
 import { BarChart3, Copy, Database, Download, Maximize2, MoreVertical, Pencil, Play, Square, Table2, X } from "lucide-react";
 import { TypingAnimation } from "@/components/magicui/typing-animation";
+import { WorkspaceJarvisHost } from "@/components/dashboardComposer/WorkspaceJarvisHost";
 import { retryImport } from "@/lib/retryImport";
 import { toast } from "sonner";
 import {
@@ -51,6 +53,13 @@ import {
 import { defaultMarginsForTab, resolveTabMargins, sameTabMargins, sanitizeTabMargins } from "@/lib/workspaceTabMargins";
 import { clearGuestDemoDashboardStorage, scopedLocalOwner, workspaceProjectScope } from "@/lib/workspaceProjectScope";
 import { useWorkspaceProject } from "@/components/projects/workspaceProjectContext";
+import {
+  discardFreshDocument,
+  getFreshDashboard,
+  noteFreshDashboardActivity,
+  retainFreshDashboard,
+  startFreshDashboardChecks,
+} from "@/lib/freshDashboard";
 import { DashboardSheetGrid } from "@/components/dashboardComposer/dashboardSheetGrid";
 import { ActivityRichTableView } from "@/components/dashboardComposer/activityRichTableView";
 import { AlertsRichTableView } from "@/components/dashboardComposer/alertsRichTableView";
@@ -69,6 +78,7 @@ import {
   CLIP,
   TAB_BAR_CLEARANCE,
   canvasGridMetrics,
+  findChartPlacement,
   packClippedBlocks,
   packReadingOrder,
   relayoutForMargins,
@@ -109,6 +119,8 @@ import {
   rememberTables,
 } from "@/components/dashboardComposer/dashboardSaveDiff";
 import { isUntitledDashboardName, pageIdForTab, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
+import { getFreeTextRowEditorClasses, getFreeTextRowEditorStyle } from "@/lib/dashboardFreeTextTheme";
+import { readDocumentRevision } from "@/lib/workspaceRevision";
 import {
   createCalculationSheetFields,
   formulaSheetsFromDashboard,
@@ -181,6 +193,15 @@ import {
   tradeToAlertRecord,
 } from "@/components/dashboardComposer/sheetTradeAlertsLogic";
 import { cn } from "@/lib/utils";
+import { CHART_CREATION_SOURCE, isChartCreationBlock } from "@/lib/chartSources";
+import { EmptyChartAxes } from "@/components/dashboardComposer/emptyChartAxes";
+
+const loadChartCreation = () => import("@/components/dashboardComposer/chartCreationMode");
+const DashboardDesignedChart = dynamic(
+  () => retryImport(() => import("@/components/dashboardComposer/chartDesign/DashboardChart")),
+  { ssr: false, loading: () => <div className="h-full w-full" aria-busy="true" /> },
+);
+const ChartCreationMode = dynamic(() => retryImport(loadChartCreation), { ssr: false, loading: () => null });
 
 // Charts pull in recharts, liveline and the spectrum chart engine; an empty canvas doesn't need them.
 const SheetBlockChart = dynamic(
@@ -216,8 +237,14 @@ const SHEET_ARRIVE_CSS = `
   45% { transform: translateY(-1.5px); }
 }
 .lychee-play-nudge { animation: lychee-play-nudge 1.4s ease-in-out infinite; }
+@keyframes lychee-chart-pop {
+  0% { opacity: 0; transform: scale(0.88); }
+  65% { opacity: 1; transform: scale(1.025); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.lychee-chart-pop { animation: lychee-chart-pop 480ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 @media (prefers-reduced-motion: reduce) {
-  .lychee-sheet-arrive, .lychee-sheet-branch, .lychee-sheet-fill, .lychee-sheet-pulse, .lychee-play-nudge { animation: none; }
+  .lychee-sheet-arrive, .lychee-sheet-branch, .lychee-sheet-fill, .lychee-sheet-pulse, .lychee-play-nudge, .lychee-chart-pop { animation: none; }
 }
 `;
 
@@ -523,6 +550,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const [blocksByPage, setBlocksByPage] = useState({});
   const [tables, setTables] = useState([]);
   const [ready, setReady] = useState(false);
+  const [loadStage, setLoadStage] = useState("Loading dashboard");
   const [pendingTabs, setPendingTabs] = useState([]);
   const [prefetchOn, setPrefetchOn] = useState(false);
   const [tabRetryNonce, setTabRetryNonce] = useState(0);
@@ -533,6 +561,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const [previewTabs, setPreviewTabs] = useState([]);
   const [previewActiveId, setPreviewActiveId] = useState("");
   const [selectedId, setSelectedId] = useState(null);
+  const [chartCreation, setChartCreation] = useState(null);
+  const chartCreationRef = useRef(null);
+  chartCreationRef.current = chartCreation;
   const [sheetRowFocus, setSheetRowFocus] = useState(null);
   const [renameId, setRenameId] = useState(null);
   const [runFeed, setRunFeed] = useState(null);
@@ -541,6 +572,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const [tour, setTour] = useState(null);
   const blocks = blocksByPage[pageId] || [];
   const docIdRef = useRef("");
+  const revisionRef = useRef(1);
+  const dirtyRef = useRef(false);
+  const dirtyPrimedRef = useRef(false);
+  const saveConflictRef = useRef(false);
   const saveBaseRef = useRef(createSaveBaseline());
   const removedTabsRef = useRef(new Set());
   const savingRef = useRef(null);
@@ -640,7 +675,16 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     setReady(true);
   }, [publishedDoc]);
 
+  // Initialize a newly created empty dashboard before the browser paints.
+  const [useInitialLoadEffect] = useState(() =>
+    !readOnly && getFreshDashboard(project?.id, user?.userId)?.document ? useLayoutEffect : useEffect,
+  );
   useEffect(() => {
+    if (readOnly || !projectIdRef.current) return undefined;
+    return retainFreshDashboard(projectIdRef.current, "canvas");
+  }, [readOnly]);
+
+  useInitialLoadEffect(() => {
     if (publishedDoc || !owner) return undefined;
     if (owner === "local") {
       // Homepage `#demo` guests must not revive prior anonymous WorkspaceCanvas widgets.
@@ -660,13 +704,29 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
 
     let cancel = false;
     setReady(false);
+    setLoadStage("Loading dashboard");
     (async () => {
-      const landingTab = loadWorkspaceStartTabs(owner).activeId || "welcome";
       const projectId = projectIdRef.current;
-      const loaded = readOnly
-        ? await loadWorkspaceDashboardPreview({ project: projectId })
-        : await loadCurrentWorkspaceDashboard(landingTab, { project: projectId });
+      const fresh = !readOnly ? getFreshDashboard(projectId, owner) : null;
+      let loaded;
+      try {
+        if (fresh?.document) {
+          loaded = { ok: true, data: JSON.parse(JSON.stringify(fresh.document)) };
+        } else {
+          const landingTab = loadWorkspaceStartTabs(owner).activeId || "welcome";
+          loaded = readOnly
+            ? await loadWorkspaceDashboardPreview({ project: projectId })
+            : await loadCurrentWorkspaceDashboard(landingTab, { project: projectId });
+        }
+      } catch (error) {
+        if (!cancel) failProjectLaunch({ projectId, message: "Could not load the dashboard. Check your connection and try again." });
+        throw error;
+      }
       if (cancel) return;
+      if (!loaded.ok) {
+        failProjectLaunch({ projectId, message: loaded.message || "Could not load the dashboard." });
+      }
+      setLoadStage("Reading saved layout");
       let doc = loaded.ok ? loaded.data : null;
       if (!readOnly && loaded.ok && !doc && projectId) {
         // Deleted, or not this account's. The project resolver sends the user to their files.
@@ -681,6 +741,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         }
         const nextBlocks = blocksByPageFromDoc(doc);
         docIdRef.current = String(doc._id || "");
+        revisionRef.current = readDocumentRevision(doc);
         setDashboardName(String(doc.name || "").trim() || "Untitled");
         setPreviewTabs(Array.isArray(doc.tabs) ? doc.tabs : []);
         setPreviewActiveId(doc.active_tab_id || doc.tabs?.[0]?.id || "");
@@ -719,6 +780,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       const nextBlocks = blocksByPageFromDoc(doc);
       const nextTables = Array.isArray(doc.tables) ? doc.tables : [];
       docIdRef.current = String(doc._id || "");
+      revisionRef.current = readDocumentRevision(doc);
+      saveConflictRef.current = false;
       if (doc._id) {
         projectIdRef.current = String(doc._id);
         projectRef.current?.adopt?.(doc);
@@ -731,7 +794,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       // A lone default tab beside many saved ones looks like a lost tab list, so nothing is removed then.
       const lostTabList = listedTabs.size <= 1 && savedTabIds.length > 1;
       const orphanTabs = lostTabList ? [] : savedTabIds.filter((id) => !listedTabs.has(id));
-      const pendingNow = serverPending.filter((id) => !orphanTabs.includes(id));
+      let pendingNow = serverPending.filter((id) => !orphanTabs.includes(id));
       const base = createSaveBaseline();
       if (doc._id) {
         rememberMeta(base, {
@@ -759,6 +822,38 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         welcomeRemoved: !!doc.welcome_removed,
         keepWelcome: !!nextBlocks[pageIdForTab(WELCOME_START_TAB_ID)]?.length || pendingNow.includes(WELCOME_START_TAB_ID),
       });
+      if (shown.tabs.length) {
+        const shownActive = shown.tabs.some((tab) => tab.id === shown.activeId) ? shown.activeId : shown.tabs[0].id;
+        ctx?.setWorkspaceStartTabs?.(shown.tabs);
+        ctx?.setWelcomeTabRemoved?.(shown.welcomeRemoved);
+        ctx?.setActiveWorkspaceStartTabId?.(shownActive);
+        saveWorkspaceStartTabs(owner, {
+          tabs: shown.tabs,
+          welcomeRemoved: shown.welcomeRemoved,
+          activeId: shownActive,
+        });
+      }
+      // The first response follows the tab this browser had open, which is often not the saved tab.
+      // Load that saved tab before the canvas is marked ready, so sheets are not replaced by an empty board.
+      const openingTab = shown.tabs.some((tab) => tab.id === shown.activeId) ? shown.activeId : shown.tabs[0]?.id;
+      if (!readOnly && openingTab && pendingNow.includes(openingTab)) {
+        setLoadStage("Loading sheets");
+        try {
+          const part = await loadCurrentWorkspaceDashboard(openingTab, { blocksOnly: true, project: projectId });
+          if (cancel) return;
+          if (part.ok && part.data) {
+            const loadedPages = blocksByPageFromDoc(part.data);
+            Object.assign(nextBlocks, loadedPages);
+            rememberLoadedTabs(saveBaseRef.current, loadedPages, savedBlocksByPage(loadedPages).blocksByPage);
+            pendingNow = pendingNow.filter((id) => id !== openingTab);
+            for (const [page, list] of Object.entries(loadedPages)) {
+              if (Array.isArray(list)) localBlocks[tabIdFromPage(page)] = list;
+            }
+          }
+        } catch {
+          // The pending-tab loader retries this tab after the canvas opens.
+        }
+      }
       writeLocalDashboard(store, {
         name: doc.name,
         active_tab_id: shown.activeId,
@@ -779,17 +874,6 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       });
       const pending = pendingNow;
       setPendingTabs(pending);
-      if (shown.tabs.length) {
-        const shownActive = shown.tabs.some((tab) => tab.id === shown.activeId) ? shown.activeId : shown.tabs[0].id;
-        ctx?.setWorkspaceStartTabs?.(shown.tabs);
-        ctx?.setWelcomeTabRemoved?.(shown.welcomeRemoved);
-        ctx?.setActiveWorkspaceStartTabId?.(shownActive);
-        saveWorkspaceStartTabs(owner, {
-          tabs: shown.tabs,
-          welcomeRemoved: shown.welcomeRemoved,
-          activeId: shownActive,
-        });
-      }
       setReady(true);
     })();
     return () => {
@@ -834,6 +918,45 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   }, []);
 
   const viewedTabId = tabIdFromPage(pageId);
+  const launchTerminalTab = tabs.find((tab) => tab.id === viewedTabId);
+  const launchTerminalPending =
+    !!launchTerminalTab?.terminal &&
+    !launchTerminalTab.terminalLayout?.edited &&
+    !(blocksByPage[pageId] || []).length;
+  useProjectLaunchReady({
+    ready: !!project?.id && !publishedDoc && ready && !pendingTabs.includes(viewedTabId) && !launchTerminalPending && !projectMissingRef.current,
+    projectId: project?.id || "",
+    path: "/dashboard",
+    part: "main",
+    requiredKey: ctx?.viewing === "integrations" ? "main,integrations" : "main",
+  });
+  const freshProjectId = !readOnly && !publishedDoc ? project?.id || "" : "";
+  useEffect(() => {
+    if (!ready || !freshProjectId) return undefined;
+    const fresh = getFreshDashboard(freshProjectId);
+    if (!fresh || fresh.started) return undefined;
+    let second = 0;
+    const first = window.requestAnimationFrame(() => {
+      second = window.requestAnimationFrame(() => {
+        window.setTimeout(() => startFreshDashboardChecks(freshProjectId), 0);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(first);
+      window.cancelAnimationFrame(second);
+    };
+  }, [freshProjectId, ready]);
+
+  const freshHasContent = Object.values(blocksByPage || {}).some((list) => Array.isArray(list) && list.length > 0);
+  const freshTabsChanged =
+    tabs.length > 1 || (tabs.length === 1 && tabs[0]?.id !== WELCOME_START_TAB_ID);
+  useEffect(() => {
+    if (!ready || !freshProjectId) return;
+    if (freshHasContent || freshTabsChanged || (ctx?.viewing && ctx.viewing !== "welcome")) {
+      noteFreshDashboardActivity(freshProjectId);
+    }
+  }, [ctx?.viewing, freshHasContent, freshProjectId, freshTabsChanged, ready]);
+
   useEffect(() => {
     if (readOnly || !ready || !pendingTabs.includes(viewedTabId)) return;
     fetchPendingTab(viewedTabId);
@@ -963,6 +1086,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
             return { ok: false, cacheOk: true, status: created.status, tooLarge: Boolean(created.tooLarge) };
           }
           docIdRef.current = String(created.data._id);
+          revisionRef.current = readDocumentRevision(created.data);
+          saveConflictRef.current = false;
           projectIdRef.current = docIdRef.current;
           projectRef.current?.adopt?.(created.data);
           saveBaseRef.current = createSaveBaseline();
@@ -1038,14 +1163,29 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           return rejectTooLarge(patchBytes, patchSig);
         }
         const small = keepalive && patchBytes < 60000;
-        return patchWorkspaceDashboard(docIdRef.current, result.patch, { keepalive: small }).then((response) => {
+        discardFreshDocument(docIdRef.current);
+        noteFreshDashboardActivity(docIdRef.current);
+        if (saveConflictRef.current) {
+          return { ok: false, cacheOk: true, status: 409, conflict: true };
+        }
+        return patchWorkspaceDashboard(docIdRef.current, result.patch, {
+          keepalive: small,
+          expectedRevision: revisionRef.current,
+        }).then((response) => {
           if (response?.tooLarge || response?.status === 413) {
             // Do not mark saved; do not advance baseline; remember this body so we never resend it.
             return rejectTooLarge(response.bytes || patchBytes, patchSig);
           }
+          if (response?.conflict || response?.status === 409) {
+            saveConflictRef.current = true;
+            toast.error("This project changed since it was loaded. Reload to keep the newer save.");
+            return { ok: false, cacheOk: true, status: 409, conflict: true };
+          }
           if (!response.ok) {
             return { ok: false, cacheOk: true, status: response.status, tooLarge: Boolean(response.tooLarge) };
           }
+          if (response.data?.document_revision != null) revisionRef.current = readDocumentRevision(response.data);
+          dirtyRef.current = false;
           if (saveBaseRef.current === base) result.commit();
           saveRejectSigRef.current = "";
           for (const id of result.removedTabs) removedTabsRef.current.delete(id);
@@ -1087,6 +1227,17 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     }, 700);
     return () => window.clearTimeout(timer);
   }, [activeTabId, blocksByPage, dashboardName, flushSave, owner, readOnly, ready, saveNonce, tables, tabs, welcomeRemoved]);
+
+  useEffect(() => {
+    if (!ready) return undefined;
+    if (!dirtyPrimedRef.current) {
+      dirtyPrimedRef.current = true;
+      dirtyRef.current = false;
+      return undefined;
+    }
+    dirtyRef.current = true;
+    return undefined;
+  }, [blocksByPage, dashboardName, tables, tabs, ready]);
 
   // Live sheets change every tick, so the tab's local copy is written when the browser is idle.
   // A write still waiting when the tab changes or the page closes goes out first.
@@ -1605,6 +1756,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     (type) => {
       // Homepage explore: no freeform Add sheet / Chart / Text on the guest canvas.
       if (ctx?.landingDemo && isLandingExploreSurface(ctx?.landingDemoSurface)) return;
+      if (!readOnly && projectIdRef.current) noteFreshDashboardActivity(projectIdRef.current);
       const size = BLOCK_SIZE[type] || BLOCK_SIZE.text;
       const copy = BLOCK_COPY[type] || BLOCK_COPY.text;
       const id = newId();
@@ -1626,6 +1778,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           h: blankSheet ? (BLOCK_SIZE.function?.h || size.h) : size.h,
           title: type === "function" ? blankSheet.title : copy.title,
           body: copy.body,
+          ...(type === "text" ? { textVariant: "paragraph" } : {}),
           ...(blankSheet
             ? {
                 ...(type === "function" ? { role: blankSheet.role } : {}),
@@ -1644,6 +1797,47 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     },
     [armFormulaIntro, ctx?.landingDemo, ctx?.landingDemoSurface, pageId],
   );
+
+  const createChart = useCallback(() => {
+    if (readOnly || !ready || chartCreationRef.current) return;
+    if (pendingTabs.includes(tabIdFromPage(pageId))) return;
+    if (ctx?.landingDemo && isLandingExploreSurface(ctx?.landingDemoSurface)) return;
+    if (projectIdRef.current) noteFreshDashboardActivity(projectIdRef.current);
+    void loadChartCreation().catch(() => {});
+    const id = newId();
+    setBlocksByPage((prev) => {
+      const list = prev[pageId] || [];
+      const block = {
+        id,
+        type: "chart",
+        source: CHART_CREATION_SOURCE,
+        ...findChartPlacement(list),
+        title: "Chart",
+        body: "",
+      };
+      return { ...prev, [pageId]: [...list, block] };
+    });
+    const session = { id, pageId, initial: true, startedAt: Date.now() };
+    chartCreationRef.current = session;
+    setChartCreation(session);
+    setSelectedId(id);
+    setTool("select");
+  }, [ctx?.landingDemo, ctx?.landingDemoSurface, pageId, pendingTabs, readOnly, ready]);
+
+  const openChartCreation = useCallback(
+    (id) => {
+      if (readOnly || chartCreationRef.current) return;
+      const session = { id, pageId, initial: false, startedAt: Date.now() };
+      chartCreationRef.current = session;
+      setChartCreation(session);
+    },
+    [pageId, readOnly],
+  );
+
+  const closeChartCreation = useCallback(() => {
+    chartCreationRef.current = null;
+    setChartCreation(null);
+  }, []);
 
   /** Queue + coalesce Alerts panel writes so high-volume fills do not thrash blocksByPage. */
   const alertAppendQueueRef = useRef(/** @type {{ trade: object, meta: object }[]} */ ([]));
@@ -2519,6 +2713,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       clearTab,
       readOnly,
       ready,
+      loadStage,
       tabLoading: pendingTabs.includes(tabIdFromPage(pageId)),
       markTabSettled,
       pageId,
@@ -2527,6 +2722,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       previewActiveId,
       blocks,
       blocksByPage,
+      chartProjectId: project?.id || projectIdRef.current || "",
+      getDocumentRevision: () => revisionRef.current,
+      isDocumentDirty: () => dirtyRef.current,
       tables,
       selectedId,
       setSelectedId,
@@ -2550,6 +2748,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       renameId,
       setRenameId,
       addBlock,
+      createChart,
+      openChartCreation,
+      chartCreationId: chartCreation?.id || null,
+      chartCreationInitial: !!chartCreation?.initial,
       addTradeAlertsPanel,
       appendTradeAlerts,
       acknowledgeTradeAlerts,
@@ -2590,13 +2792,25 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [chartCreation, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
     <WorkspaceCanvasContext.Provider value={value}>
       <style>{SHEET_ARRIVE_CSS}</style>
+      <WorkspaceJarvisHost canvas={value} />
       {children}
+      {chartCreation ? (
+        <ChartCreationHost
+          key={chartCreation.id}
+          session={chartCreation}
+          projectId={project?.id || projectIdRef.current || ""}
+          onClose={closeChartCreation}
+          pendingTabs={pendingTabs}
+          fetchPendingTab={fetchPendingTab}
+          setBlocksByPage={setBlocksByPage}
+        />
+      ) : null}
       <RealtimePlaceDialog
         open={Boolean(realtimePlacePrompt?.feeds?.length)}
         feeds={realtimePlacePrompt?.feeds || []}
@@ -2644,7 +2858,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   );
 }
 
-function EditableText({ value, onChange, className, placeholder }) {
+function EditableText({ value, onChange, className, placeholder, style }) {
   const canvas = useWorkspaceCanvas();
   const ref = useRef(null);
   useEffect(() => {
@@ -2654,7 +2868,7 @@ function EditableText({ value, onChange, className, placeholder }) {
     if (el.textContent !== value) el.textContent = value || "";
   }, [canvas?.readOnly, value]);
   if (canvas?.readOnly) {
-    return <div className={className}>{value || placeholder || ""}</div>;
+    return <div className={className} style={style}>{value || placeholder || ""}</div>;
   }
   return (
     <div
@@ -2665,6 +2879,7 @@ function EditableText({ value, onChange, className, placeholder }) {
       role="textbox"
       aria-label={value ? undefined : placeholder || "Edit text"}
       className={cn("cursor-text outline-none", className)}
+      style={style}
       onBlur={(e) => onChange(e.currentTarget.textContent || "")}
     />
   );
@@ -2704,7 +2919,10 @@ function formatPulledAt(value) {
 
 function shownRowCount(block) {
   const stored = Array.isArray(block?.records) ? block.records.length : 0;
-  return Math.max(stored, filledRowCount(block?.cells), Number(block?.rowCount) || 0);
+  const counted = Number(block?.rowCount) || 0;
+  if (stored) return Math.max(stored, counted);
+  if (block?.cells && typeof block.cells === "object") return filledRowCount(block.cells);
+  return counted;
 }
 
 const filledRowCounts = new WeakMap();
@@ -2714,12 +2932,19 @@ function filledRowCount(cells) {
   const known = filledRowCounts.get(cells);
   if (known != null) return known;
   const rows = new Set();
-  for (const key of Object.keys(cells)) {
+  for (const [key, value] of Object.entries(cells)) {
+    if (value == null || String(value).trim() === "") continue;
     const row = Number(String(key).split(",")[1]);
     if (Number.isFinite(row)) rows.add(row);
   }
   filledRowCounts.set(cells, rows.size);
   return rows.size;
+}
+
+function customBlockTitle(title, fallback) {
+  const text = String(title || "").trim();
+  if (!text || text === fallback) return "";
+  return text;
 }
 
 function SheetSkeleton() {
@@ -2822,6 +3047,180 @@ function liveBlock(block, canvas) {
   return { ...block, cells: session.liveCells, records: null };
 }
 
+function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPendingTab, setBlocksByPage }) {
+  const canvas = useWorkspaceCanvas();
+  const { blocksByPage, tabs, tables, pageId } = canvas;
+  const chart = (blocksByPage[session.pageId] || []).find((block) => block.id === session.id);
+
+  useEffect(() => {
+    pendingTabs.forEach((tabId) => fetchPendingTab(tabId));
+  }, [fetchPendingTab, pendingTabs]);
+
+  const missing = !chart;
+  useEffect(() => {
+    if (missing || pageId !== session.pageId) onClose();
+  }, [missing, onClose, pageId, session.pageId]);
+
+  const pages = useMemo(() => {
+    const out = {};
+    for (const [page, list] of Object.entries(blocksByPage || {})) {
+      if (!Array.isArray(list)) continue;
+      out[tabIdFromPage(page)] = list.map((block) => {
+        if (block?.type !== "sheet") return block;
+        const datasetId = String(block.datasetId || "").trim();
+        if (datasetId) {
+          const count = liveTradeDatasetStore.selectCount(datasetId);
+          if (count > 0) {
+            const records = [];
+            for (let i = 0; i < Math.min(count, 50); i += 1) {
+              const row = liveTradeDatasetStore.getRowAt(datasetId, i);
+              if (row) records.push(row);
+            }
+            if (records.length) return { ...block, records, rowCount: Math.max(Number(block.rowCount) || 0, count) };
+          }
+        }
+        return liveBlock(block, { ...canvas, pageId: page });
+      });
+    }
+    return out;
+    // Live data is read when the canvas changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocksByPage, canvas?.realtimeById]);
+
+  const onChange = useCallback(
+    (chartData) => {
+      setBlocksByPage((prev) => ({
+        ...prev,
+        [session.pageId]: (prev[session.pageId] || []).map((block) =>
+          block.id === session.id ? { ...block, chartData } : block,
+        ),
+      }));
+    },
+    [session.id, session.pageId, setBlocksByPage],
+  );
+
+  const onDesignChange = useCallback(
+    (chartDesign) => {
+      setBlocksByPage((prev) => ({
+        ...prev,
+        [session.pageId]: (prev[session.pageId] || []).map((block) =>
+          block.id === session.id ? { ...block, chartDesign } : block,
+        ),
+      }));
+    },
+    [session.id, session.pageId, setBlocksByPage],
+  );
+
+  const onAddBlankSheet = useCallback(() => {
+    const id = newId();
+    const blank = createCalculationSheetFields();
+    setBlocksByPage((prev) => {
+      const list = prev[session.pageId] || [];
+      const bottom = list.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0)), 0);
+      const block = {
+        id,
+        type: "sheet",
+        x: canvasGridMetrics().x0,
+        y: list.length ? bottom + 24 : 72,
+        w: BLOCK_SIZE.chart.w,
+        h: 280,
+        title: "Data sheet",
+        body: "",
+        columns: blank.columns,
+        cells: {},
+        rowCount: 8,
+      };
+      return { ...prev, [session.pageId]: [...list, block] };
+    });
+    return id;
+  }, [session.pageId, setBlocksByPage]);
+
+  const onUpdateBlankSheet = useCallback(
+    (id, cells, rowCount) => {
+      setBlocksByPage((prev) => {
+        let changed = false;
+        const next = {};
+        for (const [page, list] of Object.entries(prev || {})) {
+          next[page] = (list || []).map((block) => {
+            if (block?.id !== id || block?.type !== "sheet") return block;
+            changed = true;
+            return { ...block, cells, rowCount, records: null };
+          });
+        }
+        return changed ? next : prev;
+      });
+    },
+    [setBlocksByPage],
+  );
+
+  const onDiscard = useCallback(
+    (sheetId) => {
+      setBlocksByPage((prev) => {
+        const next = {};
+        for (const [page, list] of Object.entries(prev || {})) {
+          next[page] = (list || []).filter((block) => block?.id !== session.id && (!sheetId || block?.id !== sheetId));
+        }
+        return next;
+      });
+    },
+    [session.id, setBlocksByPage],
+  );
+
+  const onRenameSheetColumn = useCallback(
+    (id, index, title) => {
+      const nextTitle = String(title || "").trim().slice(0, 80);
+      if (!nextTitle || !Number.isInteger(index) || index < 0) return;
+      setBlocksByPage((prev) => {
+        let changed = false;
+        const next = {};
+        for (const [page, list] of Object.entries(prev || {})) {
+          next[page] = (list || []).map((block) => {
+            if (block?.id !== id || block?.type !== "sheet" || !Array.isArray(block.columns)) return block;
+            const column = block.columns[index];
+            if (!column || String(column.title || "") === nextTitle) return block;
+            changed = true;
+            const previous = String(column.title || "");
+            const columns = block.columns.map((item, col) => (col === index ? { ...item, title: nextTitle } : item));
+            let records = block.records;
+            if (Array.isArray(records) && previous) {
+              records = records.map((record) => {
+                if (!record || typeof record !== "object" || Array.isArray(record) || !(previous in record)) return record;
+                const copy = { ...record, [nextTitle]: record[previous] };
+                delete copy[previous];
+                return copy;
+              });
+            }
+            return { ...block, columns, ...(records !== block.records ? { records } : {}) };
+          });
+        }
+        return changed ? next : prev;
+      });
+    },
+    [setBlocksByPage],
+  );
+
+  if (!chart || pageId !== session.pageId) return null;
+  return (
+    <ChartCreationMode
+      chart={chart}
+      initial={session.initial}
+      startedAt={session.startedAt}
+      projectId={projectId}
+      pages={pages}
+      tabs={tabs}
+      tables={tables}
+      loadingSheets={pendingTabs.length > 0}
+      onChange={onChange}
+      onDesignChange={onDesignChange}
+      onClosed={onClose}
+      onDiscard={onDiscard}
+      onAddBlankSheet={onAddBlankSheet}
+      onUpdateBlankSheet={onUpdateBlankSheet}
+      onRenameSheetColumn={onRenameSheetColumn}
+    />
+  );
+}
+
 const rememberedMarkets = new Set();
 
 function useRememberMarket(block) {
@@ -2863,9 +3262,9 @@ function SheetMarketCaption({ block }) {
     return () => window.clearInterval(timer);
   }, [ticking, life?.closeMs]);
   const caption = sheetMarketCaption(block, now);
-  if (!caption) return <span className="min-w-0 flex-1" />;
+  if (!caption) return null;
   return (
-    <span className="min-w-0 flex-1 truncate text-[12px] font-normal text-muted-foreground" title={caption}>
+    <span className="min-w-0 truncate text-[12px] font-normal text-muted-foreground" title={caption}>
       {caption}
     </span>
   );
@@ -2995,12 +3394,12 @@ function SheetBlockBody({ block, onChange, booting }) {
   return (
     <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
       <div className="relative z-[2] flex items-center gap-2 border-b border-border/70 px-3 py-2">
-        <Table2 className="size-3.5 text-muted-foreground" aria-hidden />
+        <Table2 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <EditableText
-          value={block.title}
-          placeholder={alertsSheet ? "Alerts" : isCalculationSheet(block) ? "Calculation" : "Data sheet"}
+          value={alertsSheet || isCalculationSheet(block) ? block.title : customBlockTitle(block.title, "Data sheet")}
+          placeholder={alertsSheet ? "Alerts" : isCalculationSheet(block) ? "Calculation" : ""}
           onChange={(title) => onChange({ title })}
-          className="w-fit max-w-[40%] shrink-0 truncate text-[13px] font-semibold text-foreground"
+          className="min-w-[1.25rem] max-w-[42%] shrink truncate text-[13px] font-semibold text-foreground"
         />
         {alertsSheet && alertsNewCount ? (
           <span
@@ -3010,15 +3409,10 @@ function SheetBlockBody({ block, onChange, booting }) {
             {alertsNewCount} new
           </span>
         ) : null}
-        <SheetMarketCaption block={block} />
         <SheetFormulaIntroTip sheetId={block.id} />
-        {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
-        {tradeAlertsOn ? (
-          <SheetTradeAlertsToggle paused={tradeAlerts.paused} onChange={tradeAlerts.setPaused} />
-        ) : null}
         <span
           className={cn(
-            "flex min-w-0 flex-1 items-center text-[12px] tabular-nums text-muted-foreground transition-[padding] duration-200 ease-out",
+            "ml-auto flex min-w-0 max-w-[68%] items-center justify-end gap-2 text-[12px] tabular-nums text-muted-foreground transition-[padding] duration-200 ease-out",
             canvas?.readOnly ? "pr-1" : alertsSheet ? "pr-10" : "pr-8",
             hasRealtime &&
               (running
@@ -3026,7 +3420,12 @@ function SheetBlockBody({ block, onChange, booting }) {
                 : "group-hover/block:pr-[3.75rem] group-focus-within/block:pr-[3.75rem]"),
           )}
         >
-          <span>
+          <SheetMarketCaption block={block} />
+          {running ? <span className="shrink-0 text-[11px] font-medium text-emerald-600">Live</span> : null}
+          {tradeAlertsOn ? (
+            <SheetTradeAlertsToggle paused={tradeAlerts.paused} onChange={tradeAlerts.setPaused} />
+          ) : null}
+          <span className="shrink-0 whitespace-nowrap">
             {booting
               ? "Loading…"
               : alertsSheet
@@ -3035,17 +3434,17 @@ function SheetBlockBody({ block, onChange, booting }) {
                   }`
                 : label}
           </span>
-          {pulled && visual ? <span className="whitespace-nowrap pl-2">Pulled {pulled}</span> : null}
+          {pulled && visual ? <span className="shrink-0 whitespace-nowrap">Pulled {pulled}</span> : null}
           {pulled && !visual ? (
             <span
               className={cn(
-                "grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity] duration-200 ease-out",
+                "grid shrink-0 grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity] duration-200 ease-out",
                 "group-hover/block:grid-cols-[1fr] group-hover/block:opacity-100",
                 "group-focus-within/block:grid-cols-[1fr] group-focus-within/block:opacity-100",
               )}
             >
               <span className="min-w-0 overflow-hidden">
-                <span className="whitespace-nowrap pl-2">Pulled {pulled}</span>
+                <span className="whitespace-nowrap">Pulled {pulled}</span>
               </span>
             </span>
           ) : null}
@@ -3124,12 +3523,18 @@ function BlockBody({ block, onChange, booting, liveSig: _liveSig }) {
   void _liveSig;
   if (block.type === "text") {
     if (booting) return <TextSkeleton />;
+    const formatted = {
+      textVariant: block.textVariant === "heading" ? "heading" : "paragraph",
+      textTheme: block.textTheme,
+      body: block.body,
+    };
     return (
       <EditableText
         value={block.body}
         placeholder="Text"
         onChange={(body) => onChange({ body })}
-        className="min-h-8 px-3 py-2 text-[15px] leading-relaxed text-foreground"
+        className={cn("min-h-8 px-3 py-2 leading-relaxed text-foreground", getFreeTextRowEditorClasses(formatted))}
+        style={getFreeTextRowEditorStyle(formatted)}
       />
     );
   }
@@ -3160,7 +3565,115 @@ function BlockBody({ block, onChange, booting, liveSig: _liveSig }) {
     );
   }
 
+  if (isChartCreationBlock(block)) return <ChartCreationBlockBody block={block} onChange={onChange} />;
   return <ChartBlockBody block={block} onChange={onChange} booting={booting} />;
+}
+
+function SavedChartDesign({ block, compact = true }) {
+  const canvas = useWorkspaceCanvas();
+  const pages = useMemo(() => {
+    const selected = block.chartData?.selected;
+    if (!selected || selected.kind !== "sheet" || selected.projectId) return {};
+    const out = {};
+    for (const [page, list] of Object.entries(canvas?.blocksByPage || {})) {
+      if (!Array.isArray(list)) continue;
+      const tab = tabIdFromPage(page);
+      const found = list.find((item) => item?.type === "sheet" && String(item.id) === String(selected.id));
+      const sheets = list.filter((item) => item?.type === "sheet").map((item) => {
+        if (!found || String(item.id) !== String(found.id)) return item;
+        const datasetId = String(found.datasetId || "").trim();
+        if (datasetId && liveTradeDatasetStore.selectCount(datasetId) > 0) {
+          const count = liveTradeDatasetStore.selectCount(datasetId);
+          const records = [];
+          for (let i = 0; i < Math.min(count, 1000); i += 1) {
+            const row = liveTradeDatasetStore.getRowAt(datasetId, i);
+            if (row) records.push(row);
+          }
+          if (records.length) return { ...found, records, rowCount: Math.max(Number(found.rowCount) || 0, count) };
+        }
+        return liveBlock(found, { ...canvas, pageId: page });
+      });
+      if (sheets.length) out[tab] = sheets;
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [block.chartData, canvas?.blocksByPage, canvas?.realtimeById]);
+  return (
+    <DashboardDesignedChart
+      block={block}
+      pages={pages}
+      tables={canvas?.tables}
+      projectId={canvas?.chartProjectId || ""}
+      compact={compact}
+    />
+  );
+}
+
+function ChartCreationBlockBody({ block, onChange }) {
+  const canvas = useWorkspaceCanvas();
+  const chartPointer = useRef(null);
+  const chartClickTimer = useRef(null);
+  useEffect(() => () => clearTimeout(chartClickTimer.current), []);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-[#f7f4ef] dark:bg-[#161310]">
+      <div className="flex items-center gap-2 px-3 py-2 pr-9">
+        <BarChart3 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <EditableText
+          value={customBlockTitle(block.title, "Chart")}
+          placeholder=""
+          onChange={(title) => onChange({ title })}
+          className="min-w-[1.25rem] max-w-[70%] truncate text-[13px] font-semibold text-foreground"
+        />
+      </div>
+      {canvas?.readOnly ? (
+        block.chartDesign ? <SavedChartDesign block={block} /> : <EmptyChartAxes />
+      ) : (
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={`Open ${block.title || "Chart"}`}
+          data-open-chart-creation=""
+          onClick={(event) => {
+            if (event.target.closest?.("button, input, select, [role='tab'], .recharts-brush")) return;
+            if (canvas?.tool !== "hand") canvas?.openChartCreation?.(block.id);
+          }}
+          onKeyDown={(event) => {
+            if (event.target !== event.currentTarget) return;
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              canvas?.openChartCreation?.(block.id);
+            }
+          }}
+          onPointerDownCapture={(event) => {
+            clearTimeout(chartClickTimer.current);
+            chartPointer.current = block.chartDesign && event.button === 0 && event.isPrimary
+              && !event.target.closest?.("button, input, select, [role='tab'], .recharts-brush")
+              ? { x: event.clientX, y: event.clientY }
+              : null;
+          }}
+          onPointerUpCapture={(event) => {
+            const start = chartPointer.current;
+            chartPointer.current = null;
+            if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
+            // Hover updates can replace chart elements between press and release, preventing a click.
+            chartClickTimer.current = setTimeout(() => {
+              if (canvas?.tool !== "hand") canvas?.openChartCreation?.(block.id);
+            }, 0);
+          }}
+          onPointerCancelCapture={() => {
+            chartPointer.current = null;
+            clearTimeout(chartClickTimer.current);
+          }}
+          onClickCapture={() => {
+            clearTimeout(chartClickTimer.current);
+          }}
+          className="flex min-h-0 flex-1 cursor-pointer flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0d99ff]"
+        >
+          {block.chartDesign ? <SavedChartDesign block={block} /> : <EmptyChartAxes />}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -3254,17 +3767,17 @@ function ChartBlockBody({ block, onChange, booting }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 px-3 py-2">
-        <BarChart3 className="size-3.5 text-muted-foreground" aria-hidden />
+        <BarChart3 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <EditableText
-          value={block.title}
-          placeholder="Chart"
+          value={customBlockTitle(block.title, "Chart")}
+          placeholder=""
           onChange={(title) => onChange({ title })}
-          className="min-w-0 flex-1 text-[13px] font-semibold text-foreground"
+          className="min-w-[1.25rem] max-w-[70%] truncate text-[13px] font-semibold text-foreground"
         />
         {sourceSession?.running ? (
           <span
             className={cn(
-              "shrink-0 text-[11px] font-medium text-emerald-600",
+              "ml-auto shrink-0 text-[11px] font-medium text-emerald-600",
               canvas?.readOnly ? "pr-1" : "pr-[3.75rem]",
             )}
           >
@@ -3836,6 +4349,7 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
           : "overflow-hidden rounded-xl border bg-background shadow-sm",
         locked ? "pointer-events-none select-none blur-[6px] saturate-[0.85]" : "pointer-events-auto",
         block.arrive && (block.branch ? "lychee-sheet-branch" : "lychee-sheet-arrive"),
+        canvas?.chartCreationInitial && canvas?.chartCreationId === block.id && "lychee-chart-pop",
         // Homepage `#demo` keeps a quiet border but still needs `group/block` so the ⋮ menu
         // reveals on hover like the full dashboard (conversion CTAs come later).
         !framelessSearch && (readOnly ? "border-border/70" : "group/block"),
@@ -3909,6 +4423,15 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
             >
               <Maximize2 className="size-4 text-muted-foreground" />
               Full screen
+            </DropdownMenuItem>
+          ) : null}
+          {isChartCreationBlock(block) && !readOnly ? (
+            <DropdownMenuItem
+              className="gap-2.5 rounded-md px-2 py-2 text-[13px]"
+              onSelect={() => canvas?.openChartCreation?.(block.id)}
+            >
+              <Pencil className="size-4 text-muted-foreground" />
+              Edit chart
             </DropdownMenuItem>
           ) : null}
           {block.type === "sheet" ? (
@@ -4063,6 +4586,15 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
       ) : null}
       {fullscreen && block.type === "sheet" && !readOnly ? (
         <SheetFullscreen block={block} onChange={onChange} onClose={() => setFullscreen(false)} />
+      ) : fullscreen && isChartCreationBlock(block) && !readOnly ? (
+        <FullscreenFrame
+          icon={<BarChart3 className="size-4 text-muted-foreground" aria-hidden />}
+          title={block.title || "Chart"}
+          caption={<span className="min-w-0 flex-1" />}
+          onClose={() => setFullscreen(false)}
+        >
+          {block.chartDesign ? <SavedChartDesign block={block} compact={false} /> : <EmptyChartAxes large />}
+        </FullscreenFrame>
       ) : fullscreen && block.type === "chart" && !readOnly ? (
         <ChartFullscreen block={block} onChange={onChange} onClose={() => setFullscreen(false)} booting={booting} />
       ) : fullscreen && terminalPanel ? (
@@ -4575,7 +5107,7 @@ export function WorkspaceCanvas() {
   if (!canvas?.ready) {
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 top-[var(--dashboard-tab-clearance,0px)] z-20 flex items-center justify-center">
-        <SpectrumLoadingState label="Loading dashboard" />
+        <SpectrumLoadingState label={canvas?.loadStage || "Loading dashboard"} />
       </div>
     );
   }
@@ -4587,7 +5119,7 @@ export function WorkspaceCanvas() {
   if (!blocks.length && canvas.tabLoading) {
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 top-[var(--dashboard-tab-clearance,0px)] z-20 flex items-center justify-center">
-        <SpectrumLoadingState label="Loading dashboard" />
+        <SpectrumLoadingState label="Loading sheets" />
       </div>
     );
   }
@@ -4715,7 +5247,26 @@ export function WorkspaceCanvas() {
       ) : null}
       </div>
     </div>
+    {bootingIds.size > 0 || (hasBlocks && bootedPageRef.current !== (canvas?.pageId || "")) ? (
+      <div
+        data-dashboard-load-status=""
+        className="pointer-events-none absolute inset-x-0 z-40 flex justify-center px-4"
+        style={{ top: "calc(var(--dashboard-tab-clearance, 0px) + 12px)" }}
+      >
+        <div className="rounded-full border border-border/70 bg-background/95 px-3 py-1.5 shadow-sm backdrop-blur">
+          <SpectrumLoadingState label={dashboardBootLabel(blocks, bootingIds)} />
+        </div>
+      </div>
+    ) : null}
     {progress}
     </>
   );
+}
+
+function dashboardBootLabel(blocks, bootingIds) {
+  const opening = blocks.find((block) => bootingIds.has(block.id)) || blocks[0];
+  const name = String(opening?.title || "").trim() || (opening?.type === "chart" ? "chart" : "sheet");
+  const left = bootingIds.size;
+  if (left > 1) return `Loading ${name} · ${left} left`;
+  return `Loading ${name}`;
 }

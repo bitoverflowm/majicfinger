@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { fillingFor } from "@/components/dashboardComposer/recipes/tradeSheetStream";
 import { TRADER_PNL_ENDPOINT_ID } from "@/lib/polymarketLive/traderPnlCompose";
 import { marketTradeSheet, sheetChartBlock, traderSheet } from "./holderTerminalSheets";
@@ -64,6 +65,29 @@ function MarketSession({ subject, actions, children }) {
   const holderFlags = useHolderFlags();
   const supply = useHolderSupply(meta, rows, stats?.prices, holders.sides);
   const [merged, setMerged] = useState(false);
+  const [chartOutcome, setChartOutcome] = useState("both");
+  const [chartTimeframe, setChartTimeframe] = useState("All");
+  const chartHost = {
+    clientId: "browser",
+    read: () => ({
+      selectedConditionId: subject.conditionId,
+      selectedOutcome: chartOutcome,
+      chartOutcome,
+      chartTimeframe,
+      timeframe: chartTimeframe,
+      tradesMerged: merged,
+    }),
+    write: (next) => {
+      const outcome = next.chartOutcome || next.selectedOutcome;
+      if (outcome) setChartOutcome(String(outcome));
+      const timeframe = next.chartTimeframe || next.timeframe;
+      if (timeframe) setChartTimeframe(String(timeframe));
+      if (typeof next.tradesMerged === "boolean") setMerged(next.tradesMerged);
+    },
+  };
+  // Markets and Holders open the same market terminal, so both command surfaces drive this chart.
+  useRegisterTerminalHost("markets", chartHost);
+  useRegisterTerminalHost("holders", chartHost);
   const sheet = useMemo(
     () =>
       meta
@@ -99,6 +123,10 @@ function MarketSession({ subject, actions, children }) {
     supply,
     merged,
     setMerged,
+    chartOutcome,
+    setChartOutcome,
+    chartTimeframe,
+    setChartTimeframe,
     outcomes: [meta?.outcomes?.[0] || "Yes", meta?.outcomes?.[1] || "No"],
   };
   return <HolderSessionContext.Provider value={value}>{children}</HolderSessionContext.Provider>;
@@ -140,6 +168,7 @@ function TraderSession({ subject, actions, alertsOn = true, children }) {
   }, [nameSubject, profileName, subject.title]);
   const pnlSheet = useMemo(() => traderSheet(TRADER_PNL_ENDPOINT_ID, pnl, subject), [pnl, subject]);
   const pnlChart = useMemo(() => sheetChartBlock(pnlSheet), [pnlSheet]);
+  const [pnlTimeframe, setPnlTimeframe] = useState("ALL");
   const displayName = chosenName(subject.title) || profileName || shortWallet(subject.address);
   // On screen exactly while this tab is: alerts only interrupt someone looking at the trader.
   const onScreenRef = useRef(null);
@@ -150,6 +179,14 @@ function TraderSession({ subject, actions, alertsOn = true, children }) {
     address: subject.address,
     viewRef: onScreenRef,
     onView: () => revealHolderPanel("trader.trades"),
+  });
+  useRegisterTerminalHost("holders", {
+    clientId: "browser",
+    read: () => ({ alertsPaused: !!alerts.paused, selectedWallet: subject.address, pnlTimeframe }),
+    write: (next) => {
+      if (typeof next.alertsPaused === "boolean") alerts.setPaused(next.alertsPaused);
+      if (next.pnlTimeframe) setPnlTimeframe(String(next.pnlTimeframe));
+    },
   });
   const value = {
     view: "trader",
@@ -165,6 +202,8 @@ function TraderSession({ subject, actions, alertsOn = true, children }) {
     categories,
     pnlSheet,
     pnlChart,
+    pnlTimeframe,
+    setPnlTimeframe,
     displayName,
     alerts,
   };

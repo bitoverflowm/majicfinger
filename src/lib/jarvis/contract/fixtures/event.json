@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1.0.0",
+  "eventId": "evt-fixture-0001",
+  "type": "command.accepted",
+  "occurredAt": "2026-12-29T16:00:00.000Z",
+  "actorUserId": "fixture-user-1",
+  "runId": "fixture-run-1",
+  "commandId": "cmd-fixture-0001",
+  "clientId": "fixture-client-1",
+  "cursor": "cursor-1",
+  "payload": {
+    "capabilityId": "tool.discover",
+    "status": "accepted"
+  }
+}

@@ -4,6 +4,7 @@ import { requirePaidMember } from "@/lib/requirePaidMember";
 import WorkspaceDashboard from "@/models/WorkspaceDashboards";
 import { sanitizeWorkspaceDashboard } from "@/lib/workspaceDashboardDocument";
 import { liveTabIds, PROJECT_KINDS, sessionUserId } from "@/lib/server/workspaceProjects";
+import { editingRevisionConflict, expectedRevisionOf, nextDocumentRevision, readDocumentRevision, revisionFilter, withDocumentRevision } from "@/lib/workspaceRevision";
 
 /** Starring, renaming, or retyping a project from the projects view. Starring is not an edit. */
 function projectFields(body) {
@@ -53,12 +54,14 @@ async function patchDashboard(req, res, id, userId) {
     tables: upserts,
   });
 
-  const projection = { _id: 1 };
+  const projection = { _id: 1, document_revision: 1 };
   if (upserts.length || removedTables.size || removeTabs.length) projection.tables = 1;
   if (setTabs.length || removeTabs.length) projection.live_tabs = 1;
   for (const tabId of removeTabs) projection[`blocks.${tabId}.id`] = 1;
   const current = await WorkspaceDashboard.findOne({ _id: id, user_id: userId }).select(projection).lean();
   if (!current) return res.status(404).json({ success: false, message: "Dashboard not found" });
+  const currentRevision = readDocumentRevision(current);
+  const expectedRevision = expectedRevisionOf(body);
 
   const $set = {};
   const $unset = {};
@@ -131,11 +134,39 @@ async function patchDashboard(req, res, id, userId) {
   const update = {};
   if (Object.keys($set).length) update.$set = $set;
   if (Object.keys($unset).length) update.$unset = $unset;
-  if (!Object.keys(update).length) return res.status(200).json({ success: true, data: { _id: current._id } });
-  await WorkspaceDashboard.updateOne({ _id: id, user_id: userId }, update, editing ? {} : { timestamps: false });
+  if (!Object.keys(update).length) return res.status(200).json({ success: true, data: { _id: current._id, document_revision: currentRevision } });
+  if (editingRevisionConflict(editing, expectedRevision, currentRevision)) {
+    return res.status(409).json({
+      success: false,
+      message: "Workspace revision conflict",
+      data: { document_revision: currentRevision },
+    });
+  }
+  if (editing) {
+    update.$set = { ...(update.$set || {}), document_revision: nextDocumentRevision(currentRevision) };
+  }
+  const written = await WorkspaceDashboard.updateOne(
+    { _id: id, user_id: userId, ...(editing ? revisionFilter(currentRevision) : {}) },
+    update,
+    editing ? {} : { timestamps: false },
+  );
+  if (editing && !written.matchedCount) {
+    const latest = await WorkspaceDashboard.findOne({ _id: id, user_id: userId }).select({ document_revision: 1 }).lean();
+    return res.status(409).json({
+      success: false,
+      message: "Workspace revision conflict",
+      data: { document_revision: readDocumentRevision(latest) },
+    });
+  }
   return res.status(200).json({
     success: true,
-    data: { _id: current._id, saved_tabs: setTabs, removed_tabs: removeTabs, removed_tables: droppedTables },
+    data: {
+      _id: current._id,
+      saved_tabs: setTabs,
+      removed_tabs: removeTabs,
+      removed_tables: droppedTables,
+      document_revision: editing ? nextDocumentRevision(currentRevision) : currentRevision,
+    },
   });
 }
 
@@ -177,7 +208,7 @@ export default async function handler(req, res) {
   const doc = await WorkspaceDashboard.findOne({ _id: id, user_id: userId });
   if (!doc) return res.status(404).json({ success: false, message: "Dashboard not found" });
 
-  if (req.method === "GET") return res.status(200).json({ success: true, data: doc.toObject() });
+  if (req.method === "GET") return res.status(200).json({ success: true, data: withDocumentRevision(doc.toObject()) });
 
   const loadedTabs = Array.isArray(req.body?.loaded_tabs)
     ? req.body.loaded_tabs.map((tabId) => String(tabId || "").trim()).filter(Boolean)
@@ -193,7 +224,27 @@ export default async function handler(req, res) {
     }
     next.blocks = merged;
   }
-  doc.set({ ...next, live_tabs: liveTabIds(next.blocks) });
-  await doc.save();
-  return res.status(200).json({ success: true, data: doc.toObject() });
+  const currentRevision = readDocumentRevision(doc);
+  const expectedRevision = expectedRevisionOf(req.body);
+  if (editingRevisionConflict(true, expectedRevision, currentRevision)) {
+    return res.status(409).json({
+      success: false,
+      message: "Workspace revision conflict",
+      data: { document_revision: currentRevision },
+    });
+  }
+  const saved = await WorkspaceDashboard.findOneAndUpdate(
+    { _id: id, user_id: userId, ...revisionFilter(currentRevision) },
+    { $set: { ...next, live_tabs: liveTabIds(next.blocks), document_revision: nextDocumentRevision(currentRevision) } },
+    { new: true },
+  );
+  if (!saved) {
+    const latest = await WorkspaceDashboard.findOne({ _id: id, user_id: userId }).select({ document_revision: 1 }).lean();
+    return res.status(409).json({
+      success: false,
+      message: "Workspace revision conflict",
+      data: { document_revision: readDocumentRevision(latest) },
+    });
+  }
+  return res.status(200).json({ success: true, data: withDocumentRevision(saved.toObject()) });
 }

@@ -1,0 +1,360 @@
+/**
+ * Typed chart patches. Canonical state is chartDesign; values are validated
+ * against chartDesign.cleanChartDesign plus persisted extra label/text keys.
+ */
+
+import {
+  autoMapping,
+  chartMappingColumns,
+  cleanChartDesign,
+  compatibleColumns,
+  describeColumns,
+  getChartStyle,
+  getChartType,
+  resolveMapping,
+  resolveOptions,
+} from "@/lib/chartDesign";
+import { cleanSavedChartDesign } from "@/lib/cleanChartDesign";
+import {
+  LABEL_FONT_SIZES,
+  LABEL_FONT_STYLES,
+  LABEL_FONT_WEIGHTS,
+  defaultTextFormat,
+  isTextFormatKey,
+  readTextFormat,
+  textFormatKey,
+  textFormatPatch,
+} from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
+import {
+  CHART_EXTRA_TEXT_KEYS,
+  knownChartOptionKey,
+  listChartTextControls,
+  mappingField,
+  optionSpec,
+} from "./chartCatalog.js";
+import { safePlainText } from "./safeText.js";
+import { cleanCitation, nextCitationNumber, readCitations } from "@/components/dashboardComposer/chartDesign/chartCitations";
+
+const PRESERVE_ON_TYPE_OR_STYLE = new Set([
+  "title",
+  "subtitle",
+  "color",
+  "color2",
+  "color3",
+  "color4",
+  "color5",
+  "color6",
+  "palette",
+  "background",
+  "sourceCaption",
+  "labelFontSize",
+  "labelFontWeight",
+  "labelFontStyle",
+  "citations",
+  "grid",
+  "legend",
+  "legendPosition",
+  "yScale",
+  "xScale",
+]);
+
+function keepPreservedOption(key) {
+  return PRESERVE_ON_TYPE_OR_STYLE.has(key) || String(key).startsWith("tooltip") || isTextFormatKey(key);
+}
+
+function extraOptions(options = {}) {
+  const out = {};
+  for (const [key, value] of Object.entries(options || {})) {
+    if (CHART_EXTRA_TEXT_KEYS.includes(key) || key === "labelFontSize" || key === "labelFontWeight" || key === "labelFontStyle" || isTextFormatKey(key) || key === "citations") {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+/** Persist through both cleaners: catalog validation, then saved extra keys. */
+export function canonicalizeChartDesign(design) {
+  const catalog = cleanChartDesign(design);
+  if (!catalog) return null;
+  const extras = extraOptions(design?.options);
+  const merged = {
+    ...catalog,
+    options: { ...catalog.options, ...extras },
+  };
+  return cleanSavedChartDesign(merged);
+}
+
+function fail(message, extras = {}) {
+  const error = new Error(message);
+  error.code = extras.code || "CHART_PATCH_INVALID";
+  error.status = extras.status || "error";
+  error.followUp = extras.followUp;
+  error.data = extras.data;
+  return error;
+}
+
+function validateCatalogValue(type, key, value) {
+  if (CHART_EXTRA_TEXT_KEYS.includes(key)) {
+    if (typeof value !== "string") throw fail(`${key} must be text`);
+    return safePlainText(value, 200);
+  }
+  if (key === "labelFontSize") {
+    const size = Number(value);
+    if (!LABEL_FONT_SIZES.includes(size)) throw fail(`labelFontSize must be one of ${LABEL_FONT_SIZES.join(", ")}`);
+    return size;
+  }
+  if (key === "labelFontWeight") {
+    const weight = String(value);
+    if (!LABEL_FONT_WEIGHTS.some((item) => item.value === weight)) throw fail("labelFontWeight must be 400, 500, 600, or 700");
+    return weight;
+  }
+  if (key === "labelFontStyle") {
+    const style = String(value);
+    if (!LABEL_FONT_STYLES.some((item) => item.value === style)) throw fail("labelFontStyle must be normal or italic");
+    return style;
+  }
+  if (isTextFormatKey(key) && !optionSpec(type, key)) {
+    if (!listChartTextControls().formatKeys.includes(key)) throw fail(`Unknown text format key ${key}`);
+    const role = key.slice(0, -"Format".length);
+    const parsed = typeof value === "string" ? safeJson(value) : value;
+    if (!parsed || typeof parsed !== "object") throw fail(`${key} must be a text format object`);
+    return textFormatPatch(role, { ...defaultTextFormat(role), ...parsed })[key];
+  }
+  const spec = optionSpec(type, key);
+  if (!spec) throw fail(`Chart type ${type} has no control ${key}`, { followUp: "Ask which chart controls are available." });
+  if (spec.kind === "boolean") {
+    if (typeof value !== "boolean") throw fail(`${key} must be true or false`);
+    return value;
+  }
+  if (spec.kind === "number") {
+    if (value === "" && spec.optional) return "";
+    const n = Number(value);
+    if (!Number.isFinite(n)) throw fail(`${key} must be a finite number`);
+    return Math.min(spec.max ?? Infinity, Math.max(spec.min ?? -Infinity, n));
+  }
+  if (spec.kind === "text") {
+    if (typeof value !== "string" && typeof value !== "number") throw fail(`${key} must be text`);
+    return safePlainText(value, 200);
+  }
+  if (spec.kind === "color") {
+    if (value === "") return "";
+    if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) throw fail(`${key} must be an exact #rrggbb color`);
+    return value.toLowerCase();
+  }
+  if (spec.kind === "select") {
+    if (!spec.choices.some((choice) => choice.value === value)) {
+      throw fail(`${key} must be one of ${spec.choices.map((choice) => choice.value).join(", ")}`);
+    }
+    return value;
+  }
+  if (spec.kind === "columns") {
+    if (!Array.isArray(value)) throw fail(`${key} must be a list of column indexes`);
+    return [...new Set(value.filter((item) => Number.isInteger(item) && item >= 0 && item < 80))].slice(0, 80);
+  }
+  throw fail(`Unsupported control kind for ${key}`);
+}
+
+function safeJson(value) {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+export function applyChartOptionPatch(design, patches) {
+  const current = canonicalizeChartDesign(design);
+  if (!current) throw fail("Chart design is missing or uses an unknown type");
+  const nextOptions = { ...(current.options || {}) };
+  const changed = [];
+  for (const patch of patches) {
+    const key = String(patch.field || patch.key || "").trim();
+    if (!key) throw fail("Each chart patch needs a field");
+    if (!knownChartOptionKey(current.type, key)) {
+      throw fail(`Chart type ${current.type} does not support ${key}`);
+    }
+    nextOptions[key] = validateCatalogValue(current.type, key, patch.value);
+    changed.push(key);
+  }
+  const next = canonicalizeChartDesign({ ...current, options: nextOptions });
+  if (!next) throw fail("Patched chart design was rejected");
+  return { design: next, changed };
+}
+
+export function applyChartTextPatch(design, args) {
+  const current = canonicalizeChartDesign(design);
+  if (!current) throw fail("Chart design is missing or uses an unknown type");
+  const role = String(args.role || "").trim();
+  const controls = listChartTextControls();
+  if (!controls.formatRoles.includes(role) && role !== "sourceCaption") {
+    throw fail(`Unknown chart text role ${role || "(missing)"}`);
+  }
+  const nextOptions = { ...(current.options || {}) };
+  const changed = [];
+  if (args.text != null) {
+    const option = role === "sourceCaption" ? "sourceCaption" : controls.textFields.includes(role) ? role : "";
+    if (!option) throw fail(`${role} is format-only; send a format patch`);
+    if (option !== "sourceCaption" && !optionSpec(current.type, option) && option !== "title" && option !== "subtitle") {
+      // title/subtitle are common; other text fields must exist on this type or be sourceCaption
+      if (!knownChartOptionKey(current.type, option) && option !== "sourceCaption") {
+        throw fail(`Chart type ${current.type} has no text field ${option}`);
+      }
+    }
+    if (option !== "sourceCaption" && !optionSpec(current.type, option) && !["title", "subtitle"].includes(option)) {
+      throw fail(`Chart type ${current.type} has no text field ${option}`);
+    }
+    nextOptions[option] = safePlainText(args.text, 200);
+    changed.push(option);
+  }
+  if (args.format && typeof args.format === "object") {
+    Object.assign(nextOptions, textFormatPatch(role === "sourceCaption" ? "sourceCaption" : role, {
+      ...readTextFormat(nextOptions, role === "sourceCaption" ? "sourceCaption" : role),
+      ...args.format,
+    }));
+    changed.push(textFormatKey(role === "sourceCaption" ? "sourceCaption" : role));
+  }
+  if (!changed.length) throw fail("Text patch needs text and/or format");
+  const next = canonicalizeChartDesign({ ...current, options: nextOptions });
+  return { design: next, changed };
+}
+
+function columnIndexById(sheet, columnId) {
+  const id = String(columnId || "").trim();
+  if (!id) return null;
+  const columns = sheet?.columns || [];
+  const index = columns.findIndex((column, i) => String(column.id || i) === id || String(column.title) === id);
+  return index >= 0 ? index : null;
+}
+
+export function applyChartMappingPatch(design, args, sheet) {
+  const current = canonicalizeChartDesign(design);
+  if (!current) throw fail("Chart design is missing or uses an unknown type");
+  if (!sheet) throw fail("Chart mapping needs the bound sheet", { status: "no_data", code: "CHART_NO_DATA" });
+  const columns = chartMappingColumns(sheet, { selected: true, columns: (sheet.columns || []).map((_, i) => i) }, current);
+  const described = columns.length ? columns : describeColumns(sheet);
+  const mapping = { ...(current.mapping || {}) };
+  const entries = args.mapping && typeof args.mapping === "object" && !Array.isArray(args.mapping)
+    ? Object.entries(args.mapping)
+    : args.field
+      ? [[args.field, args.columnIndex ?? args.columnId ?? args.value]]
+      : [];
+  if (!entries.length) throw fail("Mapping patch needs field and column");
+  for (const [fieldKey, raw] of entries) {
+    const field = mappingField(current.type, fieldKey);
+    if (!field) throw fail(`Chart type ${current.type} has no mapping field ${fieldKey}`);
+    const resolveOne = (value) => {
+      if (value === "" || value == null) return "";
+      if (typeof value === "string" && !/^\d+$/.test(value)) {
+        const index = columnIndexById(sheet, value);
+        if (index == null) throw fail(`Column ${value} is not on the bound sheet`);
+        return index;
+      }
+      const index = Number(value);
+      if (!Number.isInteger(index) || index < 0) throw fail(`${fieldKey} needs a column index or column id`);
+      return index;
+    };
+    const allowed = new Set(compatibleColumns(field, described).map((column) => column.index));
+    if (field.multi) {
+      const list = Array.isArray(raw) ? raw : [raw];
+      const indexes = list.map(resolveOne).filter((item) => item !== "");
+      const incompatible = indexes.filter((index) => !allowed.has(index));
+      if (incompatible.length) {
+        throw fail(`Mapping ${fieldKey} is incompatible with the selected columns`, {
+          code: "CHART_MAPPING_INCOMPATIBLE",
+          followUp: "Pick a numeric column for this field.",
+          data: { field: fieldKey, accepts: field.accepts, alternatives: [...allowed] },
+        });
+      }
+      mapping[fieldKey] = indexes;
+    } else {
+      const index = resolveOne(raw);
+      if (index !== "" && !allowed.has(index)) {
+        throw fail(`Mapping ${fieldKey} is incompatible with column ${index}`, {
+          code: "CHART_MAPPING_INCOMPATIBLE",
+          followUp: `This field accepts ${field.accepts} columns.`,
+          data: { field: fieldKey, accepts: field.accepts, alternatives: [...allowed] },
+        });
+      }
+      mapping[fieldKey] = index;
+    }
+  }
+  const next = canonicalizeChartDesign({ ...current, mapping });
+  return { design: next, changed: entries.map(([key]) => key), resolved: resolveMapping(next, described) };
+}
+
+export function changeChartType(design, nextType, nextStyle) {
+  const def = getChartType(nextType);
+  if (!def) throw fail(`Unknown chart type ${nextType}`);
+  const style = getChartStyle(def.id, nextStyle || def.styles[0].id);
+  const preserved = {};
+  for (const [key, value] of Object.entries(design?.options || {})) {
+    if (keepPreservedOption(key)) preserved[key] = value;
+  }
+  const next = canonicalizeChartDesign({
+    type: def.id,
+    style: style.id,
+    mapping: {},
+    options: preserved,
+  });
+  return { design: next, changed: ["type", "style"] };
+}
+
+export function changeChartStyle(design, nextStyle) {
+  const current = canonicalizeChartDesign(design);
+  if (!current) throw fail("Chart design is missing or uses an unknown type");
+  const styles = getChartType(current.type)?.styles || [];
+  if (!styles.some((item) => item.id === nextStyle)) {
+    throw fail(`Chart type ${current.type} has no style ${nextStyle}`);
+  }
+  const style = getChartStyle(current.type, nextStyle);
+  const preserved = {};
+  for (const [key, value] of Object.entries(current.options || {})) {
+    if (keepPreservedOption(key)) preserved[key] = value;
+  }
+  const next = canonicalizeChartDesign({
+    ...current,
+    style: style.id,
+    options: preserved,
+  });
+  return { design: next, changed: ["style"] };
+}
+
+export function defaultDesignForSheet(type, style, sheet, title) {
+  const def = getChartType(type);
+  if (!def) throw fail(`Unknown chart type ${type}`);
+  const chosenStyle = getChartStyle(def.id, style || def.styles[0].id);
+  const columns = describeColumns(sheet);
+  const mapping = autoMapping({ type: def.id, style: chosenStyle.id }, columns);
+  const options = title ? { title: safePlainText(title, 200) } : {};
+  return canonicalizeChartDesign({ type: def.id, style: chosenStyle.id, mapping, options });
+}
+
+export function applyChartCitationPatch(design, citation) {
+  const current = canonicalizeChartDesign(design);
+  if (!current) throw fail("Chart design is missing or uses an unknown type");
+  const existing = readCitations(current.options);
+  const cleaned = cleanCitation(
+    {
+      ...citation,
+      n: citation?.n || nextCitationNumber(existing),
+    },
+    existing.length + 1,
+  );
+  if (!cleaned) throw fail("A citation needs a role, quote, and source name");
+  const next = canonicalizeChartDesign({
+    ...current,
+    options: { ...current.options, citations: [...existing, cleaned] },
+  });
+  return { design: next, changed: ["citations"], citation: cleaned };
+}
+
+export function readResolvedChart(design) {
+  const clean = canonicalizeChartDesign(design);
+  if (!clean) return null;
+  return {
+    design: clean,
+    options: { ...resolveOptions(clean), ...extraOptions(clean.options) },
+  };
+}
+
+export { extraOptions };

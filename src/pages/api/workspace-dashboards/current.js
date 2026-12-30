@@ -3,6 +3,7 @@ import { requirePaidMember } from "@/lib/requirePaidMember";
 import WorkspaceDashboard from "@/models/WorkspaceDashboards";
 import { emptyWorkspaceDashboard, sanitizeWorkspaceDashboard } from "@/lib/workspaceDashboardDocument";
 import { findProject, liveTabIds, markProjectOpened, sessionUserId } from "@/lib/server/workspaceProjects";
+import { withDocumentRevision } from "@/lib/workspaceRevision";
 
 /** Tab ids go into a Mongo field path, so dots and dollars must never reach it. */
 const TAB_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -54,29 +55,29 @@ export default async function handler(req, res) {
       ]);
       return res.status(200).json({
         success: true,
-        data: {
+        data: withDocumentRevision({
           ...head,
           blocks: Array.isArray(part?.list) ? { [tab]: part.list } : {},
           pending_tabs: (part?.keys || []).filter((id) => id !== tab),
-        },
+        }),
       });
     }
     const doc = await findProject(WorkspaceDashboard, userId, projectId).lean();
     if (doc) await markProjectOpened(WorkspaceDashboard, doc._id);
-    if (!doc || !tab) return res.status(200).json({ success: true, data: doc || null });
+    if (!doc || !tab) return res.status(200).json({ success: true, data: doc ? withDocumentRevision(doc) : null });
     const all = doc.blocks && typeof doc.blocks === "object" ? doc.blocks : {};
     return res.status(200).json({
       success: true,
-      data: {
+      data: withDocumentRevision({
         ...doc,
         blocks: all[tab] ? { [tab]: all[tab] } : {},
         pending_tabs: Object.keys(all).filter((id) => id !== tab),
-      },
+      }),
     });
   }
 
   const existing = await findProject(WorkspaceDashboard, userId, projectId).lean();
-  if (existing) return res.status(200).json({ success: true, data: existing });
+  if (existing) return res.status(200).json({ success: true, data: withDocumentRevision(existing) });
   if (projectId) return res.status(404).json({ success: false, message: "Project not found" });
 
   const body = sanitizeWorkspaceDashboard(req.body || emptyWorkspaceDashboard());
@@ -85,7 +86,8 @@ export default async function handler(req, res) {
     user_id: userId,
     last_opened_at: new Date(),
     live_tabs: liveTabIds(body.blocks),
+    document_revision: 1,
   });
   const { thumbnail: _thumbnail, ...data } = created.toObject();
-  return res.status(201).json({ success: true, data });
+  return res.status(201).json({ success: true, data: withDocumentRevision(data) });
 }

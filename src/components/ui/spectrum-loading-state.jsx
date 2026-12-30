@@ -68,14 +68,7 @@ export function SpectrumLoadingState({ label = "Loading", palette = "lychee", cl
           />
         ))}
       </span>
-      <span
-        className="bg-clip-text text-[13px] font-medium text-transparent motion-reduce:animate-none motion-reduce:text-current"
-        style={{
-          backgroundImage: "linear-gradient(90deg, #a3a3a3 35%, currentColor 50%, #a3a3a3 65%)",
-          backgroundSize: "200% 100%",
-          animation: "lychee-shimmer-text 1.4s linear infinite",
-        }}
-      >
+      <span className="text-[13px] font-medium text-foreground">
         {label}
       </span>
       <span role="timer" aria-label={`Elapsed time ${elapsed}`} className="font-mono text-[12px] tabular-nums text-neutral-400 dark:text-neutral-500">

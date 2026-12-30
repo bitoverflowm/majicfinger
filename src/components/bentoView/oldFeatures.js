@@ -1,3 +1,16 @@
+import Marquee from "@/components/magicui/marquee";
+import Globe from "@/components/magicui/globe";
+import { Calendar } from "@/components/ui/calendar";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { cn } from "@/lib/utils";
+
 const files = [
     {
         name: "bitcoin.pdf",

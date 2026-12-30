@@ -1,0 +1,18 @@
+import { isJarvisUiEnabled } from "@/lib/jarvis/ui/flag";
+import { resolveUiActor } from "@/lib/jarvis/ui/serverSession";
+import { restoreUiConversation } from "@/lib/jarvis/ui/serverPlanner";
+
+export default async function handler(req, res) {
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ error: "Method not allowed" });
+  }
+  if (!isJarvisUiEnabled()) {
+    return res.status(404).json({ error: "Jarvis UI is disabled" });
+  }
+  const auth = await resolveUiActor(req);
+  if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+  const restored = await restoreUiConversation(auth.actor, req.query?.conversationId || null);
+  if (restored.status) return res.status(restored.status).json({ error: restored.error });
+  return res.status(200).json(restored);
+}

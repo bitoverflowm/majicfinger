@@ -39,6 +39,7 @@ import { type SocialRelatedMarket } from "@/components/socialSignals/RelatedMark
 import { SimilarMarketCard } from "@/components/socialSignals/SimilarMarketCard";
 import { SignalMarketLiveChart } from "@/components/socialSignals/SignalMarketLiveChart";
 import { useChartOverlays, type OverlayToggles } from "@/components/socialSignals/useChartOverlays";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch as SwitchControl } from "@/components/ui/switch";
 
@@ -1021,6 +1022,36 @@ export function SocialSignalPopup({
   const lifecycle = market ? contractLifecycle(market, nowMs) : null;
   const marketEnded = Boolean(lifecycle?.tradingClosed);
   const keptResearch = Boolean(market && keptResearchIds[marketIdentity(market)]);
+  useRegisterTerminalHost("social-signals", {
+    clientId: "browser",
+    read: () => ({ venue, overlays: overlayOn, chartOutcome, railFilter, relatedMarketId: market ? marketIdentity(market) : "" }),
+    write: (next: {
+      venue?: "polymarket" | "kalshi";
+      overlays?: OverlayToggles;
+      chartOutcome?: "yes" | "no";
+      railFilter?: string;
+      relatedMarketId?: string;
+      keepResearching?: boolean;
+    }) => {
+      if (next.venue === "polymarket" || next.venue === "kalshi") setVenue(next.venue);
+      if (next.overlays) setOverlayOn(next.overlays);
+      if (next.chartOutcome === "yes" || next.chartOutcome === "no") setChartOutcome(next.chartOutcome);
+      if (next.railFilter) setRailFilter(next.railFilter as typeof railFilter);
+      if (next.relatedMarketId) {
+        const index = venueMarkets.findIndex((row) => {
+          const id = String(row.conditionId || row.ticker || row.slug || "");
+          return id === next.relatedMarketId || marketIdentity(row) === next.relatedMarketId;
+        });
+        if (index >= 0) {
+          setIndexByVenue((prev) => ({ ...prev, [venue]: index }));
+          setSelectedByVenue((prev) => ({ ...prev, [venue]: [index] }));
+        }
+      }
+      if (next.keepResearching && market) {
+        setKeptResearchIds((prev) => ({ ...prev, [marketIdentity(market)]: true }));
+      }
+    },
+  });
   const outcomeLabels = outcomeLabelsFor(market);
   const eventTitle = overrideMarket?.eventTitle || selectedEvent?.title || market?.eventTitle || "";
   const sourceTitle = eventTitle || market?.question || "";

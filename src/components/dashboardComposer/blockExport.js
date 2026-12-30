@@ -1,7 +1,7 @@
 "use client";
 
-import { asDate } from "@/components/dashboardComposer/integrationRunSheets";
 import { readyTradeSheet, usesHistoricalTradeSheet } from "@/components/dashboardComposer/fullTradeSheet";
+import { sheetCsvBody, sheetExportTableFromDocument, sheetJsonBody } from "@/lib/sheetExportTable";
 
 export const SHEET_EXPORT_FORMATS = [
   { id: "csv", label: "CSV" },
@@ -37,21 +37,6 @@ function columnLetter(index) {
   return name;
 }
 
-function exportValue(value, column) {
-  if (value == null || value === "") return "";
-  if (column?.type === "date") {
-    const date = asDate(value);
-    return date ? date.toISOString() : String(value);
-  }
-  if (column?.type === "number" || typeof value === "number") {
-    const n = Number(value);
-    return Number.isFinite(n) ? n : String(value);
-  }
-  if (typeof value === "boolean") return value;
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
-}
-
 /** Headers and rows the way the sheet grid shows them: full trade rows, then records, then typed cells. */
 export function sheetExportTable(block) {
   const columns = Array.isArray(block?.columns) ? block.columns : [];
@@ -60,40 +45,8 @@ export function sheetExportTable(block) {
   const full = usesHistoricalTradeSheet(block) ? readyTradeSheet(block.id) : null;
   if (full) return { headers: titles, rows: full.rows.map((row) => titles.map((_, index) => row?.[index] ?? "")) };
 
-  if (Array.isArray(block?.records) && block.records.length) {
-    return {
-      headers: titles,
-      rows: block.records.map((record) => columns.map((column) => exportValue(record?.[String(column?.id || column?.name || "").trim()], column))),
-    };
-  }
-
-  const cells = block?.cells || {};
-  let maxCol = titles.length - 1;
-  let maxRow = -1;
-  for (const key of Object.keys(cells)) {
-    if (cells[key] == null || cells[key] === "") continue;
-    const [col, row] = String(key).split(",").map(Number);
-    if (!Number.isFinite(col) || !Number.isFinite(row)) continue;
-    maxCol = Math.max(maxCol, col);
-    maxRow = Math.max(maxRow, row);
-  }
-  const headers = Array.from({ length: maxCol + 1 }, (_, index) => titles[index] || columnLetter(index));
-  const rows = Array.from({ length: maxRow + 1 }, (_, row) => headers.map((_, col) => cells[`${col},${row}`] ?? ""));
-  return { headers, rows };
-}
-
-function csvField(value) {
-  const text = value == null ? "" : String(value);
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function uniqueKeys(headers) {
-  const seen = new Map();
-  return headers.map((header) => {
-    const count = seen.get(header) || 0;
-    seen.set(header, count + 1);
-    return count ? `${header} (${count + 1})` : header;
-  });
+  const table = sheetExportTableFromDocument(block);
+  return { headers: table.headers, rows: table.rows };
 }
 
 function xlsxSheetName(title) {
@@ -109,7 +62,7 @@ function downloadUrl(url, filename) {
   link.remove();
 }
 
-function downloadBlob(blob, filename) {
+export function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   downloadUrl(url, filename);
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -119,14 +72,11 @@ export async function exportSheet(block, format) {
   const { headers, rows } = sheetExportTable(block);
   const filename = exportFileName(block?.title || "sheet", format);
   if (format === "csv") {
-    const text = [headers, ...rows].map((line) => line.map(csvField).join(",")).join("\r\n");
-    downloadBlob(new Blob([`\ufeff${text}`], { type: "text/csv;charset=utf-8" }), filename);
+    downloadBlob(new Blob([sheetCsvBody(headers, rows)], { type: "text/csv;charset=utf-8" }), filename);
     return;
   }
   if (format === "json") {
-    const keys = uniqueKeys(headers);
-    const list = rows.map((row) => Object.fromEntries(keys.map((key, index) => [key, row[index] ?? ""])));
-    downloadBlob(new Blob([JSON.stringify(list, null, 2)], { type: "application/json" }), filename);
+    downloadBlob(new Blob([sheetJsonBody(headers, rows)], { type: "application/json" }), filename);
     return;
   }
   if (format === "xlsx") {
@@ -167,7 +117,7 @@ const PAINT_PROPERTIES = ["fill", "stroke", "stop-color", "flood-color", "lighti
 const VAR_PAINT_SELECTOR = [...PAINT_PROPERTIES.map((name) => `svg [${name}*='var(']`), "svg [style*='var(']"].join(",");
 
 // SVG colours like stroke="var(--spectrum-series-3)" lose their variable in the snapshot and paint nothing.
-function resolveSvgPaint(node) {
+export function resolveSvgPaint(node) {
   const restore = [];
   for (const el of node.querySelectorAll(VAR_PAINT_SELECTOR)) {
     const computed = getComputedStyle(el);
@@ -248,7 +198,7 @@ function blobToDataUrl(blob) {
 }
 
 // A canvas can't read cross-origin pictures (market icons, avatars), so swap them for same-origin copies.
-async function inlineForeignImages(node) {
+export async function inlineForeignImages(node) {
   const restore = [];
   const images = [...node.querySelectorAll("img")].filter((img) => {
     const src = img.currentSrc || img.src;

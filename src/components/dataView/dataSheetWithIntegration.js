@@ -1,4 +1,5 @@
 "use client";
+import { useProjectSavedContent } from "@/components/projects/workspaceProjectContext";
 
 import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { useMyStateV2 } from "@/context/stateContextV2";
@@ -407,6 +408,7 @@ export default function DataSheetWithIntegration({
   const savedCharts = contextStateV2?.savedCharts;
   const setSavedCharts = contextStateV2?.setSavedCharts;
   const savedDataSets = contextStateV2?.savedDataSets ?? [];
+  useProjectSavedContent(["dataSets", "charts", "chartDashboards"]);
   const setSavedDataSets = contextStateV2?.setSavedDataSets;
   const loadedDataMeta = contextStateV2?.loadedDataMeta;
   const setLoadedDataMeta = contextStateV2?.setLoadedDataMeta;

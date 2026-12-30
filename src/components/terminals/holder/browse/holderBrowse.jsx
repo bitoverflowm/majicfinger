@@ -5,6 +5,7 @@ import { useMyStateV2 } from "@/context/stateContextV2";
 import { cn } from "@/lib/utils";
 import { HolderMarketBrowser } from "./holderMarketBrowser";
 import { HolderTraderBrowser } from "./holderTraderBrowser";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 
 const MODE_KEY = "lychee:holderTerminal:browseMode";
 const MODES = [
@@ -93,6 +94,20 @@ export function HolderBrowse({ onPick, className }) {
   useEffect(() => {
     if (mode === "holders") setHoldersOpened(true);
   }, [mode]);
+  useRegisterTerminalHost(locked === "holders" ? "holders" : "markets", {
+    clientId: "browser",
+    read: () => ({ browseMode: mode }),
+    write: (next) => {
+      if (next.browseMode === "markets" || next.browseMode === "holders") onModeChange(next.browseMode);
+    },
+  });
+  useRegisterTerminalHost("holders", {
+    clientId: "browser",
+    read: () => ({ browseMode: mode }),
+    write: (next) => {
+      if (next.browseMode === "markets" || next.browseMode === "holders") onModeChange(next.browseMode);
+    },
+  });
 
   const heading = <BrowseModeTabs mode={mode} onChange={onModeChange} modes={modes} />;
   return (

@@ -8,7 +8,6 @@ import { useCompactScreen } from "@/lib/desktopOnly";
 import {
   CATEGORIES,
   EXPLORE_FEEDS,
-  EXPLORE_TOP_FEEDS,
   exploreActivityLabel,
   exploreMarketsByVolumeLabel,
 } from "@/lib/markets/exploreCategories";
@@ -38,6 +37,8 @@ import {
 } from "@/lib/warRoom/pickMarket";
 import { useWarRoomData } from "./useWarRoomData";
 import { useWarRoomTheme } from "./useWarRoomTheme";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
+import { defaultWarRoomState } from "@/lib/jarvis/terminals/defaults";
 
 /** DC fallback when a pick has no geometry yet — politics / Trump / impeach land here. */
 const PICK_FALLBACK_COORDS: [number, number] = [-77.0365, 38.8977];
@@ -245,6 +246,13 @@ export function WarRoomView({
     polymarket: true,
   });
   const [mapResetNonce, setMapResetNonce] = useState(0);
+  const [projection, setProjection] = useState<"globe" | "mercator">("globe");
+  const [mapCenter, setMapCenter] = useState<[number, number]>([-40, 28]);
+  const [mapZoom, setMapZoom] = useState(1.35);
+  const [mapPitch, setMapPitch] = useState(0);
+  const [tradeFeed, setTradeFeed] = useState(true);
+  const [chartWindow, setChartWindow] = useState("All");
+  const [chartFullscreen, setChartFullscreen] = useState(false);
   const [sessionTrades, setSessionTrades] = useState(0);
   const [sessionTraders, setSessionTraders] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -301,8 +309,11 @@ export function WarRoomView({
     [exploreFeedId, categoryId],
   );
   const activityRailLabel = useMemo(
-    () => exploreActivityLabel({ exploreFeed: exploreFeedId, category: categoryId }),
-    [exploreFeedId, categoryId],
+    () =>
+      embedded
+        ? "real time trades · news"
+        : exploreActivityLabel({ exploreFeed: exploreFeedId, category: categoryId }),
+    [embedded, exploreFeedId, categoryId],
   );
 
   const clearSelectionChrome = useCallback(() => {
@@ -340,8 +351,40 @@ export function WarRoomView({
 
   const resetMapView = useCallback(() => {
     setFocusTarget(null);
+    setMapCenter([-40, 28]);
+    setMapZoom(1.35);
+    setMapPitch(0);
     setMapResetNonce((n) => n + 1);
   }, []);
+
+  const warRoomSnapRef = useRef({
+    ...defaultWarRoomState(),
+    activityId: null as string | null,
+    detailKind: null as string | null,
+  });
+  warRoomSnapRef.current = {
+    ...defaultWarRoomState(),
+    tab: "war-room",
+    categoryId,
+    exploreFeedId,
+    venueToggles,
+    selectedMarketId: market,
+    activityId,
+    detailOpen,
+    detailKind: detail?.kind || null,
+    projection,
+    center: mapCenter,
+    zoom: mapZoom,
+    pitch: mapPitch,
+    overlays: {},
+    tradeFeed,
+    mobileView,
+    chartWindow,
+    chartFullscreen,
+    selectOnly,
+    newsQuery: newsPickRow?.title || "",
+    mapResetNonce,
+  };
 
   const emptyCollection = useMemo(
     () => ({ type: "FeatureCollection" as const, features: [] as never[] }),
@@ -912,6 +955,57 @@ export function WarRoomView({
     [allActivity],
   );
 
+  useRegisterTerminalHost("war-room", {
+    clientId: "browser",
+    route: "/war-room",
+    read: () => warRoomSnapRef.current,
+    write: (next) => {
+      warRoomSnapRef.current = next;
+      if (next.categoryId !== categoryId) pickCategory(next.categoryId || "");
+      else if ((next.exploreFeedId || "tradable") !== (exploreFeedId || "tradable") && !next.categoryId) {
+        pickExploreFeed(next.exploreFeedId || "tradable");
+      }
+      setVenueToggles(next.venueToggles || { kalshi: true, polymarket: true });
+      if (next.selectedMarketId && next.selectedMarketId !== market) {
+        applySelectOnlyPick({ marketId: next.selectedMarketId, selectOnly: next.selectOnly !== false });
+      } else if (!next.selectedMarketId && market) {
+        setMarket(null);
+      }
+      if (next.activityId && next.activityId !== activityId) {
+        const row = activity.find((item) => item.id === next.activityId);
+        if (row) selectActivity(row);
+        else setActivityId(next.activityId);
+      }
+      if (next.detailOpen) setDetailOpen(true);
+      else if (detailOpen) {
+        setDetailOpen(false);
+        setDetail(null);
+        setActivityId(null);
+      }
+      setMobileView(next.mobileView || "globe");
+      setProjection(next.projection === "mercator" ? "mercator" : "globe");
+      if ((Number(next.mapResetNonce) || 0) !== mapResetNonce) {
+        resetMapView();
+      } else {
+        setMapCenter(next.center || [-40, 28]);
+        setMapZoom(Number.isFinite(next.zoom) ? next.zoom : 1.35);
+        setMapPitch(Number.isFinite(next.pitch) ? next.pitch : 0);
+        if (next.center && (next.center[0] !== mapCenter[0] || next.center[1] !== mapCenter[1] || next.zoom !== mapZoom)) {
+          setFocusTarget({
+            center: next.center,
+            zoom: next.zoom,
+            pitch: next.projection === "mercator" ? 0 : next.pitch,
+            key: `jarvis:${next.center[0]},${next.center[1]}:${next.zoom}`,
+          });
+        }
+      }
+      setTradeFeed(next.tradeFeed !== false);
+      setChartWindow(next.chartWindow || "All");
+      setChartFullscreen(!!next.chartFullscreen);
+      if (next.newsQuery) applyNewsPick(next.newsQuery, next.newsQuery, true);
+    },
+  });
+
   // Jarvis news → same as right-rail headline click (not /news-archive).
   useEffect(() => {
     const onNews = (event: Event) => {
@@ -1013,7 +1107,7 @@ export function WarRoomView({
 
   const chipClass = (selected: boolean) =>
     cn(
-      "shrink-0 rounded-full px-2.5 py-1 text-[11px] transition-colors",
+      "shrink-0 rounded-full px-2 py-0.5 text-[10px] transition-colors",
       selected
         ? dark
           ? "bg-white font-medium text-slate-950"
@@ -1026,7 +1120,7 @@ export function WarRoomView({
   /** Compact strip Toggle — same density as the feed chips above. */
   const stripToggleClass = (selected: boolean) =>
     cn(
-      "h-auto min-h-0 shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium shadow-none ring-offset-0",
+      "h-auto min-h-0 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium shadow-none ring-offset-0",
       "hover:bg-transparent focus-visible:ring-1 focus-visible:ring-offset-0",
       "data-[state=on]:bg-transparent",
       selected
@@ -1042,7 +1136,7 @@ export function WarRoomView({
   /** Venue toggles: VenueTag brand fills when on; same blank chip as categories when off. */
   const venueStripToggleClass = (id: VenueId, selected: boolean) =>
     cn(
-      "h-auto min-h-0 shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium shadow-none ring-offset-0",
+      "h-auto min-h-0 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium shadow-none ring-offset-0",
       "focus-visible:ring-1 focus-visible:ring-offset-0",
       selected
         ? id === "kalshi"
@@ -1054,28 +1148,17 @@ export function WarRoomView({
           : "bg-transparent text-slate-600 hover:bg-black/[0.06] hover:text-slate-900 data-[state=on]:bg-transparent",
     );
 
-  const exploreFeedGroups = useMemo(() => {
-    const groups: Array<{ label: string; feeds: typeof EXPLORE_FEEDS }> = [];
-    for (const item of EXPLORE_FEEDS) {
-      const label = EXPLORE_TOP_FEEDS.has(item.id) ? "Sort markets by" : "";
-      const last = groups[groups.length - 1];
-      if (last && last.label === label) last.feeds.push(item);
-      else groups.push({ label, feeds: [item] });
-    }
-    return groups;
-  }, []);
-
   const categoryBar = (
     <div
       className={cn(
-        "pointer-events-auto absolute left-1/2 top-3 z-20 flex max-w-[min(100%,56rem)] -translate-x-1/2 flex-col gap-1 rounded-2xl border px-1.5 py-1.5 backdrop-blur-md",
+        "pointer-events-auto absolute left-1/2 top-3 z-20 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col gap-1 rounded-2xl border px-1.5 py-1.5 backdrop-blur-md",
         dark
           ? "border-white/10 bg-black/70 shadow-[0_8px_32px_rgba(0,0,0,0.45)]"
           : "border-black/10 bg-[#f3f2f1] shadow-[0_8px_28px_rgba(15,23,42,0.12)]",
       )}
     >
-      <div className="flex max-w-full items-center gap-1 overflow-x-auto">
-        <div aria-label="Venues" className="flex shrink-0 items-center gap-1">
+      <div className="flex max-w-full flex-wrap items-center gap-1">
+        <div aria-label="Venues" className="flex shrink-0 flex-wrap items-center gap-1">
           {VENUE_OPTIONS.map((option) => {
             const selected = venueToggles[option.id];
             return (
@@ -1094,62 +1177,7 @@ export function WarRoomView({
             );
           })}
         </div>
-        <div
-          role="tablist"
-          aria-label="Markets to show"
-          className="flex min-w-0 flex-1 items-center gap-1"
-        >
-          {exploreFeedGroups.map((group) =>
-            group.label ? (
-              <div
-                key={group.label}
-                role="group"
-                aria-label={group.label}
-                className="flex shrink-0 items-center gap-1"
-              >
-                {group.feeds.map((feed) => {
-                  const selected = !categoryId && exploreFeedId === feed.id;
-                  return (
-                    <button
-                      key={feed.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      onClick={() => pickExploreFeed(feed.id)}
-                      className={chipClass(selected)}
-                    >
-                      {feed.label}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              group.feeds.map((feed) => {
-                const selected = !categoryId && exploreFeedId === feed.id;
-                return (
-                  <button
-                    key={feed.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => pickExploreFeed(feed.id)}
-                    className={chipClass(selected)}
-                  >
-                    {feed.label}
-                  </button>
-                );
-              })
-            ),
-          )}
-        </div>
-      </div>
-      <div
-        className={cn(
-          "flex max-w-full items-center gap-1 overflow-x-auto border-t pt-1",
-          dark ? "border-white/10" : "border-black/10",
-        )}
-      >
-        <div aria-label="Categories" className="flex min-w-0 flex-1 items-center gap-1">
+        <div aria-label="Categories" className="flex min-w-0 flex-wrap items-center gap-1">
           {CATEGORIES.map((category) => {
             const selected = categoryId === category.id;
             return (
@@ -1167,13 +1195,52 @@ export function WarRoomView({
           })}
         </div>
       </div>
+      <div
+        className={cn(
+          "flex max-w-full flex-wrap items-center gap-1 border-t pt-1",
+          dark ? "border-white/10" : "border-black/10",
+        )}
+      >
+        <span
+          className={cn(
+            "shrink-0 px-1 text-[10px] font-semibold uppercase tracking-[0.12em]",
+            dark ? "text-slate-400" : "text-slate-500",
+          )}
+        >
+          Sort
+        </span>
+        <div
+          role="tablist"
+          aria-label="Markets to show"
+          className="flex min-w-0 flex-wrap items-center gap-1"
+        >
+          {EXPLORE_FEEDS.map((feed) => {
+            const selected = !categoryId && exploreFeedId === feed.id;
+            return (
+              <button
+                key={feed.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => pickExploreFeed(feed.id)}
+                className={chipClass(selected)}
+              >
+                {feed.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 
   const viewStatsOverlay = (
     <div
       aria-label="World view stats"
-      className="pointer-events-none absolute right-3 top-3 z-20 flex flex-col items-end gap-1 text-right"
+      className={cn(
+        "pointer-events-none absolute right-3 z-20 flex flex-col items-end gap-1 text-right",
+        embedded ? "bottom-3" : "top-3",
+      )}
     >
       {(
         [
@@ -1265,6 +1332,7 @@ export function WarRoomView({
         selectedMarketId={selectedId}
         focusTarget={focusTarget}
         resetNonce={mapResetNonce}
+        projection={projection}
         keepGlobe={embedded}
         interactive
         onSelect={onSelectGlobe}
@@ -1340,9 +1408,14 @@ export function WarRoomView({
           </div>
           {coldStart ? (
             <WarRoomRailSkeleton rows={7} />
-          ) : (
-            <ActivityPane rows={activity} selectedId={activityId} onSelect={selectActivity} />
-          )}
+          ) : tradeFeed ? (
+            <ActivityPane
+              rows={activity}
+              selectedId={activityId}
+              onSelect={selectActivity}
+              namedTrades={embedded}
+            />
+          ) : null}
         </div>
       </div>
     </aside>

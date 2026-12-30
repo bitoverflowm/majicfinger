@@ -1,4 +1,5 @@
 "use client";
+import { useProjectSavedContent } from "@/components/projects/workspaceProjectContext";
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, Cable, LayoutDashboard, Share2, Table2 } from "lucide-react";
@@ -420,6 +421,7 @@ export function ConnectHomeWorkspaceNav({
   const activeChartDashboardId = ctx?.activeChartDashboardId;
   const chartDashboardDraft = ctx?.chartDashboardDraft;
   const savedChartDashboards = ctx?.savedChartDashboards;
+  useProjectSavedContent(["chartDashboards"]);
   const loadedDataId = ctx?.loadedDataId;
   const setActiveChartDashboardId = ctx?.setActiveChartDashboardId;
   const setChartDashboardDraft = ctx?.setChartDashboardDraft;

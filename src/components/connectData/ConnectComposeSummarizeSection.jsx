@@ -367,7 +367,7 @@ export function ConnectComposeSummarizeSection({
         <div className="rounded-md border border-border/50 bg-background/80 px-2.5 py-2 space-y-1.5">
           <p className="text-[11px] font-medium leading-snug text-foreground">{alsoSelectedLine}</p>
           <p className="text-[10px] leading-snug text-muted-foreground">
-            They aren't summarized, so Lychee will group by them (many rows).
+            They aren&apos;t summarized, so Lychee will group by them (many rows).
           </p>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <Button

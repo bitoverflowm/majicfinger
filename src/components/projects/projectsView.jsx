@@ -53,9 +53,14 @@ import {
   workspaceProjectThumbnailUrl,
 } from "@/lib/workspaceDashboardClient";
 import { forgetWorkspaceProject, rememberWorkspaceProject } from "@/lib/workspaceProjectScope";
+import { clearFreshDashboards, forgetFreshDashboard, rememberFreshDashboard } from "@/lib/freshDashboard";
 import { dashboardUrlForProject, PROJECTS_PATH } from "@/components/projects/workspaceProjectContext";
 import { ENTRY_PARAM } from "@/lib/workspaceEntry";
+import { startProjectLaunch } from "@/components/projects/projectLaunchLoading";
+import { clearPreviousShellBoot } from "@/lib/projectsShellLaunch";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { cn } from "@/lib/utils";
+import { JarvisEntryButton } from "@/components/jarvis/JarvisEntryButton";
 
 const VIEW_KEY = "lycheeProjectsView";
 const KIND_FILTERS = [
@@ -321,13 +326,24 @@ export default function ProjectsView({ user }) {
   const [section, setSection] = useState("recents");
   const [kind, setKind] = useState("all");
   const [view, setView] = useState("grid");
-  const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [deleting, setDeleting] = useState(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   useEffect(() => setView(readView()), []);
+
+  // Returning to Projects ends the initial opening of any newly created dashboard.
+  useEffect(() => {
+    clearFreshDashboards();
+  }, []);
+
+  // Production only: Next.js disables router prefetching in development.
+  const projectsLoaded = projects !== null;
+  useEffect(() => {
+    if (!projectsLoaded) return;
+    router.prefetch("/dashboard");
+  }, [projectsLoaded, router]);
 
   const load = useCallback(async () => {
     const result = await listWorkspaceProjects();
@@ -377,9 +393,25 @@ export default function ProjectsView({ user }) {
   const patchLocal = (id, fields) => setProjects((prev) => (prev || []).map((item) => (item.id === id ? { ...item, ...fields } : item)));
 
   const open = (project) => {
+    forgetFreshDashboard(project.id);
     rememberWorkspaceProject(userId, { id: project.id, scope: project.localScope });
     router.push(dashboardUrlForProject(project.id));
   };
+
+  useRegisterTerminalHost("projects", {
+    clientId: "browser",
+    route: "/dashboard/projects",
+    read: () => ({ section, kind, view }),
+    write: (next) => {
+      if (next.section) setSection(next.section);
+      if (next.kind) setKind(next.kind);
+      if (next.view) setView(next.view);
+      if (next.selectedProjectId) {
+        const project = (projects || []).find((item) => item.id === next.selectedProjectId);
+        if (project) open(project);
+      }
+    },
+  });
 
   const toggleStar = async (project) => {
     const starred = !project.starred;
@@ -418,17 +450,27 @@ export default function ProjectsView({ user }) {
     toast.success(`Deleted “${project.name}”`);
   };
 
-  const createDashboard = async () => {
-    if (creating) return;
-    setCreating(true);
-    const created = await createWorkspaceProject({ name: "Untitled", kind: "dashboard" });
-    setCreating(false);
-    if (!created.ok) {
-      if (created.status === 402) membershipToast(created.message);
-      else toast.error(created.message);
-      return;
-    }
-    open(created.data);
+  const createDashboard = () => {
+    startProjectLaunch({
+      id: "dashboard",
+      prepare: async () => {
+        const created = await createWorkspaceProject({ name: "Untitled", kind: "dashboard" }, { includeInitial: true });
+        if (!created.ok) return created;
+        if (created.initialDocument) {
+          rememberFreshDashboard({ user, profile, document: created.initialDocument });
+        }
+        rememberWorkspaceProject(userId, { id: created.data.id, scope: created.data.localScope });
+        clearPreviousShellBoot("dashboard");
+        return { ok: true, href: dashboardUrlForProject(created.data.id) };
+      },
+      navigate: (href, { retry } = {}) => {
+        if (retry && window.location.pathname === "/dashboard") window.location.assign(href);
+        else router.push(href);
+      },
+      onFailure: ({ message, status }) => {
+        if (status === 402) membershipToast(message);
+      },
+    });
   };
 
   const actionsFor = (project) => ({
@@ -480,11 +522,12 @@ export default function ProjectsView({ user }) {
           <h1 className="hidden shrink-0 text-[15px] font-semibold tracking-[-0.01em] md:block">{title}</h1>
           <div className="min-w-0 flex-1" />
           <ProjectsProductTabs userId={userId} onMembershipRequired={membershipToast} />
+          <JarvisEntryButton />
           <div className="md:hidden">
             <ProjectsAlertsBell user={user} />
           </div>
-          <Button size="sm" onClick={createDashboard} disabled={creating} className="h-8 gap-1.5 bg-[#0d99ff] text-[13px] text-white hover:bg-[#0b87e0]">
-            {creating ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
+          <Button size="sm" onClick={createDashboard} className="h-8 gap-1.5 bg-[#0d99ff] text-[13px] text-white hover:bg-[#0b87e0]">
+            <Plus className="size-3.5" aria-hidden />
             New dashboard
           </Button>
         </header>

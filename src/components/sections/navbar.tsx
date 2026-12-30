@@ -10,6 +10,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ProductsNavDropdown } from "@/components/nav/products-nav-dropdown";
 import { NewsNavDropdown } from "@/components/nav/news-nav-dropdown";
 import { JarvisNavSearch } from "@/components/nav/jarvis-nav-search";
+import { JarvisEntryButton } from "@/components/jarvis/JarvisEntryButton";
 import { NavMoreMenu, NavMoreMenuInline } from "@/components/nav/nav-more-menu";
 import type { ProductsNavData } from "@/lib/nav/products-nav";
 import { useUser } from "@/lib/hooks";
@@ -69,7 +70,7 @@ export function Navbar({ productsNav }: { productsNav: ProductsNavData }) {
               className="ml-1 inline-flex h-full items-center gap-1.5 px-3 text-sm font-medium text-primary/70 transition-colors hover:text-primary"
             >
               MCP
-              <span className="rounded-full bg-orange-500 px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-white">
+              <span className="rounded-full bg-[oklch(59.1%_0.293_322.896)] px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-white">
                 New
               </span>
             </Link>
@@ -89,6 +90,7 @@ export function Navbar({ productsNav }: { productsNav: ProductsNavData }) {
             <span className="text-border" aria-hidden>
               |
             </span>
+            <JarvisEntryButton />
             {!user ? (
               <Link href="/login" className="text-sm font-medium text-primary/70 hover:text-primary">
                 Login
@@ -100,6 +102,7 @@ export function Navbar({ productsNav }: { productsNav: ProductsNavData }) {
             )}
             <NavMoreMenu />
           </div>
+          <JarvisEntryButton compact className="lg:hidden" />
           <button
             className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border lg:hidden"
             onClick={() => setIsDrawerOpen((v) => !v)}
@@ -147,9 +150,12 @@ export function Navbar({ productsNav }: { productsNav: ProductsNavData }) {
                   <NewsNavDropdown variant="mobile" onNavigate={closeDrawer} />
                 </li>
                 <li className="border-b border-border p-3">
+                  <JarvisEntryButton />
+                </li>
+                <li className="border-b border-border p-3">
                   <Link href="/jarvis" onClick={closeDrawer} className="inline-flex items-center gap-2 text-sm font-medium">
                     MCP
-                    <span className="rounded-full bg-orange-500 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">
+                    <span className="rounded-full bg-[oklch(59.1%_0.293_322.896)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">
                       New
                     </span>
                   </Link>

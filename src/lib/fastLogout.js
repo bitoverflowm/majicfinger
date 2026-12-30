@@ -1,12 +1,14 @@
 import { mutate } from "swr";
 import { endAuthenticatedSession } from "@/lib/analytics/authJourneyClient";
 import { mutateUser } from "@/lib/hooks";
+import { clearFreshDashboards } from "@/lib/freshDashboard";
 
 /**
  * Clear the session and leave the app quickly.
  * Does not wait on Magic remote logout — the API clears the cookie first.
  */
 export async function fastLogout({ email, userId, liveStreamStop } = {}) {
+  clearFreshDashboards();
   try {
     liveStreamStop?.();
   } catch {

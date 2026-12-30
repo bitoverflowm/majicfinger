@@ -4,7 +4,7 @@ import {
   mongoDatabaseTarget,
   missingMongoUriMessage,
   resolveAppMongoUri,
-  useProductionDatabase,
+  productionDatabaseEnabled,
 } from "@/lib/resolveMongoUri";
 
 const MONGODB_URI = resolveAppMongoUri();
@@ -13,7 +13,7 @@ if (!MONGODB_URI) {
   throw new Error(missingMongoUriMessage());
 }
 
-if (useProductionDatabase() && process.env.NODE_ENV !== "production") {
+if (productionDatabaseEnabled() && process.env.NODE_ENV !== "production") {
   console.warn(
     "[db] USE_PRODUCTION_DB is on — connecting to production Mongo (MONGODB_URI).",
   );

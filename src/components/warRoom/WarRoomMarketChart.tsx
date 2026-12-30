@@ -22,8 +22,15 @@ import {
   type TradeRow,
 } from "./tradesFeedModel";
 import { useWarRoomTheme } from "./useWarRoomTheme";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 
 type LivePoint = { time: number; value: number };
+
+/** Homepage War Room YES/NO. Hex matches the requested oklch so Liveline can parse the line color. */
+const YES_COLOR = "#00c950";
+const NO_COLOR = "#fb2c36";
+const YES_COLOR_CSS = "oklch(72.3% 0.219 149.579)";
+const NO_COLOR_CSS = "oklch(63.7% 0.237 25.331)";
 
 /** Seed enough history that “All” can show the full line we fetched. */
 const FULL_HISTORY_SECS = 90 * 24 * 3600;
@@ -279,16 +286,8 @@ function TradesFeed({
               ) : null}
               {outcome ? (
                 <span
-                  className={cn(
-                    "shrink-0 font-semibold tracking-wide",
-                    trade.outcome === "yes"
-                      ? dark
-                        ? "text-sky-300"
-                        : "text-sky-700"
-                      : dark
-                        ? "text-amber-300"
-                        : "text-amber-700",
-                  )}
+                  className="shrink-0 font-semibold tracking-wide"
+                  style={{ color: trade.outcome === "yes" ? YES_COLOR_CSS : NO_COLOR_CSS }}
                 >
                   {outcome}
                 </span>
@@ -421,14 +420,14 @@ function ChartCanvas({
   noSeries?: LivePoint[];
   className?: string;
 }) {
-  const { dark, chartTheme } = useWarRoomTheme();
+  const { chartTheme } = useWarRoomTheme();
   const viewWindow = windowForData(windowSecs, data);
   const chartData = useMemo(() => {
     if (data.length < 2) return data;
     return [...data].sort((a, b) => a.time - b.time);
   }, [data]);
-  const yesColor = dark ? "#60a5fa" : "#2563eb";
-  const noColor = dark ? "#fbbf24" : "#d97706";
+  const yesColor = YES_COLOR;
+  const noColor = NO_COLOR;
   const overlaySeries = useMemo(() => {
     if (!noSeries?.length) return undefined;
     const sorted = [...noSeries].sort((a, b) => a.time - b.time);
@@ -456,7 +455,6 @@ function ChartCanvas({
       value={value}
       series={overlaySeries}
       theme={chartTheme}
-      /* Stronger blue on light so the line reads on a pale canvas. */
       color={yesColor}
       momentum
       /* Controlled window only — no `windows` / `showValue` (those sit above height:100% canvas and clip). */
@@ -489,6 +487,10 @@ export function WarRoomMarketChart({
   sheet,
   onLivePrice,
   onMove,
+  windowLabel,
+  fullscreenOpen,
+  onWindowLabelChange,
+  onFullscreenChange,
 }: {
   venue?: string | null;
   tokenIds?: string[] | null;
@@ -505,13 +507,49 @@ export function WarRoomMarketChart({
   onLivePrice?: (price: number | null) => void;
   /** Move across the seeded history window when the desk quote has no move. */
   onMove?: (move: number | null) => void;
+  windowLabel?: string;
+  fullscreenOpen?: boolean;
+  onWindowLabelChange?: (label: string) => void;
+  onFullscreenChange?: (open: boolean) => void;
 }) {
   const [points, setPoints] = useState<LivePoint[]>([]);
   const [noPoints, setNoPoints] = useState<LivePoint[]>([]);
   const [trades, setTrades] = useState<TradeRow[]>([]);
   const [livePrice, setLivePrice] = useState<number | null>(null);
-  const [windowSecs, setWindowSecs] = useState(ALL_WINDOW_SECS);
-  const [fullscreen, setFullscreen] = useState(false);
+  const [windowSecsState, setWindowSecsState] = useState(ALL_WINDOW_SECS);
+  const [fullscreenState, setFullscreenState] = useState(false);
+  const windowSecs = windowSecsState;
+  const fullscreen = fullscreenOpen ?? fullscreenState;
+  const setWindowSecs = (secs: number) => {
+    setWindowSecsState(secs);
+    const match = LIVELINE_WINDOWS.find((option) => option.secs === secs);
+    onWindowLabelChange?.(match?.label || "All");
+  };
+  const setFullscreen = (open: boolean) => {
+    setFullscreenState(open);
+    onFullscreenChange?.(open);
+  };
+  useEffect(() => {
+    if (!windowLabel) return;
+    const match = LIVELINE_WINDOWS.find((option) => option.label === windowLabel);
+    if (match) setWindowSecsState(match.secs);
+  }, [windowLabel]);
+  useEffect(() => {
+    if (typeof fullscreenOpen === "boolean") setFullscreenState(fullscreenOpen);
+  }, [fullscreenOpen]);
+  const chartLabel = LIVELINE_WINDOWS.find((option) => option.secs === windowSecs)?.label || "All";
+  useRegisterTerminalHost("war-room", {
+    clientId: "browser",
+    route: "/war-room",
+    read: () => ({ chartWindow: chartLabel, chartFullscreen: fullscreen }),
+    write: (next) => {
+      if (next.chartWindow) {
+        const match = LIVELINE_WINDOWS.find((option) => option.label === next.chartWindow);
+        if (match) setWindowSecsState(match.secs);
+      }
+      if (typeof next.chartFullscreen === "boolean") setFullscreenState(next.chartFullscreen);
+    },
+  });
   const [historyLoading, setHistoryLoading] = useState(false);
   const [tradesLoading, setTradesLoading] = useState(false);
   const pointsRef = useRef<LivePoint[]>([]);
