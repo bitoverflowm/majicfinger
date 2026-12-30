@@ -70,7 +70,7 @@ export async function executeJarvisCapability(command, deps = {}) {
   }
 
   if (capabilityId?.startsWith("alerts.") || capabilityId?.startsWith("watch.")) {
-    return executeAlertOrWatch(capabilityId, { ...args, operationId: command.commandId });
+    return executeAlertOrWatch(capabilityId, { ...args, operationId: command.commandId }, command);
   }
 
   if (TERMINAL_IDS.has(capabilityId)) {

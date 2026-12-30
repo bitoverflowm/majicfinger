@@ -36,10 +36,13 @@ const runtime = createJarvisRuntime({
   flagEnabled: isJarvisFullPlatformEnabled(),
 });
 const worker = runtime.makeWorker(workerId);
+const { tickDurableWatches } = await import("../src/lib/jarvis/platform/watchEngine.js");
 
 console.log(JSON.stringify({ msg: "jarvis_worker_start", ...worker.health(), store: store.kind }));
 
+let stopped = false;
 const shutdown = () => {
+  stopped = true;
   worker.stop();
   console.log(JSON.stringify({ msg: "jarvis_worker_stop", workerId }));
   process.exit(0);
@@ -47,4 +50,11 @@ const shutdown = () => {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
-await worker.runLoop({ intervalMs: Number(process.env.JARVIS_WORKER_POLL_MS) || 500 });
+const intervalMs = Number(process.env.JARVIS_WORKER_POLL_MS) || 500;
+while (!stopped) {
+  await worker.tick();
+  if (isJarvisFullPlatformEnabled()) {
+    await tickDurableWatches({ workerId });
+  }
+  await new Promise((resolve) => setTimeout(resolve, intervalMs));
+}

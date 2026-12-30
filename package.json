@@ -32,7 +32,7 @@
     "test:jarvis-contract": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/contract/contract.test.js src/lib/jarvis/inventory/inventory.test.js src/lib/jarvis/parity/parity.test.js",
     "test:jarvis-core": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/core/core.test.js",
     "test:jarvis-platform": "node --import ./scripts/register-alias.mjs --test --test-force-exit src/lib/jarvis/platform/bindings.test.js",
-    "test:jarvis-data": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/data/data.test.js",
+    "test:jarvis-data": "node --import ./scripts/register-alias.mjs --test --test-concurrency=1 src/lib/jarvis/data/data.test.js src/lib/jarvis/data/liveAlerts.test.js",
     "jarvis:worker": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-worker.mjs",
     "jarvis:core-indexes": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-core-indexes.mjs",
     "test:jarvis-workspace": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/workspace/chartCoverage.test.js src/lib/jarvis/workspace/revisionUndo.test.js src/lib/jarvis/workspace/workspaceCommands.test.js src/lib/jarvis/workspace/mongoCas.test.js src/lib/jarvis/workspace/chartDashboardText.test.js",

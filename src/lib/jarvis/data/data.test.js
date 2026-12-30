@@ -17,7 +17,8 @@ import { routeDataSource } from "./sourceRouter.js";
 import { csvRowCount } from "./csv.js";
 import { tradeNotionalUsd } from "./missing.js";
 import { SHEET_MATERIALIZE_ROW_CAP } from "./constants.js";
-import { resetLiveSubscriptions } from "./live.js";
+import { resetDurableLiveState, resetLiveSubscriptions } from "./live.js";
+import { clearWatchState } from "../platform/watchStore.js";
 
 const CONDITION = `0x${"a".repeat(64)}`;
 const YES = "1".repeat(30);
@@ -85,6 +86,8 @@ beforeEach(async () => {
   delete process.env.CENTAUR_REST_DEV;
   delete process.env.CENTAUR_REST_PROD;
   resetLiveSubscriptions();
+  await resetDurableLiveState();
+  await clearWatchState();
   resetSharedDatasetStore();
   await createDatasetStore().clear();
 });

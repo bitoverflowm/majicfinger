@@ -82,7 +82,11 @@ export async function deleteBlob(storage) {
   const bucket = await gridBucket();
   const files = await bucket.find({ filename: storage.key }).toArray();
   for (const file of files) {
-    await bucket.delete(file._id);
+    try {
+      await bucket.delete(file._id);
+    } catch (err) {
+      if (!/File not found/i.test(String(err?.message || err))) throw err;
+    }
   }
 }
 

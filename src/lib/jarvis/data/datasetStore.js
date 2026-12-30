@@ -54,6 +54,13 @@ function buildStore() {
       let hash = record.hash || "";
       let schema = record.schema || [];
 
+      const existing = await JarvisDatasetRef.findOne({ datasetId }).lean();
+      if (existing && String(existing.userId) !== String(record.userId || "")) {
+        const err = new Error("Dataset belongs to another account.");
+        err.code = "TENANT_DENIED";
+        throw err;
+      }
+
       if (rows) {
         const written = await writeRowChunks(datasetId, revision, rows, record.storage);
         storage = written.storage;
@@ -65,34 +72,50 @@ function buildStore() {
       const payload = {
         datasetId,
         userId: String(record.userId),
-        catalogId: record.catalogId || "",
+        catalogId: record.catalogId || existing?.catalogId || "",
         revision,
         schema,
         rowCount,
         hash,
-        query: record.query || "",
-        range: record.range ?? null,
+        query: record.query || existing?.query || "",
+        range: record.range ?? existing?.range ?? null,
         complete: Boolean(record.complete),
         incomplete: Boolean(record.incomplete),
         warnings: record.warnings || [],
-        sources: record.sources || [],
-        markets: record.markets || [],
+        sources: record.sources || existing?.sources || [],
+        markets: record.markets || existing?.markets || [],
         nextCursor: record.nextCursor || null,
         lastCursor: record.lastCursor || null,
-        consumedCursors: record.consumedCursors || [],
-        cursorReplays: record.cursorReplays || {},
-        charge: record.charge || null,
+        consumedCursors: record.consumedCursors || existing?.consumedCursors || [],
+        cursorReplays: record.cursorReplays || existing?.cursorReplays || {},
+        charge: record.charge || existing?.charge || null,
         storage,
-        live: Boolean(record.live),
-        provenance: record.provenance || null,
+        live: Boolean(record.live ?? existing?.live),
+        liveStopped: Boolean(record.liveStopped ?? existing?.liveStopped),
+        liveSource: record.liveSource ?? existing?.liveSource ?? null,
+        sourceIdentity: record.sourceIdentity || existing?.sourceIdentity || "",
+        provenance: record.provenance || existing?.provenance || null,
       };
 
-      const saved = await JarvisDatasetRef.findOneAndUpdate(
-        { datasetId },
-        { $set: payload },
+      if (existing) {
+        const saved = await JarvisDatasetRef.findOneAndUpdate(
+          { datasetId, userId: String(record.userId) },
+          { $set: payload },
+          { new: true },
+        ).lean();
+        return publicRef(saved);
+      }
+      const created = await JarvisDatasetRef.findOneAndUpdate(
+        { datasetId, userId: String(record.userId) },
+        { $setOnInsert: payload },
         { upsert: true, new: true, setDefaultsOnInsert: true },
       ).lean();
-      return publicRef(saved);
+      if (!created || String(created.userId) !== String(record.userId)) {
+        const err = new Error("Dataset belongs to another account.");
+        err.code = "TENANT_DENIED";
+        throw err;
+      }
+      return publicRef(created);
     },
 
     async get(datasetId) {

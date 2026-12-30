@@ -88,7 +88,7 @@ The production build script already uses a 6144 MB heap.
 npm run jarvis:worker
 ```
 
-The worker heartbeats leases, recovers expired leases, and reconciles orphaned credit reservations. It does not claim jobs while `JARVIS_FULL_PLATFORM_ENABLED` is off.
+The worker heartbeats leases, recovers expired leases, and reconciles orphaned credit reservations. It does not claim jobs while `JARVIS_FULL_PLATFORM_ENABLED` is off. When the flag is on, the same process also evaluates due durable watches against the shared live tape and writes inbox notifications once per source trade and threshold.
 
 Index ensure is a dry run unless `--apply` is passed:
 
