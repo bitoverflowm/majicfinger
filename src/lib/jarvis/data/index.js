@@ -20,7 +20,15 @@ export {
   joinDatasets,
   analyzeDataset,
 } from "./query.js";
-export { attachLive, stopLive, refreshLive, watchDataInputs, listWatchDataInputs } from "./live.js";
+export {
+  attachLive,
+  stopLive,
+  refreshLive,
+  reloadLiveDataset,
+  ingestLiveFixtureTrade,
+  watchDataInputs,
+  listWatchDataInputs,
+} from "./live.js";
 export { executeDataCapability } from "./execute.js";
 export {
   createDatasetStore,

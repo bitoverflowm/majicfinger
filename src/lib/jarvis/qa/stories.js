@@ -305,22 +305,29 @@ async function storyLiveSports() {
   if (chart.status !== "success" || chart.data?.sample) {
     return storyFail(`Chart from the fixture sheet failed: ${chart.explanation}`);
   }
-  const alert = executeAlertOrWatch("alerts.create", { surface: "markets" });
-  const watch = executeAlertOrWatch("watch.create", { surface: "markets" });
-  if (alert.status !== "unavailable" || watch.status !== "unavailable") {
-    return storyFail("Alert or watch create did not stay unavailable");
+  const watch = await executeAlertOrWatch(
+    "watch.create",
+    {
+      datasetId: attached.data?.datasetId,
+      threshold: 100,
+      marketId: fixture.fixtureCatalog[0].markets[0].marketId,
+    },
+    { actor, commandId: nextId("cmd-watch") },
+  );
+  if (watch.status !== "success") {
+    return storyFail(`Durable watch create failed: ${watch.explanation}`);
   }
   return pending(
-    "Local fixture attach and moneyline chart ran, but live sports search and exactly-once alerts were not executed. alerts.create and watch.create stay unavailable because there is no durable alert editor.",
+    "Local fixture attach, shared dataset, and durable watch create ran. Live sports search against a current fixture catalog still needs a live feed.",
     {
       storyEvidence: true,
       command:
-        "JARVIS_UI_PREVIEW=1 npm run dev  # then search a real game, attach the live feed, and confirm alerts.create stays unavailable",
+        "JARVIS_UI_PREVIEW=1 npm run dev  # then search a real game, attach the live feed, and confirm the shared dataset and watch",
       local: {
         attachStatus: attached.status,
         chartId: chart.data.chartId,
-        alertStatus: alert.status,
         watchStatus: watch.status,
+        watchId: watch.data?.watch?.watchId,
         query: fixture.query,
       },
     },
@@ -859,17 +866,12 @@ async function storyWorkerAlerts() {
   }
   const reclaimed = await runtime.jobs.claim({ workerId: "worker-b", leaseMs: 1_000 });
   if (reclaimed?.leaseOwner !== "worker-b") return storyFail("Recovered job was not reclaimed");
-  const alert = executeAlertOrWatch("alerts.create", { surface: "markets" });
-  const watch = executeAlertOrWatch("watch.create", { surface: "markets" });
-  if (alert.status !== "unavailable" || watch.status !== "unavailable") {
-    return storyFail("Alert or watch create did not stay unavailable");
-  }
   return pending(
-    "Worker lease recovery ran locally. Exactly-once alert and watch create stay unavailable because the product has no durable alert editor.",
+    "Worker lease recovery ran locally. Durable watch evaluation is covered by the live-alert fixture suite; a live worker against a real sports feed is still pending.",
     {
       storyEvidence: true,
       command: "JARVIS_CORE_STORE=memory npm run jarvis:worker",
-      local: { alertStatus: alert.status, watchStatus: watch.status, reclaimedBy: reclaimed.leaseOwner },
+      local: { reclaimedBy: reclaimed.leaseOwner },
     },
   );
 }

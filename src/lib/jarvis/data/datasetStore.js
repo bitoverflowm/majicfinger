@@ -111,26 +111,29 @@ function buildStore() {
       const payload = {
         datasetId,
         userId: String(record.userId),
-        catalogId: record.catalogId || "",
+        catalogId: record.catalogId || existing?.catalogId || "",
         revision,
         schema,
         rowCount,
         hash,
-        query: record.query || "",
-        range: record.range ?? null,
+        query: record.query || existing?.query || "",
+        range: record.range ?? existing?.range ?? null,
         complete: Boolean(record.complete),
         incomplete: Boolean(record.incomplete),
         warnings: record.warnings || [],
-        sources: record.sources || [],
-        markets: record.markets || [],
+        sources: record.sources || existing?.sources || [],
+        markets: record.markets || existing?.markets || [],
         nextCursor: record.nextCursor || null,
         lastCursor: record.lastCursor || null,
-        consumedCursors: record.consumedCursors || [],
-        cursorReplays: record.cursorReplays || {},
-        charge: record.charge || null,
+        consumedCursors: record.consumedCursors || existing?.consumedCursors || [],
+        cursorReplays: record.cursorReplays || existing?.cursorReplays || {},
+        charge: record.charge || existing?.charge || null,
         storage,
-        live: Boolean(record.live),
-        provenance: record.provenance || null,
+        live: Boolean(record.live ?? existing?.live),
+        liveStopped: Boolean(record.liveStopped ?? existing?.liveStopped),
+        liveSource: record.liveSource ?? existing?.liveSource ?? null,
+        sourceIdentity: record.sourceIdentity || existing?.sourceIdentity || "",
+        provenance: record.provenance || existing?.provenance || null,
       };
 
       const saved = await JarvisDatasetRef.findOneAndUpdate(
@@ -138,7 +141,7 @@ function buildStore() {
         { $set: payload },
         { new: true },
       ).lean();
-      if (!saved) {
+      if (!saved || String(saved.userId) !== String(record.userId)) {
         const err = new Error("Dataset belongs to another account.");
         err.code = "DATASET_DENIED";
         throw err;
