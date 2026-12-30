@@ -17,12 +17,14 @@ export default async function handler(req, res) {
   if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
 
   const decision = req.body?.decision === "approved" ? "approved" : "denied";
+  const clientId = String(req.body?.clientId || "").slice(0, 120) || undefined;
   const result = await resolveUiApproval({
     runId: req.body?.runId,
     confirmationId: req.body?.confirmationId,
     decision,
-    actor: auth.actor,
+    actor: clientId ? { ...auth.actor, clientId } : auth.actor,
     actorUserId: auth.actor.userId,
+    clientId,
   });
   if (result?.status === 503) {
     return res.status(503).json({ error: result.error });

@@ -21,6 +21,7 @@ import { cloneDocument, columnIndex, findBlock, findSheet, findTab, makeSheetBlo
 import { newWorkspaceId } from "./ids.js";
 import { safeLinkHref, safePlainText } from "./safeText.js";
 import {
+  applyChartCitationPatch,
   applyChartMappingPatch,
   applyChartOptionPatch,
   applyChartTextPatch,
@@ -29,6 +30,9 @@ import {
   defaultDesignForSheet,
   readResolvedChart,
 } from "./chartPatch.js";
+import { getClientContext } from "../ui/clientContextStore.js";
+import { deliverClientIntent } from "../ui/clientIntentBus.js";
+import { expandChartSpeechArgs, resolveChartTarget } from "../ui/referenceResolve.js";
 import { applyCanonicalPublish, previewPublication, publicPublicationView, unpublishPublication } from "./publish.js";
 import { CHART_DASHBOARD_TEXT_CAPABILITY_IDS, handleChartDashboardText } from "./chartDashboardText.js";
 import {
@@ -71,12 +75,21 @@ const CONFIRM_IDS = new Set([
 ]);
 
 function projectIdOf(command) {
-  return command.target?.projectId || command.args?.projectId || command.actor.authorizedProjectIds?.[0] || "";
+  return command.target?.projectId || command.args?.projectId || command.clientContext?.projectId || "";
 }
 
 async function requireProject(store, command) {
   const projectId = String(projectIdOf(command) || "");
-  if (!projectId) return { error: errorResult(command, "A project id is required.", "PROJECT_REQUIRED", { status: "needs_clarification" }) };
+  if (!projectId) {
+    return {
+      error: errorResult(
+        command,
+        "Open the project you want to change. I will not guess from the first available project.",
+        "PROJECT_REQUIRED",
+        { status: "needs_clarification" },
+      ),
+    };
+  }
   if (!(await store.owned(command.actor, projectId)) && command.capabilityId !== "workspace.create") {
     const row = await store.get(projectId);
     if (!row || row.userId !== command.actor.userId) {
@@ -539,9 +552,20 @@ async function handleCharts(store, command) {
     }, { refs: [{ kind: "block", projectId: row.projectId, tabId, blockId: block.id, blockType: "chart", revision: saved.revision }] });
   }
 
-  const found = findBlock(next, args.chartId || command.target?.blockId, args.tabId);
+  const chartsOnTab = tabBlocks(next, tabId).filter((block) => block.type === "chart");
+  const resolvedChart = resolveChartTarget({
+    args: { ...args, chartId: args.chartId || command.target?.blockId },
+    context: command.clientContext,
+    charts: chartsOnTab,
+  });
+  if (!resolvedChart.ok && command.capabilityId !== "charts.create") {
+    return errorResult(command, resolvedChart.explanation, "CHART_REQUIRED", { status: "needs_clarification" });
+  }
+  const found = findBlock(next, resolvedChart.chartId || args.chartId || command.target?.blockId, args.tabId || command.clientContext?.tabId);
   if (!found || found.block.type !== "chart") return errorResult(command, "Chart not found.", "CHART_NOT_FOUND");
   const chart = found.block;
+  const previousOptions = { ...(chart.chartDesign?.options || {}) };
+  const previousMapping = { ...(chart.chartDesign?.mapping || {}) };
 
   if (command.capabilityId === "charts.read") {
     const resolved = readResolvedChart(chart.chartDesign);
@@ -573,14 +597,21 @@ async function handleCharts(store, command) {
       const result = patchChart(() => changeChartStyle(chart.chartDesign, args.style));
       if (result.error) return errorResult(command, result.error.message, result.error.code);
     } else {
-      const patches = typedPatches(args);
+      const spoken = expandChartSpeechArgs({ args, design: chart.chartDesign });
+      const patches = typedPatches(spoken);
       if (!patches.length) return errorResult(command, "Send typed field patches such as { field, value }.", "TYPED_PATCH_REQUIRED");
       const result = patchChart(() => applyChartOptionPatch(chart.chartDesign, patches));
       if (result.error) return errorResult(command, result.error.message, result.error.code, { followUp: result.error.followUp });
     }
   } else if (command.capabilityId === "charts.update_text") {
-    const result = patchChart(() => applyChartTextPatch(chart.chartDesign, args));
-    if (result.error) return errorResult(command, result.error.message, result.error.code);
+    const spoken = expandChartSpeechArgs({ args, design: chart.chartDesign });
+    if (spoken.citation) {
+      const cited = patchChart(() => applyChartCitationPatch(chart.chartDesign, spoken.citation));
+      if (cited.error) return errorResult(command, cited.error.message, cited.error.code);
+    } else {
+      const result = patchChart(() => applyChartTextPatch(chart.chartDesign, spoken));
+      if (result.error) return errorResult(command, result.error.message, result.error.code);
+    }
   } else if (command.capabilityId === "charts.update_mapping") {
     const bound = boundSheetForChart(next, chart, args);
     if (!bound) return errorResult(command, "Chart mapping needs the bound sheet.", "CHART_NO_DATA", { status: "no_data" });
@@ -595,14 +626,6 @@ async function handleCharts(store, command) {
   } else if (command.capabilityId === "charts.change_type") {
     const result = patchChart(() => changeChartType(chart.chartDesign, args.type, args.style));
     if (result.error) return errorResult(command, result.error.message, result.error.code);
-    const bound = boundSheetForChart(next, chart, args);
-    if (bound && sheetHasRealRows(bound.found.block)) {
-      try {
-        chart.chartDesign = defaultDesignForSheet(chart.chartDesign.type, chart.chartDesign.style, bound.summary, chart.chartDesign.options?.title || chart.title);
-      } catch {
-        /* keep changed type even if automap cannot run */
-      }
-    }
   } else if (command.capabilityId === "charts.resize") {
     if (args.width != null) chart.w = Math.max(120, Number(args.width) || chart.w);
     if (args.height != null) chart.h = Math.max(72, Number(args.height) || chart.h);
@@ -615,17 +638,58 @@ async function handleCharts(store, command) {
     if (args.y != null) chart.y = Number(args.y);
   }
 
+  if (
+    command.clientContext?.dirty &&
+    command.clientContext.revision != null &&
+    Number(command.clientContext.revision) !== Number(row.revision)
+  ) {
+    return errorResult(
+      command,
+      "The chart editor has unsaved changes on a different revision. Save or reload before applying this command.",
+      "REVISION_CONFLICT",
+      { revision: row.revision, followUp: "Save the open chart, then retry the same patch." },
+    );
+  }
   const saved = await mutate(store, command, row, next);
   if (saved.conflict) return saved.conflict;
   const persisted = findBlock(saved.document, chart.id);
-  return ok(command, saved, `Updated chart ${chart.id}.`, {
+  const nextDesign = persisted?.block?.chartDesign || chart.chartDesign;
+  const changedOptions = Object.keys({ ...previousOptions, ...(nextDesign?.options || {}) }).filter(
+    (key) => JSON.stringify(previousOptions[key]) !== JSON.stringify(nextDesign?.options?.[key]),
+  );
+  const payload = {
     chartId: chart.id,
-    chartDesign: persisted?.block?.chartDesign || chart.chartDesign,
+    chartDesign: nextDesign,
+    changedOptions,
+    mappingChanged: JSON.stringify(previousMapping) !== JSON.stringify(nextDesign?.mapping || {}),
     w: persisted?.block?.w,
     h: persisted?.block?.h,
     x: persisted?.block?.x,
     y: persisted?.block?.y,
-  });
+  };
+  const clientId = command.actor?.clientId;
+  if (clientId && command.actor?.userId) {
+    const delivered = await deliverClientIntent(
+      {
+        userId: command.actor.userId,
+        clientId,
+        kind: "chart.patch",
+        target: { projectId: row.projectId, tabId: found.tabId, chartId: chart.id },
+        expectedRevision: saved.revision,
+        payload,
+      },
+      { requireLive: true, timeoutMs: 2500 },
+    );
+    payload.clientApplied = Boolean(delivered.ok);
+    payload.clientReadback = delivered.readback || null;
+    if (!delivered.ok && delivered.reason !== "client_unavailable") {
+      return ok(command, saved, `Updated chart ${chart.id} on the saved project. The open editor did not confirm the change.`, payload, {
+        status: "partial",
+        followUp: "Keep the chart editor open so the visible chart can apply the same patch.",
+      });
+    }
+  }
+  return ok(command, saved, `Updated chart ${chart.id}.`, payload);
 }
 
 async function handleText(store, command) {
@@ -875,6 +939,14 @@ export async function executeWorkspaceCommand(input, store) {
   const command = parseJarvisCommand(input);
   const actor = assertServerActor(command.actor);
   command.actor = actor;
+  command.clientContext =
+    getClientContext(actor.userId, actor.clientId) ||
+    input.clientContext ||
+    input.workingContext?.clientContext ||
+    null;
+  if (command.clientContext?.projectId && !command.target?.projectId && !command.args?.projectId) {
+    command.target = { ...(command.target || {}), kind: command.target?.kind || "workspace", projectId: command.clientContext.projectId };
+  }
 
   const replay = await store.readIdempotency(actor, command.idempotencyKey);
   if (replay) return replay;

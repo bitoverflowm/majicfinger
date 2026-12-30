@@ -1,6 +1,7 @@
 import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { jarvisJobSchema } from "../contract/runtime.js";
 import { authorizeOwnedRecord } from "./authorize.js";
+import { actorFromJobCheckpoint } from "./actor.js";
 import { JARVIS_CORE_LIMITS } from "./limits.js";
 import { newId, nowIso } from "./ids.js";
 
@@ -20,19 +21,7 @@ export function createJobService({ store, now = () => Date.now() }) {
       leaseUntil: null,
       checkpoint: {
         ...(payload || {}),
-        actor: {
-          userId: actor.userId,
-          authKind: actor.authKind,
-          sessionId: actor.sessionId,
-          clientId: actor.clientId,
-          isOwner: !!actor.isOwner,
-          hasMembership: !!actor.hasMembership,
-          membershipTier: actor.membershipTier,
-          scopes: actor.scopes || [],
-          locale: actor.locale,
-          timezone: actor.timezone,
-          authorizedProjectIds: actor.authorizedProjectIds || [],
-        },
+        actor: actorFromJobCheckpoint(actor),
       },
       createdAt: stamp,
       updatedAt: stamp,

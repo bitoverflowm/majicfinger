@@ -4,6 +4,7 @@ import { newId } from "./ids.js";
 import { isForbiddenCapabilityId, sanitizeModelText } from "./security.js";
 import { quoteCapabilityCredits, quoteModelUsageCredits } from "./priceSchedule.js";
 import { parseCapabilityArgs } from "./schemaValidate.js";
+import { sanitizeClientContext } from "../ui/clientContext.js";
 
 const SYSTEM_PROMPT = `You are Jarvis, Lychee's conversational research assistant.
 Use only the provided Lychee capability tools. Never request web search, arbitrary HTTP, shell, eval, SQL, or exchange APIs.
@@ -55,6 +56,38 @@ function toolResultMessage(callId, payload) {
     role: "tool",
     tool_call_id: callId,
     content: JSON.stringify(payload).slice(0, JARVIS_CORE_LIMITS.maxResultPreviewChars),
+  };
+}
+
+/** Selection ids the signed-in client already named. Empty ids stay empty so the model cannot treat a missing chart as selected. */
+export function activeClientChartContext(context) {
+  const row = sanitizeClientContext(context || {});
+  return {
+    projectId: row.projectId,
+    tabId: row.tabId,
+    chartId: row.chartId,
+    blockId: row.blockId,
+    sheetId: row.sheetId,
+    revision: row.revision,
+    dirty: row.dirty,
+    selectedSeries: row.selectedSeries,
+    selectedLabel: row.selectedLabel,
+    selectedField: row.selectedField,
+    titleFontSize: row.titleFontSize,
+  };
+}
+
+function activeClientContextMessage(context) {
+  const active = activeClientChartContext(context);
+  const selected = active.chartId
+    ? `The selected chart is chartId ${active.chartId}. An unambiguous command about this chart acts on that chart.`
+    : "No chart is selected. Ask which chart to change.";
+  const titleSize = active.titleFontSize
+    ? ` The selected chart title size is ${active.titleFontSize}px. A smaller title must use a size below ${active.titleFontSize}px.`
+    : "";
+  return {
+    role: "system",
+    content: `Active client chart context: ${JSON.stringify(active)}. ${selected}${titleSize} If the chart or project is ambiguous, ask. Do not use the first authorized project.`,
   };
 }
 
@@ -154,6 +187,9 @@ export function createPlanner({
         })}`,
       });
     }
+    if (conversation?.workingContext?.clientContext) {
+      messages.push(activeClientContextMessage(conversation.workingContext.clientContext));
+    }
     const priorTranscript = Array.isArray(conversation?.workingContext?.transcript)
       ? conversation.workingContext.transcript
       : [];
@@ -184,6 +220,7 @@ export function createPlanner({
           outstandingQuestion,
           datasets,
           decisions,
+          clientContext: conversation?.workingContext?.clientContext || null,
           transcript: messages.filter((row) => row.role !== "system").slice(-80),
           ...extra,
         },

@@ -39,6 +39,10 @@ export function JarvisPanel({
   wakeEnabled = false,
   wakeReason = "",
   onWakeToggle,
+  voiceShortcutLabel = "Shift+J",
+  voiceShortcutEnabled = true,
+  onVoiceShortcutEnabled,
+  contextChips = [],
 }) {
   const running = selected?.runStatus === "queued" || selected?.runStatus === "running";
   const mobile = layout.mode === "drawer";
@@ -163,9 +167,26 @@ export function JarvisPanel({
                 aria-label="Enable Hey Jarvis hands-free activation"
               />
             </div>
+            <div
+              data-jarvis-shortcut="true"
+              className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5"
+            >
+              <div className="min-w-0">
+                <p className="text-[12px] font-medium">Voice shortcut</p>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  {voiceShortcutEnabled ? voiceShortcutLabel : "Disabled"} · opens Jarvis and starts the microphone
+                </p>
+              </div>
+              <Switch
+                size="sm"
+                checked={voiceShortcutEnabled}
+                onCheckedChange={(checked) => onVoiceShortcutEnabled?.(Boolean(checked))}
+                aria-label="Enable Shift+J voice shortcut"
+              />
+            </div>
             <div className="flex flex-wrap gap-1 border-b border-border px-3 py-1.5">
-              {(selected?.context || []).length ? (
-                selected.context.map((chip) => (
+              {(contextChips.length ? contextChips : selected?.context || []).length ? (
+                (contextChips.length ? contextChips : selected.context).map((chip) => (
                   <span
                     key={chip.id}
                     className="rounded-full border border-border px-2 py-0.5 text-[11px]"
@@ -238,6 +259,7 @@ export function JarvisPanel({
               onMute={onMute}
               muted={muted}
               voiceHint={voiceHint}
+              voiceShortcutLabel={voiceShortcutLabel}
             />
           </div>
         </div>

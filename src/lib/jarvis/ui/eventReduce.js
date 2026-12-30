@@ -1,6 +1,6 @@
 import { parseJarvisEvent } from "../contract/event.js";
 import { capabilityResultSchema } from "../contract/result.js";
-import { nowIso } from "./ids.js";
+import { createJarvisId, nowIso } from "./ids.js";
 
 function asResult(payload) {
   if (!payload || typeof payload !== "object") return null;
@@ -9,6 +9,36 @@ function asResult(payload) {
   } catch {
     return null;
   }
+}
+
+function settleRunningSteps(steps, status) {
+  return (steps || []).map((step) =>
+    step.status === "running" || step.status === "queued" ? { ...step, status } : step,
+  );
+}
+
+function lastMessage(messages) {
+  return messages?.[messages.length - 1] || null;
+}
+
+/** Keep one copy of the user line when a reused conversation already recorded this turn. */
+export function appendTurnUserMessage(conversation, text) {
+  const messages = [...(conversation.messages || [])];
+  const last = lastMessage(messages);
+  const previous = messages[messages.length - 2];
+  if (last?.role === "user" && last.content === text) {
+    return { ...conversation, messages };
+  }
+  if (previous?.role === "user" && previous.content === text && last?.role === "assistant") {
+    return { ...conversation, messages };
+  }
+  messages.push({
+    id: createJarvisId("msg"),
+    role: "user",
+    content: text,
+    createdAt: nowIso(),
+  });
+  return { ...conversation, messages };
 }
 
 export function reduceJarvisEvents(conversation, events = []) {
@@ -21,15 +51,23 @@ export function reduceJarvisEvents(conversation, events = []) {
     runId: conversation.runId || null,
     runStatus: conversation.runStatus || "idle",
     streamingText: conversation.streamingText || "",
+    appliedEventIds: [...(conversation.appliedEventIds || [])],
   };
+  const seen = new Set(next.appliedEventIds);
 
   for (const raw of events) {
     const event = parseJarvisEvent(raw);
+    if (event.eventId && seen.has(event.eventId)) continue;
+    if (event.eventId) {
+      seen.add(event.eventId);
+      next.appliedEventIds.push(event.eventId);
+    }
     next.runId = event.runId || next.runId;
     const payload = event.payload || {};
 
     if (event.type === "run.queued" || event.type === "run.started") {
       next.runStatus = event.type === "run.queued" ? "queued" : "running";
+      if (event.type === "run.queued") next.steps = [];
     }
     if (event.type === "run.progress") {
       next.runStatus = "running";
@@ -74,9 +112,9 @@ export function reduceJarvisEvents(conversation, events = []) {
           : step,
       );
     }
-    if (event.type === "confirmation.requested") {
+    if (event.type === "confirmation.requested" && payload.confirmationId) {
       next.pendingApproval = {
-        confirmationId: payload.confirmationId || event.eventId,
+        confirmationId: payload.confirmationId,
         title: payload.title || "Approve this action?",
         operation: payload.operation || payload.capabilityId || "Requested action",
         scope: payload.scope || "Current selection",
@@ -97,11 +135,13 @@ export function reduceJarvisEvents(conversation, events = []) {
     }
     if (event.type === "run.completed") {
       next.runStatus = "completed";
+      next.steps = settleRunningSteps(next.steps, "completed");
       const text =
         (typeof payload.text === "string" && payload.text) ||
         next.streamingText ||
         "";
-      if (text) {
+      const last = lastMessage(next.messages);
+      if (text && !(last?.role === "assistant" && last.content === text)) {
         next.messages.push({
           id: event.eventId,
           role: "assistant",
@@ -114,6 +154,7 @@ export function reduceJarvisEvents(conversation, events = []) {
     }
     if (event.type === "run.failed") {
       next.runStatus = "error";
+      next.steps = settleRunningSteps(next.steps, "error");
       next.messages.push({
         id: event.eventId,
         role: "assistant",
@@ -127,6 +168,7 @@ export function reduceJarvisEvents(conversation, events = []) {
     }
     if (event.type === "run.canceled") {
       next.runStatus = "canceled";
+      next.steps = settleRunningSteps(next.steps, "canceled");
       next.streamingText = "";
     }
     if (event.type === "meter.settled" && payload.chargedCredits != null) {

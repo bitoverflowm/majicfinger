@@ -4,6 +4,8 @@ import {
 } from "./micStates.js";
 import { createTranscriptGate } from "./transcriptDedup.js";
 import { createSilenceFinalizer } from "./wakeWordGate.js";
+import { createJarvisId } from "./ids.js";
+import { jarvisClientId, readBrowserClientContext } from "./clientContext.js";
 
 function defaultMediaDevices() {
   if (typeof navigator === "undefined") return null;
@@ -42,6 +44,7 @@ export function createVoiceClient({
   let ownsStream = true;
   let autoFinalize = null;
   let activeConversationId = null;
+  let activeTurnId = null;
   const gate = createTranscriptGate();
 
   function setState(next) {
@@ -127,8 +130,10 @@ export function createVoiceClient({
       conversationId: payload?.conversationId,
       source: "voice",
       segmentId: payload?.segmentId,
-      turnId: payload?.turnId,
+      turnId: payload?.turnId || activeTurnId,
       isFinal: true,
+      clientId: typeof window === "undefined" ? undefined : jarvisClientId(),
+      clientContext: typeof window === "undefined" ? null : readBrowserClientContext(),
     });
     onTurnComplete?.(result, decision.record);
     const spoken = result?.spokenText || result?.events?.find?.((event) => event.type === "run.completed")?.payload?.text;
@@ -155,6 +160,7 @@ export function createVoiceClient({
     retainStream = Boolean(keepStream);
     ownsStream = !existingStream;
     activeConversationId = conversationId || null;
+    activeTurnId = createJarvisId("vturn");
     autoFinalize =
       autoFinalizeSilenceMs > 0
         ? createSilenceFinalizer({ silenceMs: autoFinalizeSilenceMs })
@@ -209,10 +215,14 @@ export function createVoiceClient({
     }
 
     let session = null;
-    try {
-      session = mintSession ? await mintSession({ conversationId }) : { available: false };
-    } catch {
-      session = { available: false, reason: "mint_failed" };
+    if (!preferCapture) {
+      try {
+        session = mintSession ? await mintSession({ conversationId }) : { available: false };
+      } catch {
+        session = { available: false, reason: "mint_failed" };
+      }
+    } else {
+      session = { available: false, reason: "prefer_capture" };
     }
 
     if (!preferCapture && session?.available && typeof connectRealtime === "function") {
@@ -292,7 +302,7 @@ export function createVoiceClient({
           return handleFinalTranscript({
             text: transcript.text,
             segmentId: transcript.segmentId,
-            turnId: transcript.turnId || conversationId,
+            turnId: transcript.turnId || activeTurnId,
             conversationId,
             isFinal: true,
           });

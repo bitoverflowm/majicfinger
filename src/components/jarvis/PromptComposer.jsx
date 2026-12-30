@@ -17,6 +17,7 @@ export function PromptComposer({
   onMute,
   muted,
   voiceHint,
+  voiceShortcutLabel = "Shift+J",
 }) {
   const textarea = useRef(null);
   const canSend = String(value || "").trim().length > 0 && !running;
@@ -63,7 +64,8 @@ export function PromptComposer({
           <button
             type="button"
             data-jarvis-mic="true"
-            aria-label={micStateLabel(micState)}
+            aria-label={`${micStateLabel(micState)}. Shortcut ${voiceShortcutLabel}`}
+            title={`${micStateLabel(micState)} · ${voiceShortcutLabel}`}
             onClick={onMic}
             className="grid size-8 place-items-center rounded-full border border-border hover:bg-muted"
           >

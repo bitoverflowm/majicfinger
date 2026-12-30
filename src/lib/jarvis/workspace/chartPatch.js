@@ -33,6 +33,7 @@ import {
   optionSpec,
 } from "./chartCatalog.js";
 import { safePlainText } from "./safeText.js";
+import { cleanCitation, nextCitationNumber, readCitations } from "@/components/dashboardComposer/chartDesign/chartCitations";
 
 const PRESERVE_ON_TYPE_OR_STYLE = new Set([
   "title",
@@ -49,6 +50,12 @@ const PRESERVE_ON_TYPE_OR_STYLE = new Set([
   "labelFontSize",
   "labelFontWeight",
   "labelFontStyle",
+  "citations",
+  "grid",
+  "legend",
+  "legendPosition",
+  "yScale",
+  "xScale",
 ]);
 
 function keepPreservedOption(key) {
@@ -58,7 +65,7 @@ function keepPreservedOption(key) {
 function extraOptions(options = {}) {
   const out = {};
   for (const [key, value] of Object.entries(options || {})) {
-    if (CHART_EXTRA_TEXT_KEYS.includes(key) || key === "labelFontSize" || key === "labelFontWeight" || key === "labelFontStyle" || isTextFormatKey(key)) {
+    if (CHART_EXTRA_TEXT_KEYS.includes(key) || key === "labelFontSize" || key === "labelFontWeight" || key === "labelFontStyle" || isTextFormatKey(key) || key === "citations") {
       out[key] = value;
     }
   }
@@ -320,6 +327,25 @@ export function defaultDesignForSheet(type, style, sheet, title) {
   const mapping = autoMapping({ type: def.id, style: chosenStyle.id }, columns);
   const options = title ? { title: safePlainText(title, 200) } : {};
   return canonicalizeChartDesign({ type: def.id, style: chosenStyle.id, mapping, options });
+}
+
+export function applyChartCitationPatch(design, citation) {
+  const current = canonicalizeChartDesign(design);
+  if (!current) throw fail("Chart design is missing or uses an unknown type");
+  const existing = readCitations(current.options);
+  const cleaned = cleanCitation(
+    {
+      ...citation,
+      n: citation?.n || nextCitationNumber(existing),
+    },
+    existing.length + 1,
+  );
+  if (!cleaned) throw fail("A citation needs a role, quote, and source name");
+  const next = canonicalizeChartDesign({
+    ...current,
+    options: { ...current.options, citations: [...existing, cleaned] },
+  });
+  return { design: next, changed: ["citations"], citation: cleaned };
 }
 
 export function readResolvedChart(design) {
