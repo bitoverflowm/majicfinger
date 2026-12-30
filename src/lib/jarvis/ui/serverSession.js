@@ -1,6 +1,12 @@
 import { getLoginSession } from "@/lib/auth";
-import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
+import dbConnect from "@/lib/dbConnect";
+import User from "@/models/Users";
+import { isOwnerFullAccessUser } from "@/lib/ownerFullAccess";
+import { userHasDashboardAccess } from "@/lib/membershipAccess";
+import { actorFromResolvedSession } from "../core/actor.js";
 import { loadAuthorizedProjectIds } from "../platform/stores.js";
+import { isJarvisFixtureMode } from "../core/storeConfig.js";
+import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { isJarvisUiEnabled } from "./flag.js";
 
 function previewFixtureActor() {
@@ -25,33 +31,36 @@ export async function resolveUiActor(req, { allowPreviewFixture = false } = {}) 
   } catch {
     session = null;
   }
-  if (!session?.userId && !session?.email) {
+  if (!session?.userId) {
     if (
       allowPreviewFixture &&
       isJarvisUiEnabled() &&
-      String(process.env.JARVIS_UI_PREVIEW || "") === "1"
+      String(process.env.JARVIS_UI_PREVIEW || "") === "1" &&
+      isJarvisFixtureMode()
     ) {
       return { ok: true, preview: true, session: null, actor: previewFixtureActor() };
     }
     return { ok: false, status: 401, error: "Sign in to use Jarvis." };
   }
-  const userId = String(session.userId || session.email).slice(0, 80);
-  return {
-    ok: true,
-    session,
-    actor: {
-      schemaVersion: JARVIS_CONTRACT_VERSION,
-      userId,
-      authKind: "session",
-      sessionId: String(session.issuer || session.userId || "session").slice(0, 120),
-      isOwner: false,
-      hasMembership: true,
-      scopes: ["jarvis.discover", "workspace.read", "workspace.write", "data.read"],
-      locale: "en-US",
-      timezone: "UTC",
-      authorizedProjectIds: await loadAuthorizedProjectIds(userId),
+
+  await dbConnect();
+  const user = await User.findById(session.userId).lean();
+  if (!user) return { ok: false, status: 401, error: "Sign in to use Jarvis." };
+
+  const actor = actorFromResolvedSession({
+    session: {
+      userId: String(user._id),
+      sessionId: session.createdAt ? `sess_${session.createdAt}` : undefined,
     },
-  };
+    user: {
+      _id: user._id,
+      isOwner: isOwnerFullAccessUser(user),
+      hasMembership: userHasDashboardAccess(user),
+      subscriptionTier: user.subscriptionTier,
+    },
+    projectIds: await loadAuthorizedProjectIds(String(user._id)),
+  });
+  return { ok: true, session, actor };
 }
 
 export function rejectClientIdentity(body) {

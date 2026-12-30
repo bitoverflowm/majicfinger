@@ -84,11 +84,38 @@ export async function attachLive(command, deps = {}) {
       ? snapshot.trades
       : [];
   const store = deps.store || getSharedDatasetStore();
+  let datasetId = newDatasetId();
+  let revision = 1;
+  if (command.args?.datasetId) {
+    const owned = await store.requireOwned(command.actor, command.args.datasetId);
+    if (!owned.ok) {
+      return errorResult({
+        capabilityId: command.capabilityId || "datasets.attach_live",
+        operationId: command.operationId || command.commandId || "attach-live",
+        explanation: "That dataset is not available to this account.",
+        errorCode: owned.reason === "denied" ? "permission_required" : "not_found",
+      });
+    }
+    if (
+      command.expectedRevision != null &&
+      Number(owned.record.revision) !== Number(command.expectedRevision)
+    ) {
+      return errorResult({
+        capabilityId: command.capabilityId || "datasets.attach_live",
+        operationId: command.operationId || command.commandId || "attach-live",
+        explanation: "The dataset revision changed before the live attach.",
+        errorCode: "revision_conflict",
+      });
+    }
+    datasetId = owned.record.datasetId;
+    revision = Number(owned.record.revision || 1);
+  }
   const record = await store.put({
-    datasetId: command.args?.datasetId || newDatasetId(),
+    datasetId,
     userId: String(command.actor.userId),
     catalogId: resolved.feed,
-    revision: 1,
+    revision,
+    expectedRevision: command.args?.datasetId ? revision : undefined,
     rows,
     schema: schemaFromRows(rows),
     complete: false,

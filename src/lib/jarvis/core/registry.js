@@ -69,7 +69,8 @@ export function createCapabilityRegistry() {
         capabilityId: row.id,
         description: row.description,
         parameters: row.inputSchema,
-        strict: true,
+        examples: row.examples || [],
+        strict: row.inputSchema?.additionalProperties !== true,
       }));
   }
 

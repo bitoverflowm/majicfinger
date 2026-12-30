@@ -6,6 +6,49 @@ function iso(value) {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
+function confirmationFromDoc(doc) {
+  if (!doc) return null;
+  return {
+    token: doc.token,
+    userId: doc.user_id,
+    binding: doc.binding,
+    capabilityId: doc.capability_id,
+    args: doc.args || {},
+    estimatedCredits: doc.estimated_credits || 0,
+    runId: doc.run_id || "",
+    commandId: doc.command_id || "",
+    target: doc.target || null,
+    expectedRevision: doc.expected_revision,
+    status: doc.status,
+    expiresAt: iso(doc.expires_at),
+    createdAt: iso(doc.createdAt),
+    resolvedAt: iso(doc.resolved_at),
+    consumedAt: iso(doc.consumed_at),
+  };
+}
+
+function reservationSet(row) {
+  return {
+    reservation_id: row.reservationId,
+    actor_user_id: row.actorUserId,
+    operation_id: row.operationId,
+    idempotency_key: row.idempotencyKey,
+    capability_id: row.capabilityId,
+    usage_category: row.usageCategory,
+    estimated_credits: row.estimatedCredits,
+    reserved_credits: row.reservedCredits,
+    actual_credits: row.actualCredits ?? null,
+    status: row.status,
+    price_schedule_version: row.priceScheduleVersion,
+    settled_at: row.settledAt ? new Date(row.settledAt) : null,
+    release_reason: row.releaseReason || "",
+  };
+}
+
+function reservationDoc(row) {
+  return reservationSet(row);
+}
+
 /**
  * Mongo-backed durable store. Reuses McpCreditAccount for balances and adds
  * Jarvis collections only. Does not change MCP charge behavior.
@@ -69,6 +112,9 @@ export async function createMongoStore() {
       generation: doc.generation,
       cancelRequested: !!doc.cancel_requested,
       toolCallCount: doc.tool_call_count || 0,
+      conversationId: doc.conversation_id || undefined,
+      resultText: doc.result_text || "",
+      receipts: doc.receipts || [],
       createdAt: iso(doc.createdAt),
       updatedAt: iso(doc.updatedAt),
     };
@@ -130,6 +176,7 @@ export async function createMongoStore() {
             user_id: row.userId,
             session_id: row.sessionId,
             title: row.title || "New conversation",
+            working_context: row.workingContext || {},
           },
         },
         { upsert: true },
@@ -144,6 +191,7 @@ export async function createMongoStore() {
         userId: doc.user_id,
         sessionId: doc.session_id,
         title: doc.title,
+        workingContext: doc.working_context || {},
         createdAt: iso(doc.createdAt),
         updatedAt: iso(doc.updatedAt),
       };
@@ -155,6 +203,7 @@ export async function createMongoStore() {
         userId: doc.user_id,
         sessionId: doc.session_id,
         title: doc.title,
+        workingContext: doc.working_context || {},
         createdAt: iso(doc.createdAt),
         updatedAt: iso(doc.updatedAt),
       }));
@@ -201,6 +250,9 @@ export async function createMongoStore() {
             generation: row.generation,
             cancel_requested: !!row.cancelRequested,
             tool_call_count: row.toolCallCount || 0,
+            conversation_id: row.conversationId || "",
+            result_text: row.resultText || "",
+            receipts: row.receipts || [],
           },
         },
         { upsert: true },
@@ -358,6 +410,22 @@ export async function createMongoStore() {
         throw err;
       }
     },
+    async claimReceipt(key, receipt) {
+      try {
+        await JarvisIdempotency.create({
+          key,
+          user_id: key.split(":")[0],
+          receipt,
+        });
+        return { claimed: true, receipt };
+      } catch (err) {
+        if (err?.code === 11000) {
+          const existing = await JarvisIdempotency.findOne({ key }).lean();
+          return { claimed: false, receipt: existing?.receipt || receipt };
+        }
+        throw err;
+      }
+    },
 
     async putConfirmation(row) {
       await JarvisConfirmation.findOneAndUpdate(
@@ -369,6 +437,10 @@ export async function createMongoStore() {
             capability_id: row.capabilityId,
             args: row.args || {},
             estimated_credits: row.estimatedCredits || 0,
+            run_id: row.runId || "",
+            command_id: row.commandId || "",
+            target: row.target || null,
+            expected_revision: row.expectedRevision ?? null,
             status: row.status,
             expires_at: new Date(row.expiresAt),
             resolved_at: row.resolvedAt ? new Date(row.resolvedAt) : null,
@@ -382,19 +454,26 @@ export async function createMongoStore() {
     async getConfirmation(token) {
       const doc = await JarvisConfirmation.findOne({ token }).lean();
       if (!doc) return null;
-      return {
-        token: doc.token,
-        userId: doc.user_id,
-        binding: doc.binding,
-        capabilityId: doc.capability_id,
-        args: doc.args || {},
-        estimatedCredits: doc.estimated_credits || 0,
-        status: doc.status,
-        expiresAt: iso(doc.expires_at),
-        createdAt: iso(doc.createdAt),
-        resolvedAt: iso(doc.resolved_at),
-        consumedAt: iso(doc.consumed_at),
-      };
+      return confirmationFromDoc(doc);
+    },
+    async transitionConfirmation({ token, userId, fromStatus, patch, nowMs }) {
+      const nowDate = new Date(nowMs);
+      const expired = await JarvisConfirmation.findOneAndUpdate(
+        { token, user_id: userId, status: fromStatus, expires_at: { $lte: nowDate } },
+        { $set: { status: "expired" } },
+        { new: true },
+      ).lean();
+      if (expired) return confirmationFromDoc(expired);
+      const set = { status: patch.status };
+      if (patch.resolvedAt) set.resolved_at = new Date(patch.resolvedAt);
+      if (patch.consumedAt) set.consumed_at = new Date(patch.consumedAt);
+      const doc = await JarvisConfirmation.findOneAndUpdate(
+        { token, user_id: userId, status: fromStatus, expires_at: { $gt: nowDate } },
+        { $set: set },
+        { new: true },
+      ).lean();
+      if (doc) return confirmationFromDoc(doc);
+      return this.getConfirmation(token);
     },
 
     async getAccount(userId) {
@@ -404,7 +483,7 @@ export async function createMongoStore() {
       return {
         userId: doc.user_id,
         balance: Number(doc.balance) || 0,
-        reserved: 0,
+        reserved: Number(doc.jarvis_reserved) || 0,
         unlimited: !!doc.unlimited,
         lifetimeSpent: Number(doc.lifetime_spent) || 0,
       };
@@ -425,39 +504,37 @@ export async function createMongoStore() {
       return this.getAccount(userId);
     },
     async updateAccount(userId, updater) {
-      const current = (await this.getAccount(userId)) || {
-        userId,
-        balance: 0,
-        reserved: 0,
-        unlimited: false,
-        lifetimeSpent: 0,
-      };
-      const next = updater({ ...current });
-      if (!current.unlimited && next.balance < current.balance) {
-        const need = current.balance - next.balance;
-        const updated = await McpCreditAccount.findOneAndUpdate(
-          { user_id: String(userId), balance: { $gte: need } },
-          { $inc: { balance: -need } },
-          { new: true },
-        );
-        if (!updated) {
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const current = (await this.getAccount(userId)) || {
+          userId,
+          balance: 0,
+          reserved: 0,
+          unlimited: false,
+          lifetimeSpent: 0,
+        };
+        const next = updater({ ...current });
+        const balanceDelta = (Number(next.balance) || 0) - (Number(current.balance) || 0);
+        const reservedDelta = (Number(next.reserved) || 0) - (Number(current.reserved) || 0);
+        const spentDelta = (Number(next.lifetimeSpent) || 0) - (Number(current.lifetimeSpent) || 0);
+        if (!balanceDelta && !reservedDelta && !spentDelta) return this.getAccount(userId);
+        const filter = { user_id: String(userId) };
+        if (!current.unlimited && balanceDelta < 0) filter.balance = { $gte: -balanceDelta };
+        const inc = {};
+        if (balanceDelta) inc.balance = balanceDelta;
+        if (reservedDelta) inc.jarvis_reserved = reservedDelta;
+        if (spentDelta) inc.lifetime_spent = spentDelta;
+        const updated = await McpCreditAccount.findOneAndUpdate(filter, { $inc: inc }, { new: true });
+        if (updated) return this.getAccount(userId);
+        if (!current.unlimited && balanceDelta < 0) {
           const err = new Error("Not enough credits to reserve this operation");
           err.code = "CREDITS_EXHAUSTED";
           err.snapshot = current;
           throw err;
         }
-      } else if (next.balance !== current.balance || next.lifetimeSpent !== current.lifetimeSpent) {
-        await McpCreditAccount.updateOne(
-          { user_id: String(userId) },
-          {
-            $set: {
-              balance: next.balance,
-              lifetime_spent: next.lifetimeSpent || 0,
-            },
-          },
-        );
       }
-      return this.getAccount(userId);
+      const err = new Error("Credit account update conflicted");
+      err.code = "CREDIT_CONFLICT";
+      throw err;
     },
 
     async getReservation(key) {
@@ -484,25 +561,40 @@ export async function createMongoStore() {
       await JarvisCreditReservation.findOneAndUpdate(
         { key },
         {
-          $set: {
-            reservation_id: row.reservationId,
-            actor_user_id: row.actorUserId,
-            operation_id: row.operationId,
-            idempotency_key: row.idempotencyKey,
-            capability_id: row.capabilityId,
-            usage_category: row.usageCategory,
-            estimated_credits: row.estimatedCredits,
-            reserved_credits: row.reservedCredits,
-            actual_credits: row.actualCredits ?? null,
-            status: row.status,
-            price_schedule_version: row.priceScheduleVersion,
-            settled_at: row.settledAt ? new Date(row.settledAt) : null,
-            release_reason: row.releaseReason || "",
-          },
+          $set: reservationSet(row),
         },
         { upsert: true },
       );
       return row;
+    },
+    async claimReservation(key, row) {
+      try {
+        await JarvisCreditReservation.create({ key, ...reservationDoc(row) });
+        return { claimed: true, reservation: row };
+      } catch (err) {
+        if (err?.code === 11000) {
+          return { claimed: false, reservation: await this.getReservation(key) };
+        }
+        throw err;
+      }
+    },
+    async deleteReservation(key) {
+      await JarvisCreditReservation.deleteOne({ key });
+      return true;
+    },
+    async transitionReservation(key, fromStatuses, patch) {
+      const set = {};
+      if (patch.status) set.status = patch.status;
+      if (patch.actualCredits != null) set.actual_credits = patch.actualCredits;
+      if (patch.settledAt) set.settled_at = new Date(patch.settledAt);
+      if (patch.releaseReason) set.release_reason = patch.releaseReason;
+      const doc = await JarvisCreditReservation.findOneAndUpdate(
+        { key, status: { $in: fromStatuses } },
+        { $set: set },
+        { new: true },
+      ).lean();
+      if (!doc) return null;
+      return this.getReservation(key);
     },
     async listReservations(filter = {}) {
       const query = {};

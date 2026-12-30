@@ -13,7 +13,7 @@ export default async function handler(req, res) {
   const identityError = rejectClientIdentity(req.body);
   if (identityError) return res.status(400).json({ error: identityError });
 
-  const auth = await resolveUiActor(req, { allowPreviewFixture: true });
+  const auth = await resolveUiActor(req);
   if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
 
   const decision = req.body?.decision === "approved" ? "approved" : "denied";
@@ -26,6 +26,12 @@ export default async function handler(req, res) {
   });
   if (result?.status === 503) {
     return res.status(503).json({ error: result.error });
+  }
+  if (result?.status && result.status >= 400) {
+    return res.status(result.status).json(result);
+  }
+  if (result?.ok === false) {
+    return res.status(409).json(result);
   }
   return res.status(200).json(result);
 }

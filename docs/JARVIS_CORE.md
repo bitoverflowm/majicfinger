@@ -33,3 +33,6 @@ npm run jarvis:core-indexes -- --apply
 npm run test:jarvis-core
 npm run test:jarvis-contract
 ```
+
+Parallel workers should follow `docs/JARVIS_CORE_CONTRACTS.md` for conversation, confirmation, event-stream, and dataset ownership.
+```

@@ -8,6 +8,7 @@ const JarvisConversationSchema = new Schema(
     user_id: { type: String, required: true, index: true },
     session_id: { type: String, required: true, index: true },
     title: { type: String, default: "New conversation", maxlength: 200 },
+    working_context: { type: Schema.Types.Mixed, default: {} },
   },
   { timestamps: true },
 );

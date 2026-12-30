@@ -146,6 +146,9 @@ export function createExecutor({
           args: command.args,
           expectedRevision: command.expectedRevision,
           estimatedCredits: quote.estimatedCredits,
+          runId: serverActor.runId,
+          commandId: command.commandId,
+          target: command.target || null,
         });
         const result = makeResult({
           status: "needs_confirmation",
@@ -153,15 +156,33 @@ export function createExecutor({
           operationId: command.commandId,
           explanation: "This action needs explicit approval.",
           cost: { estimatedCredits: quote.estimatedCredits },
-          data: { confirmationToken: pending.token, expiresAt: pending.expiresAt },
+          data: {
+            confirmationToken: pending.token,
+            confirmationId: pending.token,
+            expiresAt: pending.expiresAt,
+            capabilityId: capability.id,
+            args: command.args,
+            target: command.target || null,
+            expectedRevision: command.expectedRevision ?? null,
+            estimatedCredits: quote.estimatedCredits,
+            runId: serverActor.runId || null,
+          },
         });
         await events.emit({
           type: "confirmation.requested",
           actorUserId: serverActor.userId,
           runId: serverActor.runId,
           commandId: command.commandId,
-          payload: { capabilityId: capability.id, estimatedCredits: quote.estimatedCredits },
+          payload: {
+            confirmationId: pending.token,
+            capabilityId: capability.id,
+            estimatedCredits: quote.estimatedCredits,
+            expiresAt: pending.expiresAt,
+            args: command.args,
+            target: command.target || null,
+          },
         });
+        await idempotency.remember(serverActor.userId, command.idempotencyKey, { result });
         return result;
       }
       const consumed = await confirmations.consume({
@@ -298,7 +319,11 @@ export function createExecutor({
       actorUserId: serverActor.userId,
       runId: serverActor.runId,
       commandId: command.commandId,
-      payload: { capabilityId: capability.id, status: result.status },
+      payload: {
+        capabilityId: capability.id,
+        status: result.status,
+        result,
+      },
     });
 
     await idempotency.remember(serverActor.userId, command.idempotencyKey, { result });

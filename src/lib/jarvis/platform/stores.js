@@ -33,13 +33,8 @@ export async function getPlatformWorkspaceStore() {
     return memoryWorkspaceStore;
   }
   if (!mongoWorkspaceStore) {
-    try {
-      mongoWorkspaceStore = createMongoWorkspaceStore();
-      await mongoWorkspaceStore.list({ userId: "jarvis-store-probe", isOwner: true });
-    } catch {
-      if (!memoryWorkspaceStore) memoryWorkspaceStore = createMemoryWorkspaceStore();
-      return memoryWorkspaceStore;
-    }
+    mongoWorkspaceStore = createMongoWorkspaceStore();
+    await mongoWorkspaceStore.list({ userId: "jarvis-store-probe", isOwner: true });
   }
   return mongoWorkspaceStore;
 }

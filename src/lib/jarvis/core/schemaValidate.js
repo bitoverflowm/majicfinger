@@ -33,7 +33,7 @@ export function validateJsonSchema(schema, value, path = "args") {
 
   if (schema.type) {
     const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-    if (!types.some((t) => matchesType(t, value))) {
+    if (!types.some((t) => (t === "null" ? value === null : matchesType(t, value)))) {
       fail(path, `expected ${types.join("|")}`);
     }
   }

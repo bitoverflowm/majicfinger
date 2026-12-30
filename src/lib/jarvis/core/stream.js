@@ -13,7 +13,12 @@ export function createRunStreamer({ events, runs }) {
         yield event;
       }
       const run = await runs.get({ actor, runId });
-      if (["completed", "failed", "canceled", "budget_exhausted"].includes(run.status) && batch.length === 0) {
+      if (
+        ["completed", "failed", "canceled", "budget_exhausted", "needs_confirmation", "needs_clarification"].includes(
+          run.status,
+        ) &&
+        batch.length === 0
+      ) {
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 25));

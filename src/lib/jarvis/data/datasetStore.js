@@ -47,12 +47,58 @@ function buildStore() {
     async put(record) {
       await dbConnect();
       const rows = Array.isArray(record.rows) ? record.rows : null;
-      const datasetId = record.datasetId || newDatasetId();
-      const revision = record.revision ?? 1;
+      const requestedId = record.datasetId ? String(record.datasetId) : "";
+      const existing = requestedId
+        ? await JarvisDatasetRef.findOne({ datasetId: requestedId }).lean()
+        : null;
+      if (existing && String(existing.userId) !== String(record.userId)) {
+        const err = new Error("Dataset belongs to another account.");
+        err.code = "DATASET_DENIED";
+        throw err;
+      }
+      if (
+        existing &&
+        record.expectedRevision != null &&
+        Number(existing.revision) !== Number(record.expectedRevision)
+      ) {
+        const err = new Error("Dataset revision conflict.");
+        err.code = "REVISION_CONFLICT";
+        throw err;
+      }
+      const datasetId = existing ? existing.datasetId : requestedId || newDatasetId();
+      const revision = record.revision ?? (existing ? existing.revision : 1);
       let storage = record.storage || { backend: blobBackend(), chunks: [] };
       let rowCount = record.rowCount ?? 0;
       let hash = record.hash || "";
       let schema = record.schema || [];
+
+      if (!existing) {
+        try {
+          await JarvisDatasetRef.findOneAndUpdate(
+            { datasetId, userId: String(record.userId) },
+            {
+              $setOnInsert: {
+                datasetId,
+                userId: String(record.userId),
+                catalogId: record.catalogId || "",
+                revision,
+                schema,
+                rowCount,
+                hash,
+                storage,
+              },
+            },
+            { upsert: true, new: true, setDefaultsOnInsert: true },
+          );
+        } catch (err) {
+          if (err?.code === 11000) {
+            const denied = new Error("Dataset belongs to another account.");
+            denied.code = "DATASET_DENIED";
+            throw denied;
+          }
+          throw err;
+        }
+      }
 
       if (rows) {
         const written = await writeRowChunks(datasetId, revision, rows, record.storage);
@@ -88,10 +134,15 @@ function buildStore() {
       };
 
       const saved = await JarvisDatasetRef.findOneAndUpdate(
-        { datasetId },
+        { datasetId, userId: String(record.userId) },
         { $set: payload },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
+        { new: true },
       ).lean();
+      if (!saved) {
+        const err = new Error("Dataset belongs to another account.");
+        err.code = "DATASET_DENIED";
+        throw err;
+      }
       return publicRef(saved);
     },
 
@@ -119,9 +170,14 @@ function buildStore() {
       );
     },
 
-    async appendRows(datasetId, incoming) {
+    async appendRows(datasetId, incoming, actor) {
       const record = await this.get(datasetId);
       if (!record) throw new Error("Dataset not found.");
+      if (actor && String(record.userId) !== String(actor.userId || "")) {
+        const err = new Error("Dataset belongs to another account.");
+        err.code = "DATASET_DENIED";
+        throw err;
+      }
       const identities = new Set();
       for await (const chunk of this.iterateRows(datasetId)) {
         for (const row of chunk) {

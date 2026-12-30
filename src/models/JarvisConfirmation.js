@@ -10,6 +10,10 @@ const JarvisConfirmationSchema = new Schema(
     capability_id: { type: String, required: true },
     args: { type: Schema.Types.Mixed, default: {} },
     estimated_credits: { type: Number, default: 0 },
+    run_id: { type: String, default: "", index: true },
+    command_id: { type: String, default: "" },
+    target: { type: Schema.Types.Mixed, default: null },
+    expected_revision: { type: Number, default: null },
     status: {
       type: String,
       enum: ["pending", "approved", "denied", "consumed", "expired"],

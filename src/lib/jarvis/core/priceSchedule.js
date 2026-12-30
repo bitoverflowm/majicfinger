@@ -44,3 +44,15 @@ export function quoteCapabilityCredits(capability, { rows = 0, zeroPrice = false
   }
   return JARVIS_PRICE_WEIGHTS[category] ?? JARVIS_PRICE_WEIGHTS.sample;
 }
+
+export function quoteModelUsageCredits(usage = {}, env = process.env) {
+  const input = Math.max(0, Number(usage.inputTokens) || 0);
+  const output = Math.max(0, Number(usage.outputTokens) || 0);
+  const cached = Math.max(0, Number(usage.cachedTokens) || 0);
+  const reasoning = Math.max(0, Number(usage.reasoningTokens) || 0);
+  const billable = Math.max(0, input - cached) + output + reasoning;
+  const perThousand = Number(env.JARVIS_MODEL_CREDITS_PER_1K_TOKENS);
+  const rate = Number.isFinite(perThousand) && perThousand > 0 ? perThousand : 1;
+  if (billable === 0) return quoteCapabilityCredits({ usageCategory: "model", id: "planner.turn" });
+  return Math.max(1, Math.ceil((billable / 1000) * rate));
+}

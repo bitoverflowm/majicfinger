@@ -12,3 +12,5 @@ export { createWorker } from "./worker.js";
 export { validateJsonSchema, parseCapabilityArgs } from "./schemaValidate.js";
 export { JARVIS_CORE_LIMITS } from "./limits.js";
 export { JARVIS_PRICE_SCHEDULE_VERSION } from "./priceSchedule.js";
+export { createStrictMockProvider } from "./strictMockProvider.js";
+export { loadJarvisCoreStore, loadJarvisPlannerProvider } from "./storeConfig.js";

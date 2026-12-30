@@ -7,9 +7,7 @@ import { actorFromResolvedSession, ignoreClientIdentity } from "./actor.js";
 import { loadAuthorizedProjectIds } from "../platform/stores.js";
 import { isJarvisFullPlatformEnabled } from "./flag.js";
 import { createJarvisRuntime } from "./runtime.js";
-import { createMongoStore } from "./stores/mongo.js";
-import { createOpenAiCompatibleAdapter } from "./openaiAdapter.js";
-import { createFixtureProvider, providerAvailable } from "./provider.js";
+import { loadJarvisCoreStore, loadJarvisPlannerProvider } from "./storeConfig.js";
 
 let runtimePromise = null;
 
@@ -24,12 +22,8 @@ export function json(data, status = 200) {
 export async function getCoreRuntime() {
   if (!runtimePromise) {
     runtimePromise = (async () => {
-      const store = await createMongoStore();
-      const provider = providerAvailable()
-        ? createOpenAiCompatibleAdapter()
-        : createFixtureProvider({
-            script: [{ text: "Planner model is not configured. Discovery tools still work.", toolCalls: [] }],
-          });
+      const store = await loadJarvisCoreStore();
+      const provider = loadJarvisPlannerProvider();
       return createJarvisRuntime({
         store,
         provider,
