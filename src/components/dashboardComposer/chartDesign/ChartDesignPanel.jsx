@@ -25,6 +25,8 @@ import ChartColorPicker from "@/components/dashboardComposer/chartDesign/ChartCo
 import ChartAnnotationMenu from "@/components/dashboardComposer/chartDesign/ChartAnnotationMenu";
 import ChartSeriesOverlayMenu from "@/components/dashboardComposer/chartDesign/ChartSeriesOverlayMenu";
 import { isTextFormatKey } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
+import { buildChartModel } from "@/components/dashboardComposer/chartDesign/chartModel";
+import { listChartSeries } from "@/lib/chartSeriesBinding";
 import {
   newChartOverlay, overlayChoices, overlayLabel, readChartOverlays, withChartOverlays,
 } from "@/lib/chartOverlays";
@@ -358,6 +360,10 @@ export default function ChartDesignPanel({
   );
   const options = useMemo(() => resolveOptions(design), [design]);
   const mapping = useMemo(() => (def ? resolveMapping(design, columns) : {}), [def, design, columns]);
+  const series = useMemo(() => {
+    const model = buildChartModel(design, sheet, selection);
+    return model ? listChartSeries({ ...model, overlays: readChartOverlays(design) }) : [];
+  }, [design, sheet, selection]);
   const groups = useMemo(() => {
     if (!def) return [];
     const map = new Map();
@@ -606,6 +612,7 @@ export default function ChartDesignPanel({
                     overlay={overlay}
                     sheets={sheets}
                     selection={selection}
+                    series={series}
                     onChange={(next) => saveOverlays(overlays.map((item) => (item.id === overlay.id ? next : item)))}
                   />
                   <button

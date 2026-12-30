@@ -46,6 +46,7 @@ export function cleanChartAnnotations(value) {
       id: text(item.id, 80) || `annotation-${order + 1}`,
       sourceId,
       ...(text(item.sourceTabId, 80) ? { sourceTabId: text(item.sourceTabId, 80) } : {}),
+      ...(text(item.seriesId, 120) ? { seriesId: text(item.seriesId, 120) } : {}),
       mode,
       rows: Array.isArray(item.rows) ? [...new Set(item.rows.filter(index))].slice(0, 80) : [],
       columns: Array.isArray(item.columns) ? [...new Set(item.columns.filter(index))].slice(0, 40) : [],
@@ -117,6 +118,7 @@ export function annotationsFromDraft(draft, sheet) {
   const xColumn = index(draft.xColumn) ? draft.xColumn : 0;
   const sourceId = String(sheet.id || "");
   const sourceTabId = String(sheet.tabId || "");
+  const seriesId = text(draft.seriesId, 120);
   const stamp = Date.now();
   if (mode === "cells") {
     return (draft.cells || []).map((cell, order) => {
@@ -127,6 +129,7 @@ export function annotationsFromDraft(draft, sheet) {
         id: `annotation-${stamp}-${order}`,
         sourceId,
         ...(sourceTabId ? { sourceTabId } : {}),
+        ...(seriesId ? { seriesId } : {}),
         mode,
         rows: [cell.row],
         columns: columns.length ? columns : [cell.column],
@@ -150,6 +153,7 @@ export function annotationsFromDraft(draft, sheet) {
         id: `annotation-${stamp}-${order}`,
         sourceId,
         ...(sourceTabId ? { sourceTabId } : {}),
+        ...(seriesId ? { seriesId } : {}),
         mode,
         rows: row >= 0 ? [row] : [],
         columns,
@@ -167,6 +171,7 @@ export function annotationsFromDraft(draft, sheet) {
       id: `annotation-${stamp}-${order}`,
       sourceId,
       ...(sourceTabId ? { sourceTabId } : {}),
+      ...(seriesId ? { seriesId } : {}),
       mode: "rows",
       rows: [row],
       columns: (draft.columns || draft.labelColumns || []).filter(index),

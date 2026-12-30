@@ -54,6 +54,7 @@ function cleanOverlay(item, order) {
       legend: item.legend !== false,
       columns: indexes(item.columns),
       legendColumns: indexes(item.legendColumns),
+      ...(text(item.seriesId, 120) ? { seriesId: text(item.seriesId, 120) } : {}),
       ...(text(item.sourceId, 80) ? { sourceId: text(item.sourceId, 80) } : {}),
       ...(text(item.sourceTabId, 80) ? { sourceTabId: text(item.sourceTabId, 80) } : {}),
       ...(index(item.xColumn) || item.xColumn === 0 ? { xColumn: item.xColumn } : {}),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   Area, AreaChart, Bar, BarChart, Brush, CartesianGrid, Cell, ComposedChart, Label, LabelList, Line, LineChart,
   Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, RadialBar,
@@ -8,6 +8,7 @@ import {
 } from "recharts";
 import { ChartContainer } from "@/components/ui/chart";
 import { aggregate, chartPalette, formatChartValue, parseDate } from "@/lib/chartDesign";
+import { chartOverlaySeriesId, chartSeriesClass, chartSeriesId } from "@/lib/chartSeriesBinding";
 import { hasIndex } from "./chartModel";
 import { ChartLegendList, TooltipCard, tooltipPositionStyle } from "./shared";
 import { svgTextProps } from "./chartLabelFormat";
@@ -52,7 +53,10 @@ const AXIS = "var(--chart-design-muted)";
 function prepare(model) {
   const { mapping: m, rows, def, options: o } = model;
   const ys = Array.isArray(m.y) ? m.y : hasIndex(m.y) ? [m.y] : [];
-  let series = ys.map((index, i) => ({ key: `s${i}`, label: model.titleOf(index), index }));
+  let series = ys.map((index) => {
+    const id = chartSeriesId(index);
+    return { key: id, id, label: model.titleOf(index), index };
+  });
   let data;
 
   if (hasIndex(m.group) && ["area", "bar", "line"].includes(def.id) && ys.length) {
@@ -60,7 +64,8 @@ function prepare(model) {
     series = [];
     for (const g of groups) {
       for (const y of ys) {
-        series.push({ key: `s${series.length}`, label: ys.length > 1 ? `${g} · ${model.titleOf(y)}` : g || "(Empty)", index: y, group: g });
+        const id = chartSeriesId(y, g);
+        series.push({ key: id, id, label: ys.length > 1 ? `${g} · ${model.titleOf(y)}` : g || "(Empty)", index: y, group: g });
       }
     }
     const byX = new Map();
@@ -103,6 +108,8 @@ export default function PrimitiveCharts({ model, animate }) {
   const [active, setActive] = useState(null);
   const palette = chartPalette(o);
   const { data, series } = useMemo(() => prepare(model), [model]);
+  const [visibleRange, setVisibleRange] = useState(null);
+  useEffect(() => { setVisibleRange(null); }, [data.length, model?.options?.brush]);
   const fmt = (v) => formatChartValue(v, o);
   const colorAt = (i) => palette[i % palette.length];
   const animation = {
@@ -218,7 +225,7 @@ export default function PrimitiveCharts({ model, animate }) {
         const next = { ...item };
         for (const overlay of seriesOverlays) {
           const row = item.rows?.[0];
-          next[`ov-${overlay.id}`] = row ? model.valueOf(row, overlay.y) : null;
+          next[chartOverlaySeriesId(overlay.id)] = row ? model.valueOf(row, overlay.y) : null;
         }
         return next;
       })
@@ -309,6 +316,7 @@ export default function PrimitiveCharts({ model, animate }) {
         return (
           <Bar
             key={s.key}
+            className={chartSeriesClass(s.id)}
             dataKey={s.key}
             name={s.label}
             yAxisId={composed ? "price" : undefined}
@@ -356,6 +364,7 @@ export default function PrimitiveCharts({ model, animate }) {
         return (
           <Area
             key={s.key}
+            className={chartSeriesClass(s.id)}
             type={o.curve}
             dataKey={s.key}
             name={s.label}
@@ -378,6 +387,7 @@ export default function PrimitiveCharts({ model, animate }) {
       return (
         <Line
           key={s.key}
+          className={chartSeriesClass(s.id)}
           type={o.curve}
           dataKey={s.key}
           name={s.label}
@@ -442,15 +452,15 @@ export default function PrimitiveCharts({ model, animate }) {
         )}
         {composed ? seriesOverlays.map((overlay, index) => {
           const color = overlay.color || palette[(index + 1) % palette.length];
-          const key = `ov-${overlay.id}`;
+          const key = chartOverlaySeriesId(overlay.id);
           const label = model.titleOf(overlay.y);
           if (overlay.kind === "bar") {
-            return <Bar key={key} yAxisId="overlay" dataKey={key} name={label} fill={color} fillOpacity={0.45} maxBarSize={18} />;
+            return <Bar key={key} className={chartSeriesClass(key)} yAxisId="overlay" dataKey={key} name={label} fill={color} fillOpacity={0.45} maxBarSize={18} />;
           }
           if (overlay.kind === "area") {
-            return <Area key={key} yAxisId="overlay" type={o.curve} dataKey={key} name={label} stroke={color} fill={color} fillOpacity={0.2} strokeWidth={2} />;
+            return <Area key={key} className={chartSeriesClass(key)} yAxisId="overlay" type={o.curve} dataKey={key} name={label} stroke={color} fill={color} fillOpacity={0.2} strokeWidth={2} />;
           }
-          return <Line key={key} yAxisId="overlay" type={o.curve} dataKey={key} name={label} stroke={color} strokeWidth={2} dot={false} />;
+          return <Line key={key} className={chartSeriesClass(key)} yAxisId="overlay" type={o.curve} dataKey={key} name={label} stroke={color} strokeWidth={2} dot={false} />;
         }) : null}
         {tooltip}
         {reference != null && Number.isFinite(reference) ? (
@@ -463,7 +473,16 @@ export default function PrimitiveCharts({ model, animate }) {
           />
         ) : null}
         {marks}
-        {o.brush ? <Brush dataKey="label" height={24} stroke={palette[0]} fill={SURFACE} travellerWidth={8} /> : null}
+        {o.brush ? (
+          <Brush
+            dataKey="label"
+            height={24}
+            stroke={palette[0]}
+            fill={SURFACE}
+            travellerWidth={8}
+            onChange={(range) => setVisibleRange(range)}
+          />
+        ) : null}
       </Chart>
     );
   } else if (type === "pie") {
@@ -710,7 +729,11 @@ export default function PrimitiveCharts({ model, animate }) {
   }
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col">
+    <div
+      className="flex h-full min-h-0 w-full flex-col"
+      data-chart-visible-start={visibleRange?.startIndex ?? ""}
+      data-chart-visible-end={visibleRange?.endIndex ?? ""}
+    >
       {o.legend && o.legendPosition === "top" ? <ChartLegendList items={legendItems} position="top" align={o.legendAlign} model={model} /> : null}
       <ChartContainer config={config} className="aspect-auto min-h-0 w-full flex-1">
         {chart}

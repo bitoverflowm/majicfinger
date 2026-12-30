@@ -2,6 +2,7 @@
 
 import { Liveline } from "liveline";
 import { chartPalette, parseDate } from "@/lib/chartDesign";
+import { chartSeriesId } from "@/lib/chartSeriesBinding";
 import { useHtmlDarkClass } from "@/hooks/use-html-dark-class";
 
 const LIVE_WINDOWS = [
@@ -60,7 +61,7 @@ export default function ChartLiveline({ model }) {
     });
     data.sort((a, b) => a.time - b.time);
     return {
-      id: String(index),
+      id: chartSeriesId(index),
       label: model.titleOf(index) || `Line ${seriesIndex + 1}`,
       color: palette[seriesIndex % palette.length] || "#3b82f6",
       data,

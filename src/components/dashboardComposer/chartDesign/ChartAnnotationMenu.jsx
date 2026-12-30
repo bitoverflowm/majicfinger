@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { annotationsFromDraft } from "@/lib/chartAnnotations";
 import { annotationValues } from "@/lib/chartOverlays";
+import { unambiguousPrimarySeries } from "@/lib/chartSeriesBinding";
 import { cn } from "@/lib/utils";
 
 const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0d99ff]";
@@ -50,7 +51,7 @@ function Choice({ pressed, onClick, children, ...props }) {
   );
 }
 
-export default function ChartAnnotationMenu({ overlay, onChange, sheets = [], selection }) {
+export default function ChartAnnotationMenu({ overlay, onChange, sheets = [], selection, series = [] }) {
   const annotations = overlay?.items || [];
   const selectedId = String(selection?.selected?.id || "");
   const [sourceKey, setSourceKey] = useState(() => {
@@ -67,6 +68,9 @@ export default function ChartAnnotationMenu({ overlay, onChange, sheets = [], se
   const [cells, setCells] = useState([]);
   const [xColumn, setXColumn] = useState(() => (Number.isInteger(overlay?.xColumn) ? overlay.xColumn : guessXColumn(sheet)));
   const [xValues, setXValues] = useState([]);
+  const primary = unambiguousPrimarySeries(series);
+  const [seriesId, setSeriesId] = useState(() => overlay?.seriesId || "");
+  const [seriesChosen, setSeriesChosen] = useState(() => !!overlay?.seriesId);
 
   const xChoices = useMemo(() => {
     const seen = new Set();
@@ -85,9 +89,11 @@ export default function ChartAnnotationMenu({ overlay, onChange, sheets = [], se
   const selectedCells = new Set(cells.map((cell) => cellKey(cell.row, cell.column)));
   const patch = (next) => onChange({ ...overlay, ...next });
 
+  const boundSeriesId = (seriesId && series.some((item) => item.id === seriesId) ? seriesId : "")
+    || (!seriesChosen && primary ? primary.id : "");
   const add = () => {
-    if (!sheet) return;
-    const next = annotationsFromDraft({ mode, rows, columns, cells, xColumn, xValues }, sheet);
+    if (!sheet || !boundSeriesId) return;
+    const next = annotationsFromDraft({ mode, rows, columns, cells, xColumn, xValues, seriesId: boundSeriesId }, sheet);
     if (!next.length) return;
     const legendColumns = overlay.legendColumns?.length ? overlay.legendColumns : columns;
     patch({
@@ -96,6 +102,7 @@ export default function ChartAnnotationMenu({ overlay, onChange, sheets = [], se
       xColumn,
       columns,
       legendColumns,
+      seriesId: boundSeriesId,
       items: [...annotations, ...next].slice(0, 40),
     });
     setRows([]);
@@ -112,6 +119,42 @@ export default function ChartAnnotationMenu({ overlay, onChange, sheets = [], se
         <p className={MUTED}>Pull data first. The sheet appears in the left panel.</p>
       ) : (
         <>
+          <label className="text-[12px] text-[#526174] dark:text-[#A7B4C4]">
+            Series
+            <select
+              data-chart-annotation-series=""
+              className={cn(INPUT, "mt-1")}
+              value={boundSeriesId}
+              onChange={(event) => {
+                const next = event.target.value;
+                setSeriesId(next);
+                setSeriesChosen(!!next);
+                patch({ seriesId: next });
+              }}
+            >
+              <option value="">Choose a series</option>
+              {series.map((item) => (
+                <option key={item.id} value={item.id}>{item.label}</option>
+              ))}
+            </select>
+          </label>
+          {!boundSeriesId && series.length > 1 ? (
+            <p className={MUTED}>Choose the series these markers sit on. A saved annotation is not attached to another series automatically.</p>
+          ) : null}
+          {annotations.some((item) => !item.seriesId) && boundSeriesId ? (
+            <button
+              type="button"
+              data-chart-annotation-bind-series=""
+              className={cn("self-start text-[11px] text-[#0d99ff]", FOCUS)}
+              onClick={() => patch({
+                seriesId: boundSeriesId,
+                items: annotations.map((item) => (item.seriesId ? item : { ...item, seriesId: boundSeriesId })),
+              })}
+            >
+              Attach unbound annotations to this series
+            </button>
+          ) : null}
+
           <div>
             <p className="mb-1 text-[12px] text-[#526174] dark:text-[#A7B4C4]">Marker</p>
             <div className="flex gap-1">
@@ -264,7 +307,8 @@ export default function ChartAnnotationMenu({ overlay, onChange, sheets = [], se
             type="button"
             data-chart-annotation-add=""
             onClick={add}
-            className={cn("h-8 rounded-lg bg-[#0d99ff] text-[12px] font-medium text-white", FOCUS)}
+            disabled={!boundSeriesId}
+            className={cn("h-8 rounded-lg bg-[#0d99ff] text-[12px] font-medium text-white disabled:opacity-40", FOCUS)}
           >
             Add annotations
           </button>

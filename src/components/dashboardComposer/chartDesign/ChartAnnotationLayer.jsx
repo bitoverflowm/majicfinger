@@ -1,7 +1,9 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
-import { placeAnnotations } from "@/lib/chartAnnotations";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  annotationAnchor, chartSeriesClass, listChartSeries, migrateLegacyAnnotationSeries,
+} from "@/lib/chartSeriesBinding";
 import {
   annotationMarkText, annotationOverlay, annotationValues, readChartOverlays, withChartOverlays,
 } from "@/lib/chartOverlays";
@@ -25,9 +27,23 @@ function plotBox(root) {
   };
 }
 
-function priceCurve(host) {
-  const curves = [...(host?.querySelectorAll(".recharts-line-curve, .recharts-area-curve") || [])];
-  return curves.find((curve) => /#f6339a|243,\s*51,\s*154/i.test(curve.getAttribute("stroke") || "")) || curves[0] || null;
+function visibleRows(model, host) {
+  const rows = model?.rows || [];
+  const chart = host?.querySelector("[data-chart-visible-start]");
+  const startRaw = chart?.getAttribute("data-chart-visible-start");
+  const endRaw = chart?.getAttribute("data-chart-visible-end");
+  if (startRaw == null || startRaw === "" || endRaw == null || endRaw === "") return rows;
+  const start = Number(startRaw);
+  const end = Number(endRaw);
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) return rows;
+  return rows.slice(start, end + 1);
+}
+
+function seriesPath(host, seriesId) {
+  const className = chartSeriesClass(seriesId);
+  if (!host || !className) return null;
+  const series = host.querySelector(`.${className}`);
+  return series?.querySelector(".recharts-line-curve, .recharts-area-curve") || null;
 }
 
 function pointOnCurve(curve, clientX) {
@@ -57,39 +73,40 @@ function pointOnCurve(curve, clientX) {
   return screenAt((low + high) / 2);
 }
 
-function yDomain(model) {
-  const y = Array.isArray(model?.mapping?.y) ? model.mapping.y[0] : model?.mapping?.y;
-  const values = (model?.rows || []).map((row) => model.valueOf(row, y)).filter((value) => value != null && Number.isFinite(value));
-  if (!values.length) return null;
-  const options = model.options || {};
-  let min = options.yAuto ? Math.min(...values) : Math.min(0, ...values);
-  let max = options.yAuto ? Math.max(...values) : Math.max(0, ...values);
-  if (options.yMin !== "" && options.yMin != null && Number.isFinite(Number(options.yMin))) min = Number(options.yMin);
-  if (options.yMax !== "" && options.yMax != null && Number.isFinite(Number(options.yMax))) max = Number(options.yMax);
-  if (max === min) max = min + 1;
-  return { min, max, y };
+function pointOnBars(host, seriesId, clientX) {
+  const className = chartSeriesClass(seriesId);
+  const series = className ? host?.querySelector(`.${className}`) : null;
+  const bars = [...(series?.querySelectorAll(".recharts-bar-rectangle") || [])];
+  if (!bars.length) return null;
+  let best = null;
+  for (const bar of bars) {
+    const rect = bar.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const distance = Math.abs(cx - clientX);
+    if (!best || distance < best.distance) best = { distance, x: cx, y: rect.top };
+  }
+  return best;
 }
 
-function pointFor(item, model, chartXs) {
-  const placed = placeAnnotations([item], chartXs, model?.def?.id)[0];
-  const domain = yDomain(model);
-  const rows = model?.rows || [];
-  let row = null;
-  for (let index = 0; index < rows.length; index += 1) {
-    const hit = placeAnnotations([item], [model.labelOf(rows[index], index)], model?.def?.id)[0];
-    if (hit?.matched) {
-      row = rows[index];
-      break;
+function yDomain(model, series) {
+  const plotted = listChartSeries(model).filter((item) => item.axis === series?.axis);
+  const values = [];
+  for (const item of plotted.length ? plotted : series ? [series] : []) {
+    for (const row of model?.rows || []) {
+      const value = model.valueOf(row, item.y);
+      if (value != null && Number.isFinite(value)) values.push(value);
     }
   }
-  if (!row && rows.length) row = rows[Math.round((placed?.fraction || 0) * Math.max(0, rows.length - 1))];
-  const value = row && domain ? model.valueOf(row, domain.y) : null;
-  let yFraction = 0.5;
-  if (domain && value != null && Number.isFinite(value)) {
-    const t = (value - domain.min) / (domain.max - domain.min);
-    yFraction = model.options?.yReversed ? t : 1 - t;
+  if (!values.length) return null;
+  const options = model.options || {};
+  let min = options.yAuto || series?.axis === "overlay" ? Math.min(...values) : Math.min(0, ...values);
+  let max = options.yAuto || series?.axis === "overlay" ? Math.max(...values) : Math.max(0, ...values);
+  if (series?.axis !== "overlay") {
+    if (options.yMin !== "" && options.yMin != null && Number.isFinite(Number(options.yMin))) min = Number(options.yMin);
+    if (options.yMax !== "" && options.yMax != null && Number.isFinite(Number(options.yMax))) max = Number(options.yMax);
   }
-  return { ...placed, yFraction, value };
+  if (max === min) max = min + 1;
+  return { min, max };
 }
 
 function legendLines(item, overlay) {
@@ -106,12 +123,25 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
   const [anchors, setAnchors] = useState({});
   const [plotted, setPlotted] = useState(false);
   const [hoverId, setHoverId] = useState("");
+  const [rangeKey, setRangeKey] = useState("");
   const overlay = annotationOverlay(design);
   const annotations = overlay?.items || [];
-  const chartXs = (model?.rows || []).map((row, index) => model.labelOf(row, index));
+  const series = listChartSeries(model);
+  const hostRows = model?.rows || [];
+  const chartXs = hostRows.map((row, index) => model.labelOf(row, index));
   const placed = annotations.length && chartXs.length
-    ? annotations.map((item) => pointFor(item, model, chartXs))
+    ? annotations.map((item) => annotationAnchor(item, model, chartXs)).filter((item) => item.matched && item.seriesId)
     : [];
+
+  useEffect(() => {
+    if (!onDesignChange || !annotations.length) return;
+    const migrated = migrateLegacyAnnotationSeries(annotations, series);
+    if (!migrated.changed) return;
+    const overlays = readChartOverlays(design).map((entry) => (
+      entry.kind === "annotation" ? { ...entry, items: migrated.annotations } : entry
+    ));
+    onDesignChange(withChartOverlays(design, overlays));
+  }, [annotations, design, onDesignChange, series.map((item) => item.id).join("|")]);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -120,44 +150,64 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
       return undefined;
     }
     const sync = () => {
+      const host = root.parentElement;
       const nextBox = plotBox(root);
-      setBox(nextBox);
-      setPlotted(!!root.parentElement?.querySelector("svg, canvas, [data-chart-liveline]"));
+      setBox((current) => (JSON.stringify(current) === JSON.stringify(nextBox) ? current : nextBox));
+      setPlotted(!!host?.querySelector("svg, canvas, [data-chart-liveline]"));
+      const chart = host?.querySelector("[data-chart-visible-start]");
+      const nextRange = `${chart?.getAttribute("data-chart-visible-start") || ""}:${chart?.getAttribute("data-chart-visible-end") || ""}`;
+      setRangeKey((current) => (current === nextRange ? current : nextRange));
       if (!nextBox) {
-        setAnchors({});
+        setAnchors((current) => (Object.keys(current).length ? {} : current));
         return;
       }
+      const rows = visibleRows(model, host);
+      const labels = rows.map((row, index) => model.labelOf(row, index));
       const overlayRect = root.getBoundingClientRect();
-      const curve = priceCurve(root.parentElement);
       const next = {};
-      for (const item of placed) {
-        const left = nextBox.left + item.fraction * nextBox.width;
-        const fallbackTop = nextBox.top + item.yFraction * nextBox.height;
-        const hit = curve ? pointOnCurve(curve, overlayRect.left + left) : null;
-        next[item.id] = {
-          left,
-          top: hit ? hit.y - overlayRect.top : fallbackTop,
-        };
+      for (const item of annotations) {
+        const anchor = annotationAnchor(item, { ...model, rows }, labels);
+        if (!anchor.matched || !anchor.seriesId) continue;
+        const left = nextBox.left + anchor.fraction * nextBox.width;
+        const clientX = overlayRect.left + left;
+        const curve = seriesPath(host, anchor.seriesId);
+        const hit = curve ? pointOnCurve(curve, clientX) : pointOnBars(host, anchor.seriesId, clientX);
+        let top = nextBox.top + nextBox.height / 2;
+        if (hit) top = hit.y - overlayRect.top;
+        else {
+          const domain = yDomain(model, anchor.series);
+          if (domain && anchor.value != null) {
+            const t = (anchor.value - domain.min) / (domain.max - domain.min);
+            const yFraction = model.options?.yReversed ? t : 1 - t;
+            top = nextBox.top + yFraction * nextBox.height;
+          }
+        }
+        next[item.id] = { left, top, seriesId: anchor.seriesId, fraction: anchor.fraction, value: anchor.value };
       }
-      setAnchors(next);
+      setAnchors((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
     };
     sync();
     const observer = new ResizeObserver(sync);
     observer.observe(root);
     if (root.parentElement) observer.observe(root.parentElement);
+    const mutations = new MutationObserver(sync);
+    const chartRoot = root.parentElement?.querySelector("svg, canvas, [data-chart-liveline], [data-chart-visible-start]");
+    if (chartRoot) mutations.observe(chartRoot, { childList: true, subtree: true, attributes: true });
     const timer = window.setTimeout(sync, 500);
     return () => {
       observer.disconnect();
+      mutations.disconnect();
       window.clearTimeout(timer);
     };
-  }, [placed.length, model?.def?.id, chartXs.join("|"), placed.map((item) => `${item.id}:${item.fraction}:${item.yFraction}`).join("|")]);
+  }, [annotations, model, placed.length, rangeKey, chartXs.join("|")]);
 
   const moveAnnotation = (id, clientX) => {
     if (!onDesignChange || !box || !rootRef.current || !model?.rows?.length) return;
     const rect = rootRef.current.getBoundingClientRect();
     const fraction = Math.min(1, Math.max(0, (clientX - rect.left - box.left) / box.width));
-    const index = Math.round(fraction * Math.max(0, model.rows.length - 1));
-    const row = model.rows[index];
+    const rows = visibleRows(model, rootRef.current.parentElement);
+    const index = Math.round(fraction * Math.max(0, rows.length - 1));
+    const row = rows[index];
     if (!row) return;
     const x = String(model.labelOf(row, index));
     const overlays = readChartOverlays(design).map((entry) => {
@@ -170,12 +220,13 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
     onDesignChange(withChartOverlays(design, overlays));
   };
 
-  if (!placed.length) return null;
+  if (!annotations.length) return null;
   if (!plotted) {
     return <div ref={rootRef} data-chart-annotations="" className="pointer-events-none absolute inset-0 z-10" />;
   }
 
-  const hover = placed.find((item) => item.id === hoverId) || null;
+  const visible = placed.filter((item) => anchors[item.id]);
+  const hover = visible.find((item) => item.id === hoverId) || null;
   const draggable = overlay?.placement === "drag" && !!onDesignChange;
 
   return (
@@ -185,10 +236,8 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
       data-chart-annotation-kind="marker"
       className="pointer-events-none absolute inset-0 z-10"
     >
-      {placed.map((item) => {
+      {visible.map((item) => {
         const anchor = anchors[item.id];
-        const left = anchor ? anchor.left : box ? box.left + item.fraction * box.width : `${8 + item.fraction * 84}%`;
-        const top = anchor ? anchor.top : box ? box.top + item.yFraction * box.height : "50%";
         const mark = annotationMarkText(item, overlay);
         const letter = (mark || "?").slice(0, 1).toUpperCase();
         return (
@@ -197,12 +246,13 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
             type="button"
             data-chart-annotation=""
             data-chart-annotation-x={item.x}
+            data-chart-annotation-series-id={item.seriesId}
             data-chart-annotation-kind="marker"
             data-chart-annotation-marker={overlay?.marker === "letter" ? "letter" : "avatar"}
-            data-chart-annotation-matched={item.matched ? "true" : "false"}
+            data-chart-annotation-matched="true"
             aria-label={mark || item.label || "Annotation"}
             className="pointer-events-auto absolute flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center overflow-hidden rounded-full border-2 bg-[#f7f4ef] text-[11px] font-semibold text-[#1c1916] shadow-sm dark:bg-[#161310] dark:text-[#f4efe8]"
-            style={{ left, top, borderColor: RING, cursor: draggable ? "grab" : "pointer" }}
+            style={{ left: anchor.left, top: anchor.top, borderColor: RING, cursor: draggable ? "grab" : "pointer" }}
             onMouseEnter={() => setHoverId(item.id)}
             onMouseLeave={() => setHoverId((current) => (current === item.id ? "" : current))}
             onFocus={() => setHoverId(item.id)}
@@ -238,8 +288,8 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
           data-chart-annotation-hover=""
           className="pointer-events-none absolute z-20 w-[min(14rem,calc(100%-1rem))] rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] p-2.5 text-[#1c1916] shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916] dark:text-[#f4efe8]"
           style={{
-            left: box ? Math.min(Math.max(8, (anchors[hover.id]?.left ?? box.left + hover.fraction * box.width) + 16), Math.max(8, (box.left + box.width) - 180)) : 12,
-            top: Math.max(8, (anchors[hover.id]?.top ?? (box ? box.top + hover.yFraction * box.height : 20)) - 36),
+            left: box ? Math.min(Math.max(8, (anchors[hover.id]?.left ?? 12) + 16), Math.max(8, (box.left + box.width) - 180)) : 12,
+            top: Math.max(8, (anchors[hover.id]?.top ?? 20) - 36),
           }}
         >
           {legendLines(hover, overlay).map((entry) => (
@@ -252,12 +302,12 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
         </div>
       ) : null}
 
-      {overlay?.legend !== false ? (
+      {overlay?.legend !== false && visible.length ? (
         <div
           data-chart-annotation-legend=""
           className="absolute bottom-8 left-2 right-2 z-20 flex max-h-16 flex-wrap gap-1.5 overflow-hidden"
         >
-          {placed.map((item) => (
+          {visible.map((item) => (
             <div
               key={item.id}
               data-chart-annotation-legend-item=""
