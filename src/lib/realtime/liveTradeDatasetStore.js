@@ -54,28 +54,55 @@ function tradeIdOf(row) {
   return String(row?.trade_id || "").trim();
 }
 
-/**
- * Saved chart pulls used to drop trade_id when that column was hidden.
- * Give those rows a stable id so the sheet and chart still plot after reload.
- */
-function fallbackTradeId(row, index) {
-  return [
-    "saved",
-    String(row?.ticker || ""),
-    String(row?.created_time ?? row?.timestamp ?? row?.time ?? ""),
-    String(row?.yes_price_dollars ?? row?.yes_price ?? row?.price ?? ""),
-    String(row?.count_fp ?? row?.size ?? row?.quantity ?? ""),
-    String(row?.taker_outcome_side ?? row?.taker_side ?? row?.outcome ?? ""),
-    String(index),
-  ].join(":");
+/** Venue ids are authoritative. Local reload keys are not. */
+function isLocalTradeId(id) {
+  const tid = String(id || "").trim();
+  return tid.startsWith("legacy:") || tid.startsWith("saved:");
 }
 
-function withTradeIds(incoming) {
-  return (Array.isArray(incoming) ? incoming : []).map((row, index) => {
-    if (!row || typeof row !== "object") return row;
-    if (tradeIdOf(row)) return row;
-    return { ...row, trade_id: fallbackTradeId(row, index) };
-  });
+function venueTradeId(row) {
+  const tid = tradeIdOf(row);
+  if (!tid || isLocalTradeId(tid)) return "";
+  return tid;
+}
+
+/**
+ * Content used only to reconcile an unidentified saved row to a venue id.
+ * Price and time alone are not an identity: distinct trades can share both.
+ */
+function reconcileFingerprint(row) {
+  return [
+    String(row?.ticker || ""),
+    String(tradeTimeMs(row)),
+    String(row?.yes_price_dollars ?? row?.yes_price ?? row?.price ?? ""),
+    String(row?.no_price_dollars ?? row?.no_price ?? ""),
+    String(row?.count_fp ?? row?.size ?? row?.quantity ?? ""),
+    String(row?.taker_outcome_side ?? row?.outcome ?? ""),
+    String(row?.taker_side ?? row?.side ?? ""),
+  ].join("|");
+}
+
+function canReconcile(row) {
+  if (!row || typeof row !== "object") return false;
+  const qty = row.count_fp ?? row.size ?? row.quantity;
+  const side = row.taker_outcome_side ?? row.taker_side ?? row.outcome ?? row.side;
+  const noPrice = row.no_price_dollars ?? row.no_price;
+  return (qty != null && qty !== "") || (side != null && side !== "") || (noPrice != null && noPrice !== "");
+}
+
+function legacyDisplayId(row, occurrence) {
+  return `legacy:${occurrence}:${reconcileFingerprint(row)}`;
+}
+
+function countByFingerprint(rows) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const row of rows) {
+    if (!canReconcile(row)) continue;
+    const fp = reconcileFingerprint(row);
+    counts.set(fp, (counts.get(fp) || 0) + 1);
+  }
+  return counts;
 }
 
 function quantityOf(row) {
@@ -130,16 +157,22 @@ function emptyMetrics() {
 export function dedupeBatchByTradeId(incoming) {
   /** @type {Map<string, object>} */
   const lastById = new Map();
+  /** @type {object[]} */
+  const unidentified = [];
   let seen = 0;
-  for (const row of withTradeIds(incoming)) {
+  for (const row of Array.isArray(incoming) ? incoming : []) {
     if (!row || typeof row !== "object") continue;
-    const id = tradeIdOf(row);
-    if (!id) continue;
+    const id = venueTradeId(row);
+    if (!id) {
+      // Keep every unidentified row. Price and time alone do not collapse them.
+      unidentified.push(row);
+      continue;
+    }
     seen += 1;
     lastById.set(id, { ...row, trade_id: id });
   }
-  const batch = [...lastById.values()];
-  return { batch, collapsed: Math.max(0, seen - batch.length) };
+  const batch = [...lastById.values(), ...unidentified];
+  return { batch, collapsed: Math.max(0, seen - lastById.size) };
 }
 
 /** @param {{ segments?: object[][], revision?: number, flatCache?: object[] | null, flatRevision?: number }} entry */
@@ -403,6 +436,7 @@ export function createLiveTradeDatasetStore() {
    *   flatRevision: number,
    *   lastDelta: object | null,
    *   byId: Map<string, object>,
+   *   legacy: object[],
    *   status: { connection: string, freshness: string },
    *   metrics: LiveTradeDatasetMetrics,
    *   listeners: Set<(event: object) => void>,
@@ -458,6 +492,7 @@ export function createLiveTradeDatasetStore() {
         flatRevision: -1,
         lastDelta: null,
         byId: new Map(),
+        legacy: [],
         status: { connection: "idle", freshness: "unknown" },
         metrics: emptyMetrics(),
         listeners: new Set(),
@@ -468,7 +503,7 @@ export function createLiveTradeDatasetStore() {
       }
       return entry;
     }
-    if (Array.isArray(seedRows) && seedRows.length && entry.byId.size === 0) {
+    if (Array.isArray(seedRows) && seedRows.length && entry.byId.size === 0 && entry.legacy.length === 0) {
       applyBatch(id, seedRows, { seed: true });
     }
     return entry;
@@ -486,9 +521,13 @@ export function createLiveTradeDatasetStore() {
     /** @type {object[]} */
     const missing = [];
     let skippedExisting = 0;
-    for (const row of withTradeIds(cachedRows)) {
-      const tid = String(row?.trade_id || "").trim();
-      if (!tid) continue;
+    for (const row of Array.isArray(cachedRows) ? cachedRows : []) {
+      if (!row || typeof row !== "object") continue;
+      const tid = venueTradeId(row);
+      if (!tid) {
+        missing.push(row);
+        continue;
+      }
       if (entry.byId.has(tid)) {
         skippedExisting += 1;
         continue;
@@ -516,6 +555,94 @@ export function createLiveTradeDatasetStore() {
    * @param {{ seed?: boolean }} [options]
    * @returns {LiveTradeDatasetApplyResult}
    */
+  function visibleRows(entry) {
+    const rows = [...entry.byId.values(), ...entry.legacy];
+    rows.sort(compareNewestFirst);
+    return rows;
+  }
+
+  function rebuildVisible(entry) {
+    const next = visibleRows(entry);
+    entry.metrics.rowsScanned += next.length;
+    entry.segments = next.length ? [next] : [];
+    entry.flatCache = next;
+    entry.flatRevision = entry.revision + 1;
+    return next;
+  }
+
+  /**
+   * Unidentified saved rows stay off the venue map.
+   * Re-applying the same saved list does not add a second copy.
+   */
+  function addLegacyRows(entry, rows) {
+    /** @type {object[]} */
+    const added = [];
+    const legacyCounts = countByFingerprint(entry.legacy);
+    const venueCounts = countByFingerprint([...entry.byId.values()]);
+    /** @type {Map<string, number>} */
+    const incomingSeen = new Map();
+    let rawIndex = entry.legacy.length;
+    for (const row of rows) {
+      if (!row || typeof row !== "object") continue;
+      entry.metrics.rowsScanned += 1;
+      if (!canReconcile(row)) {
+        // Price and time alone cannot identify this row. Keep each occurrence, and
+        // do not treat a repeated saved list as new trades.
+        const fp = reconcileFingerprint(row);
+        const key = `raw:${fp}`;
+        const seen = incomingSeen.get(key) || 0;
+        incomingSeen.set(key, seen + 1);
+        const existing = entry.legacy.filter((item) => !canReconcile(item) && reconcileFingerprint(item) === fp).length;
+        if (seen < existing) continue;
+        const stamped = { ...row, trade_id: legacyDisplayId(row, rawIndex), legacy: true };
+        rawIndex += 1;
+        entry.legacy.push(stamped);
+        entry.metrics.rowsCopied += 1;
+        added.push(stamped);
+        continue;
+      }
+      const fp = reconcileFingerprint(row);
+      const seen = incomingSeen.get(fp) || 0;
+      incomingSeen.set(fp, seen + 1);
+      const already = (legacyCounts.get(fp) || 0) + (venueCounts.get(fp) || 0);
+      if (seen < already) continue;
+      const occurrence = legacyCounts.get(fp) || 0;
+      legacyCounts.set(fp, occurrence + 1);
+      const stamped = { ...row, trade_id: legacyDisplayId(row, occurrence), legacy: true };
+      entry.legacy.push(stamped);
+      entry.metrics.rowsCopied += 1;
+      added.push(stamped);
+    }
+    return added;
+  }
+
+  /** Drop unidentified rows once the same content is present under a venue id. Venue rows stay. */
+  function reconcileLegacyAgainstVenue(entry) {
+    if (!entry.legacy.length || !entry.byId.size) return 0;
+    const venueCounts = countByFingerprint([...entry.byId.values()]);
+    /** @type {Map<string, number>} */
+    const used = new Map();
+    /** @type {object[]} */
+    const kept = [];
+    let removed = 0;
+    for (const row of entry.legacy) {
+      if (!canReconcile(row)) {
+        kept.push(row);
+        continue;
+      }
+      const fp = reconcileFingerprint(row);
+      const already = used.get(fp) || 0;
+      if (already < (venueCounts.get(fp) || 0)) {
+        used.set(fp, already + 1);
+        removed += 1;
+        continue;
+      }
+      kept.push(row);
+    }
+    entry.legacy = kept;
+    return removed;
+  }
+
   function applyBatch(datasetId, incoming, options = {}) {
     const entry = getOrThrow(datasetId);
     const started = Date.now();
@@ -534,27 +661,20 @@ export function createLiveTradeDatasetStore() {
       visibleInvalidateTo: -1,
     };
 
-    // Collapse same-id rows inside the batch before any apply work (last wins).
+    // Collapse same venue id inside the batch (last wins). Unidentified rows are not collapsed.
     const { batch } = dedupeBatchByTradeId(incoming);
     if (!batch.length) {
       entry.metrics.lastApplyMs = Date.now() - started;
       return result;
     }
 
-    // Duplicate check: every trade_id already present with the same fingerprint.
-    let allDuplicate = true;
+    /** @type {object[]} */
+    const venueBatch = [];
+    /** @type {object[]} */
+    const unidentified = [];
     for (const row of batch) {
-      entry.metrics.rowsScanned += 1;
-      const existing = entry.byId.get(row.trade_id);
-      if (!existing || rowFingerprint(existing) !== rowFingerprint(row)) {
-        allDuplicate = false;
-        break;
-      }
-    }
-    if (allDuplicate) {
-      entry.metrics.duplicateBatches += 1;
-      entry.metrics.lastApplyMs = Date.now() - started;
-      return result;
+      if (venueTradeId(row)) venueBatch.push(row);
+      else unidentified.push(row);
     }
 
     const headTime = headTimeOf(entry);
@@ -564,7 +684,7 @@ export function createLiveTradeDatasetStore() {
     const updates = [];
     let needsFullReorder = false;
 
-    for (const row of batch) {
+    for (const row of venueBatch) {
       entry.metrics.rowsScanned += 1;
       const prior = entry.byId.get(row.trade_id);
       if (!prior) {
@@ -577,21 +697,21 @@ export function createLiveTradeDatasetStore() {
       if (tradeTimeMs(row) !== tradeTimeMs(prior)) needsFullReorder = true;
     }
 
-    if (!brandNew.length && !updates.length) {
+    const legacyTouched = unidentified.length > 0 || entry.legacy.length > 0;
+    if (!brandNew.length && !updates.length && !unidentified.length) {
       entry.metrics.duplicateBatches += 1;
       entry.metrics.lastApplyMs = Date.now() - started;
       return result;
     }
 
-    // Fast path: only brand-new trades, all newer/equal head → segment prepend (no history copy).
-    if (!updates.length && !needsFullReorder && brandNew.length) {
+    // Fast path: venue-only inserts, no unidentified rows on the tape.
+    if (!legacyTouched && !updates.length && !needsFullReorder && brandNew.length) {
       brandNew.sort(compareNewestFirst);
       for (const row of brandNew) {
         entry.byId.set(row.trade_id, row);
         entry.metrics.rowsCopied += 1;
       }
       entry.segments.unshift(brandNew);
-      // Ordinary polls must not copy the historical tape (no flatCache.concat).
       entry.flatCache = null;
       entry.flatRevision = -1;
       entry.revision += 1;
@@ -617,7 +737,6 @@ export function createLiveTradeDatasetStore() {
       return result;
     }
 
-    // Updates and/or late arrivals that change order: rebuild keyed map, sort once.
     /** @type {object[]} */
     const deltaRows = [];
     for (const row of updates) {
@@ -634,16 +753,24 @@ export function createLiveTradeDatasetStore() {
       result.addedIds.push(row.trade_id);
       deltaRows.push(row);
     }
-    const next = [...entry.byId.values()];
-    entry.metrics.rowsScanned += next.length;
-    next.sort(compareNewestFirst);
-    entry.segments = [next];
-    entry.flatCache = next;
-    entry.flatRevision = entry.revision + 1;
+    const legacyAdded = addLegacyRows(entry, unidentified);
+    const reconciled = reconcileLegacyAgainstVenue(entry);
+    if (!brandNew.length && !updates.length && !legacyAdded.length && !reconciled) {
+      entry.metrics.duplicateBatches += 1;
+      entry.metrics.lastApplyMs = Date.now() - started;
+      return result;
+    }
+    for (const row of legacyAdded) {
+      result.added += 1;
+      result.addedIds.push(row.trade_id);
+      deltaRows.push(row);
+    }
+    const next = rebuildVisible(entry);
     entry.revision += 1;
+    entry.flatRevision = entry.revision;
     result.changed = true;
     result.revision = entry.revision;
-    result.reordered = needsFullReorder || result.updated > 0;
+    result.reordered = true;
     result.deltaRows = deltaRows;
     result.visibleInvalidateFrom = 0;
     result.visibleInvalidateTo = Math.max(0, next.length - 1);
@@ -651,7 +778,7 @@ export function createLiveTradeDatasetStore() {
       revision: result.revision,
       added: result.added,
       updated: result.updated,
-      reordered: result.reordered,
+      reordered: true,
       addedIds: result.addedIds,
       deltaRows: result.deltaRows,
     };
@@ -747,9 +874,14 @@ export function createLiveTradeDatasetStore() {
   function selectQuantityTotal(datasetId) {
     const entry = getDataset(datasetId);
     if (!entry) return 0;
+    // Authoritative live total: unidentified saved rows stay out until a venue id reconciles them.
     let total = 0;
     for (const row of entry.byId.values()) total += quantityOf(row);
     return total;
+  }
+
+  function selectAuthoritativeCount(datasetId) {
+    return getDataset(datasetId)?.byId.size ?? 0;
   }
 
   function selectTradeIds(datasetId) {
@@ -798,7 +930,12 @@ export function createLiveTradeDatasetStore() {
     clearDataset,
     clearAll,
     listDatasetIds,
-    selectCount: (datasetId) => getDataset(datasetId)?.byId.size ?? 0,
+    selectCount: (datasetId) => {
+      const entry = getDataset(datasetId);
+      if (!entry) return 0;
+      return entry.byId.size + entry.legacy.length;
+    },
+    selectAuthoritativeCount,
     selectQuantityTotal,
     selectTradeIds,
     hasTradeId: (datasetId, tradeId) => {

@@ -178,6 +178,8 @@ test("saved rows without trade_id still plot after reload", () => {
   });
   assert.equal(binding.ready, true);
   assert.equal(store.selectCount(datasetId), records.length);
+  assert.equal(store.selectAuthoritativeCount(datasetId), 0);
+  assert.equal(store.selectQuantityTotal(datasetId), 0);
   assert.equal(binding.getEngine().getSeriesLength(), records.length);
   binding.unbind();
 });

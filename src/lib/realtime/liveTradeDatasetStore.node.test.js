@@ -514,6 +514,47 @@ test("hot-path timings: 10 inserts + chart snapshot + grid viewport @ 1k/10k/50k
   console.log(JSON.stringify({ hotPathTimings: timings }, null, 2));
 });
 
+test("overlapping reload and live polling keeps venue totals and distinct same-price trades", () => {
+  const store = createLiveTradeDatasetStore();
+  const datasetId = "ds:reload-live-overlap";
+  const time = 1_700_000_100_000;
+  const saved = [
+    { created_time: time, yes_price_dollars: 0.55, no_price_dollars: 0.45, count_fp: 8, taker_outcome_side: "yes", ticker: "KXOVER" },
+    { created_time: time, yes_price_dollars: 0.55, no_price_dollars: 0.45, count_fp: 3, taker_outcome_side: "no", ticker: "KXOVER" },
+  ];
+  store.ensureDataset(datasetId, { venue: "kalshi", ticker: "KXOVER", feedKind: "trades" }, saved);
+  // Unidentified saved rows stay visible, and stay out of the live totals.
+  assert.equal(store.selectCount(datasetId), 2);
+  assert.equal(store.selectAuthoritativeCount(datasetId), 0);
+  assert.equal(store.selectQuantityTotal(datasetId), 0);
+  assert.equal(store.getRows(datasetId).length, 2);
+
+  store.applyBatch(datasetId, [
+    { trade_id: "venue-a", created_time: time, yes_price_dollars: 0.55, no_price_dollars: 0.45, count_fp: 8, taker_outcome_side: "yes", ticker: "KXOVER" },
+    { trade_id: "venue-b", created_time: time, yes_price_dollars: 0.55, no_price_dollars: 0.45, count_fp: 3, taker_outcome_side: "no", ticker: "KXOVER" },
+    // Same price and timestamp as venue-a, but a different trade.
+    { trade_id: "venue-c", created_time: time, yes_price_dollars: 0.55, no_price_dollars: 0.45, count_fp: 1, taker_outcome_side: "yes", ticker: "KXOVER" },
+  ]);
+  assert.deepEqual([...store.selectTradeIds(datasetId)].sort(), ["venue-a", "venue-b", "venue-c"]);
+  assert.equal(store.selectAuthoritativeCount(datasetId), 3);
+  assert.equal(store.selectCount(datasetId), 3);
+  assert.equal(store.selectQuantityTotal(datasetId), 8 + 3 + 1);
+
+  // Distinct venue ids stay distinct even when price, time, size, and side all match.
+  store.applyBatch(datasetId, [
+    { trade_id: "venue-d", created_time: time, yes_price_dollars: 0.55, no_price_dollars: 0.45, count_fp: 8, taker_outcome_side: "yes", ticker: "KXOVER" },
+  ]);
+  assert.equal(store.hasTradeId(datasetId, "venue-a"), true);
+  assert.equal(store.hasTradeId(datasetId, "venue-d"), true);
+  assert.equal(store.selectAuthoritativeCount(datasetId), 4);
+  assert.equal(store.selectQuantityTotal(datasetId), 8 + 3 + 1 + 8);
+
+  store.reconcileMissingByTradeId(datasetId, saved);
+  assert.equal(store.selectAuthoritativeCount(datasetId), 4);
+  assert.equal(store.selectCount(datasetId), 4);
+  assert.equal(store.selectQuantityTotal(datasetId), 8 + 3 + 1 + 8);
+});
+
 // Emit one before/after summary line for the evidence doc.
 console.log(
   JSON.stringify(
