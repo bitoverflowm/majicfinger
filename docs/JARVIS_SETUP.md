@@ -21,6 +21,15 @@ JARVIS_UI_PREVIEW=0
 
 `JARVIS_FIXTURE_TRANSPORT=1` forces the UI to use the fixture planner. Leave it unset for the live planner.
 
+Isolated fixture stores:
+
+```
+JARVIS_CORE_STORE=memory
+JARVIS_FIXTURE_MODE=1
+```
+
+Those switches are for disposable tests only. They must not be used with real user data or a live paid provider. If Mongo or the model key is missing and fixture mode is off, Jarvis fails clearly instead of opening an implicit unlimited memory account.
+
 ## Turn the feature on
 
 Only after review:

@@ -14,6 +14,8 @@ export const JARVIS_RUN_STATUSES = Object.freeze([
   "failed",
   "canceled",
   "budget_exhausted",
+  "needs_confirmation",
+  "needs_clarification",
 ]);
 
 export const JARVIS_JOB_STATUSES = Object.freeze([
@@ -50,6 +52,9 @@ export const jarvisRunSchema = z
     generation: z.number().int().nonnegative(),
     cancelRequested: z.boolean(),
     toolCallCount: z.number().int().nonnegative(),
+    conversationId: z.string().min(8).max(120).optional(),
+    resultText: z.string().max(8000).optional(),
+    receipts: z.array(z.record(z.string(), z.unknown())).optional(),
     createdAt: z.string().min(10).max(40),
     updatedAt: z.string().min(10).max(40),
   })

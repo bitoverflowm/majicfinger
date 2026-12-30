@@ -2,11 +2,10 @@ import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { familyCapabilityIds } from "../contract/families.js";
 import { CHART_DASHBOARD_TEXT_CAPABILITY_IDS } from "../workspace/chartDashboardText.js";
 import { buildProductBindings } from "./bindings.js";
+import { capabilityContract } from "../core/capabilitySchemas.js";
 
 export const PLATFORM_EXECUTOR = "src/lib/jarvis/platform/execute.js";
 export const PLATFORM_TEST = "src/lib/jarvis/platform/bindings.test.js";
-
-const OPEN_ARGS = { type: "object", additionalProperties: true };
 
 const READ_IDS = new Set([
   "tool.discover",
@@ -83,22 +82,19 @@ export function platformCapabilityIds() {
   return [...new Set([...familyCapabilityIds(), ...extraCapabilityIds()])];
 }
 
-function describe(id) {
-  return `Execute ${id} through the shared Jarvis executor using the existing product service.`;
-}
-
 export function listPlatformCapabilityRecords({ controls } = {}) {
   const { byCapability } = buildProductBindings(controls);
   return platformCapabilityIds().map((id) => {
     const usageCategory = usageFor(id);
     const sideEffect = sideEffectFor(id);
+    const contract = capabilityContract(id);
     return {
       schemaVersion: JARVIS_CONTRACT_VERSION,
       id,
       family: familyOf(id),
-      description: describe(id),
-      examples: [`Run ${id}`],
-      inputSchema: OPEN_ARGS,
+      description: contract.description,
+      examples: contract.examples,
+      inputSchema: contract.inputSchema,
       outputSchema: { type: "object", additionalProperties: true },
       scopes: scopesFor(id),
       availability: "jarvis_wired",

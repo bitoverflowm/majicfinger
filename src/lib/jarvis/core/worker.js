@@ -29,15 +29,20 @@ export function createWorker({
       if (run.status === "canceled" || run.cancelRequested) {
         return { skipped: "canceled" };
       }
+      if (run.status === "completed") {
+        return { skipped: "already_completed", text: run.resultText || "" };
+      }
       const actor = job.checkpoint?.actor;
       if (!actor || actor.userId !== job.userId) {
         throw new Error("job_actor_mismatch");
       }
       if (!planner) return { skipped: "no_planner" };
       return planner.executeTurn({
-        actor,
+        actor: { ...actor, runId: run.runId, sessionId: run.sessionId },
         run,
-        userText: run.goal,
+        userText: job.checkpoint?.userText || run.goal,
+        conversationId: job.checkpoint?.conversationId || run.conversationId,
+        skipUserAppend: true,
       });
     }
     if (job.type === "core.reconcile_credits") {

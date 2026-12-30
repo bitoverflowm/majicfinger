@@ -2,6 +2,7 @@ import { meteringReservationSchema } from "../contract/metering.js";
 import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { JARVIS_PRICE_SCHEDULE_VERSION, quoteCapabilityCredits } from "./priceSchedule.js";
 import { newId, nowIso } from "./ids.js";
+import { isJarvisFixtureMode } from "./storeConfig.js";
 
 function reservationKey(userId, operationId) {
   return `${userId}:${operationId}`;
@@ -63,7 +64,17 @@ export function createCreditService({ store, now = () => Date.now() }) {
     const userId = actor.userId;
     const key = reservationKey(userId, operationId);
     const existing = await store.getReservation(key);
-    if (existing) {
+    if (existing && existing.status === "released" && existing.releaseReason === "reserve_failed") {
+      if (store.deleteReservation) await store.deleteReservation(key);
+    } else if (existing) {
+      if (existing.status === "released") {
+        return {
+          ok: false,
+          code: "RESERVATION_RELEASED",
+          message: "This reservation was already released.",
+          reservation: asReservation(existing),
+        };
+      }
       return { ok: true, replay: true, reservation: asReservation(existing) };
     }
 
@@ -75,34 +86,8 @@ export function createCreditService({ store, now = () => Date.now() }) {
 
     await ensureAccount(userId, {
       unlimited: !!actor.isOwner,
-      balance: actor.isOwner ? 0 : 0,
+      balance: !actor.isOwner && isJarvisFixtureMode() && store.kind === "memory" ? 1000 : 0,
     });
-
-    const updated = await store.updateAccount(userId, (account) => {
-      if (account.unlimited || need === 0) {
-        return { ...account, reserved: (account.reserved || 0) + need };
-      }
-      if ((Number(account.balance) || 0) < need) {
-        const err = new Error("Not enough credits to reserve this operation");
-        err.code = "CREDITS_EXHAUSTED";
-        err.snapshot = account;
-        throw err;
-      }
-      return {
-        ...account,
-        balance: account.balance - need,
-        reserved: (account.reserved || 0) + need,
-      };
-    }).catch((err) => err);
-
-    if (updated?.code === "CREDITS_EXHAUSTED") {
-      return {
-        ok: false,
-        code: "CREDITS_EXHAUSTED",
-        message: updated.message,
-        snapshot: updated.snapshot,
-      };
-    }
 
     const reservation = {
       schemaVersion: JARVIS_CONTRACT_VERSION,
@@ -118,19 +103,70 @@ export function createCreditService({ store, now = () => Date.now() }) {
       priceScheduleVersion: JARVIS_PRICE_SCHEDULE_VERSION,
       createdAt: nowIso(now()),
     };
-    await store.putReservation(key, reservation);
-    await store.appendLedger({
-      userId,
-      delta: need === 0 ? 0 : -need,
-      reason: "jarvis_reserve",
-      tool: capability.id,
-      class: capability.usageCategory,
-      reservationId: reservation.reservationId,
-      operationId,
-      unlimited: !!updated.unlimited,
-      createdAt: reservation.createdAt,
-    });
-    return { ok: true, replay: false, reservation: asReservation(reservation), snapshot: updated };
+
+    const claimed = store.claimReservation
+      ? await store.claimReservation(key, reservation)
+      : { claimed: true, reservation: await store.putReservation(key, reservation) };
+    if (!claimed.claimed) {
+      return { ok: true, replay: true, reservation: asReservation(claimed.reservation) };
+    }
+
+    try {
+      const updated = await store.updateAccount(userId, (account) => {
+        if (account.unlimited || need === 0) {
+          return { ...account, reserved: (account.reserved || 0) + need };
+        }
+        if ((Number(account.balance) || 0) < need) {
+          const err = new Error("Not enough credits to reserve this operation");
+          err.code = "CREDITS_EXHAUSTED";
+          err.snapshot = account;
+          throw err;
+        }
+        return {
+          ...account,
+          balance: account.balance - need,
+          reserved: (account.reserved || 0) + need,
+        };
+      });
+      await store.appendLedger({
+        userId,
+        delta: need === 0 ? 0 : -need,
+        reason: "jarvis_reserve",
+        tool: capability.id,
+        class: capability.usageCategory,
+        reservationId: reservation.reservationId,
+        operationId,
+        unlimited: !!updated.unlimited,
+        createdAt: reservation.createdAt,
+      });
+      return { ok: true, replay: false, reservation: asReservation(reservation), snapshot: updated };
+    } catch (err) {
+      if (store.transitionReservation) {
+        await store.transitionReservation(key, ["reserved"], {
+          status: "released",
+          actualCredits: 0,
+          settledAt: nowIso(now()),
+          releaseReason: "reserve_failed",
+        });
+      } else {
+        await store.putReservation(key, {
+          ...reservation,
+          status: "released",
+          actualCredits: 0,
+          releaseReason: "reserve_failed",
+        });
+      }
+      if (store.deleteReservation) await store.deleteReservation(key);
+      if (err?.code === "CREDITS_EXHAUSTED") {
+        return {
+          ok: false,
+          code: "CREDITS_EXHAUSTED",
+          message: err.message,
+          snapshot: err.snapshot,
+        };
+      }
+      throw err;
+    }
   }
 
   async function settle({ actor, operationId, actualCredits, unknownActual = false }) {
@@ -145,6 +181,9 @@ export function createCreditService({ store, now = () => Date.now() }) {
     if (existing.status === "settled" || existing.status === "released" || existing.status === "refunded") {
       return { ok: true, replay: true, reservation: asReservation(existing) };
     }
+    if (existing.status === "unknown") {
+      return { ok: true, replay: true, reservation: asReservation(existing) };
+    }
 
     const reserved = Number(existing.reservedCredits) || 0;
     let actual;
@@ -156,6 +195,18 @@ export function createCreditService({ store, now = () => Date.now() }) {
       actual = Math.max(0, Math.min(reserved, Math.ceil(Number(actualCredits) || 0)));
     }
     const refund = Math.max(0, reserved - actual);
+
+    if (store.transitionReservation) {
+      const claimed = await store.transitionReservation(key, ["reserved"], {
+        status: status === "unknown" ? "unknown" : "settled",
+        actualCredits: actual,
+        settledAt: nowIso(now()),
+      });
+      if (!claimed) {
+        const latest = await store.getReservation(key);
+        return { ok: true, replay: true, reservation: asReservation(latest || existing) };
+      }
+    }
 
     const snapshot = await store.updateAccount(userId, (account) => {
       const nextReserved = Math.max(0, (account.reserved || 0) - reserved);
@@ -180,7 +231,7 @@ export function createCreditService({ store, now = () => Date.now() }) {
       status: status === "unknown" ? "unknown" : "settled",
       settledAt: nowIso(now()),
     };
-    await store.putReservation(key, settled);
+    if (!store.transitionReservation) await store.putReservation(key, settled);
     await store.appendLedger({
       userId,
       delta: refund,
@@ -206,6 +257,18 @@ export function createCreditService({ store, now = () => Date.now() }) {
       return { ok: true, replay: true, reservation: asReservation(existing) };
     }
     const reserved = Number(existing.reservedCredits) || 0;
+    if (store.transitionReservation) {
+      const claimed = await store.transitionReservation(key, ["reserved"], {
+        status: "released",
+        actualCredits: 0,
+        settledAt: nowIso(now()),
+        releaseReason: reason,
+      });
+      if (!claimed) {
+        const latest = await store.getReservation(key);
+        return { ok: true, replay: true, reservation: latest ? asReservation(latest) : asReservation(existing) };
+      }
+    }
     const snapshot = await store.updateAccount(userId, (account) => {
       const nextReserved = Math.max(0, (account.reserved || 0) - reserved);
       if (account.unlimited) return { ...account, reserved: nextReserved };
@@ -222,7 +285,7 @@ export function createCreditService({ store, now = () => Date.now() }) {
       settledAt: nowIso(now()),
       releaseReason: reason,
     };
-    await store.putReservation(key, released);
+    if (!store.transitionReservation) await store.putReservation(key, released);
     await store.appendLedger({
       userId,
       delta: reserved,

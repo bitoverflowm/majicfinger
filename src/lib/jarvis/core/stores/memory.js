@@ -175,6 +175,13 @@ export function createMemoryStore() {
       receipts.set(key, clone(receipt));
       return clone(receipt);
     },
+    async claimReceipt(key, receipt) {
+      return withLock(() => {
+        if (receipts.has(key)) return { claimed: false, receipt: clone(receipts.get(key)) };
+        receipts.set(key, clone(receipt));
+        return { claimed: true, receipt: clone(receipt) };
+      });
+    },
 
     async putConfirmation(row) {
       confirmations.set(row.token, clone(row));
@@ -182,6 +189,21 @@ export function createMemoryStore() {
     },
     async getConfirmation(token) {
       return clone(confirmations.get(token) || null);
+    },
+    async transitionConfirmation({ token, userId, fromStatus, patch, nowMs }) {
+      return withLock(() => {
+        const pending = confirmations.get(token);
+        if (!pending || pending.userId !== userId) return null;
+        if (pending.status !== fromStatus) return clone(pending);
+        if (pending.expiresAt && Date.parse(pending.expiresAt) < nowMs) {
+          pending.status = "expired";
+          confirmations.set(token, pending);
+          return clone(pending);
+        }
+        const next = { ...pending, ...patch };
+        confirmations.set(token, next);
+        return clone(next);
+      });
     },
 
     async getAccount(userId) {
@@ -212,6 +234,31 @@ export function createMemoryStore() {
     async putReservation(key, row) {
       reservations.set(key, clone(row));
       return clone(row);
+    },
+    async claimReservation(key, row) {
+      return withLock(() => {
+        if (reservations.has(key)) {
+          return { claimed: false, reservation: clone(reservations.get(key)) };
+        }
+        reservations.set(key, clone(row));
+        return { claimed: true, reservation: clone(row) };
+      });
+    },
+    async deleteReservation(key) {
+      return withLock(() => {
+        reservations.delete(key);
+        return true;
+      });
+    },
+    async transitionReservation(key, fromStatuses, patch) {
+      return withLock(() => {
+        const existing = reservations.get(key);
+        if (!existing) return null;
+        if (!fromStatuses.includes(existing.status)) return null;
+        const next = { ...existing, ...patch };
+        reservations.set(key, next);
+        return clone(next);
+      });
     },
     async listReservations(filter = {}) {
       return [...reservations.values()]

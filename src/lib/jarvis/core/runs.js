@@ -4,7 +4,7 @@ import { authorizeOwnedRecord } from "./authorize.js";
 import { newId, nowIso } from "./ids.js";
 
 export function createRunService({ store, events, jobs, now = () => Date.now() }) {
-  async function create({ actor, sessionId, goal }) {
+  async function create({ actor, sessionId, goal, conversationId, userText }) {
     if (!actor?.userId) {
       const err = new Error("Sign in to start a run");
       err.code = "SIGNED_OUT";
@@ -21,6 +21,7 @@ export function createRunService({ store, events, jobs, now = () => Date.now() }
       generation: 1,
       cancelRequested: false,
       toolCallCount: 0,
+      conversationId: conversationId || undefined,
       createdAt: stamp,
       updatedAt: stamp,
     });
@@ -37,7 +38,12 @@ export function createRunService({ store, events, jobs, now = () => Date.now() }
         actor,
         runId: run.runId,
         type: "core.run",
-        payload: { runId: run.runId, goal: run.goal },
+        payload: {
+          runId: run.runId,
+          goal: run.goal,
+          conversationId: conversationId || null,
+          userText: userText || run.goal,
+        },
       });
     }
     return run;
@@ -78,7 +84,11 @@ export function createRunService({ store, events, jobs, now = () => Date.now() }
   async function complete(runId, payload = {}) {
     const current = await store.getRun(runId);
     if (!current || current.status === "canceled") return current;
-    const run = await update(runId, { status: "completed" });
+    const run = await update(runId, {
+      status: "completed",
+      resultText: payload.text || "",
+      receipts: payload.receipts || [],
+    });
     await events.emit({
       type: "run.completed",
       actorUserId: run.userId,

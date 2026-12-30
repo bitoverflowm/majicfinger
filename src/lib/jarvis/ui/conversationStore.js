@@ -2,6 +2,11 @@ import { createJarvisId, nowIso } from "./ids.js";
 
 export const JARVIS_CONVERSATION_STORAGE_KEY = "lychee:jarvis:conversations";
 
+export function conversationStorageKey(userId) {
+  const id = String(userId || "").trim();
+  return id ? `${JARVIS_CONVERSATION_STORAGE_KEY}:${id}` : `${JARVIS_CONVERSATION_STORAGE_KEY}:signed-out`;
+}
+
 function emptyConversation(title = "New conversation") {
   const createdAt = nowIso();
   return {
@@ -16,13 +21,30 @@ function emptyConversation(title = "New conversation") {
   };
 }
 
-export function createConversationStore(storage) {
+export function clearJarvisConversationCache(storage, userId) {
+  if (!storage || typeof storage.removeItem !== "function") return;
+  try {
+    storage.removeItem(JARVIS_CONVERSATION_STORAGE_KEY);
+    if (userId) storage.removeItem(conversationStorageKey(userId));
+    storage.removeItem(conversationStorageKey(""));
+  } catch {
+    /* private mode */
+  }
+}
+
+export function createConversationStore(storage, { userId } = {}) {
+  const key = conversationStorageKey(userId);
+
   function load() {
+    if (!userId) {
+      const first = emptyConversation();
+      return { conversations: [first], selectedId: first.id };
+    }
     if (!storage || typeof storage.getItem !== "function") {
       return { conversations: [emptyConversation()], selectedId: null };
     }
     try {
-      const raw = storage.getItem(JARVIS_CONVERSATION_STORAGE_KEY);
+      const raw = storage.getItem(key);
       if (!raw) {
         const first = emptyConversation();
         return { conversations: [first], selectedId: first.id };
@@ -47,10 +69,10 @@ export function createConversationStore(storage) {
   }
 
   function save(state) {
-    if (!storage || typeof storage.setItem !== "function") return state;
+    if (!userId || !storage || typeof storage.setItem !== "function") return state;
     try {
       storage.setItem(
-        JARVIS_CONVERSATION_STORAGE_KEY,
+        key,
         JSON.stringify({
           selectedId: state.selectedId,
           conversations: state.conversations,
@@ -65,6 +87,7 @@ export function createConversationStore(storage) {
   return {
     load,
     save,
+    userId: userId || null,
     create(state, title) {
       const conversation = emptyConversation(title);
       const next = {

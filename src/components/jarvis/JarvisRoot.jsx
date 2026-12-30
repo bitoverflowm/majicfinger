@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useUser } from "@/lib/hooks";
-import { createConversationStore } from "@/lib/jarvis/ui/conversationStore";
+import { clearJarvisConversationCache, createConversationStore } from "@/lib/jarvis/ui/conversationStore";
 import { createJarvisId, nowIso } from "@/lib/jarvis/ui/ids";
 import { reduceJarvisEvents } from "@/lib/jarvis/ui/eventReduce";
 import { createPlannerClient } from "@/lib/jarvis/ui/plannerClient";
@@ -63,12 +63,14 @@ async function speakPlannerText(text) {
 export function JarvisRoot({ enabled = false, children }) {
   const user = useUser();
   const pathname = usePathname();
+  const userId = user?._id || user?.id || user?.userId || null;
   const store = useMemo(
     () =>
       createConversationStore(
         typeof window === "undefined" ? null : window.localStorage,
+        { userId },
       ),
-    [],
+    [userId],
   );
   const planner = useMemo(() => createPlannerClient(), []);
   const [viewportWidth, setViewportWidth] = useState(1280);
@@ -100,6 +102,7 @@ export function JarvisRoot({ enabled = false, children }) {
   const selectedRef = useRef(null);
   const wakeRef = useRef(null);
   const userRef = useRef(user);
+  const previousUserIdRef = useRef(userId);
   const wakeWaitRef = useRef(null);
   const signedInOnceRef = useRef(false);
   userRef.current = user;
@@ -112,6 +115,19 @@ export function JarvisRoot({ enabled = false, children }) {
     setViewportWidth(window.innerWidth);
     setHydrated(true);
   }, [store]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const previousUserId = previousUserIdRef.current;
+    if (previousUserId && previousUserId !== userId) {
+      clearJarvisConversationCache(window.localStorage, previousUserId);
+    }
+    previousUserIdRef.current = userId;
+    if (!userId || previousUserId !== userId) {
+      const storedConversations = store.load();
+      setConversations(storedConversations);
+    }
+  }, [hydrated, store, userId]);
 
   useEffect(() => {
     if (!hydrated) return;

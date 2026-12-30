@@ -18,7 +18,22 @@ export function createJobService({ store, now = () => Date.now() }) {
       maxAttempts: maxAttempts || JARVIS_CORE_LIMITS.jobMaxAttempts,
       leaseOwner: null,
       leaseUntil: null,
-      checkpoint: payload || {},
+      checkpoint: {
+        ...(payload || {}),
+        actor: {
+          userId: actor.userId,
+          authKind: actor.authKind,
+          sessionId: actor.sessionId,
+          clientId: actor.clientId,
+          isOwner: !!actor.isOwner,
+          hasMembership: !!actor.hasMembership,
+          membershipTier: actor.membershipTier,
+          scopes: actor.scopes || [],
+          locale: actor.locale,
+          timezone: actor.timezone,
+          authorizedProjectIds: actor.authorizedProjectIds || [],
+        },
+      },
       createdAt: stamp,
       updatedAt: stamp,
     };

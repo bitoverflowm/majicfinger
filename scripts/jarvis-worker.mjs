@@ -9,26 +9,12 @@
  * stays healthy and does not claim jobs until the owner enables it.
  */
 import { createJarvisRuntime } from "../src/lib/jarvis/core/runtime.js";
-import { createMemoryStore } from "../src/lib/jarvis/core/stores/memory.js";
 import { isJarvisFullPlatformEnabled } from "../src/lib/jarvis/core/flag.js";
-import { createOpenAiCompatibleAdapter } from "../src/lib/jarvis/core/openaiAdapter.js";
-import { createFixtureProvider, providerAvailable } from "../src/lib/jarvis/core/provider.js";
+import { loadJarvisCoreStore, loadJarvisPlannerProvider } from "../src/lib/jarvis/core/storeConfig.js";
 
 const workerId = process.env.JARVIS_WORKER_ID || `worker_${process.pid}`;
-const useMemory =
-  process.env.JARVIS_CORE_STORE === "memory" ||
-  (!process.env.MONGODB_URI_DEV && !process.env.MONGODB_URI);
-
-async function loadStore() {
-  if (useMemory) return createMemoryStore();
-  const { createMongoStore } = await import("../src/lib/jarvis/core/stores/mongo.js");
-  return createMongoStore();
-}
-
-const store = await loadStore();
-const provider = providerAvailable()
-  ? createOpenAiCompatibleAdapter()
-  : createFixtureProvider({ script: [{ text: "Worker fixture provider.", toolCalls: [] }] });
+const store = await loadJarvisCoreStore();
+const provider = loadJarvisPlannerProvider();
 
 const runtime = createJarvisRuntime({
   store,

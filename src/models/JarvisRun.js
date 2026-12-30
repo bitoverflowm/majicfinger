@@ -9,7 +9,16 @@ const JarvisRunSchema = new Schema(
     user_id: { type: String, required: true, index: true },
     status: {
       type: String,
-      enum: ["queued", "running", "completed", "failed", "canceled", "budget_exhausted"],
+      enum: [
+        "queued",
+        "running",
+        "completed",
+        "failed",
+        "canceled",
+        "budget_exhausted",
+        "needs_confirmation",
+        "needs_clarification",
+      ],
       default: "queued",
       index: true,
     },
@@ -17,6 +26,9 @@ const JarvisRunSchema = new Schema(
     generation: { type: Number, default: 1 },
     cancel_requested: { type: Boolean, default: false },
     tool_call_count: { type: Number, default: 0 },
+    conversation_id: { type: String, default: "" },
+    result_text: { type: String, default: "" },
+    receipts: { type: Schema.Types.Mixed, default: [] },
   },
   { timestamps: true },
 );

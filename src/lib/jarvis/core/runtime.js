@@ -37,7 +37,7 @@ export function createJarvisRuntime({
     events,
     flagEnabled,
   });
-  const planner = createPlanner({ registry, executor, provider, runs, events, credits });
+  const planner = createPlanner({ registry, executor, provider, runs, events, credits, sessions });
   const streamer = createRunStreamer({ events, runs });
 
   function makeWorker(workerId = "worker-1") {
