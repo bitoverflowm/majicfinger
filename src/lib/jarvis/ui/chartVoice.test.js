@@ -219,11 +219,15 @@ test("this chart and the second series resolve from the active selection", async
 
 test("chart intent ACK requires the active client readback", async () => {
   let design = { type: "line", style: "default", mapping: {}, options: { title: "A", grid: true } };
+  let revision = 3;
+  let dirty = false;
   registerWorkspaceClientHost({
     clientId: "cli-live",
-    read: () => ({ chartId: "chart-1", chartDesign: design, revision: 3, dirty: false }),
-    applyChart: ({ chartDesign }) => {
+    read: () => ({ chartId: "chart-1", chartDesign: design, revision, dirty }),
+    applyChart: ({ chartDesign, expectedRevision }) => {
       design = chartDesign;
+      if (expectedRevision != null) revision = expectedRevision;
+      dirty = false;
       return { ok: true };
     },
   });
@@ -233,6 +237,7 @@ test("chart intent ACK requires the active client readback", async () => {
     clientId: "cli-live",
     kind: "chart.patch",
     target: { chartId: "chart-1" },
+    expectedRevision: 4,
     payload: { chartId: "chart-1", chartDesign: { ...design, options: { ...design.options, grid: false } } },
   });
   const queued = listPendingClientIntents({ userId: "user-1", clientId: "cli-live" });
@@ -249,6 +254,8 @@ test("chart intent ACK requires the active client readback", async () => {
   const delivered = await pending;
   assert.equal(delivered.ok, true);
   assert.equal(delivered.readback.chartDesign.options.grid, false);
+  assert.equal(delivered.readback.revision, 4);
+  assert.equal(delivered.readback.dirty, false);
 
   design = { type: "line", style: "default", mapping: {}, options: { title: "Local title", grid: true, subtitle: "keep me" } };
   registerWorkspaceClientHost({

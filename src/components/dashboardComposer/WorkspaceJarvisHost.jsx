@@ -45,12 +45,19 @@ export function WorkspaceJarvisHost({ canvas }) {
           blockId: block?.id || "",
         };
       },
-      applyChart({ chartId, chartDesign }) {
+      applyChart({ chartId, chartDesign, expectedRevision }) {
         const current = canvasRef.current;
-        if (!current?.updateBlock) return { ok: false, error: "editor_unavailable" };
-        const id = chartId || current.selectedId;
+        const id = chartId || current?.selectedId;
         if (!id) return { ok: false, error: "no_chart" };
-        current.updateBlock(id, { chartDesign, title: chartDesign?.options?.title || undefined });
+        const patch = { chartDesign };
+        if (chartDesign?.options?.title) patch.title = chartDesign.options.title;
+        if (typeof current?.applyPersistedChartPatch === "function") {
+          const applied = current.applyPersistedChartPatch(id, patch, expectedRevision);
+          if (applied?.ok) current.setSelectedId?.(id);
+          return applied?.ok ? { ok: true } : { ok: false, error: applied?.error || "editor_unavailable" };
+        }
+        if (!current?.updateBlock) return { ok: false, error: "editor_unavailable" };
+        current.updateBlock(id, patch);
         current.setSelectedId?.(id);
         return { ok: true };
       },

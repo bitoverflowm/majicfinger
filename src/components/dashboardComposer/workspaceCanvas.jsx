@@ -576,6 +576,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const dirtyRef = useRef(false);
   const dirtyPrimedRef = useRef(false);
   const saveConflictRef = useRef(false);
+  /** A Jarvis chart write already saved on the server. The next block render must not look like a local edit. */
+  const adoptCleanSaveRef = useRef(false);
   const saveBaseRef = useRef(createSaveBaseline());
   const removedTabsRef = useRef(new Set());
   const savingRef = useRef(null);
@@ -1242,6 +1244,12 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
             return rejectTooLarge(response.bytes || patchBytes, patchSig);
           }
           if (response?.conflict || response?.status === 409) {
+            const serverRevision = readDocumentRevision({ document_revision: response.documentRevision });
+            // A Jarvis command can save first. If this page already adopted that revision, the stale save lost the race and must not lock later saves.
+            if (response.documentRevision != null && revisionRef.current === serverRevision) {
+              saveConflictRef.current = false;
+              return { ok: true, cacheOk: true, adopted: true };
+            }
             saveConflictRef.current = true;
             toast.error("This project changed since it was loaded. Reload to keep the newer save.");
             return { ok: false, cacheOk: true, status: 409, conflict: true };
@@ -1297,6 +1305,16 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     if (!ready) return undefined;
     if (!dirtyPrimedRef.current) {
       dirtyPrimedRef.current = true;
+      dirtyRef.current = false;
+      return undefined;
+    }
+    if (adoptCleanSaveRef.current) {
+      adoptCleanSaveRef.current = false;
+      const live = liveRef.current;
+      const base = saveBaseRef.current;
+      if (base && live?.blocksByPage) {
+        rememberLoadedTabs(base, live.blocksByPage, savedBlocksByPage(live.blocksByPage).blocksByPage);
+      }
       dirtyRef.current = false;
       return undefined;
     }
@@ -1494,6 +1512,31 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       });
     },
     [pageId],
+  );
+
+  /** Apply a chart patch the server already saved, and move this page onto that revision. */
+  const applyPersistedChartPatch = useCallback(
+    (id, patch, revision) => {
+      const page = pageIdRef.current;
+      const prev = liveRef.current?.blocksByPage || {};
+      const list = prev[page] || [];
+      if (!id || !list.some((block) => block.id === id)) return { ok: false, error: "no_chart" };
+      const wasDirty = dirtyRef.current;
+      const nextList = list.map((block) => (block.id === id ? { ...block, ...patch } : block));
+      const nextBlocks = { ...prev, [page]: nextList };
+      liveRef.current = { ...liveRef.current, blocksByPage: nextBlocks };
+      setBlocksByPage(nextBlocks);
+      if (revision != null && revision !== "") {
+        revisionRef.current = readDocumentRevision({ document_revision: revision });
+        saveConflictRef.current = false;
+        if (!wasDirty) {
+          adoptCleanSaveRef.current = true;
+          dirtyRef.current = false;
+        }
+      }
+      return { ok: true };
+    },
+    [],
   );
 
   const reportRun = useCallback((next) => {
@@ -2881,6 +2924,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       endTour,
       getPageId,
       updateBlock,
+      applyPersistedChartPatch,
       fitBlock,
       replacePageBlocks,
       relayoutPage,
@@ -2903,7 +2947,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [chartCreation, chartLiveChoice, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [chartCreation, chartLiveChoice, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, applyPersistedChartPatch, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
