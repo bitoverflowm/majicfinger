@@ -13,6 +13,15 @@ const duckdbBrowserEntry = path.join(
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Next runs lint and typecheck together after compile. On an 8 GB builder
+  // that overlap is killed for memory. `npm run build` runs both checks after
+  // this process exits, and keeps the 6144 MB compile heap.
+  eslint: {
+    ignoreDuringBuilds: true,
+  },
+  typescript: {
+    ignoreBuildErrors: true,
+  },
   async redirects() {
     return [
       {
