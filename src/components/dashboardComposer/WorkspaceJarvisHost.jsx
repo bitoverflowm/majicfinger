@@ -8,6 +8,10 @@ import { jarvisClientId, publishBrowserClientContext } from "@/lib/jarvis/ui/cli
 function selectedBlock(canvas) {
   const id = canvas?.selectedId;
   if (!id) return null;
+  if (typeof canvas?.getLiveBlock === "function") {
+    const live = canvas.getLiveBlock(id);
+    if (live) return live;
+  }
   return (canvas.blocks || []).find((block) => block.id === id) || null;
 }
 
@@ -54,6 +58,7 @@ export function WorkspaceJarvisHost({ canvas }) {
         if (typeof current?.applyPersistedChartPatch === "function") {
           const applied = current.applyPersistedChartPatch(id, patch, expectedRevision);
           if (applied?.ok) current.setSelectedId?.(id);
+          if (applied?.ok) publish();
           return applied?.ok ? { ok: true } : { ok: false, error: applied?.error || "editor_unavailable" };
         }
         if (!current?.updateBlock) return { ok: false, error: "editor_unavailable" };
@@ -85,7 +90,11 @@ export function WorkspaceJarvisHost({ canvas }) {
       });
     };
     publish();
-    return unregister;
+    const timer = window.setInterval(publish, 400);
+    return () => {
+      window.clearInterval(timer);
+      unregister();
+    };
   }, [canvas, canvas?.selectedId, canvas?.pageId, canvas?.chartProjectId, canvas?.blocks]);
 
   return null;

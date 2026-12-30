@@ -22,7 +22,7 @@ import { JarvisContext } from "./JarvisContext";
 import { JarvisEntryButton } from "./JarvisEntryButton";
 import { JarvisPanel } from "./JarvisPanel";
 import { JarvisClientBridge } from "./JarvisClientBridge";
-import { jarvisClientId, publicContextChips, readBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
+import { jarvisClientId, publicContextChips, readBrowserClientContext, subscribeBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
 import { followOwnedRunEvents, resumeOwnedConversation } from "@/lib/jarvis/ui/runStreamClient";
 import {
   matchesVoiceShortcut,
@@ -102,6 +102,7 @@ export function JarvisRoot({ enabled = false, children }) {
   const [partial, setPartial] = useState("");
   const [voiceHint, setVoiceHint] = useState("");
   const [hydrated, setHydrated] = useState(false);
+  const [contextEpoch, setContextEpoch] = useState(0);
   const [wake, setWake] = useState({
     state: "disabled",
     reason: "opt_out",
@@ -211,6 +212,8 @@ export function JarvisRoot({ enabled = false, children }) {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
+
+  useEffect(() => subscribeBrowserClientContext(() => setContextEpoch((value) => value + 1)), []);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -724,7 +727,7 @@ export function JarvisRoot({ enabled = false, children }) {
                 const saved = writeVoiceShortcut(window.localStorage, { ...voiceShortcut, enabled: next });
                 setVoiceShortcut(saved);
               }}
-              contextChips={publicContextChips(readBrowserClientContext())}
+              contextChips={contextEpoch >= 0 ? publicContextChips(readBrowserClientContext()) : []}
             />
           </div>
         </div>

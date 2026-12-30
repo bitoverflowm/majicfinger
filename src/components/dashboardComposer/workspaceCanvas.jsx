@@ -1514,6 +1514,11 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     [pageId],
   );
 
+  const getLiveBlock = useCallback((id) => {
+    const page = pageIdRef.current;
+    return (liveRef.current?.blocksByPage?.[page] || []).find((block) => block.id === id) || null;
+  }, []);
+
   /** Apply a chart patch the server already saved, and move this page onto that revision. */
   const applyPersistedChartPatch = useCallback(
     (id, patch, revision) => {
@@ -1530,6 +1535,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         revisionRef.current = readDocumentRevision({ document_revision: revision });
         saveConflictRef.current = false;
         if (!wasDirty) {
+          const base = saveBaseRef.current;
+          if (base) rememberLoadedTabs(base, nextBlocks, savedBlocksByPage(nextBlocks).blocksByPage);
           adoptCleanSaveRef.current = true;
           dirtyRef.current = false;
         }
@@ -2878,6 +2885,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       chartProjectId: project?.id || projectIdRef.current || "",
       getDocumentRevision: () => revisionRef.current,
       isDocumentDirty: () => dirtyRef.current,
+      getLiveBlock,
       tables,
       selectedId,
       setSelectedId,
@@ -2925,6 +2933,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       getPageId,
       updateBlock,
       applyPersistedChartPatch,
+      getLiveBlock,
       fitBlock,
       replacePageBlocks,
       relayoutPage,
@@ -2947,7 +2956,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [chartCreation, chartLiveChoice, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, applyPersistedChartPatch, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [chartCreation, chartLiveChoice, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, applyPersistedChartPatch, getLiveBlock, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
