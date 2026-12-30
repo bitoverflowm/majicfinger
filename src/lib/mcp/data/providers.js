@@ -16,7 +16,9 @@ async function fetchJson(url) {
   const res = await fetch(url, { headers: { accept: "application/json" } });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(text || `Request failed (${res.status})`);
+    const err = new Error(text || `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
@@ -574,7 +576,7 @@ export async function estimatePullSize({ venue, query, rowsRequested = 5000 }) {
     estimated_rows: rows,
     recommendation:
       rows > 50_000
-        ? "Huge Athena-style dump — use prepare_full_pull (confirm). For analysis/charts prefer pull_market_bundle with full live rows."
+        ? "Large historical pull — use pull_historical_data and continue with next_cursor."
         : "Live analysis/chart pulls are fine at this size — only gate raw historical lake downloads.",
   };
 }
@@ -589,13 +591,13 @@ export async function getPolymarketPrices(conditionId, { limit = 200, interval =
   const tokenIds = firstTokenIds(market);
   if (!tokenIds.length) throw new Error(`No clob_token_ids for ${conditionId}`);
   const rows = [];
+  const { fetchPolymarketPriceSeries } = await import("@/lib/mcp/data/historicalPrices");
   for (const tokenId of tokenIds.slice(0, 2)) {
-    const params = new URLSearchParams({
-      market: tokenId,
-      interval: String(interval || "1d"),
-    });
-    const body = await fetchJson(`${CLOB_BASE}/prices-history?${params}`);
-    const history = Array.isArray(body?.history) ? body.history : Array.isArray(body) ? body : [];
+    let history = await fetchPolymarketPriceSeries(tokenId, { interval: String(interval || "1d") });
+    // Closed markets have no prices in the most recent interval.
+    if (!history.length && market.closed && interval !== "max" && interval !== "all") {
+      history = await fetchPolymarketPriceSeries(tokenId, { interval: "max" });
+    }
     for (const point of history.slice(-Math.max(1, limit))) {
       rows.push({
         condition_id: conditionId,
@@ -609,7 +611,7 @@ export async function getPolymarketPrices(conditionId, { limit = 200, interval =
   if (!rows.length) throw new Error(`No price history for ${conditionId}`);
   return {
     market,
-    source: "lychee:polymarket-clob/prices-history",
+    source: "lychee:polymarket-data-api-v2/prices-history",
     count: rows.length,
     rows,
     preview: rows.slice(-40),
@@ -862,16 +864,24 @@ export async function getPolymarketActivitySince(wallet, sinceTs, { limit = 500 
 
 /** One outcome token's price history from the CLOB: [{ t, p }] with t in epoch seconds. */
 export async function getClobPriceHistory(tokenId, { startTs, endTs, fidelity = 60 } = {}) {
-  const params = new URLSearchParams({
-    market: String(tokenId || ""),
-    startTs: String(Math.floor(startTs)),
-    endTs: String(Math.floor(endTs)),
-    fidelity: String(fidelity),
-  });
-  const body = await fetchJson(`${CLOB_BASE}/prices-history?${params}`);
-  return (Array.isArray(body?.history) ? body.history : [])
-    .map((h) => ({ t: Number(h.t), p: Number(h.p) }))
-    .filter((h) => Number.isFinite(h.t) && Number.isFinite(h.p));
+  const { fetchPolymarketPriceSeries } = await import("@/lib/mcp/data/historicalPrices");
+  const start = Math.floor(startTs);
+  const end = Math.floor(endTs);
+  if (!(end > start)) return [];
+  const history =
+    end - start > 60 * 86400
+      ? await fetchPolymarketPriceSeries(String(tokenId || ""), { interval: "max" })
+      : await fetchPolymarketPriceSeries(String(tokenId || ""), { start, end });
+  const filtered = history.filter((h) => h.t >= start && h.t <= end);
+  const step = Math.max(0, Number(fidelity) || 0) * 60;
+  if (!step) return filtered;
+  const out = [];
+  for (const point of filtered) {
+    if (!out.length || point.t - out[out.length - 1].t >= step) out.push(point);
+  }
+  const last = filtered[filtered.length - 1];
+  if (last && out[out.length - 1] !== last) out.push(last);
+  return out;
 }
 
 /** A wallet's open and closed positions whose market title contains `title`, for checking bets a post names. */
@@ -1023,7 +1033,17 @@ export async function getPolymarketTrader(wallet, { limit = 50, includeClosed = 
 export async function getKalshiMarket(ticker) {
   const t = String(ticker || "").trim();
   if (!t) throw new Error("ticker required");
-  const body = await fetchJson(kalshiLiveUrl(`markets/${encodeURIComponent(t)}`));
+  let archived = false;
+  let body;
+  try {
+    body = await fetchJson(kalshiLiveUrl(`markets/${encodeURIComponent(t)}`));
+  } catch (err) {
+    if (err.status !== 404) throw err;
+  }
+  if (!body?.market) {
+    body = await fetchJson(kalshiLiveUrl(`historical/markets/${encodeURIComponent(t)}`));
+    archived = true;
+  }
   const market = body?.market;
   if (!market || typeof market !== "object") throw new Error(`No Kalshi market for ticker ${t}`);
   const row = {
@@ -1041,10 +1061,22 @@ export async function getKalshiMarket(ticker) {
     close_time: market.close_time || market.expected_expiration_time || null,
     event_ticker: market.event_ticker || null,
   };
+  if (archived) {
+    // Archived Kalshi markets report prices in dollars and volume as fixed-point strings.
+    const cents = (value) => (value != null && value !== "" && Number.isFinite(Number(value)) ? Math.round(Number(value) * 10000) / 100 : null);
+    row.yes_bid ??= cents(market.yes_bid_dollars);
+    row.yes_ask ??= cents(market.yes_ask_dollars);
+    row.no_bid ??= cents(market.no_bid_dollars);
+    row.no_ask ??= cents(market.no_ask_dollars);
+    row.last_price ??= cents(market.last_price_dollars);
+    row.volume ??= market.volume_fp != null ? Number(market.volume_fp) : null;
+    row.open_interest ??= market.open_interest_fp != null ? Number(market.open_interest_fp) : null;
+    row.result = market.result || null;
+  }
   return {
     market: row,
     rows: [row],
-    source: "lychee:kalshi-live/markets",
+    source: archived ? "lychee:kalshi-historical-v2/markets" : "lychee:kalshi-live/markets",
     next: { compose: "pull_and_compose", dataset: "kalshi.market" },
   };
 }
@@ -1164,6 +1196,7 @@ export function catalogCapabilities() {
       { name: "compare_venues", stage: "orient", purpose: "Kalshi ↔ Polymarket gap scan with pull hints" },
       { name: "preview_holders", stage: "sample", purpose: "Flattened holders" },
       { name: "preview_market_activity", stage: "sample", purpose: "Recent trades (add wallet + UTC range to go past the latest tape)" },
+      { name: "pull_historical_data", stage: "ingest+compose", purpose: "Historical trades and prices on Polymarket + Kalshi by market name, including closed markets; paginated into sheets" },
       { name: "lookup_trades", stage: "sample", purpose: "Market + wallet + UTC date-range fills (pages; filters extra timestamps)" },
       { name: "preview_prices", stage: "sample", purpose: "CLOB price history (callable — use it)" },
       { name: "preview_orderbook", stage: "sample", purpose: "CLOB book levels" },

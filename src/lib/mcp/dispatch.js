@@ -6,6 +6,7 @@ import { runTradeHistoryRecipe } from "@/lib/mcp/data/recipes";
 import { runResearchPack } from "@/lib/mcp/research/pack";
 
 export const LYCHEE_CALL_TOOLS = [
+  "pull_historical_data",
   "search_news",
   "lookup_wallet",
   "preview_trader",
@@ -42,6 +43,12 @@ export async function dispatchLycheeTool(actor, toolName, rawArgs) {
   const tool = String(toolName || "").trim();
   const args = parseArgs(rawArgs);
 
+  if (tool === "pull_historical_data") {
+    const { z } = await import("zod");
+    const { historicalInputSchema } = await import("@/lib/mcp/data/historicalSchema");
+    const { runHistoricalPull } = await import("@/lib/mcp/historicalPull");
+    return runHistoricalPull(actor, z.object(historicalInputSchema).parse(args));
+  }
   if (tool === "jarvis_on" || tool === "platform") {
     if (tool === "platform") return lycheePlatformGuide();
     return {

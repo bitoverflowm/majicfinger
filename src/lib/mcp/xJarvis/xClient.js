@@ -1,4 +1,5 @@
 import { TwitterApi } from "twitter-api-v2";
+import { xJarvisAutoRepliesPaused } from "./replyPause.js";
 
 /**
  * X / Twitter clients for Jarvis (separate from the existing TWITTER_* Lychee app).
@@ -51,6 +52,7 @@ export function xJarvisEnvStatus() {
     user_id: env("X_JARVIS_USER_ID") || null,
     username: env("X_JARVIS_USERNAME") || "lychee_data",
     live_flag: process.env.X_JARVIS_LIVE === "1",
+    replies_paused: xJarvisAutoRepliesPaused(),
     can_read_mentions: Boolean(bearer),
     can_post_replies: Boolean(key && appSecret && token && secret),
   };

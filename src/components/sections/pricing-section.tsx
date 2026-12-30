@@ -34,13 +34,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { BlackFridayPricingCard } from "@/components/promo/BlackFridayPricingCard";
-import { BLACK_FRIDAY_ANCHOR, SEE_BLACK_FRIDAY_EVENT, useBlackFridayActive } from "@/components/promo/useBlackFriday";
+import { useEffect, useState, type MouseEvent } from "react";
 import { getOrCreateVisitorSessionId } from "@/lib/analytics/visitorSession";
 import { prefetchCheckoutSession, warmCheckoutApi } from "@/lib/checkout/sessionClient";
 import { checkoutEntryPage } from "@/lib/checkout/trackCheckoutStep";
-import { BLACK_FRIDAY, blackFridayCents } from "@/lib/promo/blackFriday";
 import { VenueMark, type Venue } from "./venue-mark";
 
 export type BillingCycle = "weekly" | "monthly" | "annual";
@@ -253,7 +250,6 @@ function PlanPrice({
   cycle,
   amount,
   savings,
-  promoAnnual,
 }: {
   plan: Plan;
   isFree: boolean;
@@ -261,28 +257,8 @@ function PlanPrice({
   /** Headline price: per week on weekly, per month otherwise. */
   amount: number;
   savings: Savings | null;
-  /** First-year annual price while the Black Friday Special runs. */
-  promoAnnual: number | null;
 }) {
   const pill = "ml-1 self-center rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400";
-
-  if (promoAnnual !== null && typeof plan.priceAnnual === "number") {
-    return (
-      <>
-        <div className="mt-5 flex flex-wrap items-baseline gap-x-1.5">
-          <AnimatedPrice value={formatUsd(promoAnnual)} />
-          <span className="text-lg text-muted-foreground line-through decoration-1">{formatUsd(plan.priceAnnual)}</span>
-          <span className="text-sm text-muted-foreground">/ first year</span>
-          <span className={pill}>{BLACK_FRIDAY.percentOff}% off</span>
-        </div>
-        <div className="mt-2 flex min-h-6 items-center text-sm text-muted-foreground">
-          <span>
-            {formatUsd(promoAnnual / 12)}/mo for your first year · then {formatUsd(plan.priceAnnual)}/year
-          </span>
-        </div>
-      </>
-    );
-  }
 
   return (
     <>
@@ -346,10 +322,6 @@ function savingsLabel({ monthsFree, percentOff }: Savings) {
   return `${monthsFree} ${monthsFree === 1 ? "month" : "months"} free · ${percentOff}% off`;
 }
 
-function salePrice(dollars: number) {
-  return blackFridayCents(Math.round(dollars * 100)) / 100;
-}
-
 const CYCLE_LABELS: Record<BillingCycle, string> = { weekly: "Weekly", monthly: "Monthly", annual: "Annual" };
 
 function CycleToggle({
@@ -357,14 +329,12 @@ function CycleToggle({
   cycle,
   onChange,
   percentOff,
-  promo,
 }: {
   cycles: readonly BillingCycle[];
   cycle: BillingCycle;
   onChange: (cycle: BillingCycle) => void;
   /** Smallest saving across the plans for each cycle, so the toggle never overstates it. */
   percentOff: Partial<Record<BillingCycle, number>>;
-  promo: boolean;
 }) {
   const options = cycles.map((value) => ({ value, label: CYCLE_LABELS[value] }));
   return (
@@ -395,11 +365,7 @@ function CycleToggle({
               />
             ) : null}
             <span className="relative">{option.label}</span>
-            {option.value === "annual" && promo ? (
-              <span className="relative rounded-full bg-gradient-to-r from-secondary to-violet-500 px-1.5 py-0.5 text-[11px] font-medium text-white">
-                {BLACK_FRIDAY.percentOff}% off
-              </span>
-            ) : percentOff[option.value] ? (
+            {percentOff[option.value] ? (
               <span className="relative rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                 Save {percentOff[option.value]}%
               </span>
@@ -560,7 +526,7 @@ export function PricingSection({
   description?: string;
   id?: string;
   showHeader?: boolean;
-  /** Starting position of the weekly / monthly / annual toggle. Monthly unless the buyer came from the Black Friday offer. */
+  /** Starting position of the weekly / monthly / annual toggle. Defaults to monthly. */
   defaultCycle?: BillingCycle;
   /** Highlights the member's tier; `cycle` marks the exact plan as current. */
   currentPlan?: { tier?: string | null; cycle?: string | null } | null;
@@ -569,29 +535,11 @@ export function PricingSection({
   className?: string;
 } = {}) {
   const [toggleCycle, setToggleCycle] = useState<BillingCycle>(defaultCycle ?? "monthly");
-  const promoActive = useBlackFridayActive();
 
   // Keep the checkout serverless function + Stripe price cache warm while pricing is on screen.
   useEffect(() => {
     warmCheckoutApi();
   }, []);
-
-  // The Black Friday banner links to the offer; arriving that way opens the annual plans it applies to.
-  useEffect(() => {
-    if (!promoActive) return undefined;
-    const showAnnual = () => setToggleCycle("annual");
-    const onHash = () => {
-      if (window.location.hash === `#${BLACK_FRIDAY_ANCHOR}`) showAnnual();
-    };
-    onHash();
-    window.addEventListener("hashchange", onHash);
-    window.addEventListener(SEE_BLACK_FRIDAY_EVENT, showAnnual);
-    return () => {
-      window.removeEventListener("hashchange", onHash);
-      window.removeEventListener(SEE_BLACK_FRIDAY_EVENT, showAnnual);
-    };
-  }, [promoActive]);
-  const plansRef = useRef<HTMLDivElement>(null);
   const currentTier = String(currentPlan?.tier || "").toLowerCase();
   const currentCycle = String(currentPlan?.cycle || "").toLowerCase();
 
@@ -617,13 +565,6 @@ export function PricingSection({
     const smallest = offs.length ? Math.min(...offs) : 0;
     if (smallest > 0) togglePercentOff[value] = smallest;
   }
-  const showPromo = promoActive && plans.some((plan) => typeof plan.priceAnnual === "number");
-
-  const seePromoPlans = () => {
-    setToggleCycle("annual");
-    plansRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-
   return (
     <TooltipPrimitive.Provider delayDuration={120} skipDelayDuration={400}>
       <section
@@ -643,20 +584,17 @@ export function PricingSection({
             plans.length > 3 ? "max-w-7xl" : plans.length > 2 ? "max-w-6xl" : "max-w-4xl",
           )}
         >
-          {showPromo ? <BlackFridayPricingCard onSeePlans={seePromoPlans} /> : null}
           {showCycleToggle ? (
-            <div className={cn("mb-2 flex justify-center", showPromo && "mt-2")}>
+            <div className="mb-2 flex justify-center">
               <CycleToggle
                 cycles={toggleCycles}
                 cycle={toggleCycle}
                 onChange={setToggleCycle}
                 percentOff={togglePercentOff}
-                promo={showPromo}
               />
             </div>
           ) : null}
           <div
-            ref={plansRef}
             className={cn(
               "grid scroll-mt-28 gap-4",
               plans.length > 3 ? "md:grid-cols-2 xl:grid-cols-4" : plans.length > 2 ? "md:grid-cols-3" : "md:grid-cols-2",
@@ -688,10 +626,6 @@ export function PricingSection({
                     ? plan.priceAnnual / 12
                     : plan.priceMonthly ?? 0;
               const savings = isFree ? null : savingsFor(plan, cycle);
-              const promoAnnual =
-                promoActive && !isFree && cycle === "annual" && typeof plan.priceAnnual === "number"
-                  ? salePrice(plan.priceAnnual)
-                  : null;
 
               return (
                 <div
@@ -704,16 +638,6 @@ export function PricingSection({
                     isCurrentTier && "ring-2 ring-[#0d99ff]",
                   )}
                 >
-                  {promoAnnual !== null ? (
-                    <motion.span
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.2 }}
-                      className="absolute -top-2.5 right-5 inline-flex items-center rounded-full bg-gradient-to-r from-secondary to-violet-500 px-2.5 py-1 font-mono text-[10px] font-medium uppercase leading-none tracking-[0.14em] text-white shadow-[0_6px_14px_-6px_rgba(47,111,237,0.7)]"
-                    >
-                      Limited time
-                    </motion.span>
-                  ) : null}
                   <div className="flex items-center gap-2">
                     <h3 className="text-lg font-semibold tracking-tight text-foreground">{plan.name}</h3>
                     {isCurrentTier ? (
@@ -734,7 +658,6 @@ export function PricingSection({
                     cycle={cycle}
                     amount={amount}
                     savings={savings}
-                    promoAnnual={promoAnnual}
                   />
 
                   <div className="mt-6 flex flex-col gap-3">

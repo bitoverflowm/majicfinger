@@ -5,6 +5,7 @@ import { fetchLycheeMentions } from "./fetchMentions.js";
 import { runXJarvisJob } from "./runJob.js";
 import { postPublicReply } from "./deliver.js";
 import { xJarvisEnvStatus } from "./xClient.js";
+import { xJarvisAutoRepliesPaused, xJarvisRepliesPauseNote } from "./replyPause.js";
 
 function botKey() {
   return String(process.env.X_JARVIS_USERNAME || "lychee_data").trim().replace(/^@/, "").toLowerCase();
@@ -15,8 +16,26 @@ function botKey() {
  * @param {{ live?: boolean, max?: number, force_since_id?: string }} [opts]
  */
 export async function runXJarvisCronTick({ live = false, max = 10, force_since_id = "" } = {}) {
-  await dbConnect();
   const env = xJarvisEnvStatus();
+  if (xJarvisAutoRepliesPaused()) {
+    return {
+      ok: true,
+      paused: true,
+      live: false,
+      env: {
+        can_read_mentions: env.can_read_mentions,
+        can_post_replies: env.can_post_replies,
+        live_flag: env.live_flag,
+        replies_paused: true,
+        username: env.username,
+      },
+      fetched: 0,
+      results: [],
+      note: xJarvisRepliesPauseNote(),
+    };
+  }
+
+  await dbConnect();
   const username = botKey();
   const wantLive = live === true && env.live_flag === true;
 

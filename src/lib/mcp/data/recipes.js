@@ -181,7 +181,7 @@ export async function runTradeHistoryRecipe(
       `## ${market.title}`,
       ...tapeAnalysis.inferences.map((line) => `- ${line}`),
       "",
-      "_Full Athena historical trade dumps: prepare_full_pull (confirm + expensive)._",
+      "_Full historical trades: pull_historical_data._",
     ].join("\n"),
   });
 
@@ -194,6 +194,6 @@ export async function runTradeHistoryRecipe(
       dashboard_url: sheet.dashboard_url,
       sheets: [sheet],
     },
-    next: "For lake-scale history use prepare_full_pull; otherwise publish_project when ready to share.",
+    next: "For full historical trades use pull_historical_data; otherwise publish_project when ready to share.",
   };
 }

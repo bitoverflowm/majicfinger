@@ -10,7 +10,6 @@ import { Toaster as Sonner } from '@/components/ui/sonner'
 import { VisitorJourneyInit } from '@/components/analytics/VisitorJourneyInit'
 import { NewsletterPopup } from '@/components/newsletter/newsletter-popup'
 import { DesktopOnlyDialog } from '@/components/desktop-only/desktop-only-dialog'
-import { BlackFridayBanner } from '@/components/promo/BlackFridayBanner'
 import { ProjectLaunchOverlay } from '@/components/projects/projectLaunchLoading'
 
 export { metadata } from './metadata'
@@ -43,7 +42,6 @@ export default function RootLayout({ children }) {
           disableTransitionOnChange
         >
           <VisitorJourneyInit />
-          <BlackFridayBanner />
           {children}
           <ProjectLaunchOverlay />
           <NewsletterPopup />
