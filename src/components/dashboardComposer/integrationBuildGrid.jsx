@@ -24,6 +24,9 @@ export function IntegrationBuildGrid({
   onFormulaPick,
   flashRowKey = "",
   flashRowValues = null,
+  rowSelection = false,
+  selectedRows = [],
+  onSelectedRowsChange,
 }) {
   return (
     <IntegrationBuildGridInner
@@ -42,6 +45,9 @@ export function IntegrationBuildGrid({
       onFormulaPick={onFormulaPick}
       flashRowKey={flashRowKey}
       flashRowValues={flashRowValues}
+      rowSelection={rowSelection}
+      selectedRows={selectedRows}
+      onSelectedRowsChange={onSelectedRowsChange}
     />
   );
 }

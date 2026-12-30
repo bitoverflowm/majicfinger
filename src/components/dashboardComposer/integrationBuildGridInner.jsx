@@ -159,6 +159,9 @@ export default function IntegrationBuildGridInner({
   onFormulaPick,
   flashRowKey = "",
   flashRowValues = null,
+  rowSelection = false,
+  selectedRows = [],
+  onSelectedRowsChange,
 }) {
   const dark = useHtmlDarkClass();
   const freshRows = useMemo(() => new Set(flashRowValues || []), [flashRowValues]);
@@ -314,6 +317,88 @@ export default function IntegrationBuildGridInner({
   }, [highlightIndex, scrollAlign, scrollSmooth, scrollToken, size.width]);
 
   const referencedKey = referencedCells.map((cell) => `${cell.columnId}:${cell.row}`).join("|");
+  const selectedKey = selectedRows.join(",");
+  const selectedSet = useMemo(() => new Set(selectedRows), [selectedKey]);
+  const anchorRowRef = useRef(null);
+  const dragRef = useRef(null);
+
+  const rowFromPoint = useCallback(
+    (clientY) => {
+      const slot = gridSlotRef.current;
+      const canvas = slot?.querySelector("canvas");
+      if (!canvas || !rows.length) return null;
+      const rect = canvas.getBoundingClientRect();
+      const header = 32;
+      const rowHeight = 28;
+      if (clientY < rect.top + header || clientY > rect.bottom) return null;
+      const scroller = slot.querySelector(".dvn-scroller");
+      const scrollTop = scroller ? scroller.scrollTop : 0;
+      const row = Math.floor((clientY - rect.top - header + scrollTop) / rowHeight);
+      if (row < 0 || row >= rows.length) return null;
+      return row;
+    },
+    [rows.length],
+  );
+
+  const publishRows = useCallback(
+    (next) => {
+      onSelectedRowsChange?.(next);
+    },
+    [onSelectedRowsChange],
+  );
+
+  useEffect(() => {
+    if (!rowSelection) return undefined;
+    const slot = gridSlotRef.current;
+    if (!slot) return undefined;
+    const onPointerDown = (event) => {
+      if (event.button !== 0) return;
+      const row = rowFromPoint(event.clientY);
+      if (row == null) {
+        dragRef.current = null;
+        return;
+      }
+      dragRef.current = { start: row, moved: false, shift: event.shiftKey };
+    };
+    const onPointerMove = (event) => {
+      const drag = dragRef.current;
+      if (!drag || (event.buttons & 1) !== 1) return;
+      const row = rowFromPoint(event.clientY);
+      if (row == null) return;
+      if (row !== drag.start) drag.moved = true;
+      if (!drag.moved) return;
+      const start = Math.min(drag.start, row);
+      const end = Math.max(drag.start, row);
+      const next = [];
+      for (let index = start; index <= end; index += 1) next.push(index);
+      anchorRowRef.current = drag.start;
+      publishRows(next);
+    };
+    const onPointerUp = (event) => {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (!drag || drag.moved) return;
+      const row = rowFromPoint(event.clientY) ?? drag.start;
+      if (drag.shift && anchorRowRef.current != null) {
+        const start = Math.min(anchorRowRef.current, row);
+        const end = Math.max(anchorRowRef.current, row);
+        const next = [];
+        for (let index = start; index <= end; index += 1) next.push(index);
+        publishRows(next);
+        return;
+      }
+      anchorRowRef.current = row;
+      publishRows([row]);
+    };
+    slot.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      slot.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, [publishRows, rowFromPoint, rowSelection, size.height, size.width]);
 
   const getCellContent = useCallback(
     ([col, row]) => {
@@ -324,15 +409,18 @@ export default function IntegrationBuildGridInner({
       const referenced = referencedCells.some((cell) => cell.columnId === column?.id && cell.row === row + 1);
       const flashed = flashColumnIds?.includes(column?.id);
       const fresh = freshLevel > 0 && flashRowKey && freshRows.has(rows[row]?.[flashRowKey]);
+      const picked = rowSelection && selectedSet.has(row);
       const themeOverride = flashed
         ? NEW_COLUMN_FLASH[dark ? "dark" : "light"]
-        : active
+        : picked
           ? HIGHLIGHT_THEME[dark ? "dark" : "light"]
-          : referenced
-            ? REF_THEME[dark ? "dark" : "light"]
-            : fresh
-              ? freshRowTheme(freshLevel, dark)
-              : undefined;
+          : active
+            ? HIGHLIGHT_THEME[dark ? "dark" : "light"]
+            : referenced
+              ? REF_THEME[dark ? "dark" : "light"]
+              : fresh
+                ? freshRowTheme(freshLevel, dark)
+                : undefined;
       if (column?.type === "number" && raw != null && raw !== "") {
         const parsed = Number(raw);
         const n = column.scale === "cents" && Number.isFinite(parsed) ? parsed / 100 : parsed;
@@ -358,7 +446,7 @@ export default function IntegrationBuildGridInner({
         themeOverride,
       };
     },
-    [activeCell, columns, dark, flashColumnIds, flashRowKey, freshLevel, freshRows, referencedKey, rows],
+    [activeCell, columns, dark, flashColumnIds, flashRowKey, freshLevel, freshRows, referencedKey, rowSelection, rows, selectedSet],
   );
 
   const reportPick = useCallback(
@@ -377,7 +465,12 @@ export default function IntegrationBuildGridInner({
   const gridHeight = size.height;
 
   return (
-    <div ref={frameRef} data-sheet-grid="" className="relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm">
+    <div
+      ref={frameRef}
+      data-sheet-grid=""
+      data-preview-selected-rows={rowSelection ? selectedKey : undefined}
+      className="relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm"
+    >
       {formulaEditor?.bar ? (
         <div className="z-20 shrink-0 border-b border-border/70 px-2 py-2">
           <FormulaHeaderEditor bar {...formulaEditor} />
@@ -405,8 +498,15 @@ export default function IntegrationBuildGridInner({
             maxColumnWidth={1600}
             onColumnResize={onColumnResize}
             onVisibleRegionChanged={placeFormula}
+            getRowThemeOverride={
+              rowSelection
+                ? (row) => (selectedSet.has(row) ? HIGHLIGHT_THEME[dark ? "dark" : "light"] : undefined)
+                : undefined
+            }
             onHeaderClicked={(index) => reportPick(index, null)}
-            onCellClicked={([index, row]) => reportPick(index, row)}
+            onCellClicked={([index, row]) => {
+              reportPick(index, row);
+            }}
           />
         ) : null}
         {formulaEditor && !formulaEditor.bar ? <FormulaHeaderEditor box={formulaBox} {...formulaEditor} /> : null}

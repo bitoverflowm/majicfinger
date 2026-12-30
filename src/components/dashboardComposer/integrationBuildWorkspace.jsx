@@ -223,6 +223,32 @@ import {
 import { attachJoinRegistry } from "@/components/dashboardComposer/replayTabQueries";
 import { cn } from "@/lib/utils";
 import { nodeContains } from "@/lib/domNode";
+
+/** Stable id for a preview row so a selection can follow Next and the later pull. */
+export function previewRowKey(row) {
+  if (!row || typeof row !== "object") return "";
+  const key = row.conditionId || row.condition_id || row.slug || row.id || row.ticker || row.question || row.title;
+  return key == null || key === "" ? JSON.stringify(row) : String(key);
+}
+
+/**
+ * Radix listens for outside pointerdown on document during bubble. On the chart
+ * pull dialog the event stops at body, so the menu never hears the click.
+ * Capture closes it when the trigger is clicked again or the click lands outside.
+ */
+function useDismissBuildMenu(open, setOpen, menuId) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest(`[data-build-menu="${menuId}"], [data-build-menu-trigger="${menuId}"]`)) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [open, setOpen, menuId]);
+}
 import { closeConnectPull, useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { sheetRecords } from "@/components/dashboardComposer/integrationRunSheets";
 import { assignSummaryInput, buildSummaryGrid, describeSummaryFormula, settleSummaryCells, SUMMARY_ROW_COUNT, summaryCellKey, summaryExamples } from "@/components/dashboardComposer/summarySheet";
@@ -2714,6 +2740,16 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   const [saved, setSaved] = useState([]);
   const [pulls, setPulls] = useState([]);
   const [step, setStep] = useState("query");
+  const [tableMenuOpen, setTableMenuOpen] = useState(false);
+  const [pastMenuOpen, setPastMenuOpen] = useState(false);
+  const [previewRowPick, setPreviewRowPick] = useState([]);
+  const [lockedPreviewRows, setLockedPreviewRows] = useState(null);
+  useDismissBuildMenu(tableMenuOpen, setTableMenuOpen, "tables");
+  useDismissBuildMenu(pastMenuOpen, setPastMenuOpen, "past");
+  useEffect(() => {
+    setPreviewRowPick([]);
+    setLockedPreviewRows(null);
+  }, [integrationId, tableId]);
   /** Related panel click: skip Connect search; stats → joins → Same/New tab. */
   const [relatedMarketFlow, setRelatedMarketFlow] = useState(false);
   /** Social Signals Explore Market: open Kalshi Live Markets with the exact ticker seeded (no auto-place). */
@@ -4999,6 +5035,8 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
 
   function onNext() {
     dismissFeatureTip(BUILD_TIP_IDS.continueStep);
+    const pickedRows = previewRowPick.map((index) => filteredRows[index]).filter(Boolean);
+    setLockedPreviewRows(pickedRows.length ? pickedRows : null);
     setLockedQuery({ ...querySnapshot(), lockedAt: Date.now() });
     // Related flow: land on dataset multi-select (Join) — skip empty enrich menu.
     setEnrichPicks(relatedMarketFlow ? new Set(["join"]) : new Set());
@@ -5049,7 +5087,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     setStep("enrich");
   }
 
-  const shown = loading ? 0 : filteredRows.length;
+  const shown = loading ? 0 : step !== "query" && lockedPreviewRows ? lockedPreviewRows.length : filteredRows.length;
   const searchingPreview = Boolean(previewRequestKey) && previewRequestKey !== settledPreviewKey;
   const reloadingUnfiltered = guidedFilters && !previewRequestKey && (previewRefreshing || usingFilteredSample.current);
   const settledRowCount = Array.isArray(pull?.rows) ? pull.rows.length : null;
@@ -6741,6 +6779,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     const tickers = filteredRows.map((row) => join.marketKey(row)).filter(Boolean);
     return join.orderMarkets(marketPreview.rows, filteredRows, tickers);
   }, [filteredRows, join, marketPreview.rows]);
+  const stepRows = step !== "query" && lockedPreviewRows ? lockedPreviewRows : filteredRows;
   const tradeJoinBase = useMemo(() => {
     if (
       !(
@@ -6751,11 +6790,11 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         marketPreview.status === "ready"
       )
     ) {
-      return { columns: shownColumns, rows: filteredRows, highlightIds: [] };
+      return { columns: shownColumns, rows: stepRows, highlightIds: [] };
     }
     return attachMarketMetadata(
       shownColumns,
-      filteredRows,
+      stepRows,
       selectedMarketColumns,
       marketPreview.rows,
       join?.matchTrade,
@@ -6769,7 +6808,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     marketPreview.status,
     marketPreview.rows,
     shownColumns,
-    filteredRows,
+    stepRows,
     polymarketHistorical,
   ]);
   const formulaSheets = useMemo(() => {
@@ -7697,6 +7736,11 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       : polymarketScan.status !== "idle" && polymarketScan.rows?.length
         ? polymarketScan.rows
         : filteredRows;
+    if (lockedPreviewRows?.length) {
+      const keys = new Set(lockedPreviewRows.map(previewRowKey));
+      const matched = marketRows.filter((row) => keys.has(previewRowKey(row)));
+      marketRows = matched.length ? matched : lockedPreviewRows;
+    }
     let sampledRows = null;
     reporter.start("source");
     if (polymarketLive) {
@@ -7820,6 +7864,11 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
           ? `${keepParentDataset ? `${marketRows.length.toLocaleString()} parent rows · ` : ""}${(sampledRows || []).length.toLocaleString()} sampled rows from ${sourceTable}`
           : `${marketRows.length.toLocaleString()} rows from ${sourceTable}`,
       });
+    }
+    if (lockedPreviewRows?.length) {
+      const keys = new Set(lockedPreviewRows.map(previewRowKey));
+      const matched = marketRows.filter((row) => keys.has(previewRowKey(row)));
+      marketRows = matched.length ? matched : lockedPreviewRows;
     }
     let primaryColumns = shownColumns;
     let primaryRows = marketRows;
@@ -10914,6 +10963,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
               setHoverJoin(false);
               setHoverFunction(false);
               setHoverKalshiVsPolymarket(false);
+              setLockedPreviewRows(null);
               setStep("query");
             }}
             picked={enrichPicks}
@@ -11515,10 +11565,11 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
               </div>
             ) : null}
             {visibleTableIds.length > 1 ? (
-            <DropdownMenu>
+            <DropdownMenu open={tableMenuOpen} onOpenChange={setTableMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
+                  data-build-menu-trigger="tables"
                   className="flex w-full items-center justify-between rounded-xl border border-border/70 bg-background px-3 py-2.5 text-left shadow-sm transition-colors hover:bg-muted/50"
                 >
                   <span className="min-w-0">
@@ -11531,7 +11582,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
                   <ChevronDown className="ml-2 size-4 shrink-0 text-muted-foreground" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="z-[860] max-h-[var(--radix-dropdown-menu-content-available-height)] w-[300px] overflow-y-auto">
+              <DropdownMenuContent data-build-menu="tables" align="start" className="z-[860] max-h-[var(--radix-dropdown-menu-content-available-height)] w-[300px] overflow-y-auto">
                 {visibleTableIds.map((id) => (
                   <DropdownMenuItem key={id} onSelect={() => setTableId(id)}>
                     <span className="min-w-0">
@@ -11590,10 +11641,11 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
                 </div>
               </div>
             ) : null}
-            <DropdownMenu>
+            <DropdownMenu open={pastMenuOpen} onOpenChange={setPastMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
+                  data-build-menu-trigger="past"
                   className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-border/70 px-3 py-2 text-[12px] text-muted-foreground transition-colors hover:bg-muted/50"
                 >
                   <History className="size-3.5" />
@@ -11601,7 +11653,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
                   <ChevronDown className="size-3.5" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="z-[860] w-[300px]">
+              <DropdownMenuContent data-build-menu="past" align="start" className="z-[860] w-[300px]">
                 <DropdownMenuLabel>Saved searches</DropdownMenuLabel>
                 {savedForSource.length ? (
                   savedForSource.map((entry) => (
@@ -12765,6 +12817,9 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
             <IntegrationBuildGrid
               columns={marketsGrid.columns}
               rows={marketsGrid.rows}
+              rowSelection={step === "query"}
+              selectedRows={step === "query" ? previewRowPick : []}
+              onSelectedRowsChange={setPreviewRowPick}
               flashColumnIds={flashColumns}
               flashRowKey={pairStreamOn ? "time" : ""}
               flashRowValues={pairStreamOn ? pairStreams[activeStreamPair]?.fresh || null : null}
