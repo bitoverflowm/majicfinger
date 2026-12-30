@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import {
   Activity, AreaChart, ArrowLeft, BarChart2, BarChart3, CalendarDays, CandlestickChart,
-  ChevronDown, CircleGauge, Grid3x3, LayoutGrid, LineChart, ListOrdered, PieChart, Radar,
+  ChevronDown, CircleGauge, Grid3x3, LayoutGrid, LineChart, ListOrdered, MapPin, PieChart, Radar,
   RotateCcw, Radio, Sparkles, TrendingUp, Wallet, Waves, LayoutDashboard, X,
 } from "lucide-react";
 import {
@@ -22,6 +22,8 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import ChartColorPicker from "@/components/dashboardComposer/chartDesign/ChartColorPicker";
+import ChartAnnotationMenu from "@/components/dashboardComposer/chartDesign/ChartAnnotationMenu";
+import { readChartAnnotations } from "@/lib/chartAnnotations";
 import { isTextFormatKey } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
 
 const ICONS = {
@@ -327,14 +329,15 @@ const PRESERVE_ON_STYLE = new Set([
 ]);
 
 function keepChartOption(key) {
-  return PRESERVE_ON_STYLE.has(key) || key.startsWith("tooltip") || isTextFormatKey(key);
+  return PRESERVE_ON_STYLE.has(key) || key === "annotations" || key.startsWith("tooltip") || isTextFormatKey(key);
 }
 
 export default function ChartDesignPanel({
-  design, onChange, sheet, selection, loadingData = false,
+  design, onChange, sheet, selection, sheets = [], loadingData = false,
   tip = "", dataSectionRef, mappingRef, onCatalog, onClose,
 }) {
   const [catalog, setCatalog] = useState(!design);
+  const [annotationOpen, setAnnotationOpen] = useState(false);
   const [openSection, setOpenSection] = useState("Data");
   useEffect(() => {
     if (design?.type) setCatalog(false);
@@ -382,6 +385,41 @@ export default function ChartDesignPanel({
               <p className={cn(MUTED, "mb-2 mt-0.5")}>
                 {cat.id === "blocks" ? "Ready-made charts, including live charts" : cat.description}
               </p>
+              {cat.id === "annotations" ? (
+                <div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      data-chart-annotation-option=""
+                      aria-expanded={annotationOpen}
+                      aria-pressed={annotationOpen}
+                      onClick={() => setAnnotationOpen((open) => !open)}
+                      className={cn(
+                        "group flex min-h-[82px] min-w-0 flex-col items-center justify-center gap-2 rounded-xl border px-1.5 py-2.5 text-center transition-colors",
+                        FOCUS,
+                        annotationOpen
+                          ? "border-[#0d99ff] bg-[#0d99ff]/[0.08]"
+                          : "border-[#e4ddd4] bg-white hover:border-[#0d99ff]/60 hover:bg-[#f7f4ef] dark:border-[#2c2824] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
+                      )}
+                    >
+                      <MapPin
+                        aria-hidden
+                        strokeWidth={1.6}
+                        className={cn("size-6 shrink-0 transition-colors group-hover:text-[#0d99ff]", annotationOpen ? "text-[#0d99ff]" : "text-[#1c1916] dark:text-[#f4efe8]")}
+                      />
+                      <span className="w-full break-words text-[11px] leading-[13px]">Annotations</span>
+                    </button>
+                  </div>
+                  {annotationOpen ? (
+                    <ChartAnnotationMenu
+                      design={design}
+                      onChange={onChange}
+                      sheets={sheets}
+                      selection={selection}
+                    />
+                  ) : null}
+                </div>
+              ) : (
               <div className="grid grid-cols-3 gap-2">
                 {CHART_TYPES.filter((c) => c.category === cat.id).map((c) => {
                   const Icon = ICONS[c.id];
@@ -425,6 +463,7 @@ export default function ChartDesignPanel({
                   );
                 })}
               </div>
+              )}
             </section>
           ))}
         </div>
@@ -467,8 +506,11 @@ export default function ChartDesignPanel({
         </div>
         <button
           type="button"
-          onClick={() => onChange({ ...design, options: {} })}
-          disabled={!Object.keys(design.options || {}).length}
+          onClick={() => {
+            const annotations = readChartAnnotations(design);
+            onChange({ ...design, options: annotations.length ? { annotations } : {} });
+          }}
+          disabled={!Object.keys(design.options || {}).some((key) => key !== "annotations")}
           title="Reset chart options"
           aria-label="Reset chart options"
           className={cn("rounded-md p-1.5 text-[#526174] hover:bg-[#f7f4ef] disabled:opacity-30 dark:text-[#A7B4C4] dark:hover:bg-[#221e1a]", FOCUS)}

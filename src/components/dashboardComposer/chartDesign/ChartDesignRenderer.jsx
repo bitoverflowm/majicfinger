@@ -25,6 +25,7 @@ import {
 import { retryImport } from "@/lib/retryImport";
 import { chartSourceCaption } from "@/lib/chartSources";
 import { buildChartModel, hasIndex } from "./chartModel";
+import ChartAnnotationLayer from "./ChartAnnotationLayer";
 import { useSize } from "./shared";
 
 const loading = () => <div className="h-full w-full" aria-busy="true" />;
@@ -343,8 +344,9 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
           ) : null}
         </div>
       ) : null}
-      <div className="min-h-0 flex-1 overflow-auto" style={o.height > 0 ? { flex: "0 0 auto", height: o.height } : undefined}>
+      <div className="relative min-h-0 flex-1 overflow-auto" style={o.height > 0 ? { flex: "0 0 auto", height: o.height } : undefined}>
         <ChartErrorBoundary resetKey={resetKey}>{body}</ChartErrorBoundary>
+        {!loadingData && !error && model.rows.length ? <ChartAnnotationLayer design={design} model={model} /> : null}
       </div>
       {onDesignChange ? (
         <ChartLabelFormatPopover

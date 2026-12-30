@@ -1346,6 +1346,7 @@ export default function ChartCreationMode({
               onChange={(next) => onDesignChange?.(next)}
               sheet={selectedData.sheet}
               selection={data}
+              sheets={selectedData.sourceSheets}
               loadingData={selectedData.loadingData}
               tip={showDataTip ? "data" : showMappingTip ? "mapping" : ""}
               dataSectionRef={dataSectionRef}

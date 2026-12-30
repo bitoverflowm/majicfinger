@@ -1,3 +1,5 @@
+import { cleanChartAnnotations } from "@/lib/chartAnnotations";
+
 /** Small persistence filter; the chart renderer validates settings against its catalog. */
 function cleanCitations(value) {
   return value.slice(0, 40).map((item, index) => {
@@ -36,6 +38,7 @@ export function cleanSavedChartDesign(value) {
     if (typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) options[key] = v;
     else if (typeof v === "string") options[key] = v.slice(0, key === "title" || key === "subtitle" || key === "sourceCaption" ? 1000 : 200);
     else if (key === "citations" && Array.isArray(v)) options.citations = cleanCitations(v);
+    else if (key === "annotations" && Array.isArray(v)) options.annotations = cleanChartAnnotations(v);
     else if (Array.isArray(v)) options[key] = [...new Set(v.filter(index))].slice(0, 80);
   }
   return {
