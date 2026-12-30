@@ -41,3 +41,14 @@ export function tailwindFamilyFor(hex) {
 export function isTailwindChartColor(hex) {
   return FAMILY_BY_HEX.has(String(hex || "").toLowerCase());
 }
+
+/** Plain black and white for chart text. Series pickers stay on the Tailwind grid. */
+export const PLAIN_CHART_TEXT_COLORS = [
+  { name: "black", hex: "#000000" },
+  { name: "white", hex: "#ffffff" },
+];
+
+export function isChartTextColor(hex) {
+  const value = String(hex || "").toLowerCase();
+  return isTailwindChartColor(value) || PLAIN_CHART_TEXT_COLORS.some((item) => item.hex === value);
+}

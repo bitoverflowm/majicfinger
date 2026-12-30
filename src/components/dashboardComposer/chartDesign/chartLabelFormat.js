@@ -1,4 +1,4 @@
-import { isTailwindChartColor } from "./tailwindChartColors";
+import { isChartTextColor } from "./tailwindChartColors";
 
 export const LABEL_FONT_SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32];
 export const LABEL_FONT_WEIGHTS = [
@@ -100,7 +100,7 @@ function normalizeFormat(input, fallback) {
     fontStyle: input?.fontStyle === "italic" ? "italic" : "normal",
     fontFamily: TEXT_FONTS.some((item) => item.value === family) ? family : fallback.fontFamily,
     underline: input?.underline === true || input?.underline === "true",
-    color: isTailwindChartColor(input?.color) ? String(input.color).toLowerCase() : "",
+    color: isChartTextColor(input?.color) ? String(input.color).toLowerCase() : "",
   };
 }
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
+  PLAIN_CHART_TEXT_COLORS,
   TAILWIND_CHART_FAMILIES,
   TAILWIND_CHART_SHADES,
   isTailwindChartColor,
@@ -12,7 +13,7 @@ import {
 
 const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0d99ff]";
 
-export default function ChartColorPicker({ value, onChange }) {
+export default function ChartColorPicker({ value, onChange, plain = false }) {
   const current = String(value || "").toLowerCase();
   const matched = tailwindFamilyFor(current);
   const [familyName, setFamilyName] = useState("");
@@ -62,6 +63,27 @@ export default function ChartColorPicker({ value, onChange }) {
 
   return (
     <div className="flex min-w-0 flex-wrap gap-1" data-chart-color-picker="" data-chart-color-bases="" role="listbox" aria-label="Tailwind colors">
+      {plain ? PLAIN_CHART_TEXT_COLORS.map((item) => {
+        const selected = current === item.hex;
+        return (
+          <button
+            key={item.name}
+            type="button"
+            role="option"
+            aria-selected={selected}
+            aria-label={item.name}
+            title={item.name}
+            data-chart-color-plain={item.name}
+            onClick={() => onChange(item.hex)}
+            className={cn(
+              "size-4 shrink-0 rounded-sm border border-[#D6DEE7] dark:border-[#2B3746]",
+              FOCUS,
+              selected && "outline outline-2 outline-offset-1 outline-[#0d99ff]",
+            )}
+            style={{ backgroundColor: item.hex }}
+          />
+        );
+      }) : null}
       {TAILWIND_CHART_FAMILIES.map((item) => {
         const selected = matched?.family === item.name;
         return (

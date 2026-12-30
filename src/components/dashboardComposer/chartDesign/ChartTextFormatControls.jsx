@@ -114,7 +114,7 @@ export default function ChartTextFormatControls({ format, onChange, idPrefix = "
               </button>
             ) : null}
           </div>
-          {colorOpen ? <ChartColorPicker value={format.color} onChange={(color) => onChange({ color })} /> : null}
+          {colorOpen ? <ChartColorPicker plain value={format.color} onChange={(color) => onChange({ color })} /> : null}
         </div>
       </FormatRow>
       <FormatRow label="Style">
