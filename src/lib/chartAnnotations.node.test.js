@@ -7,6 +7,7 @@ import {
 } from "./chartAnnotations.js";
 import { cleanChartDesign } from "./chartDesign.js";
 import { cleanSavedChartDesign } from "./cleanChartDesign.js";
+import { cleanChartOverlays, overlayChoices, readChartOverlays, withChartOverlays } from "./chartOverlays.js";
 
 const sheet = {
   id: "sheet-trades",
@@ -68,5 +69,20 @@ const saved = cleanSavedChartDesign({
 });
 assert.equal(saved.options.annotations.length, 2);
 assert.equal(saved.options.annotations[0].xColumn, 0);
+const valued = annotationsFromDraft({ mode: "rows", rows: [0], xColumn: 0, columns: [1] }, sheet);
+assert.equal(valued[0].values.some((entry) => entry.value === "0.41"), true);
+
+const overlayDesign = withChartOverlays({ type: "line", style: "default", mapping: {}, options: {} }, [
+  { id: "ann", kind: "annotation", marker: "letter", placement: "drag", legend: true, columns: [1], legendColumns: [1], items: drafted },
+  { id: "bars", kind: "bar", y: 1 },
+]);
+assert.equal(overlayDesign.options.overlays.length, 2);
+assert.equal(overlayDesign.options.annotations.length, 2);
+assert.equal(readChartOverlays(overlayDesign)[0].marker, "letter");
+assert.equal(cleanChartOverlays(overlayDesign.options.overlays)[1].kind, "bar");
+assert.deepEqual(overlayChoices("line").map((item) => item.id), ["annotation", "line", "area", "bar"]);
+const cleanedOverlay = cleanChartDesign(overlayDesign);
+assert.equal(cleanedOverlay.options.overlays.length, 2);
+assert.equal(cleanSavedChartDesign(overlayDesign).options.overlays[1].y, 1);
 
 console.log("chartAnnotations.node.test.js ok");

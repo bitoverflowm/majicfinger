@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import {
-  Area, AreaChart, Bar, BarChart, Brush, CartesianGrid, Cell, Label, LabelList, Line, LineChart,
+  Area, AreaChart, Bar, BarChart, Brush, CartesianGrid, Cell, ComposedChart, Label, LabelList, Line, LineChart,
   Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, RadialBar,
   RadialBarChart, ReferenceLine, Sector, Tooltip, XAxis, YAxis,
 } from "recharts";
@@ -195,10 +195,22 @@ export default function PrimitiveCharts({ model, animate }) {
 
   let chart;
   if (["area", "bar", "line"].includes(type)) {
-    const Chart = type === "area" ? AreaChart : type === "bar" ? BarChart : LineChart;
+    const seriesOverlays = (model.overlays || []).filter((overlay) => overlay.kind !== "annotation" && Number.isInteger(overlay.y));
+    const composed = seriesOverlays.length > 0 && !horizontal;
+    const Chart = composed ? ComposedChart : type === "area" ? AreaChart : type === "bar" ? BarChart : LineChart;
     const tick = { fill: AXIS, ...chartText(model, "axis") };
     const numericX = o.xScale === "number" && model.xColumn?.type === "number";
-    const chartData = numericX ? data.map((d) => ({ ...d, numericLabel: Number(d.label) })) : data;
+    const baseData = numericX ? data.map((d) => ({ ...d, numericLabel: Number(d.label) })) : data;
+    const chartData = seriesOverlays.length
+      ? baseData.map((item) => {
+        const next = { ...item };
+        for (const overlay of seriesOverlays) {
+          const row = item.rows?.[0];
+          next[`ov-${overlay.id}`] = row ? model.valueOf(row, overlay.y) : null;
+        }
+        return next;
+      })
+      : baseData;
 
     const domain = [
       o.yMin !== "" && o.yMin != null ? o.yMin : o.yScale === "log" ? "auto" : o.yAuto ? "auto" : (min) => Math.min(0, min),
@@ -287,6 +299,7 @@ export default function PrimitiveCharts({ model, animate }) {
             key={s.key}
             dataKey={s.key}
             name={s.label}
+            yAxisId={composed ? "price" : undefined}
             fill={fillFor(i)}
             fillOpacity={o.fillOpacity}
             stroke={o.strokeWidth > 0 ? c : "none"}
@@ -334,6 +347,7 @@ export default function PrimitiveCharts({ model, animate }) {
             type={o.curve}
             dataKey={s.key}
             name={s.label}
+            yAxisId={composed ? "price" : undefined}
             stroke={c}
             strokeWidth={o.strokeWidth}
             strokeDasharray={dash}
@@ -355,6 +369,7 @@ export default function PrimitiveCharts({ model, animate }) {
           type={o.curve}
           dataKey={s.key}
           name={s.label}
+          yAxisId={composed ? "price" : undefined}
           stroke={c}
           strokeWidth={o.strokeWidth}
           strokeDasharray={dash}
@@ -408,12 +423,26 @@ export default function PrimitiveCharts({ model, animate }) {
               height={o.xLabel || o.xAngle ? 48 : 30}
               minTickGap={12}
             />
-            <YAxis {...valueProps} orientation={o.yPosition} width={o.yWidth} />
+            <YAxis {...valueProps} yAxisId={composed ? "price" : undefined} orientation={o.yPosition} width={o.yWidth} />
+            {composed ? <YAxis yAxisId="overlay" orientation="right" hide width={36} /> : null}
           </>
         )}
+        {composed ? seriesOverlays.map((overlay, index) => {
+          const color = overlay.color || palette[(index + 1) % palette.length];
+          const key = `ov-${overlay.id}`;
+          const label = model.titleOf(overlay.y);
+          if (overlay.kind === "bar") {
+            return <Bar key={key} yAxisId="overlay" dataKey={key} name={label} fill={color} fillOpacity={0.45} maxBarSize={18} />;
+          }
+          if (overlay.kind === "area") {
+            return <Area key={key} yAxisId="overlay" type={o.curve} dataKey={key} name={label} stroke={color} fill={color} fillOpacity={0.2} strokeWidth={2} />;
+          }
+          return <Line key={key} yAxisId="overlay" type={o.curve} dataKey={key} name={label} stroke={color} strokeWidth={2} dot={false} />;
+        }) : null}
         {tooltip}
         {reference != null && Number.isFinite(reference) ? (
           <ReferenceLine
+            yAxisId={composed ? "price" : undefined}
             {...(horizontal ? { x: reference } : { y: reference })}
             stroke={AXIS}
             strokeDasharray="4 4"

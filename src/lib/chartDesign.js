@@ -1,5 +1,6 @@
 // Signals chart color: POPUP_CHART_LINE in src/components/socialSignals/SignalMarketLiveChart.tsx.
 import { cleanChartAnnotations } from "@/lib/chartAnnotations";
+import { cleanChartOverlays } from "@/lib/chartOverlays";
 
 export const CHART_BASE_COLOR = "#f6339a";
 export const CHART_COMPARE_COLORS = ["#3aa0ff", "#e0a100", "#2fbf71", "#8b7cf6", "#ff7a45"];
@@ -929,7 +930,11 @@ export function cleanChartDesign(value) {
     else if (o.kind === "select" && o.choices.some((c) => c.value === v)) options[o.key] = v;
     else if (o.kind === "columns" && Array.isArray(v)) options[o.key] = [...new Set(v.filter(isIndex))].slice(0, 80);
   }
-  const annotations = cleanChartAnnotations(value.options?.annotations);
+  const overlays = cleanChartOverlays(value.options?.overlays);
+  if (overlays.length) options.overlays = overlays;
+  const annotations = cleanChartAnnotations(
+    overlays.find((overlay) => overlay.kind === "annotation")?.items || value.options?.annotations,
+  );
   if (annotations.length) options.annotations = annotations;
   return { type: def.id, style: style.id, mapping, options };
 }

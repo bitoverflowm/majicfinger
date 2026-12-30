@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { annotationsFromDraft, readChartAnnotations } from "@/lib/chartAnnotations";
+import { annotationsFromDraft } from "@/lib/chartAnnotations";
+import { annotationValues } from "@/lib/chartOverlays";
 import { cn } from "@/lib/utils";
 
 const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0d99ff]";
@@ -31,11 +32,30 @@ function guessXColumn(sheet) {
   return hit >= 0 ? hit : 0;
 }
 
-export default function ChartAnnotationMenu({ design, onChange, sheets = [], selection }) {
-  const annotations = readChartAnnotations(design);
+function Choice({ pressed, onClick, children, ...props }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn(
+        "rounded-md border px-2 py-1 text-[11px]",
+        FOCUS,
+        pressed ? "border-[#0d99ff] bg-[#0d99ff]/10 text-[#0d99ff]" : "border-[#e4ddd4] dark:border-[#2c2824]",
+      )}
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
+
+export default function ChartAnnotationMenu({ overlay, onChange, sheets = [], selection }) {
+  const annotations = overlay?.items || [];
   const selectedId = String(selection?.selected?.id || "");
   const [sourceKey, setSourceKey] = useState(() => {
-    const match = (sheets || []).find((sheet) => String(sheet.id) === selectedId);
+    const match = (sheets || []).find((sheet) => String(sheet.id) === selectedId)
+      || (sheets || []).find((sheet) => String(sheet.id) === String(overlay?.sourceId || ""));
     return match ? sheetKey(match) : sheetKey(sheets[0]);
   });
   const sheet = (sheets || []).find((item) => sheetKey(item) === sourceKey) || sheets[0] || null;
@@ -43,9 +63,9 @@ export default function ChartAnnotationMenu({ design, onChange, sheets = [], sel
   const [rows, setRows] = useState(() => (
     String(sheet?.id || "") === selectedId && Array.isArray(selection?.rows) ? selection.rows : []
   ));
-  const [columns, setColumns] = useState([]);
+  const [columns, setColumns] = useState(() => overlay?.columns || []);
   const [cells, setCells] = useState([]);
-  const [xColumn, setXColumn] = useState(() => guessXColumn(sheet));
+  const [xColumn, setXColumn] = useState(() => (Number.isInteger(overlay?.xColumn) ? overlay.xColumn : guessXColumn(sheet)));
   const [xValues, setXValues] = useState([]);
 
   const xChoices = useMemo(() => {
@@ -63,40 +83,52 @@ export default function ChartAnnotationMenu({ design, onChange, sheets = [], sel
   const toggle = (list, value) => (list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
   const cellKey = (row, column) => `${row}:${column}`;
   const selectedCells = new Set(cells.map((cell) => cellKey(cell.row, cell.column)));
+  const patch = (next) => onChange({ ...overlay, ...next });
 
   const add = () => {
-    if (!design || !sheet) return;
+    if (!sheet) return;
     const next = annotationsFromDraft({ mode, rows, columns, cells, xColumn, xValues }, sheet);
     if (!next.length) return;
-    onChange({
-      ...design,
-      options: { ...(design.options || {}), annotations: [...annotations, ...next].slice(0, 40) },
+    const legendColumns = overlay.legendColumns?.length ? overlay.legendColumns : columns;
+    patch({
+      sourceId: String(sheet.id || ""),
+      ...(sheet.tabId ? { sourceTabId: String(sheet.tabId) } : {}),
+      xColumn,
+      columns,
+      legendColumns,
+      items: [...annotations, ...next].slice(0, 40),
     });
     setRows([]);
-    setColumns([]);
     setCells([]);
     setXValues([]);
   };
 
-  const remove = (id) => {
-    onChange({
-      ...design,
-      options: { ...(design.options || {}), annotations: annotations.filter((item) => item.id !== id) },
-    });
-  };
+  const remove = (id) => patch({ items: annotations.filter((item) => item.id !== id) });
 
   return (
-    <div
-      data-chart-annotations-menu=""
-      className="mt-2 rounded-xl border border-[#e4ddd4] bg-white p-3 dark:border-[#2c2824] dark:bg-[#161310]"
-    >
-      <p className={cn(MUTED, "mb-2")}>Add annotations to the current chart. Each one uses a data source and an x-axis value.</p>
-      {!design ? (
-        <p className={MUTED}>Choose a chart first, then add annotations.</p>
-      ) : !sheets.length ? (
+    <div data-chart-annotations-menu="" className="flex flex-col gap-2">
+      <p className={MUTED}>Markers sit on the price line. Choose the marker, the columns, and how each annotation is placed.</p>
+      {!sheets.length ? (
         <p className={MUTED}>Pull data first. The sheet appears in the left panel.</p>
       ) : (
-        <div className="flex flex-col gap-2">
+        <>
+          <div>
+            <p className="mb-1 text-[12px] text-[#526174] dark:text-[#A7B4C4]">Marker</p>
+            <div className="flex gap-1">
+              <Choice pressed={overlay.marker !== "letter"} data-chart-annotation-marker="avatar" onClick={() => patch({ marker: "avatar" })}>Avatar</Choice>
+              <Choice pressed={overlay.marker === "letter"} data-chart-annotation-marker="letter" onClick={() => patch({ marker: "letter" })}>First letter</Choice>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1 text-[12px] text-[#526174] dark:text-[#A7B4C4]">Placement</p>
+            <div className="flex gap-1">
+              <Choice pressed={overlay.placement !== "drag"} data-chart-annotation-placement="align" onClick={() => patch({ placement: "align" })}>X-axis alignment</Choice>
+              <Choice pressed={overlay.placement === "drag"} data-chart-annotation-placement="drag" onClick={() => patch({ placement: "drag" })}>Drag and drop</Choice>
+            </div>
+            {overlay.placement === "drag" ? <p className={cn(MUTED, "mt-1")}>Drag a marker along the chart. It stays on the price line.</p> : null}
+          </div>
+
           <label className="text-[12px] text-[#526174] dark:text-[#A7B4C4]">
             Data source
             <select
@@ -119,22 +151,32 @@ export default function ChartAnnotationMenu({ design, onChange, sheets = [], sel
             </select>
           </label>
 
+          <div>
+            <p className="mb-1 text-[12px] text-[#526174] dark:text-[#A7B4C4]">Columns</p>
+            <div data-chart-annotation-columns="" className="max-h-28 overflow-y-auto rounded-lg border border-[#e4ddd4] dark:border-[#2c2824]">
+              {(sheet?.columns || []).map((column, index) => (
+                <label key={column.id || index} className="flex cursor-pointer items-center gap-2 px-2 py-1 text-[11px]">
+                  <input
+                    type="checkbox"
+                    data-chart-annotation-column={index}
+                    checked={columns.includes(index)}
+                    onChange={() => {
+                      const next = toggle(columns, index);
+                      setColumns(next);
+                      patch({ columns: next, legendColumns: overlay.legendColumns?.length ? overlay.legendColumns : next });
+                    }}
+                  />
+                  <span className="truncate">{column.title}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
           <div className="flex gap-1" role="tablist" aria-label="Annotation selection">
             {["rows", "cells", "columns"].map((item) => (
-              <button
-                key={item}
-                type="button"
-                data-chart-annotation-mode={item}
-                aria-pressed={mode === item}
-                onClick={() => setMode(item)}
-                className={cn(
-                  "rounded-md border px-2 py-1 text-[11px] capitalize",
-                  FOCUS,
-                  mode === item ? "border-[#0d99ff] bg-[#0d99ff]/10 text-[#0d99ff]" : "border-[#e4ddd4] dark:border-[#2c2824]",
-                )}
-              >
+              <Choice key={item} pressed={mode === item} data-chart-annotation-mode={item} onClick={() => setMode(item)}>
                 {item}
-              </button>
+              </Choice>
             ))}
           </div>
 
@@ -144,7 +186,11 @@ export default function ChartAnnotationMenu({ design, onChange, sheets = [], sel
               data-chart-annotation-x-column=""
               className={cn(INPUT, "mt-1")}
               value={String(xColumn)}
-              onChange={(event) => setXColumn(Number(event.target.value))}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                setXColumn(next);
+                patch({ xColumn: next });
+              }}
             >
               {(sheet?.columns || []).map((column, index) => (
                 <option key={column.id || index} value={index}>{column.title}</option>
@@ -170,32 +216,18 @@ export default function ChartAnnotationMenu({ design, onChange, sheets = [], sel
           ) : null}
 
           {mode === "columns" ? (
-            <div className="flex flex-col gap-2">
-              <div data-chart-annotation-columns="" className="max-h-28 overflow-y-auto rounded-lg border border-[#e4ddd4] dark:border-[#2c2824]">
-                {(sheet?.columns || []).map((column, index) => (
-                  <label key={column.id || index} className="flex cursor-pointer items-center gap-2 px-2 py-1 text-[11px]">
-                    <input
-                      type="checkbox"
-                      checked={columns.includes(index)}
-                      onChange={() => setColumns((current) => toggle(current, index))}
-                    />
-                    <span className="truncate">{column.title}</span>
-                  </label>
-                ))}
-              </div>
-              <div className="max-h-28 overflow-y-auto rounded-lg border border-[#e4ddd4] dark:border-[#2c2824]">
-                {xChoices.map((value) => (
-                  <label key={value} className="flex cursor-pointer items-center gap-2 px-2 py-1 text-[11px]">
-                    <input
-                      type="checkbox"
-                      data-chart-annotation-x-value={value}
-                      checked={xValues.includes(value)}
-                      onChange={() => setXValues((current) => toggle(current, value))}
-                    />
-                    <span className="truncate">{showValue(value)}</span>
-                  </label>
-                ))}
-              </div>
+            <div className="max-h-28 overflow-y-auto rounded-lg border border-[#e4ddd4] dark:border-[#2c2824]">
+              {xChoices.map((value) => (
+                <label key={value} className="flex cursor-pointer items-center gap-2 px-2 py-1 text-[11px]">
+                  <input
+                    type="checkbox"
+                    data-chart-annotation-x-value={value}
+                    checked={xValues.includes(value)}
+                    onChange={() => setXValues((current) => toggle(current, value))}
+                  />
+                  <span className="truncate">{showValue(value)}</span>
+                </label>
+              ))}
             </div>
           ) : null}
 
@@ -236,19 +268,51 @@ export default function ChartAnnotationMenu({ design, onChange, sheets = [], sel
           >
             Add annotations
           </button>
-        </div>
+
+          <label className="flex items-center justify-between gap-2 text-[12px] text-[#526174] dark:text-[#A7B4C4]">
+            Show legend
+            <input
+              type="checkbox"
+              data-chart-annotation-legend-toggle=""
+              checked={overlay.legend !== false}
+              onChange={(event) => patch({ legend: event.target.checked })}
+            />
+          </label>
+
+          {overlay.legend !== false ? (
+            <div>
+              <p className="mb-1 text-[12px] text-[#526174] dark:text-[#A7B4C4]">Legend values</p>
+              <div data-chart-annotation-legend-columns="" className="max-h-28 overflow-y-auto rounded-lg border border-[#e4ddd4] dark:border-[#2c2824]">
+                {(sheet?.columns || []).map((column, index) => (
+                  <label key={column.id || index} className="flex cursor-pointer items-center gap-2 px-2 py-1 text-[11px]">
+                    <input
+                      type="checkbox"
+                      data-chart-annotation-legend-column={index}
+                      checked={(overlay.legendColumns || []).includes(index)}
+                      onChange={() => patch({ legendColumns: toggle(overlay.legendColumns || [], index) })}
+                    />
+                    <span className="truncate">{column.title}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </>
       )}
 
       {annotations.length ? (
-        <ul data-chart-annotation-list="" className="mt-3 flex flex-col gap-1">
-          {annotations.map((item) => (
-            <li key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="min-w-0 truncate">{item.label} · {showValue(item.x)}</span>
-              <button type="button" className={cn("shrink-0 text-[#526174] hover:underline dark:text-[#A7B4C4]", FOCUS)} onClick={() => remove(item.id)}>
-                Remove
-              </button>
-            </li>
-          ))}
+        <ul data-chart-annotation-list="" className="flex flex-col gap-1">
+          {annotations.map((item) => {
+            const shown = annotationValues(item, overlay.legendColumns?.length ? overlay.legendColumns : overlay.columns);
+            return (
+              <li key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="min-w-0 truncate">{shown.map((entry) => entry.value).join(" · ") || item.label} · {showValue(item.x)}</span>
+                <button type="button" className={cn("shrink-0 text-[#526174] hover:underline dark:text-[#A7B4C4]", FOCUS)} onClick={() => remove(item.id)}>
+                  Remove
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </div>

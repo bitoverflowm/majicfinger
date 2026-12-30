@@ -23,8 +23,11 @@ import {
 import { Switch } from "@/components/ui/switch";
 import ChartColorPicker from "@/components/dashboardComposer/chartDesign/ChartColorPicker";
 import ChartAnnotationMenu from "@/components/dashboardComposer/chartDesign/ChartAnnotationMenu";
-import { readChartAnnotations } from "@/lib/chartAnnotations";
+import ChartSeriesOverlayMenu from "@/components/dashboardComposer/chartDesign/ChartSeriesOverlayMenu";
 import { isTextFormatKey } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
+import {
+  newChartOverlay, overlayChoices, overlayLabel, readChartOverlays, withChartOverlays,
+} from "@/lib/chartOverlays";
 
 const ICONS = {
   market: TrendingUp,
@@ -329,7 +332,7 @@ const PRESERVE_ON_STYLE = new Set([
 ]);
 
 function keepChartOption(key) {
-  return PRESERVE_ON_STYLE.has(key) || key === "annotations" || key.startsWith("tooltip") || isTextFormatKey(key);
+  return PRESERVE_ON_STYLE.has(key) || key === "annotations" || key === "overlays" || key.startsWith("tooltip") || isTextFormatKey(key);
 }
 
 export default function ChartDesignPanel({
@@ -337,8 +340,10 @@ export default function ChartDesignPanel({
   tip = "", dataSectionRef, mappingRef, onCatalog, onClose,
 }) {
   const [catalog, setCatalog] = useState(!design);
-  const [annotationOpen, setAnnotationOpen] = useState(false);
+  const [overlayPicker, setOverlayPicker] = useState(false);
   const [openSection, setOpenSection] = useState("Data");
+  const [mainOpen, setMainOpen] = useState(true);
+  const [openOverlays, setOpenOverlays] = useState(() => new Set());
   useEffect(() => {
     if (design?.type) setCatalog(false);
   }, [design?.type]);
@@ -391,13 +396,21 @@ export default function ChartDesignPanel({
                     <button
                       type="button"
                       data-chart-annotation-option=""
-                      aria-expanded={annotationOpen}
-                      aria-pressed={annotationOpen}
-                      onClick={() => setAnnotationOpen((open) => !open)}
+                      aria-pressed={readChartOverlays(design).some((overlay) => overlay.kind === "annotation")}
+                      onClick={() => {
+                        if (!design) return;
+                        const overlays = readChartOverlays(design);
+                        if (!overlays.some((overlay) => overlay.kind === "annotation")) {
+                          const overlay = newChartOverlay("annotation");
+                          onChange(withChartOverlays(design, [...overlays, overlay]));
+                          setOpenOverlays((current) => new Set(current).add(overlay.id));
+                        }
+                        setCatalog(false);
+                      }}
                       className={cn(
                         "group flex min-h-[82px] min-w-0 flex-col items-center justify-center gap-2 rounded-xl border px-1.5 py-2.5 text-center transition-colors",
                         FOCUS,
-                        annotationOpen
+                        readChartOverlays(design).some((overlay) => overlay.kind === "annotation")
                           ? "border-[#0d99ff] bg-[#0d99ff]/[0.08]"
                           : "border-[#e4ddd4] bg-white hover:border-[#0d99ff]/60 hover:bg-[#f7f4ef] dark:border-[#2c2824] dark:bg-[#161310] dark:hover:bg-[#221e1a]",
                       )}
@@ -405,19 +418,12 @@ export default function ChartDesignPanel({
                       <MapPin
                         aria-hidden
                         strokeWidth={1.6}
-                        className={cn("size-6 shrink-0 transition-colors group-hover:text-[#0d99ff]", annotationOpen ? "text-[#0d99ff]" : "text-[#1c1916] dark:text-[#f4efe8]")}
+                        className={cn("size-6 shrink-0 transition-colors group-hover:text-[#0d99ff]", readChartOverlays(design).some((overlay) => overlay.kind === "annotation") ? "text-[#0d99ff]" : "text-[#1c1916] dark:text-[#f4efe8]")}
                       />
                       <span className="w-full break-words text-[11px] leading-[13px]">Annotations</span>
                     </button>
                   </div>
-                  {annotationOpen ? (
-                    <ChartAnnotationMenu
-                      design={design}
-                      onChange={onChange}
-                      sheets={sheets}
-                      selection={selection}
-                    />
-                  ) : null}
+                  {!design ? <p className={cn(MUTED, "mt-2")}>Choose a chart first, then overlay annotations.</p> : null}
                 </div>
               ) : (
               <div className="grid grid-cols-3 gap-2">
@@ -485,6 +491,21 @@ export default function ChartDesignPanel({
 
   const standard = def.styles.filter((s) => !s.group);
   const spectrum = def.styles.filter((s) => s.group === "Spectrum");
+  const overlays = readChartOverlays(design);
+  const choices = overlayChoices(def.id);
+  const saveOverlays = (next) => onChange(withChartOverlays(design, next));
+  const addOverlay = (kind) => {
+    if (kind === "annotation" && overlays.some((overlay) => overlay.kind === "annotation")) {
+      const existing = overlays.find((overlay) => overlay.kind === "annotation");
+      setOpenOverlays((current) => new Set(current).add(existing.id));
+      setOverlayPicker(false);
+      return;
+    }
+    const overlay = newChartOverlay(kind);
+    saveOverlays([...overlays, overlay]);
+    setOpenOverlays((current) => new Set(current).add(overlay.id));
+    setOverlayPicker(false);
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -507,10 +528,12 @@ export default function ChartDesignPanel({
         <button
           type="button"
           onClick={() => {
-            const annotations = readChartAnnotations(design);
-            onChange({ ...design, options: annotations.length ? { annotations } : {} });
+            const kept = {};
+            if (design.options?.overlays) kept.overlays = design.options.overlays;
+            if (design.options?.annotations) kept.annotations = design.options.annotations;
+            onChange({ ...design, options: kept });
           }}
-          disabled={!Object.keys(design.options || {}).some((key) => key !== "annotations")}
+          disabled={!Object.keys(design.options || {}).some((key) => key !== "annotations" && key !== "overlays")}
           title="Reset chart options"
           aria-label="Reset chart options"
           className={cn("rounded-md p-1.5 text-[#526174] hover:bg-[#f7f4ef] disabled:opacity-30 dark:text-[#A7B4C4] dark:hover:bg-[#221e1a]", FOCUS)}
@@ -529,7 +552,88 @@ export default function ChartDesignPanel({
         </button>
       </div>
 
+      <div className="mb-2 shrink-0">
+        <button
+          type="button"
+          data-chart-overlay-add=""
+          aria-expanded={overlayPicker}
+          onClick={() => setOverlayPicker((open) => !open)}
+          className={cn("h-8 w-full rounded-lg border border-[#ddd4c8] bg-white text-[12px] font-medium hover:bg-[#f7f4ef] dark:border-[#3a342e] dark:bg-[#161310] dark:hover:bg-[#221e1a]", FOCUS)}
+        >
+          Overlay another chart
+        </button>
+        {overlayPicker ? (
+          <div data-chart-overlay-picker="" className="mt-2 grid grid-cols-2 gap-1.5">
+            {choices.map((choice) => (
+              <button
+                key={choice.id}
+                type="button"
+                data-chart-overlay-choice={choice.id}
+                onClick={() => addOverlay(choice.id)}
+                className={cn("rounded-lg border border-[#e4ddd4] px-2 py-1.5 text-left text-[12px] hover:border-[#0d99ff] dark:border-[#2c2824]", FOCUS)}
+              >
+                {choice.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5" data-visual-scroll="">
+        {overlays.length ? (
+          <Section title="Main chart" open={mainOpen} onToggle={() => setMainOpen((open) => !open)}>
+            {MainChartControls()}
+          </Section>
+        ) : (
+          MainChartControls()
+        )}
+        {overlays.map((overlay) => (
+          <Section
+            key={overlay.id}
+            title={overlayLabel(overlay)}
+            open={openOverlays.has(overlay.id) || openOverlays.size === 0}
+            onToggle={() => setOpenOverlays((current) => {
+              const next = new Set(current.size ? current : overlays.map((item) => item.id));
+              if (next.has(overlay.id)) next.delete(overlay.id);
+              else next.add(overlay.id);
+              return next;
+            })}
+          >
+            <div data-chart-overlay-section={overlay.kind}>
+              {overlay.kind === "annotation" ? (
+                <>
+                  <ChartAnnotationMenu
+                    overlay={overlay}
+                    sheets={sheets}
+                    selection={selection}
+                    onChange={(next) => saveOverlays(overlays.map((item) => (item.id === overlay.id ? next : item)))}
+                  />
+                  <button
+                    type="button"
+                    data-chart-overlay-remove=""
+                    onClick={() => saveOverlays(overlays.filter((item) => item.id !== overlay.id))}
+                    className={cn("mt-2 text-[11px] text-[#526174] hover:underline dark:text-[#A7B4C4]", FOCUS)}
+                  >
+                    Remove overlay
+                  </button>
+                </>
+              ) : (
+                <ChartSeriesOverlayMenu
+                  overlay={overlay}
+                  sheet={sheet}
+                  onChange={(next) => saveOverlays(next ? overlays.map((item) => (item.id === overlay.id ? next : item)) : overlays.filter((item) => item.id !== overlay.id))}
+                />
+              )}
+            </div>
+          </Section>
+        ))}
+      </div>
+    </div>
+  );
+
+  function MainChartControls() {
+    return (
+      <>
         <div className="pb-3">
           <Row label="Style" id={styleId}>
             <PanelSelect
@@ -639,7 +743,7 @@ export default function ChartDesignPanel({
             ))}
           </Section>
         ))}
-      </div>
-    </div>
-  );
+      </>
+    );
+  }
 }

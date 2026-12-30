@@ -1,4 +1,5 @@
 import { cleanChartAnnotations } from "@/lib/chartAnnotations";
+import { cleanChartOverlays } from "@/lib/chartOverlays";
 
 /** Small persistence filter; the chart renderer validates settings against its catalog. */
 function cleanCitations(value) {
@@ -39,6 +40,7 @@ export function cleanSavedChartDesign(value) {
     else if (typeof v === "string") options[key] = v.slice(0, key === "title" || key === "subtitle" || key === "sourceCaption" ? 1000 : 200);
     else if (key === "citations" && Array.isArray(v)) options.citations = cleanCitations(v);
     else if (key === "annotations" && Array.isArray(v)) options.annotations = cleanChartAnnotations(v);
+    else if (key === "overlays" && Array.isArray(v)) options.overlays = cleanChartOverlays(v);
     else if (Array.isArray(v)) options[key] = [...new Set(v.filter(index))].slice(0, 80);
   }
   return {

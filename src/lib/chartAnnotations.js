@@ -53,6 +53,14 @@ export function cleanChartAnnotations(value) {
       ...(Number.isInteger(item.xColumn) && item.xColumn >= 0 && item.xColumn < 2000 ? { xColumn: item.xColumn } : {}),
       x,
       label: text(item.label, 160) || x,
+      values: Array.isArray(item.values)
+        ? item.values.slice(0, 12).map((entry) => {
+          if (!entry || typeof entry !== "object" || !index(entry.column)) return null;
+          const value = text(entry.value, 160);
+          if (!value) return null;
+          return { column: entry.column, title: text(entry.title, 80) || `Column ${entry.column + 1}`, value };
+        }).filter(Boolean)
+        : [],
     };
   }).filter(Boolean);
 }
@@ -80,6 +88,24 @@ function rowLabel(sheet, row, columns, xColumn) {
   return first || `Row ${row + 1}`;
 }
 
+function snapshotValues(sheet, row, columns) {
+  return (columns || []).filter(index).map((column) => {
+    const value = cellValue(sheet, row, column);
+    if (!value) return null;
+    return {
+      column,
+      title: text(sheet?.columns?.[column]?.title, 80) || `Column ${column + 1}`,
+      value,
+    };
+  }).filter(Boolean);
+}
+
+function rowForX(sheet, xColumn, x) {
+  const rows = sheetRows(sheet);
+  const hit = rows.findIndex((line) => text(line?.[xColumn], 120) === text(x, 120));
+  return hit >= 0 ? hit : -1;
+}
+
 /**
  * Turn the annotation form into one annotation per selected row, cell, or x value.
  * @param {object} draft
@@ -96,17 +122,19 @@ export function annotationsFromDraft(draft, sheet) {
     return (draft.cells || []).map((cell, order) => {
       const x = cellValue(sheet, cell.row, xColumn) || text(draft.x, 120);
       const label = cellValue(sheet, cell.row, cell.column) || x;
+      const columns = (draft.columns || []).filter(index);
       return {
         id: `annotation-${stamp}-${order}`,
         sourceId,
         ...(sourceTabId ? { sourceTabId } : {}),
         mode,
         rows: [cell.row],
-        columns: [cell.column],
+        columns: columns.length ? columns : [cell.column],
         cells: [{ row: cell.row, column: cell.column }],
         xColumn,
         x,
         label,
+        values: snapshotValues(sheet, cell.row, columns.length ? columns : [cell.column]),
       };
     }).filter((item) => item.x);
   }
@@ -116,18 +144,22 @@ export function annotationsFromDraft(draft, sheet) {
       ? draft.xValues.map((value) => text(value, 120)).filter(Boolean)
       : [text(draft.x, 120)].filter(Boolean);
     const columnTitle = columns.map((column) => sheet.columns?.[column]?.title || `Column ${column + 1}`).join(", ");
-    return values.map((x, order) => ({
-      id: `annotation-${stamp}-${order}`,
-      sourceId,
-      ...(sourceTabId ? { sourceTabId } : {}),
-      mode,
-      rows: [],
-      columns,
-      cells: [],
-      xColumn,
-      x,
-      label: columnTitle ? `${columnTitle}: ${x}` : x,
-    }));
+    return values.map((x, order) => {
+      const row = rowForX(sheet, xColumn, x);
+      return {
+        id: `annotation-${stamp}-${order}`,
+        sourceId,
+        ...(sourceTabId ? { sourceTabId } : {}),
+        mode,
+        rows: row >= 0 ? [row] : [],
+        columns,
+        cells: [],
+        xColumn,
+        x,
+        label: columnTitle ? `${columnTitle}: ${x}` : x,
+        values: row >= 0 ? snapshotValues(sheet, row, columns) : [],
+      };
+    });
   }
   return (draft.rows || []).filter(index).map((row, order) => {
     const x = cellValue(sheet, row, xColumn);
@@ -137,11 +169,12 @@ export function annotationsFromDraft(draft, sheet) {
       ...(sourceTabId ? { sourceTabId } : {}),
       mode: "rows",
       rows: [row],
-      columns: [],
+      columns: (draft.columns || draft.labelColumns || []).filter(index),
       cells: [],
       xColumn,
       x,
-      label: rowLabel(sheet, row, draft.labelColumns, xColumn),
+      label: rowLabel(sheet, row, draft.columns || draft.labelColumns, xColumn),
+      values: snapshotValues(sheet, row, draft.columns || draft.labelColumns),
     };
   }).filter((item) => item.x);
 }

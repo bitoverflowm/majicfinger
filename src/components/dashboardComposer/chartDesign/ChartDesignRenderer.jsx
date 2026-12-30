@@ -26,6 +26,7 @@ import { retryImport } from "@/lib/retryImport";
 import { chartSourceCaption } from "@/lib/chartSources";
 import { buildChartModel, hasIndex } from "./chartModel";
 import ChartAnnotationLayer from "./ChartAnnotationLayer";
+import { readChartOverlays } from "@/lib/chartOverlays";
 import { useSize } from "./shared";
 
 const loading = () => <div className="h-full w-full" aria-busy="true" />;
@@ -133,7 +134,10 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
     return () => mq.removeEventListener?.("change", sync);
   }, []);
 
-  const model = useMemo(() => buildChartModel(design, sheet, selection), [design, sheet, selection]);
+  const model = useMemo(() => {
+    const built = buildChartModel(design, sheet, selection);
+    return built ? { ...built, overlays: readChartOverlays(design) } : null;
+  }, [design, sheet, selection]);
   const defaultSourceCaption = model && !model.sample ? chartSourceCaption(sheet, sourceSheets) : "";
   const savedSourceCaption = typeof design?.options?.sourceCaption === "string" ? design.options.sourceCaption.trim() : "";
   const sourceCaption = savedSourceCaption || defaultSourceCaption;
@@ -302,7 +306,7 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
       data-chart-design-render={type}
       data-chart-design-style={design.style}
       data-chart-ink={ink}
-      className="chart-design-render relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl bg-[#f7f4ef] text-[#1c1916] [--chart-design-grid:#e4ddd4] [--chart-design-muted:#526174] [--chart-design-surface:#f7f4ef] dark:bg-[#161310] dark:text-[#f4efe8] dark:[--chart-design-grid:#3a342e] dark:[--chart-design-muted:#A7B4C4] dark:[--chart-design-surface:#161310]"
+      className="chart-design-render relative flex h-full min-h-0 w-full flex-col overflow-visible rounded-xl bg-[#f7f4ef] text-[#1c1916] [--chart-design-grid:#e4ddd4] [--chart-design-muted:#526174] [--chart-design-surface:#f7f4ef] dark:bg-[#161310] dark:text-[#f4efe8] dark:[--chart-design-grid:#3a342e] dark:[--chart-design-muted:#A7B4C4] dark:[--chart-design-surface:#161310]"
       style={vars}
       onMouseUp={rememberCiteSelection}
       onContextMenu={openCiteMenu}
@@ -344,9 +348,9 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
           ) : null}
         </div>
       ) : null}
-      <div className="relative min-h-0 flex-1 overflow-auto" style={o.height > 0 ? { flex: "0 0 auto", height: o.height } : undefined}>
+      <div className="relative min-h-0 flex-1 overflow-visible" style={o.height > 0 ? { flex: "0 0 auto", height: o.height } : undefined}>
         <ChartErrorBoundary resetKey={resetKey}>{body}</ChartErrorBoundary>
-        {!loadingData && !error && model.rows.length ? <ChartAnnotationLayer design={design} model={model} /> : null}
+        {!loadingData && !error && model.rows.length ? <ChartAnnotationLayer design={design} model={model} onDesignChange={onDesignChange} /> : null}
       </div>
       {onDesignChange ? (
         <ChartLabelFormatPopover
