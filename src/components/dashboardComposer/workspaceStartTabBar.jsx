@@ -215,7 +215,7 @@ function StartTabChip({ tab, selected, userId, onSelect, onLastTabDeleted }) {
     <div
       ref={rootRef}
       className={cn(
-        "group/tab relative inline-flex shrink-0",
+        "group/tab pointer-events-auto relative inline-flex shrink-0",
         burn && "pointer-events-none overflow-hidden transition-[max-width,margin-right] duration-200 ease-in [transition-delay:260ms]",
       )}
       style={burn ? { maxWidth: burn.collapsed ? 0 : burn.width, marginRight: burn.collapsed ? -6 : 0 } : undefined}
@@ -469,7 +469,7 @@ export function WorkspaceStartTabs({ tabsActive, onOpenTabs }) {
       <div
         role="tablist"
         aria-label="Workspace"
-        className="relative z-30 flex h-11 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-4"
+        className="pointer-events-none relative z-30 flex h-11 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-4"
       >
         {tabs.map((tab) => (
           <StartTabChip
@@ -489,7 +489,7 @@ export function WorkspaceStartTabs({ tabsActive, onOpenTabs }) {
                   type="button"
                   aria-label="New tab"
                   onClick={addBlankTab}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-sm leading-none text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground"
+                  className="pointer-events-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-sm leading-none text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground"
                 >
                   +
                 </button>

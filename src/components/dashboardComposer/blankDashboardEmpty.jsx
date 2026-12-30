@@ -261,7 +261,9 @@ export function WorkspaceTabsLayer({ viewing, navChromeExpanded, connectHome }) 
       )}
     >
       {landingConnect ? null : (
-        <div className={cover ? undefined : "pointer-events-auto"}>
+        // The tab row spans the canvas. Keep this wrapper clear so scrolled blocks
+        // underneath, including a chart menu, still receive the pointer.
+        <div className={cover ? undefined : "pointer-events-none"}>
           <WorkspaceStartTabs tabsActive={viewing === "welcome"} onOpenTabs={openTabs} />
         </div>
       )}
