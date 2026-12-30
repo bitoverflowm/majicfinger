@@ -628,3 +628,85 @@ test("a finished run settles its progress step and a reused turn does not duplic
     ["Earlier line", "Earlier reply", "Done.", "Second line", "Done."],
   );
 });
+
+test("planner messages include the selected chart id from the active client", async () => {
+  const { createJarvisRuntime } = await import("../core/runtime.js");
+  const { createMemoryStore } = await import("../core/stores/memory.js");
+  const { buildActorContext } = await import("../core/actor.js");
+  const chartId = "block-myagcaac-mtth4";
+  const projectId = "6b353b73727a66898a811507";
+  const tabId = "welcome:welcome";
+  let seen = [];
+  const store = createMemoryStore();
+  const actor = buildActorContext({
+    userId: "user-chart-context",
+    authKind: "session",
+    clientId: "cli-chart-context",
+    isOwner: false,
+    hasMembership: true,
+    scopes: ["jarvis.discover", "workspace.read", "workspace.write", "data.read"],
+    authorizedProjectIds: [projectId, "other-project"],
+  });
+  await store.putAccount(actor.userId, {
+    userId: actor.userId,
+    balance: 40,
+    reserved: 0,
+    unlimited: false,
+    lifetimeSpent: 0,
+  });
+  const runtime = createJarvisRuntime({
+    store,
+    flagEnabled: false,
+    provider: {
+      id: "fixture",
+      model: "fixture-deterministic",
+      async complete({ messages }) {
+        seen = messages;
+        return {
+          text: "The selected chart is already named.",
+          toolCalls: [],
+          usage: { inputTokens: 8, outputTokens: 8, cachedTokens: 0 },
+        };
+      },
+    },
+  });
+  const created = await runtime.sessions.create({ actor });
+  await runtime.sessions.saveWorkingContext({
+    actor,
+    conversationId: created.conversation.conversationId,
+    workingContext: {
+      clientContext: {
+        clientId: actor.clientId,
+        projectId,
+        tabId,
+        chartId,
+        blockId: chartId,
+        revision: 36,
+        dirty: false,
+      },
+    },
+  });
+  const run = await runtime.runs.create({
+    actor,
+    sessionId: created.session.sessionId,
+    conversationId: created.conversation.conversationId,
+    goal: "Make this chart title smaller",
+  });
+  const turn = await runtime.planner.executeTurn({
+    actor,
+    run,
+    userText: "Make this chart title smaller",
+    conversationId: created.conversation.conversationId,
+  });
+  assert.equal(turn.status, "completed");
+  const modelText = seen.map((message) => String(message.content || "")).join("\n");
+  assert.match(modelText, new RegExp(chartId));
+  assert.match(modelText, new RegExp(projectId));
+  assert.match(modelText, /welcome:welcome/);
+  assert.match(modelText, /Do not use the first authorized project/);
+  const saved = await runtime.sessions.getConversation({
+    actor,
+    conversationId: created.conversation.conversationId,
+  });
+  assert.equal(saved.workingContext.clientContext.chartId, chartId);
+});
