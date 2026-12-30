@@ -17,18 +17,18 @@ let checkoutClient;
  * Local dev uses the test keys so nothing charges real cards. Set
  * STRIPE_LIVE_IN_DEV=true to point a local server at live Stripe.
  */
-function useTestKeys() {
+function shouldUseTestKeys() {
   return process.env.NODE_ENV !== "production" && process.env.STRIPE_LIVE_IN_DEV !== "true";
 }
 
 export function stripeSecretKey() {
-  if (useTestKeys() && process.env.STRIPE_SECRET_DEV_KEY) return process.env.STRIPE_SECRET_DEV_KEY;
+  if (shouldUseTestKeys() && process.env.STRIPE_SECRET_DEV_KEY) return process.env.STRIPE_SECRET_DEV_KEY;
   return process.env.STRIPE_SECRET_KEY || "";
 }
 
 /** Always the same mode as stripeSecretKey(), so Stripe.js can open the sessions it creates. */
 export function stripePublishableKey() {
-  if (useTestKeys() && process.env.STRIPE_SECRET_DEV_KEY && process.env.NEXT_PUBLIC_STRIPE_DEV_PUBLISHABLE_KEY) {
+  if (shouldUseTestKeys() && process.env.STRIPE_SECRET_DEV_KEY && process.env.NEXT_PUBLIC_STRIPE_DEV_PUBLISHABLE_KEY) {
     return process.env.NEXT_PUBLIC_STRIPE_DEV_PUBLISHABLE_KEY;
   }
   return process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "";

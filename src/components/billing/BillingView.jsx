@@ -360,7 +360,7 @@ export default function BillingView({ user, locked = false, onBack, className })
           </p>
         ) : null}
         {error && !data ? (
-          <p className="text-xs text-red-600 dark:text-red-400">We couldn't reach billing just now. Plans below still work.</p>
+          <p className="text-xs text-red-600 dark:text-red-400">We couldn&apos;t reach billing just now. Plans below still work.</p>
         ) : null}
         {data?.stripeError ? (
           <p className="text-xs text-muted-foreground">{data.stripeError} Showing the plan on file.</p>

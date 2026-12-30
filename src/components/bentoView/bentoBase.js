@@ -299,8 +299,8 @@ export function BentoBase({data, demo, mobile, basic=false}) {
             <div className="mx-auto w-full">
                 <DrawerHeader>
                     <DrawerTitle>Pick a {option} from our library</DrawerTitle>
-                    {option === 'SexyBackground' && <DrawerDescription>These are elements that add a little more "je ne sais quoi" to your bento</DrawerDescription>}
-                    <DrawerDescription>Just click and you're done</DrawerDescription>
+                    {option === 'SexyBackground' && <DrawerDescription>These are elements that add a little more &quot;je ne sais quoi&quot; to your bento</DrawerDescription>}
+                    <DrawerDescription>Just click and you&apos;re done</DrawerDescription>
                 </DrawerHeader>
                 
                 { option === 'background_color' && <KatsuColors updateBgColor={editBentoContainer}/> }

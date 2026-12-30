@@ -58,7 +58,9 @@ import { dashboardUrlForProject, PROJECTS_PATH } from "@/components/projects/wor
 import { ENTRY_PARAM } from "@/lib/workspaceEntry";
 import { startProjectLaunch } from "@/components/projects/projectLaunchLoading";
 import { clearPreviousShellBoot } from "@/lib/projectsShellLaunch";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { cn } from "@/lib/utils";
+import { JarvisEntryButton } from "@/components/jarvis/JarvisEntryButton";
 
 const VIEW_KEY = "lycheeProjectsView";
 const KIND_FILTERS = [
@@ -396,6 +398,21 @@ export default function ProjectsView({ user }) {
     router.push(dashboardUrlForProject(project.id));
   };
 
+  useRegisterTerminalHost("projects", {
+    clientId: "browser",
+    route: "/dashboard/projects",
+    read: () => ({ section, kind, view }),
+    write: (next) => {
+      if (next.section) setSection(next.section);
+      if (next.kind) setKind(next.kind);
+      if (next.view) setView(next.view);
+      if (next.selectedProjectId) {
+        const project = (projects || []).find((item) => item.id === next.selectedProjectId);
+        if (project) open(project);
+      }
+    },
+  });
+
   const toggleStar = async (project) => {
     const starred = !project.starred;
     patchLocal(project.id, { starred });
@@ -505,6 +522,7 @@ export default function ProjectsView({ user }) {
           <h1 className="hidden shrink-0 text-[15px] font-semibold tracking-[-0.01em] md:block">{title}</h1>
           <div className="min-w-0 flex-1" />
           <ProjectsProductTabs userId={userId} onMembershipRequired={membershipToast} />
+          <JarvisEntryButton />
           <div className="md:hidden">
             <ProjectsAlertsBell user={user} />
           </div>

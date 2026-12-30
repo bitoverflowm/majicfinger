@@ -437,7 +437,6 @@ export function RevealMask({
   introStartedAt: number;
   reduce?: boolean;
 }) {
-  // eslint-disable-next-line react-hooks/purity -- one-shot intro is anchored to mount time
   const elapsed = Date.now() - introStartedAt;
   const durationMs = REVEAL_DURATION * 1000;
   const finished = reduce || elapsed >= durationMs;

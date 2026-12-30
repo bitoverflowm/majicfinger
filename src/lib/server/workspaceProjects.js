@@ -71,7 +71,7 @@ export function liveTabIds(blocksByTab) {
 }
 
 export const PROJECT_LIST_FIELDS =
-  "name kind starred local_scope last_opened_at live_tabs published_at thumbnail_at tabs createdAt updatedAt";
+  "name kind starred local_scope last_opened_at live_tabs published_at thumbnail_at tabs createdAt updatedAt document_revision";
 
 function projectKind(doc) {
   if (PROJECT_KINDS.includes(doc?.kind)) return doc.kind;
@@ -97,5 +97,6 @@ export function projectListItem(doc) {
     openedAt: doc.last_opened_at || null,
     createdAt: doc.createdAt || null,
     updatedAt: doc.updatedAt || null,
+    documentRevision: Number(doc.document_revision) >= 1 ? Math.floor(Number(doc.document_revision)) : 1,
   };
 }

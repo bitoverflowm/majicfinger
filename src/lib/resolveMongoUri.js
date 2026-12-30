@@ -3,7 +3,7 @@
  * Local prod testing: USE_PRODUCTION_DB=1 or `npm run dev -- --prod-db`.
  */
 
-export function useProductionDatabase() {
+export function productionDatabaseEnabled() {
   const raw = String(process.env.USE_PRODUCTION_DB || "").trim().toLowerCase();
   return raw === "1" || raw === "true" || raw === "yes";
 }
@@ -12,7 +12,7 @@ export function useProductionDatabase() {
  * @returns {"production" | "dev"}
  */
 export function mongoDatabaseTarget() {
-  if (process.env.NODE_ENV === "production" || useProductionDatabase()) {
+  if (process.env.NODE_ENV === "production" || productionDatabaseEnabled()) {
     return "production";
   }
   return "dev";

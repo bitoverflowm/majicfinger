@@ -13,6 +13,15 @@ const duckdbBrowserEntry = path.join(
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Next runs lint and typecheck together after compile. On an 8 GB builder
+  // that overlap is killed for memory. `npm run build` runs both checks after
+  // this process exits, and keeps the 6144 MB compile heap.
+  eslint: {
+    ignoreDuringBuilds: true,
+  },
+  typescript: {
+    ignoreBuildErrors: true,
+  },
   async redirects() {
     return [
       {
@@ -75,12 +84,35 @@ const nextConfig = {
           },
         ],
       },
+      {
+        source: '/jarvis/wakeword/:file*.wasm',
+        headers: [
+          {
+            key: 'Content-Type',
+            value: 'application/wasm',
+          },
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
+      {
+        source: '/jarvis/wakeword/:file*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
     ]
   },
   // formualizer stays off transpilePackages: its bundler-target .wasm breaks webpack parse.
   // Browser loads it via /public Worker + vendored npm copy; avoid esm.sh rewrite
   // which drops WASM start and throws "(void 0) is not a function". Node tests import directly.
-  transpilePackages: ["@nivo", "@duckdb/duckdb-wasm", "apache-arrow", "react-tweet", "maplibre-gl"],
+  // onnxruntime-web ships ESM wasm bundles that use import.meta; leave them untranspiled.
+  transpilePackages: ["@nivo", "@duckdb/duckdb-wasm", "apache-arrow", "react-tweet", "maplibre-gl", "@livekit/wakeword"],
   experimental: {
     esmExternals: 'loose',
     // The marketing nav reads content/ at request time; Vercel functions only ship traced files.
@@ -119,6 +151,12 @@ const nextConfig = {
         resourceRegExp: /duckdb-node(-blocking)?\.cjs$/,
       }),
     )
+    config.module.rules.push({
+      test: /\.mjs$/,
+      include: /node_modules[\\/](onnxruntime-web|@livekit[\\/]wakeword)/,
+      type: "javascript/auto",
+      resolve: { fullySpecified: false },
+    })
     return config
   },
   images: {

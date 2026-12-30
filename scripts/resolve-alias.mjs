@@ -8,7 +8,10 @@ function resolveFileCandidate(base) {
   if (fs.existsSync(base) && fs.statSync(base).isFile()) return base;
   if (fs.existsSync(`${base}.js`)) return `${base}.js`;
   if (fs.existsSync(`${base}.mjs`)) return `${base}.mjs`;
+  if (fs.existsSync(`${base}.ts`)) return `${base}.ts`;
+  if (fs.existsSync(`${base}.tsx`)) return `${base}.tsx`;
   if (fs.existsSync(path.join(base, "index.js"))) return path.join(base, "index.js");
+  if (fs.existsSync(path.join(base, "index.ts"))) return path.join(base, "index.ts");
   return base;
 }
 

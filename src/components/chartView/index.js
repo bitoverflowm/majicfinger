@@ -3690,7 +3690,7 @@ export function ChartCanvas() {
         };
         if (line.kind === "x") {
           const x = coerceReferenceAxisValue(line.x, axisType, isTemporalX);
-          return x == null ? null : <ReferenceLine {...common} x={x} />;
+          return x == null ? null : <ReferenceLine key={line.id} {...common} x={x} />;
         }
         if (line.kind === "segment") {
           const x1 = coerceReferenceAxisValue(line.x1, axisType, isTemporalX);
@@ -3698,10 +3698,10 @@ export function ChartCanvas() {
           const x2 = coerceReferenceAxisValue(line.x2, axisType, isTemporalX);
           const y2 = coerceReferenceAxisValue(line.y2, "number");
           if (x1 == null || y1 == null || x2 == null || y2 == null) return null;
-          return <ReferenceLine {...common} segment={[{ x: x1, y: y1 }, { x: x2, y: y2 }]} />;
+          return <ReferenceLine key={line.id} {...common} segment={[{ x: x1, y: y1 }, { x: x2, y: y2 }]} />;
         }
         const y = coerceReferenceAxisValue(line.y, "number");
-        return y == null ? null : <ReferenceLine {...common} y={y} />;
+        return y == null ? null : <ReferenceLine key={line.id} {...common} y={y} />;
       })
       .filter(Boolean);
   }, [
@@ -3757,11 +3757,11 @@ export function ChartCanvas() {
         // Constant guides (y = 0, x = 1) use ReferenceLine; curves use sampled Line.
         const constant = parseConstantReferenceEquation(line.equation);
         if (constant?.axis === "y") {
-          return <ReferenceLine {...common} y={constant.value} />;
+          return <ReferenceLine key={line.id} {...common} y={constant.value} />;
         }
         if (constant?.axis === "x") {
           const x = coerceReferenceAxisValue(constant.value, axisType, isTemporalX);
-          return x == null ? null : <ReferenceLine {...common} x={x} />;
+          return x == null ? null : <ReferenceLine key={line.id} {...common} x={x} />;
         }
 
         if (rechartsXAxisType !== "number" || !extents) return null;

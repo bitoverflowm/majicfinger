@@ -198,6 +198,9 @@ export function locateMarket(input) {
     seriesTicker: input?.seriesTicker,
   });
   if (catalog) {
+    // Shared catalog pins Iran at Tehran coordinates but labels the country.
+    // War Room globe titles and KXIRAN keep the capital label.
+    if (catalog.region === "Iran") return SERIES_GEO.KXIRAN;
     return {
       lon: catalog.lon,
       lat: catalog.lat,

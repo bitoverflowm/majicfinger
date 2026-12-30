@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { ArrowDown, ArrowUp, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { HeaderCell } from "./browse/marketBrowseTable";
@@ -196,6 +197,13 @@ function TradeRow({ row, top, maxValue, arrivedAt, onPickMarket }) {
 export function TraderTradesTable({ rows, ready, empty, onPickMarket }) {
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState(null);
+  useRegisterTerminalHost("holders", {
+    clientId: "browser",
+    read: () => ({ tradeFilter: filter }),
+    write: (next) => {
+      if (next.tradeFilter) setFilter(next.tradeFilter === "all" ? "all" : String(next.tradeFilter).toUpperCase());
+    },
+  });
   const shown = useMemo(() => {
     const filtered = filter === "all" ? rows : rows.filter((row) => String(row.side || "").toUpperCase() === filter);
     return sort ? sortTrades(filtered, sort) : filtered;

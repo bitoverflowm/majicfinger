@@ -859,7 +859,7 @@ export function KalshiLiveMarketPicker({ picks, onAdd, onRemove, intent = "marke
           : null}
         {intent === "series" || intent === "events" ? null : (
           <p className="text-[10px] leading-snug text-muted-foreground">
-            If you don't know your ticker, search anything and suggestions will populate.
+            If you don&apos;t know your ticker, search anything and suggestions will populate.
           </p>
         )}
         {error ? <p className="text-xs text-destructive">{error}</p> : null}

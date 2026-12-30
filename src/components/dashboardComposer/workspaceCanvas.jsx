@@ -6,6 +6,7 @@ import { failProjectLaunch, useProjectLaunchReady } from "@/components/projects/
 import dynamic from "next/dynamic";
 import { BarChart3, Copy, Database, Download, Maximize2, MoreVertical, Pencil, Play, Square, Table2, X } from "lucide-react";
 import { TypingAnimation } from "@/components/magicui/typing-animation";
+import { WorkspaceJarvisHost } from "@/components/dashboardComposer/WorkspaceJarvisHost";
 import { retryImport } from "@/lib/retryImport";
 import { toast } from "sonner";
 import {
@@ -118,6 +119,8 @@ import {
   rememberTables,
 } from "@/components/dashboardComposer/dashboardSaveDiff";
 import { isUntitledDashboardName, pageIdForTab, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
+import { getFreeTextRowEditorClasses, getFreeTextRowEditorStyle } from "@/lib/dashboardFreeTextTheme";
+import { readDocumentRevision } from "@/lib/workspaceRevision";
 import {
   createCalculationSheetFields,
   formulaSheetsFromDashboard,
@@ -569,6 +572,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const [tour, setTour] = useState(null);
   const blocks = blocksByPage[pageId] || [];
   const docIdRef = useRef("");
+  const revisionRef = useRef(1);
+  const dirtyRef = useRef(false);
+  const dirtyPrimedRef = useRef(false);
+  const saveConflictRef = useRef(false);
   const saveBaseRef = useRef(createSaveBaseline());
   const removedTabsRef = useRef(new Set());
   const savingRef = useRef(null);
@@ -799,6 +806,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         }
         const nextBlocks = blocksByPageFromDoc(doc);
         docIdRef.current = String(doc._id || "");
+        revisionRef.current = readDocumentRevision(doc);
         setDashboardName(String(doc.name || "").trim() || "Untitled");
         setPreviewTabs(Array.isArray(doc.tabs) ? doc.tabs : []);
         setPreviewActiveId(doc.active_tab_id || doc.tabs?.[0]?.id || "");
@@ -837,6 +845,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       const nextBlocks = blocksByPageFromDoc(doc);
       const nextTables = Array.isArray(doc.tables) ? doc.tables : [];
       docIdRef.current = String(doc._id || "");
+      revisionRef.current = readDocumentRevision(doc);
+      saveConflictRef.current = false;
       if (doc._id) {
         projectIdRef.current = String(doc._id);
         projectRef.current?.adopt?.(doc);
@@ -1141,6 +1151,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
             return { ok: false, cacheOk: true, status: created.status, tooLarge: Boolean(created.tooLarge) };
           }
           docIdRef.current = String(created.data._id);
+          revisionRef.current = readDocumentRevision(created.data);
+          saveConflictRef.current = false;
           projectIdRef.current = docIdRef.current;
           projectRef.current?.adopt?.(created.data);
           saveBaseRef.current = createSaveBaseline();
@@ -1218,14 +1230,27 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         const small = keepalive && patchBytes < 60000;
         discardFreshDocument(docIdRef.current);
         noteFreshDashboardActivity(docIdRef.current);
-        return patchWorkspaceDashboard(docIdRef.current, result.patch, { keepalive: small }).then((response) => {
+        if (saveConflictRef.current) {
+          return { ok: false, cacheOk: true, status: 409, conflict: true };
+        }
+        return patchWorkspaceDashboard(docIdRef.current, result.patch, {
+          keepalive: small,
+          expectedRevision: revisionRef.current,
+        }).then((response) => {
           if (response?.tooLarge || response?.status === 413) {
             // Do not mark saved; do not advance baseline; remember this body so we never resend it.
             return rejectTooLarge(response.bytes || patchBytes, patchSig);
           }
+          if (response?.conflict || response?.status === 409) {
+            saveConflictRef.current = true;
+            toast.error("This project changed since it was loaded. Reload to keep the newer save.");
+            return { ok: false, cacheOk: true, status: 409, conflict: true };
+          }
           if (!response.ok) {
             return { ok: false, cacheOk: true, status: response.status, tooLarge: Boolean(response.tooLarge) };
           }
+          if (response.data?.document_revision != null) revisionRef.current = readDocumentRevision(response.data);
+          dirtyRef.current = false;
           if (saveBaseRef.current === base) result.commit();
           saveRejectSigRef.current = "";
           for (const id of result.removedTabs) removedTabsRef.current.delete(id);
@@ -1267,6 +1292,17 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     }, 700);
     return () => window.clearTimeout(timer);
   }, [activeTabId, blocksByPage, dashboardName, flushSave, owner, readOnly, ready, saveNonce, tables, tabs, welcomeRemoved]);
+
+  useEffect(() => {
+    if (!ready) return undefined;
+    if (!dirtyPrimedRef.current) {
+      dirtyPrimedRef.current = true;
+      dirtyRef.current = false;
+      return undefined;
+    }
+    dirtyRef.current = true;
+    return undefined;
+  }, [blocksByPage, dashboardName, tables, tabs, ready]);
 
   // Live sheets change every tick, so the tab's local copy is written when the browser is idle.
   // A write still waiting when the tab changes or the page closes goes out first.
@@ -1807,6 +1843,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           h: blankSheet ? (BLOCK_SIZE.function?.h || size.h) : size.h,
           title: type === "function" ? blankSheet.title : copy.title,
           body: copy.body,
+          ...(type === "text" ? { textVariant: "paragraph" } : {}),
           ...(blankSheet
             ? {
                 ...(type === "function" ? { role: blankSheet.role } : {}),
@@ -2796,6 +2833,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       blocks,
       blocksByPage,
       chartProjectId: project?.id || projectIdRef.current || "",
+      getDocumentRevision: () => revisionRef.current,
+      isDocumentDirty: () => dirtyRef.current,
       tables,
       selectedId,
       setSelectedId,
@@ -2870,6 +2909,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   return (
     <WorkspaceCanvasContext.Provider value={value}>
       <style>{SHEET_ARRIVE_CSS}</style>
+      <WorkspaceJarvisHost canvas={value} />
       {children}
       {chartCreation ? (
         <ChartCreationHost
@@ -2935,7 +2975,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   );
 }
 
-function EditableText({ value, onChange, className, placeholder }) {
+function EditableText({ value, onChange, className, placeholder, style }) {
   const canvas = useWorkspaceCanvas();
   const ref = useRef(null);
   useEffect(() => {
@@ -2945,7 +2985,7 @@ function EditableText({ value, onChange, className, placeholder }) {
     if (el.textContent !== value) el.textContent = value || "";
   }, [canvas?.readOnly, value]);
   if (canvas?.readOnly) {
-    return <div className={className}>{value || placeholder || ""}</div>;
+    return <div className={className} style={style}>{value || placeholder || ""}</div>;
   }
   return (
     <div
@@ -2956,6 +2996,7 @@ function EditableText({ value, onChange, className, placeholder }) {
       role="textbox"
       aria-label={value ? undefined : placeholder || "Edit text"}
       className={cn("cursor-text outline-none", className)}
+      style={style}
       onBlur={(e) => onChange(e.currentTarget.textContent || "")}
     />
   );
@@ -3587,12 +3628,18 @@ function BlockBody({ block, onChange, booting, liveSig: _liveSig }) {
   void _liveSig;
   if (block.type === "text") {
     if (booting) return <TextSkeleton />;
+    const formatted = {
+      textVariant: block.textVariant === "heading" ? "heading" : "paragraph",
+      textTheme: block.textTheme,
+      body: block.body,
+    };
     return (
       <EditableText
         value={block.body}
         placeholder="Text"
         onChange={(body) => onChange({ body })}
-        className="min-h-8 px-3 py-2 text-[15px] leading-relaxed text-foreground"
+        className={cn("min-h-8 px-3 py-2 leading-relaxed text-foreground", getFreeTextRowEditorClasses(formatted))}
+        style={getFreeTextRowEditorStyle(formatted)}
       />
     );
   }

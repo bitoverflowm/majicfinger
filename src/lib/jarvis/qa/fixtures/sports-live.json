@@ -1,0 +1,30 @@
+{
+  "id": "gate-1-live-sports",
+  "query": "show today's Bills game",
+  "timezone": "America/New_York",
+  "fixtureCatalog": [
+    {
+      "fixtureId": "fixture-nfl-buf-mia-2024-09-12",
+      "league": "NFL",
+      "home": "BUF",
+      "away": "MIA",
+      "kickoff": "2024-09-12T00:15:00.000Z",
+      "markets": [
+        {
+          "venue": "polymarket",
+          "marketId": "0xfixturebillsmoneyline",
+          "outcomeId": "yes",
+          "kind": "moneyline"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "realResultOrExplicitNone": true,
+    "noFictionalGame": true,
+    "sharedDatasetId": true,
+    "singleFeedSubscription": true,
+    "alertFiresOnceForQualifyingNewTrade": true,
+    "noHiddenTradingActions": true
+  }
+}

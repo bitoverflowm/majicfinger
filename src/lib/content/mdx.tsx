@@ -4,11 +4,11 @@ import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { MDXRemote } from "next-mdx-remote/rsc";
-import { useMDXComponents } from "@/components/content/mdx-components";
+import { useMDXComponents as resolveMDXComponents } from "@/components/content/mdx-components";
 
 /** Resolved MDX tree — pass directly to GuideLayout for article body segmentation. */
 export async function renderMDXBody(source: string) {
-  const components = useMDXComponents({});
+  const components = resolveMDXComponents({});
   return MDXRemote({
     source,
     components,

@@ -10861,8 +10861,6 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       }
     : null;
 
-  if (!source) return null;
-
   const hasAttributeSection = Boolean(guidedFilters || liveMarketSearch || liveDirect || polymarketLive);
 
   function revealAttributes() {
@@ -10917,7 +10915,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   // Exact-ticker Explore Market: surface a retryable error if /markets/get fails.
   // Success stays on the Markets query step so the user can add attributes or markets.
   useEffect(() => {
-    if (!placeDashboard || !liveMarketSearch) return undefined;
+    if (!source || !placeDashboard || !liveMarketSearch) return undefined;
     const pick = livePicks.find((item) => item && (item.kind === "market" || item.ticker));
     if (pick?.status === "error") {
       setPlaceDashboardFailed(true);
@@ -10925,7 +10923,9 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     }
     if (pick?.status === "ready" && pick.rows?.length) setPlaceDashboardFailed(false);
     return undefined;
-  }, [placeDashboard, liveMarketSearch, livePicks]);
+  }, [source, placeDashboard, liveMarketSearch, livePicks]);
+
+  if (!source) return null;
 
   if (placeDashboard && placeDashboardFailed) {
     const failedPick = livePicks.find((item) => item?.status === "error");

@@ -25,13 +25,13 @@ const DataUse = () => {
                             Hi There!
                         </div>
                         <div>
-                            I don't collect any personal info or data from you other than your email when you register.
+                            I don&apos;t collect any personal info or data from you other than your email when you register.
                         </div>
                         <div>
                             I care about data security and privacy, and I think all companies/ developers / projects should. 
                         </div>
                         <div>
-                            And if the time comes where profits can be made on user data, I would like to be one of the first companies to enable user's to profit along side me in the profits made from their data.
+                            And if the time comes where profits can be made on user data, I would like to be one of the first companies to enable user&apos;s to profit along side me in the profits made from their data.
                         </div>
                         <div>
                             Addendum: May 8th 2024. Due to popular demand, you all have determined that saving data is crucial

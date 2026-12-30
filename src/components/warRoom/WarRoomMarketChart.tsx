@@ -22,6 +22,7 @@ import {
   type TradeRow,
 } from "./tradesFeedModel";
 import { useWarRoomTheme } from "./useWarRoomTheme";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 
 type LivePoint = { time: number; value: number };
 
@@ -486,6 +487,10 @@ export function WarRoomMarketChart({
   sheet,
   onLivePrice,
   onMove,
+  windowLabel,
+  fullscreenOpen,
+  onWindowLabelChange,
+  onFullscreenChange,
 }: {
   venue?: string | null;
   tokenIds?: string[] | null;
@@ -502,13 +507,49 @@ export function WarRoomMarketChart({
   onLivePrice?: (price: number | null) => void;
   /** Move across the seeded history window when the desk quote has no move. */
   onMove?: (move: number | null) => void;
+  windowLabel?: string;
+  fullscreenOpen?: boolean;
+  onWindowLabelChange?: (label: string) => void;
+  onFullscreenChange?: (open: boolean) => void;
 }) {
   const [points, setPoints] = useState<LivePoint[]>([]);
   const [noPoints, setNoPoints] = useState<LivePoint[]>([]);
   const [trades, setTrades] = useState<TradeRow[]>([]);
   const [livePrice, setLivePrice] = useState<number | null>(null);
-  const [windowSecs, setWindowSecs] = useState(ALL_WINDOW_SECS);
-  const [fullscreen, setFullscreen] = useState(false);
+  const [windowSecsState, setWindowSecsState] = useState(ALL_WINDOW_SECS);
+  const [fullscreenState, setFullscreenState] = useState(false);
+  const windowSecs = windowSecsState;
+  const fullscreen = fullscreenOpen ?? fullscreenState;
+  const setWindowSecs = (secs: number) => {
+    setWindowSecsState(secs);
+    const match = LIVELINE_WINDOWS.find((option) => option.secs === secs);
+    onWindowLabelChange?.(match?.label || "All");
+  };
+  const setFullscreen = (open: boolean) => {
+    setFullscreenState(open);
+    onFullscreenChange?.(open);
+  };
+  useEffect(() => {
+    if (!windowLabel) return;
+    const match = LIVELINE_WINDOWS.find((option) => option.label === windowLabel);
+    if (match) setWindowSecsState(match.secs);
+  }, [windowLabel]);
+  useEffect(() => {
+    if (typeof fullscreenOpen === "boolean") setFullscreenState(fullscreenOpen);
+  }, [fullscreenOpen]);
+  const chartLabel = LIVELINE_WINDOWS.find((option) => option.secs === windowSecs)?.label || "All";
+  useRegisterTerminalHost("war-room", {
+    clientId: "browser",
+    route: "/war-room",
+    read: () => ({ chartWindow: chartLabel, chartFullscreen: fullscreen }),
+    write: (next) => {
+      if (next.chartWindow) {
+        const match = LIVELINE_WINDOWS.find((option) => option.label === next.chartWindow);
+        if (match) setWindowSecsState(match.secs);
+      }
+      if (typeof next.chartFullscreen === "boolean") setFullscreenState(next.chartFullscreen);
+    },
+  });
   const [historyLoading, setHistoryLoading] = useState(false);
   const [tradesLoading, setTradesLoading] = useState(false);
   const pointsRef = useRef<LivePoint[]>([]);

@@ -63,4 +63,39 @@ function oversizedPayload() {
   assert.equal(refused.status, 413);
 }
 
+{
+  calls.length = 0;
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method || "GET", body: init.body, headers: init.headers });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: { _id: "dash1", document_revision: 4 } }),
+    };
+  };
+  const saved = await patchWorkspaceDashboard("dash1", { meta: { name: "Kept" } }, { expectedRevision: 3 });
+  assert.equal(saved.ok, true);
+  assert.equal(calls.length, 1);
+  const sent = JSON.parse(calls[0].body);
+  assert.equal(sent.expected_revision, 3);
+  assert.equal(saved.data.document_revision, 4);
+}
+
+{
+  calls.length = 0;
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method || "GET", body: init.body, headers: init.headers });
+    return {
+      ok: false,
+      status: 409,
+      json: async () => ({ success: false, message: "Workspace revision conflict", data: { document_revision: 5 } }),
+    };
+  };
+  const stale = await patchWorkspaceDashboard("dash1", { meta: { name: "Stale" } }, { expectedRevision: 3 });
+  assert.equal(stale.ok, false);
+  assert.equal(stale.status, 409);
+  assert.equal(stale.conflict, true);
+  assert.equal(stale.documentRevision, 5);
+}
+
 console.log("workspaceDashboardClient tests passed");
