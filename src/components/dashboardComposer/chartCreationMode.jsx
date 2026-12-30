@@ -14,15 +14,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { FeatureTip, useFeatureTipDismissal } from "@/components/ui/feature-tip";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import "@glideapps/glide-data-grid/dist/index.css";
 import { buildIntegrationPickerRows } from "@/lib/connectIntegrationPickerRows";
 import { chartSheetsFromTabs } from "@/lib/chartSources";
@@ -627,7 +618,6 @@ export default function ChartCreationMode({
   onChange,
   onDesignChange,
   onClosed,
-  onDiscard,
   onAddBlankSheet,
   onUpdateBlankSheet,
   onRenameSheetColumn,
@@ -640,7 +630,6 @@ export default function ChartCreationMode({
   const [exporting, setExporting] = useState(false);
   const [exportReplay, setExportReplay] = useState(0);
   const [motionDuration, setMotionDuration] = useState(0);
-  const [closePrompt, setClosePrompt] = useState(false);
   const backdropRef = useRef(null);
   const closingRef = useRef(false);
   const hiddenRef = useRef(null);
@@ -846,7 +835,6 @@ export default function ChartCreationMode({
     if (!focused) return undefined;
     const onKey = (event) => {
       if (event.key === "Escape") {
-        if (closePrompt) return;
         if (document.querySelector("[role='listbox'][data-state='open']")) return;
         if (document.querySelector("[data-chart-source-more][data-state='open']")) return;
         if (document.querySelector("[data-chart-export][data-state='open']")) return;
@@ -894,7 +882,7 @@ export default function ChartCreationMode({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [close, closePrompt, dropdownOpen, focused]);
+  }, [close, dropdownOpen, focused]);
 
   useEffect(() => {
     if (!dropdownOpen) return undefined;
@@ -1336,7 +1324,7 @@ export default function ChartCreationMode({
               dataSectionRef={dataSectionRef}
               mappingRef={mappingRef}
               onCatalog={onCatalog}
-              onClose={() => setClosePrompt(true)}
+              onClose={close}
             />
           </div>
           <div className="mt-3 flex shrink-0 items-center justify-end gap-2">
@@ -1387,48 +1375,6 @@ export default function ChartCreationMode({
           </div>
         </aside>
       </div>
-      <Dialog open={closePrompt} onOpenChange={setClosePrompt}>
-        <DialogContent
-          data-chart-close-dialog=""
-          overlayClassName="z-[800]"
-          className="z-[800] max-w-md border-[#2c2824] bg-[#161310] text-[#f4efe8] dark:border-[#2c2824] dark:bg-[#161310]"
-        >
-          <DialogHeader>
-            <DialogTitle className="text-[16px] font-medium leading-6">
-              Want to delete your work in progress or place on your dashboard?
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              Delete discards this chart. Place on dashboard adds the chart and its data sheet.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:space-x-0">
-            <Button
-              type="button"
-              variant="outline"
-              data-chart-close-delete=""
-              className="border-[#3a342e] bg-transparent text-[#f4efe8] hover:bg-[#221e1a] hover:text-[#f4efe8]"
-              onClick={() => {
-                setClosePrompt(false);
-                onDiscard?.(blankSheetId);
-                close();
-              }}
-            >
-              Delete
-            </Button>
-            <Button
-              type="button"
-              data-chart-close-place=""
-              className="bg-[#0d99ff] text-white hover:bg-[#0b87e0]"
-              onClick={() => {
-                setClosePrompt(false);
-                close();
-              }}
-            >
-              Place on dashboard
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
       {showDataTip ? (
         <FeatureTip
           anchorRef={dataSectionRef}
