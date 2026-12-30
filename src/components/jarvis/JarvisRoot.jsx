@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useUser } from "@/lib/hooks";
 import { clearJarvisConversationCache, createConversationStore } from "@/lib/jarvis/ui/conversationStore";
 import { createJarvisId, nowIso } from "@/lib/jarvis/ui/ids";
-import { reduceJarvisEvents } from "@/lib/jarvis/ui/eventReduce";
+import { appendTurnUserMessage, reduceJarvisEvents } from "@/lib/jarvis/ui/eventReduce";
 import { createPlannerClient } from "@/lib/jarvis/ui/plannerClient";
 import {
   computePanelLayout,
@@ -130,24 +130,61 @@ export function JarvisRoot({ enabled = false, children }) {
     setViewportWidth(window.innerWidth);
     setVoiceShortcut(readVoiceShortcut(window.localStorage));
     setHydrated(true);
-    const selected = store.selected(storedConversations);
-    void resumeOwnedConversation({
-      conversationId: selected?.serverOwned ? selected.id : null,
-    }).then((restored) => {
-      if (!restored?.conversation) return;
+  }, [store]);
+
+  useEffect(() => {
+    if (!hydrated || !userId) return undefined;
+    const loaded = store.load();
+    const selected = store.selected(loaded);
+    const requestedId = selected?.serverOwned ? selected.id : null;
+    const adoptLatest =
+      !requestedId &&
+      !selected?.localDraft &&
+      !(selected?.messages || []).length &&
+      !(loaded.conversations || []).some((item) => item.serverOwned);
+    if (!requestedId && !adoptLatest) return undefined;
+    let cancelled = false;
+    void resumeOwnedConversation({ conversationId: requestedId }).then((restored) => {
+      if (cancelled || !restored?.conversation) return;
+      if (requestedId && restored.conversation.id !== requestedId) return;
       setConversations((prev) => {
+        const current = store.selected(prev);
+        if (requestedId && current?.id !== requestedId) {
+          const exists = prev.conversations.some((item) => item.id === restored.conversation.id);
+          if (!exists) return prev;
+          const next = store.update(prev, restored.conversation.id, {
+            ...restored.conversation,
+            steps: prev.conversations.find((item) => item.id === restored.conversation.id)?.steps || [],
+          });
+          conversationsRef.current = next;
+          return next;
+        }
+        if (!requestedId && (current?.localDraft || (current?.messages || []).length)) return prev;
         const exists = prev.conversations.some((item) => item.id === restored.conversation.id);
+        const merged = {
+          ...restored.conversation,
+          steps: [],
+          runStatus: "idle",
+        };
         const next = exists
-          ? store.update(prev, restored.conversation.id, restored.conversation)
+          ? store.update(prev, restored.conversation.id, merged)
           : store.update(
-              { conversations: [restored.conversation, ...prev.conversations], selectedId: restored.conversation.id },
-              restored.conversation.id,
-              restored.conversation,
+              {
+                conversations: [merged, ...prev.conversations.filter((item) => item.id !== current?.id || (item.messages || []).length)],
+                selectedId: merged.id,
+              },
+              merged.id,
+              merged,
             );
-        return store.select(next, restored.conversation.id);
+        const selectedNext = store.select(next, merged.id);
+        conversationsRef.current = selectedNext;
+        return selectedNext;
       });
     });
-  }, [store]);
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, store, userId]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -247,24 +284,11 @@ export function JarvisRoot({ enabled = false, children }) {
     (conversation, text, result) => {
       const latest =
         conversationsRef.current.conversations.find((item) => item.id === conversation.id) || conversation;
-      const last = latest.messages?.[latest.messages.length - 1];
-      const alreadyRecorded = last?.role === "user" && last?.content === text;
       const withUser = {
-        ...latest,
-        messages: alreadyRecorded
-          ? [...(latest.messages || [])]
-          : [
-              ...(latest.messages || []),
-              {
-                id: createJarvisId("msg"),
-                role: "user",
-                content: text,
-                createdAt: nowIso(),
-              },
-            ],
+        ...appendTurnUserMessage(latest, text),
         title:
-          conversation.messages?.length || conversation.title !== "New conversation"
-            ? conversation.title
+          latest.messages?.length || latest.title !== "New conversation"
+            ? latest.title
             : text.slice(0, 48),
       };
       const reduced = reduceJarvisEvents(withUser, result?.events || []);
@@ -292,26 +316,33 @@ export function JarvisRoot({ enabled = false, children }) {
         });
         if (result?.skipped) return result;
         const ownedId = result?.conversationId || conversation.id;
-        if (result?.conversationId && result.conversationId !== conversation.id) {
-          setConversations((prev) =>
-            store.select(
-              store.update(prev, conversation.id, {
-                id: result.conversationId,
-                serverOwned: true,
-                conversationId: result.conversationId,
-              }),
-              result.conversationId,
-            ),
-          );
-        } else if (result?.conversationId) {
-          persistConversation({
-            ...(selectedRef.current || conversation),
+        const prev = conversationsRef.current;
+        const currentConversation =
+          prev.conversations.find((item) => item.id === conversation.id) ||
+          prev.conversations.find((item) => item.id === ownedId) ||
+          conversation;
+        let next = prev;
+        if (currentConversation.id !== ownedId) {
+          next = store.update(prev, currentConversation.id, {
+            ...currentConversation,
+            id: ownedId,
             serverOwned: true,
-            conversationId: result.conversationId,
+            conversationId: ownedId,
+            localDraft: false,
+          });
+        } else {
+          next = store.update(prev, ownedId, {
+            ...currentConversation,
+            serverOwned: Boolean(result?.conversationId) || currentConversation.serverOwned,
+            conversationId: result?.conversationId || currentConversation.conversationId,
+            localDraft: false,
           });
         }
+        const selectedNext = store.select(next, ownedId);
+        conversationsRef.current = selectedNext;
+        setConversations(selectedNext);
         const ownedConversation = {
-          ...(selectedRef.current || conversation),
+          ...(conversationsRef.current.conversations.find((item) => item.id === ownedId) || conversation),
           id: ownedId,
           serverOwned: Boolean(result?.conversationId) || conversation.serverOwned,
           conversationId: result?.conversationId || conversation.conversationId,
@@ -624,7 +655,13 @@ export function JarvisRoot({ enabled = false, children }) {
                 setConversations((prev) => store.select(prev, id))
               }
               onCreateConversation={() =>
-                setConversations((prev) => store.create(prev))
+                setConversations((prev) => {
+                  const created = store.create(prev);
+                  const selected = store.selected(created);
+                  const next = store.update(created, selected.id, { localDraft: true });
+                  conversationsRef.current = next;
+                  return next;
+                })
               }
               onRenameConversation={(id, title) =>
                 setConversations((prev) => store.rename(prev, id, title))

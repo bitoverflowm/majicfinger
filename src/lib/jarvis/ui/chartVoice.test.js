@@ -568,3 +568,63 @@ test("panel consumes owned conversation, confirm, and event contracts", async ()
   assert.equal(memory.getItem(conversationCacheKey("user-a")), "{\"ok\":true}");
   assert.equal(memory.getItem("lychee:jarvis:conversations"), null);
 });
+
+test("a finished run settles its progress step and a reused turn does not duplicate lines", async () => {
+  const { appendTurnUserMessage, reduceJarvisEvents } = await import("./eventReduce.js");
+  const started = reduceJarvisEvents(
+    { id: "cnv-reuse", messages: [{ id: "msg-old", role: "user", content: "Earlier line" }, { id: "msg-old-a", role: "assistant", content: "Earlier reply" }], steps: [] },
+    [
+      {
+        schemaVersion: "1.0.0",
+        eventId: "evt-progress-1",
+        type: "run.progress",
+        occurredAt: new Date().toISOString(),
+        actorUserId: "user-1",
+        runId: "run-2",
+        payload: { publicSummary: "Planning the next research step.", status: "running" },
+      },
+      {
+        schemaVersion: "1.0.0",
+        eventId: "evt-done-1",
+        type: "run.completed",
+        occurredAt: new Date().toISOString(),
+        actorUserId: "user-1",
+        runId: "run-2",
+        payload: { text: "Done." },
+      },
+    ],
+  );
+  assert.equal(started.steps[0].status, "completed");
+  assert.equal(started.messages.filter((message) => message.content === "Earlier line").length, 1);
+
+  const withUser = appendTurnUserMessage(started, "Second line");
+  const finished = reduceJarvisEvents(withUser, [
+    {
+      schemaVersion: "1.0.0",
+      eventId: "evt-done-2",
+      type: "run.completed",
+      occurredAt: new Date().toISOString(),
+      actorUserId: "user-1",
+      runId: "run-3",
+      payload: { text: "Done." },
+    },
+  ]);
+  const replayed = appendTurnUserMessage(finished, "Second line");
+  const again = reduceJarvisEvents(replayed, [
+    {
+      schemaVersion: "1.0.0",
+      eventId: "evt-done-2b",
+      type: "run.completed",
+      occurredAt: new Date().toISOString(),
+      actorUserId: "user-1",
+      runId: "run-3",
+      payload: { text: "Done." },
+    },
+  ]);
+  assert.equal(again.messages.filter((message) => message.content === "Earlier line").length, 1);
+  assert.equal(again.messages.filter((message) => message.content === "Second line").length, 1);
+  assert.deepEqual(
+    again.messages.map((message) => message.content),
+    ["Earlier line", "Earlier reply", "Done.", "Second line", "Done."],
+  );
+});

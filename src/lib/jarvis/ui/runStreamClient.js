@@ -105,11 +105,21 @@ export async function resumeOwnedConversation({ conversationId } = {}) {
     const listed = await getJson(`/api/jarvis/ui/conversations${query}`);
     if (listed.ok) restored = { ...restored, ...listed.data };
   }
-  if (conversationId && !restored.conversation) {
-    const latest = await getJson("/api/jarvis/ui/session");
-    if (latest.ok) restored = { ...restored, ...latest.data };
-  }
   const conversation = restoredConversationFromServer(restored);
+  if (conversationId && conversation?.id && conversation.id !== conversationId) {
+    return {
+      ok: false,
+      conversationId,
+      signedIn: Boolean(restored.signedIn),
+      preview: Boolean(restored.preview),
+      conversation: null,
+      messages: [],
+      workingContext: null,
+      resume: "session",
+      data: restored,
+      routesReady: session.status !== 404,
+    };
+  }
   return {
     ok: session.ok || Boolean(conversation),
     conversationId: conversation?.id || conversationId || restored.conversationId || null,
