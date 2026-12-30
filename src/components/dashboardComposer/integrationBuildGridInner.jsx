@@ -323,16 +323,18 @@ export default function IntegrationBuildGridInner({
   const dragRef = useRef(null);
 
   const rowFromPoint = useCallback(
-    (clientY) => {
+    (clientX, clientY) => {
       const slot = gridSlotRef.current;
-      const canvas = slot?.querySelector("canvas");
-      if (!canvas || !rows.length) return null;
+      const scroller = slot?.querySelector(".dvn-scroller");
+      const canvas = slot?.querySelector("canvas[data-testid='data-grid-canvas']") || scroller;
+      if (!scroller || !canvas || !rows.length) return null;
+      const hit = scroller.getBoundingClientRect();
+      if (clientX < hit.left || clientX > hit.right || clientY < hit.top || clientY > hit.bottom) return null;
       const rect = canvas.getBoundingClientRect();
       const header = 32;
       const rowHeight = 28;
       if (clientY < rect.top + header || clientY > rect.bottom) return null;
-      const scroller = slot.querySelector(".dvn-scroller");
-      const scrollTop = scroller ? scroller.scrollTop : 0;
+      const scrollTop = scroller.scrollTop || 0;
       const row = Math.floor((clientY - rect.top - header + scrollTop) / rowHeight);
       if (row < 0 || row >= rows.length) return null;
       return row;
@@ -349,11 +351,13 @@ export default function IntegrationBuildGridInner({
 
   useEffect(() => {
     if (!rowSelection) return undefined;
-    const slot = gridSlotRef.current;
-    if (!slot) return undefined;
     const onPointerDown = (event) => {
       if (event.button !== 0) return;
-      const row = rowFromPoint(event.clientY);
+      if (event.target instanceof Element && event.target.closest("button, a, input, textarea, select, [role='button']")) {
+        dragRef.current = null;
+        return;
+      }
+      const row = rowFromPoint(event.clientX, event.clientY);
       if (row == null) {
         dragRef.current = null;
         return;
@@ -363,7 +367,7 @@ export default function IntegrationBuildGridInner({
     const onPointerMove = (event) => {
       const drag = dragRef.current;
       if (!drag || (event.buttons & 1) !== 1) return;
-      const row = rowFromPoint(event.clientY);
+      const row = rowFromPoint(event.clientX, event.clientY);
       if (row == null) return;
       if (row !== drag.start) drag.moved = true;
       if (!drag.moved) return;
@@ -378,7 +382,7 @@ export default function IntegrationBuildGridInner({
       const drag = dragRef.current;
       dragRef.current = null;
       if (!drag || drag.moved) return;
-      const row = rowFromPoint(event.clientY) ?? drag.start;
+      const row = rowFromPoint(event.clientX, event.clientY) ?? drag.start;
       if (drag.shift && anchorRowRef.current != null) {
         const start = Math.min(anchorRowRef.current, row);
         const end = Math.max(anchorRowRef.current, row);
@@ -390,13 +394,15 @@ export default function IntegrationBuildGridInner({
       anchorRowRef.current = row;
       publishRows([row]);
     };
-    slot.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
+    // Capture on window: Glide's hit target is the scroller, and a feature tip
+    // can sit over those rows, so the press never bubbles through the grid slot.
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointermove", onPointerMove, true);
+    window.addEventListener("pointerup", onPointerUp, true);
     return () => {
-      slot.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointermove", onPointerMove, true);
+      window.removeEventListener("pointerup", onPointerUp, true);
     };
   }, [publishRows, rowFromPoint, rowSelection, size.height, size.width]);
 
