@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, CircleAlert, Sprout, Users } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
+import { closeConnectPull, useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { useUser } from "@/lib/hooks";
@@ -114,7 +114,6 @@ function TraderRow({ trader, index, outcomes }) {
 }
 
 function HolderPreview({ holders, holdersStatus, holdersError, traders, outcomes }) {
-  const chartConnect = useChartConnect();
   if (holdersStatus === "error") {
     return (
       <div className="flex items-start gap-2 rounded-xl border border-border/70 bg-background p-4 text-[13px] text-foreground shadow-sm">
@@ -175,7 +174,7 @@ function HolderPreview({ holders, holdersStatus, holdersError, traders, outcomes
         )}
       </section>
       <p className="px-1 text-[12px] leading-relaxed text-muted-foreground">
-        {chartConnect ? "Open chart editor" : "Save and Go"} puts the Yes and No holders on this tab with a treemap under each, then opens a tab per trader with
+        Save and Go puts the Yes and No holders on this tab with a treemap under each, then opens a tab per trader with
         their positions, activity, and PnL.
       </p>
     </div>
@@ -219,6 +218,7 @@ function HolderPane({ selected, meta, metaStatus, metaError, holders, holdersSta
 
 export function PolymarketHolderAnalysisRecipe({ onBack, Title = "h2", Description = "p" }) {
   const connect = useIntegrationConnect();
+  const chartConnect = useChartConnect();
   const canvas = useWorkspaceCanvas();
   const ctx = useMyStateV2();
   const user = useUser();
@@ -263,7 +263,7 @@ export function PolymarketHolderAnalysisRecipe({ onBack, Title = "h2", Descripti
       contracts: holders.skipped || [],
       canvas,
       ctx,
-      close: () => connect?.close?.(),
+      close: () => closeConnectPull(chartConnect, connect),
       accountId: user?.userId || "",
     });
   };

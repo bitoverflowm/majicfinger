@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { Check, CircleAlert, TrendingUp } from "lucide-react";
-import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
+import { closeConnectPull, useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { useUser } from "@/lib/hooks";
@@ -96,6 +96,7 @@ function MarketPane({ selected, meta, metaStatus, metaError, plan }) {
 
 export function PolymarketTradeHistoryRecipe({ onBack, Title = "h2", Description = "p" }) {
   const connect = useIntegrationConnect();
+  const chartConnect = useChartConnect();
   const canvas = useWorkspaceCanvas();
   const user = useUser();
   const ctx = useMyStateV2();
@@ -110,7 +111,7 @@ export function PolymarketTradeHistoryRecipe({ onBack, Title = "h2", Description
       meta,
       plan,
       canvas,
-      close: () => connect?.close?.(),
+      close: () => closeConnectPull(chartConnect, connect),
       accountId: user?.userId || "",
       firstPull: !!ctx?.landingDemo,
     });

@@ -32,6 +32,7 @@ import { EmptyChartAxes } from "@/components/dashboardComposer/emptyChartAxes";
 import { CHART_EXPORT_FORMATS, exportChart } from "@/components/dashboardComposer/chartMotionExport";
 import { useChartSheet } from "@/components/dashboardComposer/chartDesign/useChartSheet";
 import { ChartIntegrationConnectDialog } from "@/components/dashboardComposer/integrationConnectDialog";
+import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 
 const ChartSourceGrid = dynamic(
   () => retryImport(() => import("@/components/dashboardComposer/chartSourceGridInner")),
@@ -911,24 +912,28 @@ export default function ChartCreationMode({
   );
   const availableProjects = otherProjects.filter((project) => !data.projects.includes(project.id));
   const sheets = useMemo(() => chartSheetsFromTabs(pages, tabs, tables), [pages, tabs, tables]);
+  const canvas = useWorkspaceCanvas();
   const pullBaseRef = useRef(null);
+  const pullArmedRef = useRef(false);
   useEffect(() => {
-    if (!connectSurface) {
-      pullBaseRef.current = null;
-      return;
-    }
-    if (loadingSheets) return;
-    if (!pullBaseRef.current) {
-      pullBaseRef.current = new Set(sheets.map((sheet) => sheet.id));
-      return;
-    }
-    const added = sheets.find((sheet) => !pullBaseRef.current.has(sheet.id) && (sheet.rows?.length || sheet.rowCount));
+    if (!connectSurface || loadingSheets || pullArmedRef.current) return;
+    pullBaseRef.current = new Set(sheets.map((sheet) => sheet.id));
+  }, [connectSurface, loadingSheets, sheets]);
+  useEffect(() => {
+    if (canvas?.runFeed) pullArmedRef.current = true;
+  }, [canvas?.runFeed]);
+  useEffect(() => {
+    if (!pullArmedRef.current || canvas?.runFeed || loadingSheets) return;
+    const base = pullBaseRef.current;
+    if (!base) return;
+    const added = sheets.find((sheet) => !base.has(sheet.id) && (sheet.rows?.length || sheet.rowCount));
     if (!added) return;
     pullBaseRef.current = null;
+    pullArmedRef.current = false;
     setConnectSurface(null);
     setSourceView("dashboard");
     onSelect(sheetSelection(added));
-  }, [connectSurface, loadingSheets, onSelect, sheets]);
+  }, [canvas?.runFeed, loadingSheets, onSelect, sheets]);
   const groups = useMemo(() => integrationGroups(), []);
   const groupItems = useCallback((id) => groups.find((group) => group.id === id)?.items || [], [groups]);
   const sourceMarks = useMemo(() => ({

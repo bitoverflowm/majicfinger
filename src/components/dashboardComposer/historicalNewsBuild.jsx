@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Loader2, Newspaper, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
+import { closeConnectPull, useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import {
   defaultHistoricalNewsRange,
@@ -216,7 +216,7 @@ export function HistoricalNewsBuild({ onBack, Title = "h2", Description = "p" })
       from,
       to,
       canvas,
-      close: () => connect?.close?.(),
+      close: () => closeConnectPull(chartConnect, connect),
     });
   };
 
@@ -238,7 +238,7 @@ export function HistoricalNewsBuild({ onBack, Title = "h2", Description = "p" })
             <Title className="text-xl font-semibold tracking-tight text-foreground">Historical News</Title>
             <Description className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
               Pull matching headlines since {HISTORICAL_NEWS_SINCE.slice(0, 4)} into a sheet — keywords and a date
-              range, then {chartConnect ? "Open chart editor" : "Save and Go"}.
+              range, then Save and Go.
             </Description>
           </div>
         </div>
@@ -298,7 +298,7 @@ export function HistoricalNewsBuild({ onBack, Title = "h2", Description = "p" })
             className={cn(chartConnect ? "bg-[#0d99ff] text-white hover:bg-[#0d99ff]/90" : "bg-[#2f6fed] text-white hover:bg-[#2f6fed]/90")}
             onClick={go}
           >
-            {chartConnect ? "Open chart editor" : "Save and Go"}
+            Save and Go
             <ArrowRight />
           </Button>
         </div>

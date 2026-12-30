@@ -201,7 +201,7 @@ function whenIdle(work) {
 }
 
 const IntegrationConnectContext = createContext(null);
-const ChartConnectContext = createContext(false);
+const ChartConnectContext = createContext(null);
 
 const CHART_CONNECT_CSS = `
 [data-chart-connect] {
@@ -251,6 +251,12 @@ export function useIntegrationConnect() {
 
 export function useChartConnect() {
   return useContext(ChartConnectContext);
+}
+
+/** Close the chart pull dialog when a chart pull starts; otherwise close the sheet connect flow. */
+export function closeConnectPull(chartConnect, connect) {
+  if (chartConnect?.close) chartConnect.close();
+  else connect?.close?.();
 }
 
 const PRIMARY_ORDER = [
@@ -1067,7 +1073,7 @@ function IntegrationConnectFlow({
   ));
 
   return (
-    <ChartConnectContext.Provider value={chart}>
+    <ChartConnectContext.Provider value={chart ? { close: onCancel } : null}>
       {body}
     </ChartConnectContext.Provider>
   );

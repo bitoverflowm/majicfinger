@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AgentSteps, formatElapsed } from "@/components/dashboardComposer/agentSteps";
 import {
   EXPORT_TIP_ID,
@@ -21,7 +22,7 @@ function runSucceeded(feed) {
   });
 }
 
-export function RunProgressCard({ feed, onDismiss, onReplay }) {
+export function RunProgressCard({ feed, onDismiss, onReplay, chartPull = false }) {
   const ctx = useMyStateV2();
   const demoConnect = !!ctx?.landingDemo && isLandingConnectExploreSurface(ctx?.landingDemoSurface);
   const [now, setNow] = useState(() => Date.now());
@@ -53,18 +54,25 @@ export function RunProgressCard({ feed, onDismiss, onReplay }) {
     if (succeeded && celebrate) dismissFeatureTip(FIRST_PULL_TIP_ID);
     onDismiss?.();
   };
-  const docked = feed.dock === "side";
-  return (
+  const docked = feed.dock === "side" && !chartPull;
+  const card = (
     <div
       className={cn(
-        "pointer-events-none absolute inset-x-0 bottom-0 top-[var(--dashboard-tab-clearance,0px)] z-30 flex p-6",
-        docked ? "items-end justify-end pb-20" : "items-center justify-center",
+        "pointer-events-none flex p-6",
+        chartPull
+          ? "fixed inset-0 z-[900] items-center justify-center bg-black/70"
+          : "absolute inset-x-0 bottom-0 top-[var(--dashboard-tab-clearance,0px)] z-30",
+        !chartPull && (docked ? "items-end justify-end pb-20" : "items-center justify-center"),
       )}
     >
       <section
         data-run-progress=""
+        data-chart-run-progress={chartPull ? "" : undefined}
         className={cn(
-          "pointer-events-auto flex flex-col overflow-hidden rounded-xl border border-border/70 bg-background shadow-sm",
+          "pointer-events-auto flex flex-col overflow-hidden rounded-xl border shadow-sm",
+          chartPull
+            ? "border-[#2c2824] bg-[#161310] text-[#f4efe8]"
+            : "border-border/70 bg-background",
           docked
             ? "max-h-[min(54vh,520px)] w-[min(360px,calc(100%-2rem))] shadow-lg motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2"
             : "max-h-[min(72vh,680px)] w-[min(440px,calc(100%-2rem))]",
@@ -102,20 +110,26 @@ export function RunProgressCard({ feed, onDismiss, onReplay }) {
         </div>
         {succeeded ? (
           <footer className="shrink-0 border-t border-border/70 px-4 py-3">
-            <p className="text-[13px] font-semibold text-foreground">
-              {demoConnect ? "Your pull is ready" : "Your dashboard is ready"}
+            <p className={cn("text-[13px] font-semibold", chartPull ? "text-[#f4efe8]" : "text-foreground")}>
+              {chartPull ? "Your pull is ready" : demoConnect ? "Your pull is ready" : "Your dashboard is ready"}
             </p>
-            <p className="mt-0.5 text-[12px] leading-relaxed text-muted-foreground">
-              {feed.readyDetail ||
-                (demoConnect ? "Your sheet is on the canvas behind this card." : "The sheets are on the canvas behind this card.")}
+            <p className={cn("mt-0.5 text-[12px] leading-relaxed", chartPull ? "text-[#A7B4C4]" : "text-muted-foreground")}>
+              {chartPull
+                ? "The sheet is on the dashboard. Open the chart editor to plot a row or column."
+                : feed.readyDetail ||
+                  (demoConnect ? "Your sheet is on the canvas behind this card." : "The sheets are on the canvas behind this card.")}
             </p>
             <button
               ref={viewButtonRef}
               type="button"
+              data-chart-open-editor={chartPull ? "" : undefined}
               onClick={close}
-              className="mt-3 inline-flex w-full items-center justify-center rounded-lg bg-foreground px-3 py-2 text-[13px] font-medium text-background hover:opacity-90"
+              className={cn(
+                "mt-3 inline-flex w-full items-center justify-center rounded-lg px-3 py-2 text-[13px] font-medium hover:opacity-90",
+                chartPull ? "bg-[#0d99ff] text-white" : "bg-foreground text-background",
+              )}
             >
-              {feed.viewLabel || (demoConnect ? "View results" : "View dashboard")}
+              {chartPull ? "Open chart editor" : feed.viewLabel || (demoConnect ? "View results" : "View dashboard")}
             </button>
             {celebrate ? <FirstPullFeatureTip anchorRef={viewButtonRef} runId={feed.id} /> : null}
           </footer>
@@ -123,4 +137,6 @@ export function RunProgressCard({ feed, onDismiss, onReplay }) {
       </section>
     </div>
   );
+  if (chartPull && typeof document !== "undefined") return createPortal(card, document.body);
+  return card;
 }

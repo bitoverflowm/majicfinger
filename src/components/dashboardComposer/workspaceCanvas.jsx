@@ -5066,7 +5066,7 @@ export function WorkspaceCanvas() {
   }
 
   const progress = canvas.runFeed ? (
-    <RunProgressCard feed={canvas.runFeed} onDismiss={canvas.dismissRun} onReplay={canvas.replayReady ? canvas.replayRun : undefined} />
+    <RunProgressCard feed={canvas.runFeed} chartPull={!!canvas.chartCreationId} onDismiss={canvas.dismissRun} onReplay={canvas.replayReady ? canvas.replayRun : undefined} />
   ) : null;
 
   if (!blocks.length && canvas.tabLoading) {

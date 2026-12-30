@@ -223,7 +223,7 @@ import {
 import { attachJoinRegistry } from "@/components/dashboardComposer/replayTabQueries";
 import { cn } from "@/lib/utils";
 import { nodeContains } from "@/lib/domNode";
-import { useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
+import { closeConnectPull, useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { sheetRecords } from "@/components/dashboardComposer/integrationRunSheets";
 import { assignSummaryInput, buildSummaryGrid, describeSummaryFormula, settleSummaryCells, SUMMARY_ROW_COUNT, summaryCellKey, summaryExamples } from "@/components/dashboardComposer/summarySheet";
 import { buildBucketGrid, defaultBucketMode, suggestedNumericBucketSize } from "@/components/dashboardComposer/bucketSheet";
@@ -1302,7 +1302,6 @@ function EnrichStep({
   kalshiVsPolymarketJoinLife = null,
   relatedFlow = false,
 }) {
-  const chartConnect = useChartConnect();
   const headerRef = useRef(null);
   const saveRunRef = useRef(null);
   const chosen = picked instanceof Set ? picked : new Set(picked ? [picked] : []);
@@ -2456,7 +2455,7 @@ function EnrichStep({
           }}
           className="bg-[#0d99ff] text-white hover:bg-[#0d99ff]/90 disabled:opacity-60"
         >
-          {running ? "Running…" : chartConnect ? "Open chart editor" : "Save and run"}
+          {running ? "Running…" : "Save and run"}
         </Button>
         <SaveRunFeatureTip anchorRef={saveRunRef} open={saveRunTipOpen && chosen.size > 0 && !running} />
       </div>
@@ -7692,7 +7691,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       title: `${venueLabel} · ${sheetTitle}`,
       firstPull: !!ctx?.landingDemo || !pulls.length,
     });
-    connect?.close?.();
+    closeConnectPull(chartConnect, connect);
     let marketRows = liveMatchedRows
       ? liveMatchedRows
       : polymarketScan.status !== "idle" && polymarketScan.rows?.length

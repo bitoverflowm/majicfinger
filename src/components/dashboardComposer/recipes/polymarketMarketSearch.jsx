@@ -350,7 +350,7 @@ export function MarketSearchColumn({ picker, heading, examples, onBack, Title = 
           </Button>
         ) : null}
         <Button type="button" disabled={!ready} className={chartConnect ? "bg-[#0d99ff] text-white hover:bg-[#0d99ff]/90" : "bg-[#2f6fed] text-white hover:bg-[#2f6fed]/90"} onClick={onGo}>
-          {chartConnect ? "Open chart editor" : "Save and Go"}
+          Save and Go
           <ArrowRight />
         </Button>
       </div>
