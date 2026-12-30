@@ -35,6 +35,7 @@ export function buildActorContext({
         ? DEFAULT_SIGNED_IN_SCOPES
         : ["jarvis.discover", "workspace.read", "data.read"];
 
+  const tier = typeof membershipTier === "string" ? membershipTier.trim() : "";
   return actorContextSchema.parse({
     schemaVersion: JARVIS_CONTRACT_VERSION,
     userId: String(userId),
@@ -44,11 +45,38 @@ export function buildActorContext({
     clientId,
     isOwner: !!isOwner,
     hasMembership: !!hasMembership,
-    membershipTier,
+    ...(tier ? { membershipTier: tier.slice(0, 40) } : {}),
     scopes: resolvedScopes,
     locale,
     timezone,
     authorizedProjectIds: authorizedProjectIds.map(String),
+  });
+}
+
+/** Real membership tier from the signed-in user. Null and blank values stay unset. */
+export function resolvedMembershipTier(user) {
+  const tier = String(user?.membershipTier || user?.subscriptionTier || "").trim();
+  if (tier) return tier.slice(0, 40);
+  if (user?.lifetimeMember) return "lifetime";
+  return undefined;
+}
+
+/** Rebuild a job actor so schema validation sees the contract version and a real tier. */
+export function actorFromJobCheckpoint(stored, { runId, sessionId } = {}) {
+  if (!stored?.userId) return null;
+  return buildActorContext({
+    userId: stored.userId,
+    authKind: stored.authKind || "session",
+    sessionId: sessionId || stored.sessionId,
+    runId: runId || stored.runId,
+    clientId: stored.clientId,
+    isOwner: !!stored.isOwner,
+    hasMembership: !!stored.hasMembership,
+    membershipTier: stored.membershipTier,
+    scopes: stored.scopes,
+    locale: stored.locale || "en-US",
+    timezone: stored.timezone || "UTC",
+    authorizedProjectIds: stored.authorizedProjectIds || [],
   });
 }
 
@@ -63,7 +91,7 @@ export function actorFromResolvedSession({ session, user, projectIds = [], local
     clientId,
     isOwner: !!user?.isOwner,
     hasMembership: !!user?.hasMembership,
-    membershipTier: user?.membershipTier || user?.subscriptionTier,
+    membershipTier: resolvedMembershipTier(user),
     locale: locale || "en-US",
     timezone: timezone || "UTC",
     authorizedProjectIds: projectIds,

@@ -57,6 +57,7 @@ export async function resolveUiActor(req, { allowPreviewFixture = false } = {}) 
       isOwner: isOwnerFullAccessUser(user),
       hasMembership: userHasDashboardAccess(user),
       subscriptionTier: user.subscriptionTier,
+      lifetimeMember: user.lifetimeMember,
     },
     projectIds: await loadAuthorizedProjectIds(String(user._id)),
   });

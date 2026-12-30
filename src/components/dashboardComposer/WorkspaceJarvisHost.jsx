@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { registerWorkspaceClientHost } from "@/lib/jarvis/ui/applyBrowserIntent";
+import { readTextFormat } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
 import { jarvisClientId, publishBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
 
 function selectedBlock(canvas) {
@@ -37,6 +38,10 @@ export function WorkspaceJarvisHost({ canvas }) {
             Boolean(current?.formulaSession) ||
             Boolean(current?.renameId),
           chartDesign: block?.chartDesign || null,
+          titleFontSize:
+            block?.type === "chart"
+              ? readTextFormat(block.chartDesign?.options || {}, "title").fontSize
+              : null,
           blockId: block?.id || "",
         };
       },
@@ -68,6 +73,7 @@ export function WorkspaceJarvisHost({ canvas }) {
         revision: snap.revision,
         dirty: snap.dirty,
         selectedLabel: block?.chartDesign?.options?.title || block?.title || "",
+        titleFontSize: snap.titleFontSize,
         surface: "dashboard",
       });
     };

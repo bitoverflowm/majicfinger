@@ -73,6 +73,7 @@ export function activeClientChartContext(context) {
     selectedSeries: row.selectedSeries,
     selectedLabel: row.selectedLabel,
     selectedField: row.selectedField,
+    titleFontSize: row.titleFontSize,
   };
 }
 
@@ -81,9 +82,12 @@ function activeClientContextMessage(context) {
   const selected = active.chartId
     ? `The selected chart is chartId ${active.chartId}. An unambiguous command about this chart acts on that chart.`
     : "No chart is selected. Ask which chart to change.";
+  const titleSize = active.titleFontSize
+    ? ` The selected chart title size is ${active.titleFontSize}px. A smaller title must use a size below ${active.titleFontSize}px.`
+    : "";
   return {
     role: "system",
-    content: `Active client chart context: ${JSON.stringify(active)}. ${selected} If the chart or project is ambiguous, ask. Do not use the first authorized project.`,
+    content: `Active client chart context: ${JSON.stringify(active)}. ${selected}${titleSize} If the chart or project is ambiguous, ask. Do not use the first authorized project.`,
   };
 }
 

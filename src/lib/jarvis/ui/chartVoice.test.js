@@ -710,3 +710,396 @@ test("planner messages include the selected chart id from the active client", as
   });
   assert.equal(saved.workingContext.clientContext.chartId, chartId);
 });
+
+test("signed-in job actor keeps schemaVersion and the real membership tier", async () => {
+  const { createJarvisRuntime } = await import("../core/runtime.js");
+  const { createMemoryStore } = await import("../core/stores/memory.js");
+  const { actorFromResolvedSession, actorFromJobCheckpoint } = await import("../core/actor.js");
+  const { actorContextSchema } = await import("../contract/actor.js");
+  const { setPlatformWorkspaceStore, resetPlatformWorkspaceStore } = await import("../platform/stores.js");
+  assert.equal(String(process.env.JARVIS_FULL_PLATFORM_ENABLED || ""), "");
+
+  const actor = actorFromResolvedSession({
+    session: { userId: "user-chart-job", sessionId: "sess-chart-job" },
+    user: {
+      _id: "user-chart-job",
+      hasMembership: true,
+      subscriptionTier: "researcher",
+    },
+    projectIds: ["fixture-project-1"],
+    clientId: "cli-chart-job",
+  });
+  assert.equal(actor.schemaVersion, "1.0.0");
+  assert.equal(actor.membershipTier, "researcher");
+
+  const store = createMemoryStore();
+  await store.putAccount(actor.userId, {
+    userId: actor.userId,
+    balance: 40,
+    reserved: 0,
+    unlimited: false,
+    lifetimeSpent: 0,
+  });
+  const workspace = createMemoryWorkspaceStore();
+  const chartActor = fixtureActor({
+    userId: actor.userId,
+    clientId: actor.clientId,
+    authorizedProjectIds: ["fixture-project-1"],
+    membershipTier: "researcher",
+  });
+  const createdProject = await run(
+    workspace,
+    "workspace.create",
+    { name: "Proof", projectId: "fixture-project-1" },
+    { actor: chartActor, projectId: "fixture-project-1" },
+  );
+  assert.equal(createdProject.status, "success", createdProject.explanation);
+  const sheet = await run(
+    workspace,
+    "sheets.create",
+    { title: "Fixture trades", columns: [{ id: "price", title: "Price", width: 120, type: "number" }], records: [{ price: 11 }] },
+    { actor: chartActor, projectId: "fixture-project-1", expectedRevision: await latestRevision(workspace) },
+  );
+  assert.equal(sheet.status, "success", sheet.explanation);
+  const seeded = { projectId: "fixture-project-1", sheetId: sheet.data.sheetId };
+  const chart = await run(
+    workspace,
+    "charts.create",
+    { type: "line", sheetId: seeded.sheetId, title: "Proof chart" },
+    {
+      actor: chartActor,
+      projectId: seeded.projectId,
+      expectedRevision: await latestRevision(workspace, seeded.projectId),
+    },
+  );
+  assert.equal(chart.status, "success", chart.explanation);
+  setPlatformWorkspaceStore(workspace);
+
+  const seenResults = [];
+  const runtime = createJarvisRuntime({
+    store,
+    flagEnabled: true,
+    provider: {
+      id: "fixture",
+      model: "fixture-deterministic",
+      async complete({ messages }) {
+        const tool = messages.find((row) => row.role === "tool");
+        if (tool) {
+          seenResults.push(JSON.parse(tool.content));
+          return { text: "Updated the title.", toolCalls: [], usage: { inputTokens: 4, outputTokens: 4, cachedTokens: 0 } };
+        }
+        return {
+          text: "",
+          toolCalls: [
+            {
+              id: "call-job-actor",
+              name: "charts_update_text",
+              capabilityId: "charts.update_text",
+              args: {
+                projectId: seeded.projectId,
+                chartId: chart.data.chartId,
+                role: "title",
+                text: "Proof chart",
+                format: { fontSize: 14 },
+              },
+            },
+          ],
+          usage: { inputTokens: 8, outputTokens: 8, cachedTokens: 0 },
+        };
+      },
+    },
+  });
+
+  try {
+    const created = await runtime.sessions.create({ actor });
+    await runtime.sessions.saveWorkingContext({
+      actor,
+      conversationId: created.conversation.conversationId,
+      workingContext: {
+        clientContext: {
+          clientId: actor.clientId,
+          projectId: seeded.projectId,
+          chartId: chart.data.chartId,
+          blockId: chart.data.chartId,
+          revision: await latestRevision(workspace, seeded.projectId),
+          titleFontSize: 16,
+        },
+      },
+    });
+    const runRow = await runtime.runs.create({
+      actor,
+      sessionId: created.session.sessionId,
+      conversationId: created.conversation.conversationId,
+      goal: "Make this chart title smaller",
+    });
+    const jobs = await store.listJobs({ runId: runRow.runId });
+    assert.equal(jobs.length, 1);
+    assert.equal(jobs[0].checkpoint.actor.schemaVersion, "1.0.0");
+    assert.equal(jobs[0].checkpoint.actor.membershipTier, "researcher");
+    actorContextSchema.parse(jobs[0].checkpoint.actor);
+
+    const broken = {
+      ...jobs[0].checkpoint.actor,
+      membershipTier: null,
+    };
+    delete broken.schemaVersion;
+    assert.throws(() => actorContextSchema.parse(broken));
+    const rebuilt = actorFromJobCheckpoint(broken, { runId: runRow.runId, sessionId: created.session.sessionId });
+    assert.equal(rebuilt.schemaVersion, "1.0.0");
+    assert.equal(rebuilt.membershipTier, undefined);
+    jobs[0].checkpoint = { ...jobs[0].checkpoint, actor: broken };
+    await store.putJob(jobs[0]);
+
+    const worker = runtime.makeWorker("worker-chart-job");
+    const tick = await worker.tick();
+    assert.equal(tick.status, "completed", tick.error);
+    assert.equal(seenResults[0]?.errorCode, undefined, seenResults[0]?.explanation);
+    assert.notEqual(seenResults[0]?.status, "error");
+  } finally {
+    resetPlatformWorkspaceStore();
+  }
+});
+
+test("malformed chart args are rejected and do not change the chart", async () => {
+  const { createJarvisRuntime } = await import("../core/runtime.js");
+  const { createMemoryStore } = await import("../core/stores/memory.js");
+  const { buildActorContext } = await import("../core/actor.js");
+  const { setPlatformWorkspaceStore, resetPlatformWorkspaceStore } = await import("../platform/stores.js");
+
+  const actor = buildActorContext({
+    userId: "user-chart-args",
+    authKind: "session",
+    clientId: "cli-chart-args",
+    hasMembership: true,
+    membershipTier: "lite",
+    scopes: ["jarvis.discover", "workspace.read", "workspace.write", "data.read"],
+    authorizedProjectIds: ["fixture-project-1"],
+  });
+  const store = createMemoryStore();
+  await store.putAccount(actor.userId, {
+    userId: actor.userId,
+    balance: 40,
+    reserved: 0,
+    unlimited: false,
+    lifetimeSpent: 0,
+  });
+  const workspace = createMemoryWorkspaceStore();
+  const chartActor = fixtureActor({
+    userId: actor.userId,
+    clientId: actor.clientId,
+    authorizedProjectIds: ["fixture-project-1"],
+  });
+  const createdProject = await run(
+    workspace,
+    "workspace.create",
+    { name: "Proof", projectId: "fixture-project-1" },
+    { actor: chartActor, projectId: "fixture-project-1" },
+  );
+  assert.equal(createdProject.status, "success", createdProject.explanation);
+  const sheet = await run(
+    workspace,
+    "sheets.create",
+    { title: "Fixture trades", columns: [{ id: "price", title: "Price", width: 120, type: "number" }], records: [{ price: 11 }] },
+    { actor: chartActor, projectId: "fixture-project-1", expectedRevision: await latestRevision(workspace) },
+  );
+  assert.equal(sheet.status, "success", sheet.explanation);
+  const seeded = { projectId: "fixture-project-1", sheetId: sheet.data.sheetId };
+  const chart = await run(
+    workspace,
+    "charts.create",
+    { type: "line", sheetId: seeded.sheetId, title: "Proof chart" },
+    { actor: chartActor, projectId: seeded.projectId, expectedRevision: await latestRevision(workspace, seeded.projectId) },
+  );
+  assert.equal(chart.status, "success", chart.explanation);
+  const before = await latestRevision(workspace, seeded.projectId);
+  setPlatformWorkspaceStore(workspace);
+
+  let toolResult = null;
+  const runtime = createJarvisRuntime({
+    store,
+    flagEnabled: true,
+    provider: {
+      id: "fixture",
+      model: "fixture-deterministic",
+      async complete({ messages }) {
+        const tool = messages.find((row) => row.role === "tool");
+        if (tool) {
+          toolResult = JSON.parse(tool.content);
+          return { text: "Those chart arguments were rejected.", toolCalls: [], usage: { inputTokens: 4, outputTokens: 4, cachedTokens: 0 } };
+        }
+        return {
+          text: "",
+          toolCalls: [
+            {
+              id: "call-bad-args",
+              name: "charts_update_text",
+              capabilityId: "charts.update_text",
+              args: {
+                projectId: seeded.projectId,
+                chartId: chart.data.chartId,
+                role: "title",
+                format: { fontSize: 14, fontWeight: null, extra: true },
+              },
+            },
+          ],
+          usage: { inputTokens: 8, outputTokens: 8, cachedTokens: 0 },
+        };
+      },
+    },
+  });
+
+  try {
+    const created = await runtime.sessions.create({ actor });
+    const runRow = await runtime.runs.create({
+      actor,
+      sessionId: created.session.sessionId,
+      conversationId: created.conversation.conversationId,
+      goal: "Make this chart title smaller",
+    });
+    const tick = await runtime.makeWorker("worker-chart-args").tick();
+    assert.equal(tick.status, "completed", tick.error);
+    assert.equal(toolResult.status, "error");
+    assert.equal(toolResult.errorCode, "SCHEMA_INVALID");
+    assert.equal(await latestRevision(workspace, seeded.projectId), before);
+    const saved = await workspace.get(seeded.projectId);
+    const block = Object.values(saved.document.blocks).flat().find((row) => row.id === chart.data.chartId);
+    assert.equal(block.chartDesign.options.title, "Proof chart");
+    assert.equal(block.chartDesign.options.titleFormat, undefined);
+    assert.equal(runRow.runId.length > 0, true);
+  } finally {
+    resetPlatformWorkspaceStore();
+  }
+});
+
+test("a smaller title command uses a size below the selected chart title", async () => {
+  const { createJarvisRuntime } = await import("../core/runtime.js");
+  const { createMemoryStore } = await import("../core/stores/memory.js");
+  const { buildActorContext } = await import("../core/actor.js");
+  const { setPlatformWorkspaceStore, resetPlatformWorkspaceStore } = await import("../platform/stores.js");
+  const { readTextFormat } = await import("@/components/dashboardComposer/chartDesign/chartLabelFormat");
+
+  const actor = buildActorContext({
+    userId: "user-chart-smaller",
+    authKind: "session",
+    clientId: "cli-chart-smaller",
+    hasMembership: true,
+    membershipTier: "lite",
+    scopes: ["jarvis.discover", "workspace.read", "workspace.write", "data.read"],
+    authorizedProjectIds: ["fixture-project-1"],
+  });
+  const store = createMemoryStore();
+  await store.putAccount(actor.userId, {
+    userId: actor.userId,
+    balance: 40,
+    reserved: 0,
+    unlimited: false,
+    lifetimeSpent: 0,
+  });
+  const workspace = createMemoryWorkspaceStore();
+  const chartActor = fixtureActor({
+    userId: actor.userId,
+    clientId: actor.clientId,
+    authorizedProjectIds: ["fixture-project-1"],
+  });
+  const createdProject = await run(
+    workspace,
+    "workspace.create",
+    { name: "Proof", projectId: "fixture-project-1" },
+    { actor: chartActor, projectId: "fixture-project-1" },
+  );
+  assert.equal(createdProject.status, "success", createdProject.explanation);
+  const sheet = await run(
+    workspace,
+    "sheets.create",
+    { title: "Fixture trades", columns: [{ id: "price", title: "Price", width: 120, type: "number" }], records: [{ price: 11 }] },
+    { actor: chartActor, projectId: "fixture-project-1", expectedRevision: await latestRevision(workspace) },
+  );
+  assert.equal(sheet.status, "success", sheet.explanation);
+  const seeded = { projectId: "fixture-project-1", sheetId: sheet.data.sheetId };
+  const chart = await run(
+    workspace,
+    "charts.create",
+    { type: "line", sheetId: seeded.sheetId, title: "Proof chart" },
+    { actor: chartActor, projectId: seeded.projectId, expectedRevision: await latestRevision(workspace, seeded.projectId) },
+  );
+  assert.equal(chart.status, "success", chart.explanation);
+  const currentSize = readTextFormat(chart.data.chartDesign?.options || {}, "title").fontSize;
+  assert.equal(currentSize, 16);
+  setPlatformWorkspaceStore(workspace);
+
+  let modelText = "";
+  let chosenSize = null;
+  const runtime = createJarvisRuntime({
+    store,
+    flagEnabled: true,
+    provider: {
+      id: "fixture",
+      model: "fixture-deterministic",
+      async complete({ messages }) {
+        const tool = messages.find((row) => row.role === "tool");
+        if (tool) {
+          return { text: "The title is smaller.", toolCalls: [], usage: { inputTokens: 4, outputTokens: 4, cachedTokens: 0 } };
+        }
+        modelText = messages.map((message) => String(message.content || "")).join("\n");
+        const match = modelText.match(/selected chart title size is (\d+)px/);
+        assert.ok(match, "planner messages must include the selected chart title size");
+        const current = Number(match[1]);
+        chosenSize = current - 2;
+        assert.ok(chosenSize < current);
+        return {
+          text: "",
+          toolCalls: [
+            {
+              id: "call-smaller",
+              name: "charts_update_text",
+              capabilityId: "charts.update_text",
+              args: {
+                projectId: seeded.projectId,
+                chartId: chart.data.chartId,
+                role: "title",
+                text: "Proof chart",
+                format: { fontSize: chosenSize },
+              },
+            },
+          ],
+          usage: { inputTokens: 8, outputTokens: 8, cachedTokens: 0 },
+        };
+      },
+    },
+  });
+
+  try {
+    const created = await runtime.sessions.create({ actor });
+    await runtime.sessions.saveWorkingContext({
+      actor,
+      conversationId: created.conversation.conversationId,
+      workingContext: {
+        clientContext: {
+          clientId: actor.clientId,
+          projectId: seeded.projectId,
+          chartId: chart.data.chartId,
+          blockId: chart.data.chartId,
+          titleFontSize: currentSize,
+          revision: await latestRevision(workspace, seeded.projectId),
+        },
+      },
+    });
+    await runtime.runs.create({
+      actor,
+      sessionId: created.session.sessionId,
+      conversationId: created.conversation.conversationId,
+      goal: "Make this chart title smaller",
+    });
+    const tick = await runtime.makeWorker("worker-chart-smaller").tick();
+    assert.equal(tick.status, "completed", tick.error);
+    assert.match(modelText, /16px/);
+    assert.match(modelText, /size below 16px/);
+    const saved = await workspace.get(seeded.projectId);
+    const block = Object.values(saved.document.blocks).flat().find((row) => row.id === chart.data.chartId);
+    const nextSize = readTextFormat(block.chartDesign.options, "title").fontSize;
+    assert.equal(nextSize, chosenSize);
+    assert.ok(nextSize < currentSize);
+  } finally {
+    resetPlatformWorkspaceStore();
+  }
+});

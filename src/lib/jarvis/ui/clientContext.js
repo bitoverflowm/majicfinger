@@ -33,6 +33,11 @@ function finiteRevision(value) {
   return Number.isInteger(n) && n >= 0 ? n : null;
 }
 
+function finiteTitleSize(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 && n <= 200 ? n : null;
+}
+
 function terminalSelection(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const surface = clipId(input.surface);
@@ -66,6 +71,7 @@ export function emptyClientContext(clientId = "") {
     selectedSeries: "",
     selectedLabel: "",
     selectedField: "",
+    titleFontSize: null,
     surface: "",
     terminal: null,
     capturedAt: "",
@@ -80,6 +86,7 @@ export function sanitizeClientContext(input = {}, { clientId } = {}) {
     next[key] = key === "route" ? clip(source[key], 240) : clipId(source[key]);
   }
   next.revision = finiteRevision(source.revision);
+  next.titleFontSize = finiteTitleSize(source.titleFontSize);
   next.dirty = source.dirty === true;
   next.terminal = terminalSelection(source.terminal);
   next.capturedAt = clip(source.capturedAt, 40);

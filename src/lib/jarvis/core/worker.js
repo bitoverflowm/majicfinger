@@ -1,5 +1,6 @@
 import { JARVIS_CORE_LIMITS } from "./limits.js";
 import { isJarvisFullPlatformEnabled } from "./flag.js";
+import { actorFromJobCheckpoint } from "./actor.js";
 
 /**
  * Durable worker loop. Claims Mongo/memory jobs with a lease, heartbeats,
@@ -32,13 +33,15 @@ export function createWorker({
       if (run.status === "completed") {
         return { skipped: "already_completed", text: run.resultText || "" };
       }
-      const actor = job.checkpoint?.actor;
-      if (!actor || actor.userId !== job.userId) {
+      const storedActor = job.checkpoint?.actor;
+      if (!storedActor || storedActor.userId !== job.userId) {
         throw new Error("job_actor_mismatch");
       }
+      const actor = actorFromJobCheckpoint(storedActor, { runId: run.runId, sessionId: run.sessionId });
+      if (!actor) throw new Error("job_actor_mismatch");
       if (!planner) return { skipped: "no_planner" };
       return planner.executeTurn({
-        actor: { ...actor, runId: run.runId, sessionId: run.sessionId },
+        actor,
         run,
         userText: job.checkpoint?.userText || run.goal,
         conversationId: job.checkpoint?.conversationId || run.conversationId,
