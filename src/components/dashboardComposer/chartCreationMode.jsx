@@ -59,9 +59,8 @@ const SOURCE_OPTIONS = [
   { id: "dashboard", label: "This dashboard", icon: LayoutDashboard },
   {
     id: "empty",
-    label: "Empty grid",
+    label: "blank sheet",
     icon: Grid3x3,
-    description: "Start with an empty grid, a blank slate, and write your own data to create the chart.",
   },
   { id: "projects", label: "Other projects", icon: FolderOpen },
   { id: "historical", label: "Historical", icon: History },
