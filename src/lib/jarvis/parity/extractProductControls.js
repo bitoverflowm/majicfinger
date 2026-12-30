@@ -129,6 +129,26 @@ function extractCharts() {
         }),
       );
     }
+    controls.push(
+      productControl({
+        id: `chart.option.${chart.id}.annotations`,
+        family: "charts",
+        kind: "chart_option",
+        humanAction: `Mark ${chart.label} annotations from bound sheet rows`,
+        source: "src/lib/chartAnnotations.js",
+        schema: { type: chart.id, key: "annotations", kind: "annotations" },
+      }),
+    );
+    controls.push(
+      productControl({
+        id: `chart.option.${chart.id}.overlays`,
+        family: "charts",
+        kind: "chart_option",
+        humanAction: `Overlay extra charts or annotations on ${chart.label}`,
+        source: "src/lib/chartOverlays.js",
+        schema: { type: chart.id, key: "overlays", kind: "overlays" },
+      }),
+    );
   }
 
   const textRoles = [...CHART_TEXT_FIELDS, ...FORMAT_ONLY_ROLES];

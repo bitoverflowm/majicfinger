@@ -46,7 +46,8 @@ test("command catalog covers every chart type, style, mapping field, option, and
   const controls = listChartCommandControls();
   const types = listChartTypes();
   const text = listChartTextControls();
-  assert.equal(types.length, 19);
+  assert.equal(types.length, 20);
+  assert.ok(types.some((chart) => chart.id === "liveline"));
   for (const chart of types) {
     assert.ok(controls.some((item) => item.kind === "type" && item.type === chart.id), chart.id);
     for (const style of chart.styles) {
@@ -65,6 +66,8 @@ test("command catalog covers every chart type, style, mapping field, option, and
       assert.ok(controls.some((item) => item.kind === "textFormat" && item.type === chart.id && item.key === textFormatKey(role)));
     }
     assert.ok(controls.some((item) => item.kind === "text" && item.type === chart.id && item.key === "sourceCaption"));
+    assert.ok(controls.some((item) => item.kind === "option" && item.type === chart.id && item.key === "annotations"));
+    assert.ok(controls.some((item) => item.kind === "option" && item.type === chart.id && item.key === "overlays"));
   }
 });
 
@@ -196,4 +199,76 @@ test("arbitrary JSON patch and whole-design overwrite are rejected", async () =>
     { projectId, expectedRevision: await latestRevision(store, projectId) },
   );
   assert.equal(overwrite.errorCode, "ARBITRARY_PATCH");
+});
+
+test("charts.create binds a sheet by canonical dataset id and can make a liveline", async () => {
+  const { store, projectId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "liveline", datasetId: "ds-fixture-1", title: "Live fixture" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  assert.equal(created.data.chartDesign.type, "liveline");
+  assert.equal(created.data.datasetId, "ds-fixture-1");
+  assert.equal(created.data.sample, false);
+});
+
+test("chart annotations and overlays persist from the bound sheet", async () => {
+  const { store, projectId, sheetId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "line", sheetId, title: "Annotated" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  const chartId = created.data.chartId;
+  const annotated = await run(
+    store,
+    "charts.update_config",
+    { chartId, field: "annotations", value: { mode: "rows", rows: [0, 2], xColumn: 0 } },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(annotated.status, "success", annotated.explanation);
+  assert.equal(annotated.data.chartDesign.options.annotations.length, 2);
+  assert.equal(annotated.data.chartDesign.options.annotations[0].sourceId, sheetId);
+  const overlaid = await run(
+    store,
+    "charts.update_config",
+    { chartId, field: "overlays", value: [{ kind: "bar", y: 2, sourceId: sheetId }] },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(overlaid.status, "success", overlaid.explanation);
+  assert.ok((overlaid.data.chartDesign.options.overlays || []).some((item) => item.kind === "bar"));
+  assert.equal(overlaid.data.chartDesign.options.annotations.length, 2);
+});
+
+test("chart title format accepts black, white, font family, and underline", async () => {
+  const { store, projectId, sheetId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "bar", sheetId },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  const chartId = created.data.chartId;
+  const black = await run(
+    store,
+    "charts.update_text",
+    { chartId, role: "title", format: { color: "#000000", fontFamily: "serif", underline: true, fontSize: 16 } },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(black.status, "success", black.explanation);
+  assert.match(String(black.data.chartDesign.options.titleFormat), /#000000/);
+  const white = await run(
+    store,
+    "charts.update_text",
+    { chartId, role: "title", format: { color: "#ffffff", fontSize: 14 } },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(white.status, "success", white.explanation);
+  assert.match(String(white.data.chartDesign.options.titleFormat), /#ffffff/);
+  assert.match(String(white.data.chartDesign.options.titleFormat), /14/);
 });

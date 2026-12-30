@@ -12,14 +12,14 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 
 | Metric | Count |
 |---|---|
-| productControls | 1752 |
+| productControls | 1836 |
 | registeredCapabilities | 87 |
 | registeredExecutors | 87 |
-| productBindings | 1752 |
+| productBindings | 1836 |
 | unboundProductControls | 0 |
 | unavailable | 32 |
 | permissionGated | 1 |
-| implemented | 1752 |
+| implemented | 1836 |
 
 ## Authoritative sources
 
@@ -102,6 +102,8 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.field.line.group` | charts | product_present | implemented | charts.update_mapping | `src/lib/chartDesign.js` |
 | `chart.field.line.x` | charts | product_present | implemented | charts.update_mapping | `src/lib/chartDesign.js` |
 | `chart.field.line.y` | charts | product_present | implemented | charts.update_mapping | `src/lib/chartDesign.js` |
+| `chart.field.liveline.x` | charts | product_present | implemented | charts.update_mapping | `src/lib/chartDesign.js` |
+| `chart.field.liveline.y` | charts | product_present | implemented | charts.update_mapping | `src/lib/chartDesign.js` |
 | `chart.field.market.high` | charts | product_present | implemented | charts.update_mapping | `src/lib/chartDesign.js` |
 | `chart.field.market.low` | charts | product_present | implemented | charts.update_mapping | `src/lib/chartDesign.js` |
 | `chart.field.market.open` | charts | product_present | implemented | charts.update_mapping | `src/lib/chartDesign.js` |
@@ -133,6 +135,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.animated.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.animated.animationDelay` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.animated.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.animated.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.animated.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.animated.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.animated.color2` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -151,6 +154,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.animated.limit` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.animated.loop` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.animated.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.animated.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.animated.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.animated.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.animated.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -180,6 +184,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.area.allowDecimals` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.area.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.area.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.area.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.area.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.area.brush` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.area.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -215,6 +220,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.area.marginRight` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.area.marginTop` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.area.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.area.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.area.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.area.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.area.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -264,6 +270,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.bar.allowDecimals` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.bar.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.bar.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.bar.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.bar.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.bar.barBackground` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.bar.barGap` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -306,6 +313,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.bar.mixed` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.bar.negativeColors` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.bar.orientation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.bar.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.bar.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.bar.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.bar.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -352,6 +360,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.bar.yWidth` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.calendar.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.calendar.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.calendar.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.calendar.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.calendar.cell` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.calendar.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -368,6 +377,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.calendar.label` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.calendar.limit` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.calendar.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.calendar.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.calendar.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.calendar.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.calendar.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -391,6 +401,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.calendar.tooltipTotal` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.candlestick.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.candlestick.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.candlestick.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.candlestick.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.candlestick.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.candlestick.color2` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -406,6 +417,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.candlestick.hollowUp` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.candlestick.limit` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.candlestick.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.candlestick.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.candlestick.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.candlestick.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.candlestick.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -433,6 +445,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.candlestick.tooltipTotal` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.cohort.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.cohort.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.cohort.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.cohort.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.cohort.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.cohort.color2` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -447,6 +460,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.cohort.label` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.cohort.limit` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.cohort.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.cohort.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.cohort.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.cohort.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.cohort.periodName` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -472,6 +486,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.cohort.tooltipTotal` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.depth.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.depth.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.depth.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.depth.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.depth.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.depth.color2` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -489,6 +504,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.depth.mid` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.depth.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.depth.name` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.depth.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.depth.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.depth.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.depth.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -517,6 +533,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.heatmap.aggregation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.heatmap.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.heatmap.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.heatmap.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.heatmap.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.heatmap.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.heatmap.color2` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -536,6 +553,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.heatmap.limit` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.heatmap.maxTiles` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.heatmap.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.heatmap.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.heatmap.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.heatmap.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.heatmap.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -562,6 +580,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.heatmap.tooltipTotal` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.histogram.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.histogram.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.histogram.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.histogram.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.histogram.bins` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.histogram.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -578,6 +597,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.histogram.label` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.histogram.limit` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.histogram.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.histogram.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.histogram.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.histogram.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.histogram.percentiles` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -606,6 +626,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.histogram.tooltipTotal` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.indicator.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.indicator.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.indicator.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.indicator.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.indicator.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.indicator.color2` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -624,6 +645,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.indicator.macdSlow` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.indicator.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.indicator.name` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.indicator.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.indicator.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.indicator.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.indicator.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -657,6 +679,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.line.allowDecimals` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.line.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.line.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.line.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.line.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.line.brush` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.line.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -693,6 +716,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.line.marginTop` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.line.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.line.mixed` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.line.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.line.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.line.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.line.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -736,8 +760,50 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.line.yScale` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.line.yTicks` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.line.yWidth` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.aggregation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
+| `chart.option.liveline.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.color2` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.color3` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.color4` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.color5` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.color6` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.currency` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.decimals` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.format` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.height` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.limit` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.livelineBadge` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.livelineFill` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
+| `chart.option.liveline.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.showHeader` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.sort` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.subtitle` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.suffix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.title` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltip` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltipBackground` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltipColor` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltipColumns` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltipCursor` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltipFontSize` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltipFormat` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltipIndicator` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltipLabel` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltipPercent` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltipPosition` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltipTitle` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.liveline.tooltipTotal` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.market.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.market.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.market.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.market.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.market.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.market.color2` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -758,6 +824,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.market.marketVariant` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.market.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.market.name` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.market.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.market.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.market.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.market.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -788,6 +855,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.market.tooltipTotal` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.orderbook.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.orderbook.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.orderbook.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.orderbook.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.orderbook.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.orderbook.color2` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -804,6 +872,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.orderbook.live` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.orderbook.mid` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.orderbook.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.orderbook.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.orderbook.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.orderbook.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.orderbook.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -829,6 +898,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.pie.aggregation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.pie.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.pie.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.pie.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.pie.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.pie.centerLabel` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.pie.centerText` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -855,6 +925,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.pie.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.pie.nested` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.pie.outerRadius` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.pie.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.pie.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.pie.paddingAngle` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.pie.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -883,6 +954,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.portfolio.aggregation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.portfolio.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.portfolio.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.portfolio.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.portfolio.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.portfolio.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.portfolio.color2` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -899,6 +971,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.portfolio.label` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.portfolio.limit` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.portfolio.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.portfolio.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.portfolio.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.portfolio.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.portfolio.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -929,6 +1002,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.price.aggregation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.price.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.price.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.price.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.price.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.price.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.price.color2` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -945,6 +1019,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.price.limit` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.price.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.price.name` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.price.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.price.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.price.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.price.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -976,6 +1051,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.radar.aggregation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radar.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radar.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.radar.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.radar.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radar.color` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radar.color2` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -1001,6 +1077,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.radar.limit` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radar.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radar.outerRadius` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.radar.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.radar.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radar.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radar.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -1033,6 +1110,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.radial.aggregation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radial.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radial.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.radial.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.radial.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radial.barBackground` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radial.centerLabel` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -1058,6 +1136,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.radial.limit` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radial.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radial.outerRadius` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.radial.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.radial.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radial.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.radial.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -1086,6 +1165,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.stats.aggregation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.stats.animation` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.stats.animationDuration` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.stats.annotations` | charts | product_present | implemented | charts.update_config | `src/lib/chartAnnotations.js` |
 | `chart.option.stats.background` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.stats.caption` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.stats.cardColumns` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -1103,6 +1183,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.option.stats.height` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.stats.limit` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.stats.missing` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
+| `chart.option.stats.overlays` | charts | product_present | implemented | charts.update_config | `src/lib/chartOverlays.js` |
 | `chart.option.stats.padding` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.stats.palette` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
 | `chart.option.stats.prefix` | charts | product_present | implemented | charts.update_config | `src/lib/chartDesign.js` |
@@ -1174,6 +1255,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.style.line.linear` | charts | product_present | implemented | charts.update_style | `src/lib/chartDesign.js` |
 | `chart.style.line.multiple` | charts | product_present | implemented | charts.update_style | `src/lib/chartDesign.js` |
 | `chart.style.line.step` | charts | product_present | implemented | charts.update_style | `src/lib/chartDesign.js` |
+| `chart.style.liveline.default` | charts | product_present | implemented | charts.update_style | `src/lib/chartDesign.js` |
 | `chart.style.market.area` | charts | product_present | implemented | charts.update_style | `src/lib/chartDesign.js` |
 | `chart.style.market.compact` | charts | product_present | implemented | charts.update_style | `src/lib/chartDesign.js` |
 | `chart.style.market.crypto` | charts | product_present | implemented | charts.update_style | `src/lib/chartDesign.js` |
@@ -1347,6 +1429,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `chart.type.histogram` | charts | product_present | implemented | charts.change_type | `src/lib/chartDesign.js` |
 | `chart.type.indicator` | charts | product_present | implemented | charts.change_type | `src/lib/chartDesign.js` |
 | `chart.type.line` | charts | product_present | implemented | charts.change_type | `src/lib/chartDesign.js` |
+| `chart.type.liveline` | charts | product_present | implemented | charts.change_type | `src/lib/chartDesign.js` |
 | `chart.type.market` | charts | product_present | implemented | charts.change_type | `src/lib/chartDesign.js` |
 | `chart.type.orderbook` | charts | product_present | implemented | charts.change_type | `src/lib/chartDesign.js` |
 | `chart.type.pie` | charts | product_present | implemented | charts.change_type | `src/lib/chartDesign.js` |
@@ -1810,6 +1893,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `workspace.block.function` | blocks | product_present | implemented | blocks.move | `src/lib/workspaceDashboardDocument.js` |
 | `workspace.block.sheet` | blocks | product_present | implemented | blocks.move | `src/lib/workspaceDashboardDocument.js` |
 | `workspace.block.source` | blocks | product_present | implemented | blocks.move | `src/lib/workspaceDashboardDocument.js` |
+| `workspace.block.stats` | blocks | product_present | implemented | blocks.move | `src/lib/workspaceDashboardDocument.js` |
 | `workspace.block.terminal` | blocks | product_present | implemented | blocks.move | `src/lib/workspaceDashboardDocument.js` |
 | `workspace.block.text` | blocks | product_present | implemented | blocks.move | `src/lib/workspaceDashboardDocument.js` |
 
@@ -1859,17 +1943,17 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `capability.sheets.formula` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 58 |
 | `capability.charts.create` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 17 |
 | `capability.charts.read` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.read | compose/dev_schedule | 0 |
-| `capability.charts.update_config` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 998 |
-| `capability.charts.update_style` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 105 |
-| `capability.charts.update_mapping` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 61 |
+| `capability.charts.update_config` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 1077 |
+| `capability.charts.update_style` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 106 |
+| `capability.charts.update_mapping` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 63 |
 | `capability.charts.update_text` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 107 |
-| `capability.charts.change_type` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 19 |
+| `capability.charts.change_type` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 20 |
 | `capability.charts.resize` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 0 |
 | `capability.charts.move` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 0 |
 | `capability.text.create` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 1 |
 | `capability.text.update` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 0 |
 | `capability.text.style` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 56 |
-| `capability.blocks.move` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 7 |
+| `capability.blocks.move` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 8 |
 | `capability.blocks.copy` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 0 |
 | `capability.blocks.resize` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 0 |
 | `capability.blocks.delete` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 0 |

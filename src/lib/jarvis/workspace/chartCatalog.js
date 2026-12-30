@@ -22,6 +22,7 @@ import {
 const FORMAT_ONLY_ROLES = ["chartLabel", "legend", "axis", "sample"];
 
 export const CHART_EXTRA_TEXT_KEYS = Object.freeze(["sourceCaption"]);
+export const CHART_EXTRA_OPTION_KEYS = Object.freeze(["annotations", "overlays"]);
 
 export function listChartTypes() {
   return CHART_TYPES.map((chart) => ({
@@ -71,6 +72,9 @@ export function listChartCommandControls() {
     for (const key of chart.optionKeys) {
       controls.push({ kind: "option", type: chart.id, key });
     }
+    for (const key of CHART_EXTRA_OPTION_KEYS) {
+      controls.push({ kind: "option", type: chart.id, key });
+    }
     for (const key of CHART_EXTRA_TEXT_KEYS) {
       controls.push({ kind: "text", type: chart.id, key });
     }
@@ -101,6 +105,7 @@ export function isChartTextOption(type, key) {
 
 export function knownChartOptionKey(type, key) {
   if (CHART_EXTRA_TEXT_KEYS.includes(key)) return true;
+  if (CHART_EXTRA_OPTION_KEYS.includes(key)) return true;
   if (LABEL_FORMAT_KEYS.includes(key)) return true;
   if (optionSpec(type, key)) return true;
   if (typeof key === "string" && key.endsWith("Format")) {

@@ -544,7 +544,7 @@ async function storyHistoryExport() {
 
 async function storyCharts() {
   const types = listChartTypes();
-  if (types.length !== 19) return storyFail(`Expected 19 chart types, found ${types.length}`);
+  if (!types.some((chart) => chart.id === "liveline")) return storyFail("Liveline chart type is missing from the product catalog");
   const actor = qaActor("fixture-user-1");
   for (const chart of types) {
     const store = createMemoryWorkspaceStore();

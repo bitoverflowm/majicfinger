@@ -17,13 +17,15 @@ import { assertServerActor } from "../contract/actor.js";
 import { familyCapabilityIds } from "../contract/families.js";
 import { arbitraryPatchProblem } from "./rejectPatch.js";
 import { errorResult, workspaceResult } from "./results.js";
-import { cloneDocument, columnIndex, findBlock, findSheet, findTab, makeSheetBlock, nextBlockPlacement, recordsOf, sheetAsChartSource, sheetHasRealRows, tabBlocks, writeRecords } from "./document.js";
+import { cloneDocument, columnIndex, findBlock, findSheet, findSheetByDatasetId, findTab, makeSheetBlock, nextBlockPlacement, recordsOf, sheetAsChartSource, sheetHasRealRows, tabBlocks, writeRecords } from "./document.js";
 import { newWorkspaceId } from "./ids.js";
 import { safeLinkHref, safePlainText } from "./safeText.js";
 import {
+  applyChartAnnotationPatch,
   applyChartCitationPatch,
   applyChartMappingPatch,
   applyChartOptionPatch,
+  applyChartOverlayPatch,
   applyChartTextPatch,
   changeChartStyle,
   changeChartType,
@@ -490,11 +492,25 @@ async function handleSheets(store, command) {
 }
 
 function boundSheetForChart(document, chart, args) {
+  const tabId = args.tabId || chart?.chartData?.selected?.tabId;
   const sheetId = args.sheetId || chart?.sourceSheetId || chart?.chartData?.selected?.id;
-  const found = findSheet(document, sheetId, args.tabId || chart?.chartData?.selected?.tabId);
+  let found = sheetId ? findSheet(document, sheetId, tabId) : null;
+  if (!found && args.datasetId) {
+    const byDataset = findSheetByDatasetId(document, args.datasetId, tabId);
+    if (byDataset?.ambiguous) {
+      const error = new Error("More than one sheet uses that dataset id. Send the sheet id.");
+      error.code = "SHEET_AMBIGUOUS";
+      throw error;
+    }
+    found = byDataset;
+  }
   if (!found) return null;
   const table = (document.tables || []).find((item) => item.id === found.block.id) || null;
-  return { found, summary: sheetAsChartSource(found.block, found.tabId, table) };
+  const summary = {
+    ...sheetAsChartSource(found.block, found.tabId, table),
+    datasetId: found.block.datasetId || "",
+  };
+  return { found, summary };
 }
 
 async function handleCharts(store, command) {
@@ -506,7 +522,12 @@ async function handleCharts(store, command) {
   const tabId = resolveTabId(next, args);
 
   if (command.capabilityId === "charts.create") {
-    const bound = boundSheetForChart(next, null, args);
+    let bound;
+    try {
+      bound = boundSheetForChart(next, null, args);
+    } catch (error) {
+      return errorResult(command, error.message, error.code || "CHART_PATCH_INVALID");
+    }
     if (!bound) return errorResult(command, "Create a chart from a real sheet. No source sheet was found.", "CHART_NO_DATA", { status: "no_data" });
     if (!sheetHasRealRows(bound.found.block) || !(bound.summary.rows || []).length) {
       return errorResult(command, "The selected sheet has no rows. Real charts do not fall back to sample data.", "CHART_NO_DATA", { status: "no_data" });
@@ -523,6 +544,7 @@ async function handleCharts(store, command) {
       type: "chart",
       source: CHART_CREATION_SOURCE,
       sourceSheetId: bound.found.block.id,
+      ...(bound.found.block.datasetId ? { datasetId: bound.found.block.datasetId } : {}),
       title: safePlainText(args.title || bound.found.block.title || "Chart", 200),
       body: "",
       ...nextBlockPlacement(list),
@@ -600,7 +622,24 @@ async function handleCharts(store, command) {
       const spoken = expandChartSpeechArgs({ args, design: chart.chartDesign });
       const patches = typedPatches(spoken);
       if (!patches.length) return errorResult(command, "Send typed field patches such as { field, value }.", "TYPED_PATCH_REQUIRED");
-      const result = patchChart(() => applyChartOptionPatch(chart.chartDesign, patches));
+      const bound = boundSheetForChart(next, chart, args);
+      const result = patchChart(() => {
+        let design = chart.chartDesign;
+        const remaining = [];
+        for (const patch of patches) {
+          if (patch.field === "annotations") {
+            const applied = applyChartAnnotationPatch(design, patch.value, bound?.summary);
+            design = applied.design;
+          } else if (patch.field === "overlays") {
+            const applied = applyChartOverlayPatch(design, patch.value, bound?.summary);
+            design = applied.design;
+          } else {
+            remaining.push(patch);
+          }
+        }
+        if (remaining.length) return applyChartOptionPatch(design, remaining);
+        return { design, changed: patches.map((patch) => patch.field) };
+      });
       if (result.error) return errorResult(command, result.error.message, result.error.code, { followUp: result.error.followUp });
     }
   } else if (command.capabilityId === "charts.update_text") {

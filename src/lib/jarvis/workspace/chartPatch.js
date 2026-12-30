@@ -26,6 +26,7 @@ import {
   textFormatPatch,
 } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
 import {
+  CHART_EXTRA_OPTION_KEYS,
   CHART_EXTRA_TEXT_KEYS,
   knownChartOptionKey,
   listChartTextControls,
@@ -34,6 +35,14 @@ import {
 } from "./chartCatalog.js";
 import { safePlainText } from "./safeText.js";
 import { cleanCitation, nextCitationNumber, readCitations } from "@/components/dashboardComposer/chartDesign/chartCitations";
+import { annotationsFromDraft, cleanChartAnnotations } from "@/lib/chartAnnotations";
+import {
+  annotationOverlay,
+  cleanChartOverlays,
+  newChartOverlay,
+  readChartOverlays,
+  withChartOverlays,
+} from "@/lib/chartOverlays";
 
 const PRESERVE_ON_TYPE_OR_STYLE = new Set([
   "title",
@@ -51,6 +60,8 @@ const PRESERVE_ON_TYPE_OR_STYLE = new Set([
   "labelFontWeight",
   "labelFontStyle",
   "citations",
+  "annotations",
+  "overlays",
   "grid",
   "legend",
   "legendPosition",
@@ -65,7 +76,15 @@ function keepPreservedOption(key) {
 function extraOptions(options = {}) {
   const out = {};
   for (const [key, value] of Object.entries(options || {})) {
-    if (CHART_EXTRA_TEXT_KEYS.includes(key) || key === "labelFontSize" || key === "labelFontWeight" || key === "labelFontStyle" || isTextFormatKey(key) || key === "citations") {
+    if (
+      CHART_EXTRA_TEXT_KEYS.includes(key) ||
+      CHART_EXTRA_OPTION_KEYS.includes(key) ||
+      key === "labelFontSize" ||
+      key === "labelFontWeight" ||
+      key === "labelFontStyle" ||
+      isTextFormatKey(key) ||
+      key === "citations"
+    ) {
       out[key] = value;
     }
   }
@@ -97,6 +116,14 @@ function validateCatalogValue(type, key, value) {
   if (CHART_EXTRA_TEXT_KEYS.includes(key)) {
     if (typeof value !== "string") throw fail(`${key} must be text`);
     return safePlainText(value, 200);
+  }
+  if (key === "annotations") {
+    if (!Array.isArray(value)) throw fail("annotations must be a list of annotation records");
+    return cleanChartAnnotations(value);
+  }
+  if (key === "overlays") {
+    if (!Array.isArray(value)) throw fail("overlays must be a list of overlay records");
+    return cleanChartOverlays(value);
   }
   if (key === "labelFontSize") {
     const size = Number(value);
@@ -176,9 +203,82 @@ export function applyChartOptionPatch(design, patches) {
     nextOptions[key] = validateCatalogValue(current.type, key, patch.value);
     changed.push(key);
   }
-  const next = canonicalizeChartDesign({ ...current, options: nextOptions });
+  let nextDesign = { ...current, options: nextOptions };
+  if (changed.includes("overlays")) {
+    nextDesign = withChartOverlays(nextDesign, nextOptions.overlays);
+  } else if (changed.includes("annotations")) {
+    const overlays = readChartOverlays(nextDesign).filter((overlay) => overlay.kind !== "annotation");
+    const items = nextOptions.annotations || [];
+    if (items.length) {
+      overlays.unshift({
+        ...(annotationOverlay(current) || newChartOverlay("annotation")),
+        kind: "annotation",
+        items,
+      });
+    }
+    nextDesign = withChartOverlays(nextDesign, overlays);
+  }
+  const next = canonicalizeChartDesign(nextDesign);
   if (!next) throw fail("Patched chart design was rejected");
   return { design: next, changed };
+}
+
+function bindAnnotationSource(items, sheet) {
+  const sourceId = String(sheet?.id || "");
+  const sourceTabId = String(sheet?.tabId || "");
+  const datasetId = String(sheet?.datasetId || "");
+  return cleanChartAnnotations(items).map((item) => {
+    const given = String(item.sourceId || "");
+    if (given && given !== sourceId && given !== datasetId) {
+      throw fail("Annotation source must be the bound sheet or its canonical dataset id", {
+        followUp: "Use the chart's source sheet id or dataset id.",
+      });
+    }
+    return {
+      ...item,
+      sourceId: sourceId || item.sourceId,
+      ...(sourceTabId ? { sourceTabId } : {}),
+    };
+  });
+}
+
+export function applyChartAnnotationPatch(design, value, sheet) {
+  const current = canonicalizeChartDesign(design);
+  if (!current) throw fail("Chart design is missing or uses an unknown type");
+  if (!sheet?.id) throw fail("Annotations need the bound sheet.", { status: "no_data", code: "CHART_NO_DATA" });
+  const drafted = value && typeof value === "object" && !Array.isArray(value) && (value.mode || value.rows || value.cells || value.columns)
+    ? annotationsFromDraft(value, sheet)
+    : value;
+  if (!Array.isArray(drafted)) throw fail("annotations must be a list or a sheet-row draft");
+  const items = bindAnnotationSource(drafted, sheet);
+  return applyChartOptionPatch(current, [{ field: "annotations", value: items }]);
+}
+
+export function applyChartOverlayPatch(design, value, sheet) {
+  const current = canonicalizeChartDesign(design);
+  if (!current) throw fail("Chart design is missing or uses an unknown type");
+  if (!Array.isArray(value)) throw fail("overlays must be a list of overlay records");
+  const sourceId = String(sheet?.id || "");
+  const datasetId = String(sheet?.datasetId || "");
+  const overlays = cleanChartOverlays(value).map((overlay) => {
+    const given = String(overlay.sourceId || "");
+    if (given && sourceId && given !== sourceId && given !== datasetId) {
+      throw fail("Overlay source must be the bound sheet or its canonical dataset id");
+    }
+    if (overlay.kind === "annotation") {
+      return {
+        ...overlay,
+        ...(sourceId ? { sourceId } : {}),
+        items: bindAnnotationSource(overlay.items || [], sheet || { id: overlay.sourceId }),
+      };
+    }
+    return sourceId ? { ...overlay, sourceId: overlay.sourceId || sourceId } : overlay;
+  });
+  if (!overlays.some((overlay) => overlay.kind === "annotation")) {
+    const existing = annotationOverlay(current);
+    if (existing) overlays.unshift(existing);
+  }
+  return applyChartOptionPatch(current, [{ field: "overlays", value: overlays }]);
 }
 
 export function applyChartTextPatch(design, args) {

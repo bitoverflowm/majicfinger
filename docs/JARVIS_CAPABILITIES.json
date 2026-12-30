@@ -37,14 +37,14 @@
   ],
   "honesty": "Inventory is generated from product schemas and the Jarvis capability registry. Unimplemented capabilities are not marked done. Unavailable and permission-gated product features stay explicit.",
   "counts": {
-    "productControls": 1752,
+    "productControls": 1836,
     "registeredCapabilities": 87,
     "registeredExecutors": 87,
-    "productBindings": 1752,
+    "productBindings": 1836,
     "unboundProductControls": 0,
     "unavailable": 32,
     "permissionGated": 1,
-    "implemented": 1752
+    "implemented": 1836
   },
   "terminalControlManifest": {
     "generatedFrom": "src/lib/jarvis/parity/extractProductControls.js",
@@ -2300,6 +2300,52 @@
       }
     },
     {
+      "id": "chart.field.liveline.x",
+      "family": "charts",
+      "kind": "chart_mapping_field",
+      "humanAction": "Map Liveline field X axis (time)",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "c0bc9e53db91636a",
+      "schema": {
+        "type": "liveline",
+        "key": "x",
+        "accepts": "any",
+        "optional": false,
+        "multi": false
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_mapping",
+        "fingerprint": "c0bc9e53db91636a",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.field.liveline.y",
+      "family": "charts",
+      "kind": "chart_mapping_field",
+      "humanAction": "Map Liveline field Lines",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "ebf74b1e299e60a8",
+      "schema": {
+        "type": "liveline",
+        "key": "y",
+        "accepts": "number",
+        "optional": false,
+        "multi": true
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_mapping",
+        "fingerprint": "ebf74b1e299e60a8",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.field.market.high",
       "family": "charts",
       "kind": "chart_mapping_field",
@@ -3050,6 +3096,27 @@
       }
     },
     {
+      "id": "chart.option.animated.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Animated stats chart annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "1dd78b52ef933f0c",
+      "schema": {
+        "type": "animated",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "1dd78b52ef933f0c",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.animated.background",
       "family": "charts",
       "kind": "chart_option",
@@ -3493,6 +3560,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "d8f7a1f704057fc8",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.animated.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Animated stats chart",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "1b4b73192fe0eea0",
+      "schema": {
+        "type": "animated",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "1b4b73192fe0eea0",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -4216,6 +4304,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "2f21a2547368d1bc",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.area.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Area chart annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "1c9d0a362541cd45",
+      "schema": {
+        "type": "area",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "1c9d0a362541cd45",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -5092,6 +5201,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "3f86d880be9514ab",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.area.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Area chart",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "49fa0f6bc21d061e",
+      "schema": {
+        "type": "area",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "49fa0f6bc21d061e",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -6301,6 +6431,27 @@
       }
     },
     {
+      "id": "chart.option.bar.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Bar Chart annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "bc6c5f65c448e5ee",
+      "schema": {
+        "type": "bar",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "bc6c5f65c448e5ee",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.bar.background",
       "family": "charts",
       "kind": "chart_option",
@@ -7347,6 +7498,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "d59b1f538bf19fb1",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.bar.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Bar Chart",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "cf5032f72004c0e5",
+      "schema": {
+        "type": "bar",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "cf5032f72004c0e5",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -8478,6 +8650,27 @@
       }
     },
     {
+      "id": "chart.option.calendar.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Calendar heatmap annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "569aecea023e58fc",
+      "schema": {
+        "type": "calendar",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "569aecea023e58fc",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.calendar.background",
       "family": "charts",
       "kind": "chart_option",
@@ -8876,6 +9069,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "a03209fe39a766b4",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.calendar.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Calendar heatmap",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "c33baab6936626e8",
+      "schema": {
+        "type": "calendar",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "c33baab6936626e8",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -9448,6 +9662,27 @@
       }
     },
     {
+      "id": "chart.option.candlestick.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Candlestick annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "68ae016f887391f4",
+      "schema": {
+        "type": "candlestick",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "68ae016f887391f4",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.candlestick.background",
       "family": "charts",
       "kind": "chart_option",
@@ -9816,6 +10051,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "548e76c60498caf3",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.candlestick.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Candlestick",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "c9503a6bb3810394",
+      "schema": {
+        "type": "candlestick",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "c9503a6bb3810394",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -10480,6 +10736,27 @@
       }
     },
     {
+      "id": "chart.option.cohort.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Cohort retention annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "7ae61fa2ffb9b3c3",
+      "schema": {
+        "type": "cohort",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "7ae61fa2ffb9b3c3",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.cohort.background",
       "family": "charts",
       "kind": "chart_option",
@@ -10825,6 +11102,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "20448d7fc20c592d",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.cohort.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Cohort retention",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "949b981b39f1975c",
+      "schema": {
+        "type": "cohort",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "949b981b39f1975c",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -11454,6 +11752,27 @@
       }
     },
     {
+      "id": "chart.option.depth.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Depth annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "2aeb75a5ec5fb517",
+      "schema": {
+        "type": "depth",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "2aeb75a5ec5fb517",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.depth.background",
       "family": "charts",
       "kind": "chart_option",
@@ -11870,6 +12189,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "85c0dd911b61c6ca",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.depth.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Depth",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "a54b9d02056ddd8c",
+      "schema": {
+        "type": "depth",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "a54b9d02056ddd8c",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -12566,6 +12906,27 @@
       }
     },
     {
+      "id": "chart.option.heatmap.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Heatmap annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "765b557927edb450",
+      "schema": {
+        "type": "heatmap",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "765b557927edb450",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.heatmap.background",
       "family": "charts",
       "kind": "chart_option",
@@ -13035,6 +13396,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "214fb41d86d6f413",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.heatmap.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Heatmap",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "4515fc75dd143b93",
+      "schema": {
+        "type": "heatmap",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "4515fc75dd143b93",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -13684,6 +14066,27 @@
       }
     },
     {
+      "id": "chart.option.histogram.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Histogram annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "bf36c582244e74b5",
+      "schema": {
+        "type": "histogram",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "bf36c582244e74b5",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.histogram.background",
       "family": "charts",
       "kind": "chart_option",
@@ -14077,6 +14480,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "a76c3915f3dc39e7",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.histogram.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Histogram",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "c62e14614cb0eb88",
+      "schema": {
+        "type": "histogram",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "c62e14614cb0eb88",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -14772,6 +15196,27 @@
       }
     },
     {
+      "id": "chart.option.indicator.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Indicator annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "757ce60c7e9fa749",
+      "schema": {
+        "type": "indicator",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "757ce60c7e9fa749",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.indicator.background",
       "family": "charts",
       "kind": "chart_option",
@@ -15215,6 +15660,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "56fb90c9829fa7a9",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.indicator.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Indicator",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "bbd75ef924c5bcac",
+      "schema": {
+        "type": "indicator",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "bbd75ef924c5bcac",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -16031,6 +16497,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "76e0b01a6505ef17",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.line.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Line chart annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "44dbb439fca43559",
+      "schema": {
+        "type": "line",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "44dbb439fca43559",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -16932,6 +17419,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "c46a5490d3a79d85",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.line.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Line chart",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "65e07fd0feaaba73",
+      "schema": {
+        "type": "line",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "65e07fd0feaaba73",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -17988,6 +18496,1020 @@
       }
     },
     {
+      "id": "chart.option.liveline.aggregation",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Combine repeated X values",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "068f81c38ad46e13",
+      "schema": {
+        "type": "liveline",
+        "key": "aggregation",
+        "kind": "select",
+        "group": "Data options",
+        "choices": [
+          "none",
+          "sum",
+          "average",
+          "min",
+          "max",
+          "count",
+          "first",
+          "last"
+        ]
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "068f81c38ad46e13",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.animation",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Animate chart",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "b9215aed8988be5b",
+      "schema": {
+        "type": "liveline",
+        "key": "animation",
+        "kind": "boolean",
+        "group": "Animation",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "b9215aed8988be5b",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.animationDuration",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Animation duration (ms)",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "0e69a448ca669d1e",
+      "schema": {
+        "type": "liveline",
+        "key": "animationDuration",
+        "kind": "number",
+        "group": "Animation",
+        "min": 0,
+        "max": 3000,
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "0e69a448ca669d1e",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Liveline annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "5afe623a39e4b47e",
+      "schema": {
+        "type": "liveline",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "5afe623a39e4b47e",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.background",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Background color",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "9e8ff1347f00d40a",
+      "schema": {
+        "type": "liveline",
+        "key": "background",
+        "kind": "color",
+        "group": "General",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "9e8ff1347f00d40a",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.color",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Base color",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "3f0afb293059f983",
+      "schema": {
+        "type": "liveline",
+        "key": "color",
+        "kind": "color",
+        "group": "Colors",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "3f0afb293059f983",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.color2",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Second color",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "c761c2d2010e69dd",
+      "schema": {
+        "type": "liveline",
+        "key": "color2",
+        "kind": "color",
+        "group": "Colors",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "c761c2d2010e69dd",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.color3",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Third color",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "59520ea2f45c5820",
+      "schema": {
+        "type": "liveline",
+        "key": "color3",
+        "kind": "color",
+        "group": "Colors",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "59520ea2f45c5820",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.color4",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Fourth color",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "68b6ebd9998f30d4",
+      "schema": {
+        "type": "liveline",
+        "key": "color4",
+        "kind": "color",
+        "group": "Colors",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "68b6ebd9998f30d4",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.color5",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Fifth color",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "62c76288ab34b6e7",
+      "schema": {
+        "type": "liveline",
+        "key": "color5",
+        "kind": "color",
+        "group": "Colors",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "62c76288ab34b6e7",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.color6",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Sixth color",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "0608f01945830dac",
+      "schema": {
+        "type": "liveline",
+        "key": "color6",
+        "kind": "color",
+        "group": "Colors",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "0608f01945830dac",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.currency",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Currency",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "84d5e89ad358ce60",
+      "schema": {
+        "type": "liveline",
+        "key": "currency",
+        "kind": "select",
+        "group": "Formatting",
+        "choices": [
+          "USD",
+          "EUR",
+          "GBP",
+          "JPY",
+          "NPR",
+          "INR"
+        ]
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "84d5e89ad358ce60",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.decimals",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Decimal places",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "33649c096ad51e88",
+      "schema": {
+        "type": "liveline",
+        "key": "decimals",
+        "kind": "select",
+        "group": "Formatting",
+        "choices": [
+          "auto",
+          "0",
+          "1",
+          "2",
+          "3",
+          "4"
+        ]
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "33649c096ad51e88",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.format",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Number format",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "013f5db38fbffd94",
+      "schema": {
+        "type": "liveline",
+        "key": "format",
+        "kind": "select",
+        "group": "Formatting",
+        "choices": [
+          "auto",
+          "number",
+          "compact",
+          "currency",
+          "percent"
+        ]
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "013f5db38fbffd94",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.height",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Chart height (0 = fit)",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "f5e44a673d89f4f9",
+      "schema": {
+        "type": "liveline",
+        "key": "height",
+        "kind": "number",
+        "group": "General",
+        "min": 0,
+        "max": 1200,
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "f5e44a673d89f4f9",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.limit",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Maximum rows (0 = all)",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "dc5e1d382e834519",
+      "schema": {
+        "type": "liveline",
+        "key": "limit",
+        "kind": "number",
+        "group": "Data options",
+        "min": 0,
+        "max": 1000,
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "dc5e1d382e834519",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.livelineBadge",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Show live value",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "980bbf5a35ce14ee",
+      "schema": {
+        "type": "liveline",
+        "key": "livelineBadge",
+        "kind": "boolean",
+        "group": "Live chart",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "980bbf5a35ce14ee",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.livelineFill",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Fill under the line",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "04d5b44c36d6d086",
+      "schema": {
+        "type": "liveline",
+        "key": "livelineFill",
+        "kind": "boolean",
+        "group": "Live chart",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "04d5b44c36d6d086",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.missing",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Missing values",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "14054048e7465b10",
+      "schema": {
+        "type": "liveline",
+        "key": "missing",
+        "kind": "select",
+        "group": "Data options",
+        "choices": [
+          "skip",
+          "zero",
+          "gap"
+        ]
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "14054048e7465b10",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Liveline",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "fca509dd13a1b762",
+      "schema": {
+        "type": "liveline",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "fca509dd13a1b762",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.padding",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Padding",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "4f186b8c415321cc",
+      "schema": {
+        "type": "liveline",
+        "key": "padding",
+        "kind": "number",
+        "group": "General",
+        "min": 0,
+        "max": 48,
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "4f186b8c415321cc",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.palette",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Additional colors",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "79e793cfe8c4af68",
+      "schema": {
+        "type": "liveline",
+        "key": "palette",
+        "kind": "select",
+        "group": "Colors",
+        "choices": [
+          "signals",
+          "monochrome",
+          "directional"
+        ]
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "79e793cfe8c4af68",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.prefix",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Value prefix",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "d863e2bfffceb787",
+      "schema": {
+        "type": "liveline",
+        "key": "prefix",
+        "kind": "text",
+        "group": "Formatting",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "d863e2bfffceb787",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.showHeader",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Show chart header",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "e35b211adb12b555",
+      "schema": {
+        "type": "liveline",
+        "key": "showHeader",
+        "kind": "boolean",
+        "group": "General",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "e35b211adb12b555",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.sort",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Sort",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "d431932811f5d2d2",
+      "schema": {
+        "type": "liveline",
+        "key": "sort",
+        "kind": "select",
+        "group": "Data options",
+        "choices": [
+          "none",
+          "xAsc",
+          "xDesc",
+          "yAsc",
+          "yDesc"
+        ]
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "d431932811f5d2d2",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.subtitle",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Subtitle",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "e2c87cecad7e068f",
+      "schema": {
+        "type": "liveline",
+        "key": "subtitle",
+        "kind": "text",
+        "group": "General",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "e2c87cecad7e068f",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.suffix",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Value suffix",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "a736bb46e1c6b3c8",
+      "schema": {
+        "type": "liveline",
+        "key": "suffix",
+        "kind": "text",
+        "group": "Formatting",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "a736bb46e1c6b3c8",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.title",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Chart title",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "d35296b02ab38a65",
+      "schema": {
+        "type": "liveline",
+        "key": "title",
+        "kind": "text",
+        "group": "General",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "d35296b02ab38a65",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltip",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Show tooltip",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "1541c513a4be5c7b",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltip",
+        "kind": "boolean",
+        "group": "Tooltip",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "1541c513a4be5c7b",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltipBackground",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Tooltip background",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "4e5e2831e515d9ab",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltipBackground",
+        "kind": "color",
+        "group": "Tooltip",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "4e5e2831e515d9ab",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltipColor",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Tooltip text color",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "4fd8e1b229c41b51",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltipColor",
+        "kind": "color",
+        "group": "Tooltip",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "4fd8e1b229c41b51",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltipColumns",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Additional tooltip columns",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "f657b4ec6f5f4539",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltipColumns",
+        "kind": "columns",
+        "group": "Tooltip",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "f657b4ec6f5f4539",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltipCursor",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Tooltip cursor",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "ca53d86dadb199e3",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltipCursor",
+        "kind": "select",
+        "group": "Tooltip",
+        "choices": [
+          "auto",
+          "line",
+          "fill",
+          "none"
+        ]
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "ca53d86dadb199e3",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltipFontSize",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Tooltip font size",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "f988867be706e229",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltipFontSize",
+        "kind": "number",
+        "group": "Tooltip",
+        "min": 9,
+        "max": 20,
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "f988867be706e229",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltipFormat",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Tooltip number format",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "dfc49961462da0e0",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltipFormat",
+        "kind": "select",
+        "group": "Tooltip",
+        "choices": [
+          "inherit",
+          "number",
+          "compact",
+          "currency",
+          "percent"
+        ]
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "dfc49961462da0e0",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltipIndicator",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Tooltip indicator",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "6e2ea7dedbc7fc9c",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltipIndicator",
+        "kind": "select",
+        "group": "Tooltip",
+        "choices": [
+          "dot",
+          "line",
+          "dashed",
+          "none"
+        ]
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "6e2ea7dedbc7fc9c",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltipLabel",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Show tooltip title",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "c755a0c8ef72fd4b",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltipLabel",
+        "kind": "boolean",
+        "group": "Tooltip",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "c755a0c8ef72fd4b",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltipPercent",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Show percentage of total",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "0818e25d36f940e9",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltipPercent",
+        "kind": "boolean",
+        "group": "Tooltip",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "0818e25d36f940e9",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltipPosition",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Tooltip position",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "a49b1dc889ddacd6",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltipPosition",
+        "kind": "select",
+        "group": "Tooltip",
+        "choices": [
+          "cursor",
+          "topLeft",
+          "topRight",
+          "bottomLeft",
+          "bottomRight"
+        ]
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "a49b1dc889ddacd6",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltipTitle",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Custom tooltip title",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "ee5d1c789e19a58e",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltipTitle",
+        "kind": "text",
+        "group": "Tooltip",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "ee5d1c789e19a58e",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.liveline.tooltipTotal",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Set Liveline option Show total",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "e801d62c205aa5eb",
+      "schema": {
+        "type": "liveline",
+        "key": "tooltipTotal",
+        "kind": "boolean",
+        "group": "Tooltip",
+        "choices": []
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "e801d62c205aa5eb",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.market.animation",
       "family": "charts",
       "kind": "chart_option",
@@ -18031,6 +19553,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "065de0f44fc03cd9",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.market.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Market Chart annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "ede785ab5c916aa8",
+      "schema": {
+        "type": "market",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "ede785ab5c916aa8",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -18522,6 +20065,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "b469d70ce1ebb203",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.market.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Market Chart",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "27f96fca5ace7e84",
+      "schema": {
+        "type": "market",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "27f96fca5ace7e84",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -19263,6 +20827,27 @@
       }
     },
     {
+      "id": "chart.option.orderbook.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Orderbook annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "ee66e6ca841b6adf",
+      "schema": {
+        "type": "orderbook",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "ee66e6ca841b6adf",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.orderbook.background",
       "family": "charts",
       "kind": "chart_option",
@@ -19656,6 +21241,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "97fb503883a2dc52",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.orderbook.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Orderbook",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "b43281a9d0c4f619",
+      "schema": {
+        "type": "orderbook",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "b43281a9d0c4f619",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -20278,6 +21884,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "6f4f339566b759f1",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.pie.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Pie Chart annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "14df00a58d9ccf8f",
+      "schema": {
+        "type": "pie",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "14df00a58d9ccf8f",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -20917,6 +22544,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "356ed03ed02f5b1f",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.pie.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Pie Chart",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "c8dcc7ab9867aeaf",
+      "schema": {
+        "type": "pie",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "c8dcc7ab9867aeaf",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -21626,6 +23274,27 @@
       }
     },
     {
+      "id": "chart.option.portfolio.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Portfolio annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "a40d2f36796ea0ac",
+      "schema": {
+        "type": "portfolio",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "a40d2f36796ea0ac",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.portfolio.background",
       "family": "charts",
       "kind": "chart_option",
@@ -22017,6 +23686,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "b5c730669491e236",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.portfolio.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Portfolio",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "3cb447d92df2fa1d",
+      "schema": {
+        "type": "portfolio",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "3cb447d92df2fa1d",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -22767,6 +24457,27 @@
       }
     },
     {
+      "id": "chart.option.price.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Price Chart annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "004f52226ce06ae2",
+      "schema": {
+        "type": "price",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "004f52226ce06ae2",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.price.background",
       "family": "charts",
       "kind": "chart_option",
@@ -23158,6 +24869,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "829f44ea0ac9342e",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.price.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Price Chart",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "784e8c2cc3349d48",
+      "schema": {
+        "type": "price",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "784e8c2cc3349d48",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -23927,6 +25659,27 @@
       }
     },
     {
+      "id": "chart.option.radar.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Radar chart annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "991734b1dfdfefcd",
+      "schema": {
+        "type": "radar",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "991734b1dfdfefcd",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.radar.background",
       "family": "charts",
       "kind": "chart_option",
@@ -24539,6 +26292,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "8a2e6d586bbc3fbc",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.radar.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Radar chart",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "0953e04d6296eb7a",
+      "schema": {
+        "type": "radar",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "0953e04d6296eb7a",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -25334,6 +27108,27 @@
       }
     },
     {
+      "id": "chart.option.radial.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Radial Charts annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "fa912c0c97bb9dd5",
+      "schema": {
+        "type": "radial",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "fa912c0c97bb9dd5",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.radial.background",
       "family": "charts",
       "kind": "chart_option",
@@ -25943,6 +27738,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "e9be50b687a816e2",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.radial.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Radial Charts",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "9f5b7c3cda147974",
+      "schema": {
+        "type": "radial",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "9f5b7c3cda147974",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -26641,6 +28457,27 @@
       }
     },
     {
+      "id": "chart.option.stats.annotations",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Mark Stats cards annotations from bound sheet rows",
+      "source": "src/lib/chartAnnotations.js",
+      "productStatus": "product_present",
+      "fingerprint": "9d2f354f383a7147",
+      "schema": {
+        "type": "stats",
+        "key": "annotations",
+        "kind": "annotations"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "9d2f354f383a7147",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "chart.option.stats.background",
       "family": "charts",
       "kind": "chart_option",
@@ -27063,6 +28900,27 @@
       "binding": {
         "capabilityId": "charts.update_config",
         "fingerprint": "580413d38023609a",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.option.stats.overlays",
+      "family": "charts",
+      "kind": "chart_option",
+      "humanAction": "Overlay extra charts or annotations on Stats cards",
+      "source": "src/lib/chartOverlays.js",
+      "productStatus": "product_present",
+      "fingerprint": "788061cc1938b19d",
+      "schema": {
+        "type": "stats",
+        "key": "overlays",
+        "kind": "overlays"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_config",
+        "fingerprint": "788061cc1938b19d",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -28740,6 +30598,27 @@
       "binding": {
         "capabilityId": "charts.update_style",
         "fingerprint": "9bb808befcff5350",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.style.liveline.default",
+      "family": "charts",
+      "kind": "chart_style",
+      "humanAction": "Apply Liveline style Default",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "fe9cf9cd6609ed53",
+      "schema": {
+        "type": "liveline",
+        "style": "default",
+        "options": {}
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.update_style",
+        "fingerprint": "fe9cf9cd6609ed53",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -35001,6 +36880,34 @@
       "binding": {
         "capabilityId": "charts.change_type",
         "fingerprint": "71992c5df117868a",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
+      "id": "chart.type.liveline",
+      "family": "charts",
+      "kind": "chart_type",
+      "humanAction": "Create or restyle a Liveline",
+      "source": "src/lib/chartDesign.js",
+      "productStatus": "product_present",
+      "fingerprint": "c3854be2688be6ce",
+      "schema": {
+        "id": "liveline",
+        "label": "Liveline",
+        "category": "blocks",
+        "styles": [
+          "default"
+        ],
+        "fields": [
+          "x",
+          "y"
+        ]
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "charts.change_type",
+        "fingerprint": "c3854be2688be6ce",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
       }
@@ -44610,6 +46517,25 @@
       }
     },
     {
+      "id": "workspace.block.stats",
+      "family": "blocks",
+      "kind": "workspace_block",
+      "humanAction": "Create or edit a stats block",
+      "source": "src/lib/workspaceDashboardDocument.js",
+      "productStatus": "product_present",
+      "fingerprint": "2728fe974b9254b6",
+      "schema": {
+        "type": "stats"
+      },
+      "jarvisStatus": "implemented",
+      "binding": {
+        "capabilityId": "blocks.move",
+        "fingerprint": "2728fe974b9254b6",
+        "availability": "jarvis_wired",
+        "executor": "src/lib/jarvis/platform/execute.js"
+      }
+    },
+    {
       "id": "workspace.block.terminal",
       "family": "blocks",
       "kind": "workspace_block",
@@ -46954,6 +48880,11 @@
           "fingerprint": "2fae37a3ba67bd7c"
         },
         {
+          "controlId": "chart.option.animated.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "1dd78b52ef933f0c"
+        },
+        {
           "controlId": "chart.option.animated.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "129f830e398ff772"
@@ -47042,6 +48973,11 @@
           "controlId": "chart.option.animated.missing",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "d8f7a1f704057fc8"
+        },
+        {
+          "controlId": "chart.option.animated.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "1b4b73192fe0eea0"
         },
         {
           "controlId": "chart.option.animated.padding",
@@ -47187,6 +49123,11 @@
           "controlId": "chart.option.area.animationDuration",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "2f21a2547368d1bc"
+        },
+        {
+          "controlId": "chart.option.area.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "1c9d0a362541cd45"
         },
         {
           "controlId": "chart.option.area.background",
@@ -47362,6 +49303,11 @@
           "controlId": "chart.option.area.missing",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "3f86d880be9514ab"
+        },
+        {
+          "controlId": "chart.option.area.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "49fa0f6bc21d061e"
         },
         {
           "controlId": "chart.option.area.padding",
@@ -47609,6 +49555,11 @@
           "fingerprint": "28290941ec3529de"
         },
         {
+          "controlId": "chart.option.bar.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "bc6c5f65c448e5ee"
+        },
+        {
           "controlId": "chart.option.bar.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "4d4671fc26b300ef"
@@ -47817,6 +49768,11 @@
           "controlId": "chart.option.bar.orientation",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "d59b1f538bf19fb1"
+        },
+        {
+          "controlId": "chart.option.bar.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "cf5032f72004c0e5"
         },
         {
           "controlId": "chart.option.bar.padding",
@@ -48049,6 +50005,11 @@
           "fingerprint": "3a35dafe9a3d7c3f"
         },
         {
+          "controlId": "chart.option.calendar.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "569aecea023e58fc"
+        },
+        {
           "controlId": "chart.option.calendar.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "89e5763895dce54b"
@@ -48127,6 +50088,11 @@
           "controlId": "chart.option.calendar.missing",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "a03209fe39a766b4"
+        },
+        {
+          "controlId": "chart.option.calendar.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "c33baab6936626e8"
         },
         {
           "controlId": "chart.option.calendar.padding",
@@ -48244,6 +50210,11 @@
           "fingerprint": "cd8672723f86d324"
         },
         {
+          "controlId": "chart.option.candlestick.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "68ae016f887391f4"
+        },
+        {
           "controlId": "chart.option.candlestick.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "b48dbd19a099e43a"
@@ -48317,6 +50288,11 @@
           "controlId": "chart.option.candlestick.missing",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "548e76c60498caf3"
+        },
+        {
+          "controlId": "chart.option.candlestick.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "c9503a6bb3810394"
         },
         {
           "controlId": "chart.option.candlestick.padding",
@@ -48454,6 +50430,11 @@
           "fingerprint": "39fa9af454a29d37"
         },
         {
+          "controlId": "chart.option.cohort.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "7ae61fa2ffb9b3c3"
+        },
+        {
           "controlId": "chart.option.cohort.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "3bbb21eb6bb4b5a6"
@@ -48522,6 +50503,11 @@
           "controlId": "chart.option.cohort.missing",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "20448d7fc20c592d"
+        },
+        {
+          "controlId": "chart.option.cohort.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "949b981b39f1975c"
         },
         {
           "controlId": "chart.option.cohort.padding",
@@ -48649,6 +50635,11 @@
           "fingerprint": "3d415873265e96ee"
         },
         {
+          "controlId": "chart.option.depth.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "2aeb75a5ec5fb517"
+        },
+        {
           "controlId": "chart.option.depth.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "1513866975edea1c"
@@ -48732,6 +50723,11 @@
           "controlId": "chart.option.depth.name",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "85c0dd911b61c6ca"
+        },
+        {
+          "controlId": "chart.option.depth.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "a54b9d02056ddd8c"
         },
         {
           "controlId": "chart.option.depth.padding",
@@ -48874,6 +50870,11 @@
           "fingerprint": "b232dad632790ac5"
         },
         {
+          "controlId": "chart.option.heatmap.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "765b557927edb450"
+        },
+        {
           "controlId": "chart.option.heatmap.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "0827d65c5ba9070e"
@@ -48967,6 +50968,11 @@
           "controlId": "chart.option.heatmap.missing",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "214fb41d86d6f413"
+        },
+        {
+          "controlId": "chart.option.heatmap.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "4515fc75dd143b93"
         },
         {
           "controlId": "chart.option.heatmap.padding",
@@ -49099,6 +51105,11 @@
           "fingerprint": "4b1ab9264abd8233"
         },
         {
+          "controlId": "chart.option.histogram.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "bf36c582244e74b5"
+        },
+        {
           "controlId": "chart.option.histogram.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "82776c66b28dd4c4"
@@ -49177,6 +51188,11 @@
           "controlId": "chart.option.histogram.missing",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "a76c3915f3dc39e7"
+        },
+        {
+          "controlId": "chart.option.histogram.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "c62e14614cb0eb88"
         },
         {
           "controlId": "chart.option.histogram.padding",
@@ -49319,6 +51335,11 @@
           "fingerprint": "b83f0c368e9354d1"
         },
         {
+          "controlId": "chart.option.indicator.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "757ce60c7e9fa749"
+        },
+        {
           "controlId": "chart.option.indicator.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "39d4a603aac92aec"
@@ -49407,6 +51428,11 @@
           "controlId": "chart.option.indicator.name",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "56fb90c9829fa7a9"
+        },
+        {
+          "controlId": "chart.option.indicator.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "bbd75ef924c5bcac"
         },
         {
           "controlId": "chart.option.indicator.padding",
@@ -49572,6 +51598,11 @@
           "controlId": "chart.option.line.animationDuration",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "76e0b01a6505ef17"
+        },
+        {
+          "controlId": "chart.option.line.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "44dbb439fca43559"
         },
         {
           "controlId": "chart.option.line.background",
@@ -49752,6 +51783,11 @@
           "controlId": "chart.option.line.mixed",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "c46a5490d3a79d85"
+        },
+        {
+          "controlId": "chart.option.line.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "65e07fd0feaaba73"
         },
         {
           "controlId": "chart.option.line.padding",
@@ -49969,6 +52005,211 @@
           "fingerprint": "4c64230404191dcf"
         },
         {
+          "controlId": "chart.option.liveline.aggregation",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "068f81c38ad46e13"
+        },
+        {
+          "controlId": "chart.option.liveline.animation",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "b9215aed8988be5b"
+        },
+        {
+          "controlId": "chart.option.liveline.animationDuration",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "0e69a448ca669d1e"
+        },
+        {
+          "controlId": "chart.option.liveline.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "5afe623a39e4b47e"
+        },
+        {
+          "controlId": "chart.option.liveline.background",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "9e8ff1347f00d40a"
+        },
+        {
+          "controlId": "chart.option.liveline.color",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "3f0afb293059f983"
+        },
+        {
+          "controlId": "chart.option.liveline.color2",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "c761c2d2010e69dd"
+        },
+        {
+          "controlId": "chart.option.liveline.color3",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "59520ea2f45c5820"
+        },
+        {
+          "controlId": "chart.option.liveline.color4",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "68b6ebd9998f30d4"
+        },
+        {
+          "controlId": "chart.option.liveline.color5",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "62c76288ab34b6e7"
+        },
+        {
+          "controlId": "chart.option.liveline.color6",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "0608f01945830dac"
+        },
+        {
+          "controlId": "chart.option.liveline.currency",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "84d5e89ad358ce60"
+        },
+        {
+          "controlId": "chart.option.liveline.decimals",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "33649c096ad51e88"
+        },
+        {
+          "controlId": "chart.option.liveline.format",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "013f5db38fbffd94"
+        },
+        {
+          "controlId": "chart.option.liveline.height",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "f5e44a673d89f4f9"
+        },
+        {
+          "controlId": "chart.option.liveline.limit",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "dc5e1d382e834519"
+        },
+        {
+          "controlId": "chart.option.liveline.livelineBadge",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "980bbf5a35ce14ee"
+        },
+        {
+          "controlId": "chart.option.liveline.livelineFill",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "04d5b44c36d6d086"
+        },
+        {
+          "controlId": "chart.option.liveline.missing",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "14054048e7465b10"
+        },
+        {
+          "controlId": "chart.option.liveline.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "fca509dd13a1b762"
+        },
+        {
+          "controlId": "chart.option.liveline.padding",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "4f186b8c415321cc"
+        },
+        {
+          "controlId": "chart.option.liveline.palette",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "79e793cfe8c4af68"
+        },
+        {
+          "controlId": "chart.option.liveline.prefix",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "d863e2bfffceb787"
+        },
+        {
+          "controlId": "chart.option.liveline.showHeader",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "e35b211adb12b555"
+        },
+        {
+          "controlId": "chart.option.liveline.sort",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "d431932811f5d2d2"
+        },
+        {
+          "controlId": "chart.option.liveline.subtitle",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "e2c87cecad7e068f"
+        },
+        {
+          "controlId": "chart.option.liveline.suffix",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "a736bb46e1c6b3c8"
+        },
+        {
+          "controlId": "chart.option.liveline.title",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "d35296b02ab38a65"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltip",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "1541c513a4be5c7b"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltipBackground",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "4e5e2831e515d9ab"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltipColor",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "4fd8e1b229c41b51"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltipColumns",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "f657b4ec6f5f4539"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltipCursor",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "ca53d86dadb199e3"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltipFontSize",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "f988867be706e229"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltipFormat",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "dfc49961462da0e0"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltipIndicator",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "6e2ea7dedbc7fc9c"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltipLabel",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "c755a0c8ef72fd4b"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltipPercent",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "0818e25d36f940e9"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltipPosition",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "a49b1dc889ddacd6"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltipTitle",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "ee5d1c789e19a58e"
+        },
+        {
+          "controlId": "chart.option.liveline.tooltipTotal",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "e801d62c205aa5eb"
+        },
+        {
           "controlId": "chart.option.market.animation",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "393e225f98023a78"
@@ -49977,6 +52218,11 @@
           "controlId": "chart.option.market.animationDuration",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "065de0f44fc03cd9"
+        },
+        {
+          "controlId": "chart.option.market.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "ede785ab5c916aa8"
         },
         {
           "controlId": "chart.option.market.background",
@@ -50077,6 +52323,11 @@
           "controlId": "chart.option.market.name",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "b469d70ce1ebb203"
+        },
+        {
+          "controlId": "chart.option.market.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "27f96fca5ace7e84"
         },
         {
           "controlId": "chart.option.market.padding",
@@ -50229,6 +52480,11 @@
           "fingerprint": "0f903b0837406687"
         },
         {
+          "controlId": "chart.option.orderbook.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "ee66e6ca841b6adf"
+        },
+        {
           "controlId": "chart.option.orderbook.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "371fe364101db4e7"
@@ -50307,6 +52563,11 @@
           "controlId": "chart.option.orderbook.missing",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "97fb503883a2dc52"
+        },
+        {
+          "controlId": "chart.option.orderbook.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "b43281a9d0c4f619"
         },
         {
           "controlId": "chart.option.orderbook.padding",
@@ -50432,6 +52693,11 @@
           "controlId": "chart.option.pie.animationDuration",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "6f4f339566b759f1"
+        },
+        {
+          "controlId": "chart.option.pie.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "14df00a58d9ccf8f"
         },
         {
           "controlId": "chart.option.pie.background",
@@ -50562,6 +52828,11 @@
           "controlId": "chart.option.pie.outerRadius",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "356ed03ed02f5b1f"
+        },
+        {
+          "controlId": "chart.option.pie.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "c8dcc7ab9867aeaf"
         },
         {
           "controlId": "chart.option.pie.padding",
@@ -50704,6 +52975,11 @@
           "fingerprint": "64ffc5f554ebe58e"
         },
         {
+          "controlId": "chart.option.portfolio.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "a40d2f36796ea0ac"
+        },
+        {
           "controlId": "chart.option.portfolio.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "20d41306bb5b7591"
@@ -50782,6 +53058,11 @@
           "controlId": "chart.option.portfolio.missing",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "b5c730669491e236"
+        },
+        {
+          "controlId": "chart.option.portfolio.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "3cb447d92df2fa1d"
         },
         {
           "controlId": "chart.option.portfolio.padding",
@@ -50934,6 +53215,11 @@
           "fingerprint": "5475eaf131689691"
         },
         {
+          "controlId": "chart.option.price.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "004f52226ce06ae2"
+        },
+        {
           "controlId": "chart.option.price.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "69210e129a7864ba"
@@ -51012,6 +53298,11 @@
           "controlId": "chart.option.price.name",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "829f44ea0ac9342e"
+        },
+        {
+          "controlId": "chart.option.price.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "784e8c2cc3349d48"
         },
         {
           "controlId": "chart.option.price.padding",
@@ -51169,6 +53460,11 @@
           "fingerprint": "3c5848e54e380be1"
         },
         {
+          "controlId": "chart.option.radar.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "991734b1dfdfefcd"
+        },
+        {
           "controlId": "chart.option.radar.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "6a1a170a0ce95355"
@@ -51292,6 +53588,11 @@
           "controlId": "chart.option.radar.outerRadius",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "8a2e6d586bbc3fbc"
+        },
+        {
+          "controlId": "chart.option.radar.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "0953e04d6296eb7a"
         },
         {
           "controlId": "chart.option.radar.padding",
@@ -51454,6 +53755,11 @@
           "fingerprint": "4f78bcb015869137"
         },
         {
+          "controlId": "chart.option.radial.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "fa912c0c97bb9dd5"
+        },
+        {
           "controlId": "chart.option.radial.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "03bddacc4c3cf255"
@@ -51577,6 +53883,11 @@
           "controlId": "chart.option.radial.outerRadius",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "e9be50b687a816e2"
+        },
+        {
+          "controlId": "chart.option.radial.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "9f5b7c3cda147974"
         },
         {
           "controlId": "chart.option.radial.padding",
@@ -51719,6 +54030,11 @@
           "fingerprint": "05fef8816ee88286"
         },
         {
+          "controlId": "chart.option.stats.annotations",
+          "source": "src/lib/chartAnnotations.js",
+          "fingerprint": "9d2f354f383a7147"
+        },
+        {
           "controlId": "chart.option.stats.background",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "7dc5293f7593cb01"
@@ -51802,6 +54118,11 @@
           "controlId": "chart.option.stats.missing",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "580413d38023609a"
+        },
+        {
+          "controlId": "chart.option.stats.overlays",
+          "source": "src/lib/chartOverlays.js",
+          "fingerprint": "788061cc1938b19d"
         },
         {
           "controlId": "chart.option.stats.padding",
@@ -52182,6 +54503,11 @@
           "controlId": "chart.style.line.step",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "9bb808befcff5350"
+        },
+        {
+          "controlId": "chart.style.liveline.default",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "fe9cf9cd6609ed53"
         },
         {
           "controlId": "chart.style.market.area",
@@ -52682,6 +55008,16 @@
           "controlId": "chart.field.line.y",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "caa469a28c79f5f8"
+        },
+        {
+          "controlId": "chart.field.liveline.x",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "c0bc9e53db91636a"
+        },
+        {
+          "controlId": "chart.field.liveline.y",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "ebf74b1e299e60a8"
         },
         {
           "controlId": "chart.field.market.high",
@@ -53444,6 +55780,11 @@
           "fingerprint": "71992c5df117868a"
         },
         {
+          "controlId": "chart.type.liveline",
+          "source": "src/lib/chartDesign.js",
+          "fingerprint": "c3854be2688be6ce"
+        },
+        {
           "controlId": "chart.type.market",
           "source": "src/lib/chartDesign.js",
           "fingerprint": "060ef1ec28380906"
@@ -53939,6 +56280,11 @@
           "controlId": "workspace.block.source",
           "source": "src/lib/workspaceDashboardDocument.js",
           "fingerprint": "a871ad729f8f9b53"
+        },
+        {
+          "controlId": "workspace.block.stats",
+          "source": "src/lib/workspaceDashboardDocument.js",
+          "fingerprint": "2728fe974b9254b6"
         },
         {
           "controlId": "workspace.block.terminal",

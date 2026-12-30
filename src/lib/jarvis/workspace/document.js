@@ -42,6 +42,27 @@ export function findSheet(document, sheetId, tabId) {
   return found;
 }
 
+/** Resolve a sheet by its canonical dataset id when exactly one sheet owns it. */
+export function findSheetByDatasetId(document, datasetId, tabId) {
+  const want = String(datasetId || "");
+  if (!want) return null;
+  const tabs = tabId ? [storedTabId(document, tabId)] : Object.keys(document.blocks || {});
+  const matches = [];
+  for (const id of tabs) {
+    const list = document.blocks?.[id];
+    if (!Array.isArray(list)) continue;
+    for (let index = 0; index < list.length; index += 1) {
+      const block = list[index];
+      if (block?.type === "sheet" && String(block.datasetId || "") === want) {
+        matches.push({ tabId: id, index, block });
+      }
+    }
+  }
+  if (matches.length === 1) return matches[0];
+  if (matches.length > 1) return { ambiguous: true, matches };
+  return null;
+}
+
 export function sheetHasRealRows(block) {
   if (!block) return false;
   if (Array.isArray(block.records) && block.records.length) return true;

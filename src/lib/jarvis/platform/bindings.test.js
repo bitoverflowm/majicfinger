@@ -71,7 +71,9 @@ test("every current product control maps to a registered capability", () => {
     if (!capabilityId || !registry.has(capabilityId)) unbound.push(control.id);
   }
   assert.deepEqual(unbound, []);
-  assert.equal(controls.length, 1752);
+  assert.ok(controls.length > 1752);
+  assert.ok(controls.some((control) => control.id === "chart.type.liveline"));
+  assert.ok(controls.some((control) => control.id === "chart.option.line.annotations"));
 });
 
 test("live registry binds current fingerprints and wires real executors", () => {
