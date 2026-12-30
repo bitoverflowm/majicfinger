@@ -195,6 +195,32 @@ function safeJson(value) {
   }
 }
 
+function mappingColorEntries(args) {
+  if (args?.mapping && typeof args.mapping === "object" && !Array.isArray(args.mapping)) {
+    return Object.entries(args.mapping);
+  }
+  const field = args?.field || args?.key;
+  if (!field) return [];
+  return [[field, args.value ?? args.color]];
+}
+
+/** Line and similar charts store series color as an option, not a mapping field. */
+export function colorOptionPatchesFromMappingArgs(design, args) {
+  const current = canonicalizeChartDesign(design);
+  if (!current) return null;
+  const entries = mappingColorEntries(args);
+  if (!entries.length) return null;
+  const patches = [];
+  for (const [fieldKey, raw] of entries) {
+    if (mappingField(current.type, fieldKey)) return null;
+    const key = resolveChartOptionKey(current.type, fieldKey);
+    const spec = optionSpec(current.type, key);
+    if (!knownChartOptionKey(current.type, key) || spec?.kind !== "color") return null;
+    patches.push({ field: key, value: raw });
+  }
+  return patches.length ? patches : null;
+}
+
 export function applyChartOptionPatch(design, patches) {
   const current = canonicalizeChartDesign(design);
   if (!current) throw fail("Chart design is missing or uses an unknown type");

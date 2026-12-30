@@ -273,6 +273,46 @@ test("bar chart color commands accept the product base-color label", async () =>
   assert.equal(series.data.chartDesign.options.color, "#2563eb");
 });
 
+test("line chart mapping color recolors the series and keeps the annotation bound", async () => {
+  const { store, projectId, sheetId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "line", sheetId, title: "Binding proof" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  const chartId = created.data.chartId;
+  const annotated = await run(
+    store,
+    "charts.update_config",
+    { chartId, field: "annotations", value: [{ x: "2026-01-02", y: 12, series: "Close", label: "Peak" }] },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(annotated.status, "success", annotated.explanation);
+  const seriesId = annotated.data.chartDesign.options.annotations[0].seriesId;
+  const recolored = await run(
+    store,
+    "charts.update_mapping",
+    { chartId, field: "color", value: "#2563eb" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(recolored.status, "success", recolored.explanation);
+  assert.equal(recolored.data.chartDesign.options.color, "#2563eb");
+  assert.equal(recolored.data.chartDesign.options.annotations.length, 1);
+  assert.equal(recolored.data.chartDesign.options.annotations[0].x, "2026-01-02");
+  assert.equal(recolored.data.chartDesign.options.annotations[0].seriesId, seriesId);
+  assert.equal(recolored.data.chartDesign.options.annotations[0].label, "Peak");
+  const mapped = await run(
+    store,
+    "charts.update_mapping",
+    { chartId, field: "y", value: 5 },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(mapped.status, "success", mapped.explanation);
+  assert.deepEqual(mapped.data.chartDesign.mapping.y, [5]);
+});
+
 test("spoken annotation JSON binds the plotted series and timestamp", async () => {
   const { store, projectId, sheetId } = await seedWorkspace();
   const created = await run(

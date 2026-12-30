@@ -25,6 +25,7 @@ import {
   applyChartCitationPatch,
   applyChartMappingPatch,
   applyChartOptionPatch,
+  colorOptionPatchesFromMappingArgs,
   applyChartOverlayPatch,
   applyChartTextPatch,
   changeChartStyle,
@@ -652,15 +653,22 @@ async function handleCharts(store, command) {
       if (result.error) return errorResult(command, result.error.message, result.error.code);
     }
   } else if (command.capabilityId === "charts.update_mapping") {
-    const bound = boundSheetForChart(next, chart, args);
-    if (!bound) return errorResult(command, "Chart mapping needs the bound sheet.", "CHART_NO_DATA", { status: "no_data" });
-    const result = patchChart(() => applyChartMappingPatch(chart.chartDesign, args, bound.summary));
-    if (result.error) {
-      return errorResult(command, result.error.message, result.error.code, {
-        status: result.error.status,
-        followUp: result.error.followUp,
-        data: result.error.data,
-      });
+    const spoken = expandChartSpeechArgs({ args, design: chart.chartDesign });
+    const colorPatches = colorOptionPatchesFromMappingArgs(chart.chartDesign, spoken);
+    if (colorPatches) {
+      const result = patchChart(() => applyChartOptionPatch(chart.chartDesign, colorPatches));
+      if (result.error) return errorResult(command, result.error.message, result.error.code, { followUp: result.error.followUp });
+    } else {
+      const bound = boundSheetForChart(next, chart, args);
+      if (!bound) return errorResult(command, "Chart mapping needs the bound sheet.", "CHART_NO_DATA", { status: "no_data" });
+      const result = patchChart(() => applyChartMappingPatch(chart.chartDesign, args, bound.summary));
+      if (result.error) {
+        return errorResult(command, result.error.message, result.error.code, {
+          status: result.error.status,
+          followUp: result.error.followUp,
+          data: result.error.data,
+        });
+      }
     }
   } else if (command.capabilityId === "charts.change_type") {
     const result = patchChart(() => changeChartType(chart.chartDesign, args.type, args.style));
