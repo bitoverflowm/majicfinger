@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Loader2, Search, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
+import { useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { useUser } from "@/lib/hooks";
@@ -225,6 +225,7 @@ function MarketPane({ selected, meta, metaStatus, metaError, plan, cutoffs }) {
 
 export function KalshiTradeHistoryRecipe({ onBack, Title = "h2", Description = "p" }) {
   const connect = useIntegrationConnect();
+  const chartConnect = useChartConnect();
   const canvas = useWorkspaceCanvas();
   const user = useUser();
   const ctx = useMyStateV2();
@@ -431,8 +432,8 @@ export function KalshiTradeHistoryRecipe({ onBack, Title = "h2", Description = "
               Previous
             </Button>
           ) : null}
-          <Button type="button" disabled={!ready} className="bg-[#2f6fed] text-white hover:bg-[#2f6fed]/90" onClick={go}>
-            Save and Go
+          <Button type="button" disabled={!ready} className={chartConnect ? "bg-[#0d99ff] text-white hover:bg-[#0d99ff]/90" : "bg-[#2f6fed] text-white hover:bg-[#2f6fed]/90"} onClick={go}>
+            {chartConnect ? "Open chart editor" : "Save and Go"}
             <ArrowRight />
           </Button>
         </div>

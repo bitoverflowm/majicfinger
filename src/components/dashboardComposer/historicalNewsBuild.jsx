@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Loader2, Newspaper, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
+import { useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import {
   defaultHistoricalNewsRange,
@@ -171,6 +171,7 @@ function PreviewPane({ status, error, rows, label }) {
  */
 export function HistoricalNewsBuild({ onBack, Title = "h2", Description = "p" }) {
   const connect = useIntegrationConnect();
+  const chartConnect = useChartConnect();
   const canvas = useWorkspaceCanvas();
   const defaults = useMemo(() => defaultHistoricalNewsRange(), []);
   const [terms, setTerms] = useState([]);
@@ -237,7 +238,7 @@ export function HistoricalNewsBuild({ onBack, Title = "h2", Description = "p" })
             <Title className="text-xl font-semibold tracking-tight text-foreground">Historical News</Title>
             <Description className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
               Pull matching headlines since {HISTORICAL_NEWS_SINCE.slice(0, 4)} into a sheet — keywords and a date
-              range, then Save and Go.
+              range, then {chartConnect ? "Open chart editor" : "Save and Go"}.
             </Description>
           </div>
         </div>
@@ -294,10 +295,10 @@ export function HistoricalNewsBuild({ onBack, Title = "h2", Description = "p" })
           <Button
             type="button"
             disabled={!ready}
-            className={cn("bg-[#2f6fed] text-white hover:bg-[#2f6fed]/90")}
+            className={cn(chartConnect ? "bg-[#0d99ff] text-white hover:bg-[#0d99ff]/90" : "bg-[#2f6fed] text-white hover:bg-[#2f6fed]/90")}
             onClick={go}
           >
-            Save and Go
+            {chartConnect ? "Open chart editor" : "Save and Go"}
             <ArrowRight />
           </Button>
         </div>

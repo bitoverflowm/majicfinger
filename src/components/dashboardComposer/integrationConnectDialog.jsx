@@ -186,6 +186,10 @@ const NEWS_LIVE_ROW = {
 
 const HISTORICAL_PICKER_IDS = ["kalshiHistorical", "kalshiHistoricalV2", "polymarketHistorical", "historicalNews"];
 const PRESENT_PICKER_IDS = ["kalshiLive", "polymarket", "chainlink", "binance", "newsLive"];
+const NEWS_PICKER_IDS = ["historicalNews", "newsLive"];
+const SIGNAL_PICKER_IDS = ["twitter", "wallStreetBets", "productHunt", "shortSqueeze", "hackerNews"];
+const HOLDER_RECIPE_IDS = ["polymarketHolderAnalysis"];
+const CHART_SURFACES = new Set(["historical", "present", "news", "holders", "signal"]);
 
 function whenIdle(work) {
   if (typeof window.requestIdleCallback === "function") {
@@ -243,6 +247,10 @@ const CHART_CONNECT_CSS = `
 
 export function useIntegrationConnect() {
   return useContext(IntegrationConnectContext);
+}
+
+export function useChartConnect() {
+  return useContext(ChartConnectContext);
 }
 
 const PRIMARY_ORDER = [
@@ -707,14 +715,26 @@ function IntegrationConnectFlow({
   surface = null,
 }) {
   const ctx = useMyStateV2();
-  const historicalSurface = surface ? surface === "historical" : ctx?.landingDemoSurface === "historical";
-  const presentSurface = surface ? surface === "present" : ctx?.landingDemoSurface === "present";
-  const curatedSurface = historicalSurface || presentSurface;
+  const chartSurface = CHART_SURFACES.has(surface) ? surface : null;
+  const historicalSurface = chartSurface ? chartSurface === "historical" : ctx?.landingDemoSurface === "historical";
+  const presentSurface = chartSurface ? chartSurface === "present" : ctx?.landingDemoSurface === "present";
+  const newsSurface = chartSurface === "news";
+  const holdersSurface = chartSurface === "holders";
+  const signalSurface = chartSurface === "signal";
+  const curatedSurface = historicalSurface || presentSurface || newsSurface || holdersSurface || signalSurface;
   const catalogRows = useMemo(() => buildIntegrationPickerRows(), []);
   const rows = useMemo(() => {
     if (!curatedSurface) return catalogRows;
     const byId = new Map(catalogRows.map((row) => [row.id, row]));
-    const ids = historicalSurface ? HISTORICAL_PICKER_IDS : PRESENT_PICKER_IDS;
+    const ids = historicalSurface
+      ? HISTORICAL_PICKER_IDS
+      : presentSurface
+        ? PRESENT_PICKER_IDS
+        : newsSurface
+          ? NEWS_PICKER_IDS
+          : signalSurface
+            ? SIGNAL_PICKER_IDS
+            : [];
     return ids
       .map((id) => {
         if (id === "historicalNews") return HISTORICAL_NEWS_ROW;
@@ -722,22 +742,34 @@ function IntegrationConnectFlow({
         return byId.get(id);
       })
       .filter(Boolean);
-  }, [catalogRows, curatedSurface, historicalSurface]);
+  }, [catalogRows, curatedSurface, historicalSurface, newsSurface, presentSurface, signalSurface]);
   const primary = historicalSurface
     ? rows.filter((row) => row.id === "polymarketHistorical" || row.id === "historicalNews")
-    : presentSurface
-      ? rows
-      : rowsInOrder(rows, PRIMARY_ORDER);
+    : presentSurface || newsSurface
+      ? rows.filter((row) => row.available !== false)
+      : signalSurface
+        ? rows.filter((row) => row.available)
+        : holdersSurface
+          ? []
+          : rowsInOrder(rows, PRIMARY_ORDER);
   const beta = curatedSurface ? [] : rowsInOrder(rows, BETA_ORDER);
   const listed = new Set([...PRIMARY_ORDER, ...BETA_ORDER]);
-  const comingSoon = curatedSurface ? [] : rows.filter((row) => !listed.has(row.id));
+  const comingSoon = signalSurface
+    ? rows.filter((row) => !row.available)
+    : curatedSurface
+      ? []
+      : rows.filter((row) => !listed.has(row.id));
   const kalshiV1 = historicalSurface ? rows.find((row) => row.id === "kalshiHistorical") : null;
   const kalshiV2 = historicalSurface ? rows.find((row) => row.id === "kalshiHistoricalV2") : null;
   const selectable = historicalSurface
     ? rows.filter((row) => HISTORICAL_PICKER_IDS.includes(row.id))
-    : presentSurface
-      ? rows
-      : [...primary, ...beta];
+    : presentSurface || newsSurface
+      ? rows.filter((row) => row.available !== false)
+      : signalSurface
+        ? rows.filter((row) => row.available)
+        : holdersSurface
+          ? []
+          : [...primary, ...beta];
   // Landing demo passes lockedIds (e.g. Kalshi Historical v2 → Pro gate). Real dashboard omits them.
   const effectiveLockedIds = lockedIds;
   const startable =
@@ -774,7 +806,11 @@ function IntegrationConnectFlow({
     ? HISTORICAL_RECIPE_IDS
     : presentSurface
       ? PRESENT_RECIPE_IDS
-      : null;
+      : holdersSurface
+        ? HOLDER_RECIPE_IDS
+        : newsSurface || signalSurface
+          ? []
+          : null;
   const sidebarTerminalIds = null;
 
   useEffect(() => {
@@ -791,10 +827,10 @@ function IntegrationConnectFlow({
       loadTradeHistoryRecipe().catch(() => {});
       loadPolymarketTradeHistoryRecipe().catch(() => {});
       loadPolymarketHolderAnalysisRecipe().catch(() => {});
-      if (historicalSurface) loadHistoricalNewsBuild().catch(() => {});
-      if (presentSurface) loadNewsLiveBuild().catch(() => {});
+      if (historicalSurface || newsSurface) loadHistoricalNewsBuild().catch(() => {});
+      if (presentSurface || newsSurface) loadNewsLiveBuild().catch(() => {});
     });
-  }, [historicalSurface, presentSurface]);
+  }, [historicalSurface, newsSurface, presentSurface]);
 
   useEffect(() => () => window.clearTimeout(previewTimer.current), []);
 
@@ -827,6 +863,8 @@ function IntegrationConnectFlow({
   const openRecipe = (id) => {
     if (historicalSurface && !HISTORICAL_RECIPE_IDS.includes(id)) return;
     if (presentSurface && !PRESENT_RECIPE_IDS.includes(id)) return;
+    if (holdersSurface && !HOLDER_RECIPE_IDS.includes(id)) return;
+    if (newsSurface || signalSurface) return;
     window.clearTimeout(previewTimer.current);
     setPreviewRecipeId(null);
     setRecipeId(id);
@@ -840,6 +878,7 @@ function IntegrationConnectFlow({
     if (historicalSurface) return;
     // Present explore ends on recipe content only — never open Holder Terminal dashboard shell.
     if (presentSurface) return;
+    if (chartSurface) return;
     window.clearTimeout(previewTimer.current);
     setPreviewRecipeId(null);
     connect?.close?.();
@@ -886,7 +925,7 @@ function IntegrationConnectFlow({
           onOpenTerminal={openTerminal}
           recipeIds={sidebarRecipeIds}
           terminalIds={sidebarTerminalIds}
-          hideTerminals={historicalSurface || presentSurface}
+          hideTerminals={curatedSurface}
           className="hidden w-1/4 shrink-0 md:flex"
         />
         <Recipe onBack={() => changePhase("pick")} Title={Title} Description={Description} />
@@ -900,7 +939,7 @@ function IntegrationConnectFlow({
           expanded={Boolean(previewRecipeId)}
           recipeIds={sidebarRecipeIds}
           terminalIds={sidebarTerminalIds}
-          hideTerminals={historicalSurface || presentSurface}
+          hideTerminals={curatedSurface}
           className="hidden w-1/4 shrink-0 md:flex"
         />
         <RecipePreviewPanel recipeId={previewRecipeId} onOpen={openRecipe} onOpenTerminal={openTerminal} onHover={previewRecipe} />

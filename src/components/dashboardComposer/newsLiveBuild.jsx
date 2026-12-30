@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Loader2, Newspaper, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
+import { useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import {
   NEWS_LIVE_LOOKBACKS,
@@ -177,6 +177,7 @@ function PreviewPane({ status, error, rows, label, live }) {
  */
 export function NewsLiveBuild({ onBack, Title = "h2", Description = "p" }) {
   const connect = useIntegrationConnect();
+  const chartConnect = useChartConnect();
   const canvas = useWorkspaceCanvas();
   const [terms, setTerms] = useState([]);
   const [lookback, setLookback] = useState("24h");
@@ -251,7 +252,7 @@ export function NewsLiveBuild({ onBack, Title = "h2", Description = "p" }) {
           <div className="min-w-0 flex-1">
             <Title className="text-xl font-semibold tracking-tight text-foreground">News Live</Title>
             <Description className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-              Filter the real-time news feed, preview matching headlines, then Save and Go to put them on a sheet.
+              Filter the real-time news feed, preview matching headlines, then {chartConnect ? "Open chart editor" : "Save and Go"} to put them on a sheet.
             </Description>
           </div>
         </div>
@@ -260,7 +261,7 @@ export function NewsLiveBuild({ onBack, Title = "h2", Description = "p" }) {
           <div>
             <label className="text-[12px] font-semibold text-foreground">Lookback</label>
             <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
-              How far back to listen before Save and Go.
+              How far back to listen before {chartConnect ? "Open chart editor" : "Save and Go"}.
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {NEWS_LIVE_LOOKBACKS.map((item) => (
@@ -301,10 +302,10 @@ export function NewsLiveBuild({ onBack, Title = "h2", Description = "p" }) {
           <Button
             type="button"
             disabled={!ready}
-            className="bg-[#2f6fed] text-white hover:bg-[#2f6fed]/90"
+            className={chartConnect ? "bg-[#0d99ff] text-white hover:bg-[#0d99ff]/90" : "bg-[#2f6fed] text-white hover:bg-[#2f6fed]/90"}
             onClick={go}
           >
-            Save and Go
+            {chartConnect ? "Open chart editor" : "Save and Go"}
             <ArrowRight />
           </Button>
         </div>

@@ -911,6 +911,24 @@ export default function ChartCreationMode({
   );
   const availableProjects = otherProjects.filter((project) => !data.projects.includes(project.id));
   const sheets = useMemo(() => chartSheetsFromTabs(pages, tabs, tables), [pages, tabs, tables]);
+  const pullBaseRef = useRef(null);
+  useEffect(() => {
+    if (!connectSurface) {
+      pullBaseRef.current = null;
+      return;
+    }
+    if (loadingSheets) return;
+    if (!pullBaseRef.current) {
+      pullBaseRef.current = new Set(sheets.map((sheet) => sheet.id));
+      return;
+    }
+    const added = sheets.find((sheet) => !pullBaseRef.current.has(sheet.id) && (sheet.rows?.length || sheet.rowCount));
+    if (!added) return;
+    pullBaseRef.current = null;
+    setConnectSurface(null);
+    setSourceView("dashboard");
+    onSelect(sheetSelection(added));
+  }, [connectSurface, loadingSheets, onSelect, sheets]);
   const groups = useMemo(() => integrationGroups(), []);
   const groupItems = useCallback((id) => groups.find((group) => group.id === id)?.items || [], [groups]);
   const sourceMarks = useMemo(() => ({
@@ -1010,6 +1028,7 @@ export default function ChartCreationMode({
       <ChartIntegrationConnectDialog
         open={!!connectSurface}
         choice={connectSurface}
+        surface={connectSurface}
         onOpenChange={(open) => { if (!open) setConnectSurface(null); }}
       />
       <div className="relative mx-auto grid w-full max-w-[96rem] grid-cols-1 gap-3 lg:h-[calc(100dvh-2rem)] lg:grid-cols-[clamp(260px,22%,340px)_minmax(0,1fr)_clamp(260px,22%,340px)]">

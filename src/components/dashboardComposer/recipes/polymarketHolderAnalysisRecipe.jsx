@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, CircleAlert, Sprout, Users } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
+import { useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useMyStateV2 } from "@/context/stateContextV2";
 import { useUser } from "@/lib/hooks";
@@ -114,6 +114,7 @@ function TraderRow({ trader, index, outcomes }) {
 }
 
 function HolderPreview({ holders, holdersStatus, holdersError, traders, outcomes }) {
+  const chartConnect = useChartConnect();
   if (holdersStatus === "error") {
     return (
       <div className="flex items-start gap-2 rounded-xl border border-border/70 bg-background p-4 text-[13px] text-foreground shadow-sm">
@@ -174,7 +175,7 @@ function HolderPreview({ holders, holdersStatus, holdersError, traders, outcomes
         )}
       </section>
       <p className="px-1 text-[12px] leading-relaxed text-muted-foreground">
-        Save and Go puts the Yes and No holders on this tab with a treemap under each, then opens a tab per trader with
+        {chartConnect ? "Open chart editor" : "Save and Go"} puts the Yes and No holders on this tab with a treemap under each, then opens a tab per trader with
         their positions, activity, and PnL.
       </p>
     </div>

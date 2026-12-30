@@ -223,7 +223,7 @@ import {
 import { attachJoinRegistry } from "@/components/dashboardComposer/replayTabQueries";
 import { cn } from "@/lib/utils";
 import { nodeContains } from "@/lib/domNode";
-import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
+import { useChartConnect, useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { sheetRecords } from "@/components/dashboardComposer/integrationRunSheets";
 import { assignSummaryInput, buildSummaryGrid, describeSummaryFormula, settleSummaryCells, SUMMARY_ROW_COUNT, summaryCellKey, summaryExamples } from "@/components/dashboardComposer/summarySheet";
 import { buildBucketGrid, defaultBucketMode, suggestedNumericBucketSize } from "@/components/dashboardComposer/bucketSheet";
@@ -1302,6 +1302,7 @@ function EnrichStep({
   kalshiVsPolymarketJoinLife = null,
   relatedFlow = false,
 }) {
+  const chartConnect = useChartConnect();
   const headerRef = useRef(null);
   const saveRunRef = useRef(null);
   const chosen = picked instanceof Set ? picked : new Set(picked ? [picked] : []);
@@ -2455,7 +2456,7 @@ function EnrichStep({
           }}
           className="bg-[#0d99ff] text-white hover:bg-[#0d99ff]/90 disabled:opacity-60"
         >
-          {running ? "Running…" : "Save and run"}
+          {running ? "Running…" : chartConnect ? "Open chart editor" : "Save and run"}
         </Button>
         <SaveRunFeatureTip anchorRef={saveRunRef} open={saveRunTipOpen && chosen.size > 0 && !running} />
       </div>
@@ -2681,6 +2682,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   const user = useUser();
   const canvas = useWorkspaceCanvas();
   const connect = useIntegrationConnect();
+  const chartConnect = useChartConnect();
   const demoPull = !!(ctx?.landingDemo || ctx?.isDemo);
   const planLimit = user === undefined ? null : getHistoricalPullRowLimit(user, { isDemo: demoPull });
   const [tableId, setTableId] = useState(source?.defaultTable || tableIds[0]);
@@ -7468,6 +7470,11 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   }
 
   function beginPlacement() {
+    if (chartConnect) {
+      placementRef.current = { pageId: "", append: true };
+      void onSaveAndRun();
+      return;
+    }
     if ((canvas?.blocks || []).length > 0) {
       // Body-portaled tips sit above the connect dialog; dismiss so they cannot cover Same tab.
       dismissSavePromptsTips();

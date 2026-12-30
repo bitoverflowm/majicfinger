@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Check, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { useChartConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { formatDay, resolvePolymarketMarket, searchPolymarketMarkets } from "./polymarketTradeHistorySource";
 import { VenueTag } from "@/components/warRoom/VenueTag";
 
@@ -256,6 +257,7 @@ export function usePolymarketMarketPicker() {
 
 /** Left column of a Polymarket recipe: heading, search box, results, and Save and Go. */
 export function MarketSearchColumn({ picker, heading, examples, onBack, Title = "h2", Description = "p", ready, onGo }) {
+  const chartConnect = useChartConnect();
   const { query, setQuery, trimmed, results, searching, searchError, highlighted, setHighlighted, selected, inputRef, pick, onKeyDown } = picker;
   return (
     <div className="flex min-h-0 flex-col bg-background">
@@ -347,8 +349,8 @@ export function MarketSearchColumn({ picker, heading, examples, onBack, Title = 
             Previous
           </Button>
         ) : null}
-        <Button type="button" disabled={!ready} className="bg-[#2f6fed] text-white hover:bg-[#2f6fed]/90" onClick={onGo}>
-          Save and Go
+        <Button type="button" disabled={!ready} className={chartConnect ? "bg-[#0d99ff] text-white hover:bg-[#0d99ff]/90" : "bg-[#2f6fed] text-white hover:bg-[#2f6fed]/90"} onClick={onGo}>
+          {chartConnect ? "Open chart editor" : "Save and Go"}
           <ArrowRight />
         </Button>
       </div>
