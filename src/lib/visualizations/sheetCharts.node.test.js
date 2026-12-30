@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describeSheet } from "./datasetDescriptor.js";
 import { hasVisualTable, resolveVisualization, visualPresentationLabel } from "./presetRegistry.js";
-import { chartSpecsForSheet } from "./sheetCharts.js";
+import { chartDesignForSheet, chartSpecsForSheet } from "./sheetCharts.js";
 import { marketPriceCards, snapshotStatCards, statCardBlockHeight } from "./marketPriceCards.js";
 import { formatVolume, layoutVolumeTiles, volumeLabel, volumeTreemapModel } from "./volumeTreemap.js";
 import { parseVisualNumber } from "./visualTable.js";
@@ -27,6 +27,18 @@ assert.deepEqual(
   orderBook.map((chart) => chart.chartView),
   ["order-book", "depth"],
 );
+assert.equal(chartDesignForSheet({
+  type: "sheet",
+  title: "Orderbook(s) · Example",
+  table: "getOrderbooks",
+  columns: [{ id: "side" }, { id: "price" }, { id: "size" }, { id: "outcome" }],
+}).type, "orderbook");
+assert.equal(chartDesignForSheet({
+  type: "sheet",
+  title: "People",
+  columns: [{ id: "disc", title: "disc" }, { id: "people", title: "No. People" }],
+  records: [{ disc: "People who use X", people: 5.6 }, { disc: "People who don't use X", people: 77.5 }],
+}).type, "bar");
 
 const activity = chartSpecsForSheet({
   type: "sheet",

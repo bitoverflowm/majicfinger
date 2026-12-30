@@ -4,6 +4,7 @@ import { statCardBlockHeight } from "@/lib/visualizations/marketPriceCards";
 import { defaultActivityCharts } from "@/lib/visualizations/activityCharts";
 import { resolveVisualization } from "@/lib/visualizations/presetRegistry";
 import { isPriceStreamSheet } from "@/lib/priceStreams";
+import { getChartType } from "@/lib/chartDesign";
 
 /** Views that stay on the sheet. They are not spawned as chart blocks. */
 const SHEET_ONLY = new Set(["", "table", "activity", "scatter", "visual-table"]);
@@ -85,4 +86,49 @@ export function chartSpecsForSheet(sheet, forcedView) {
       h: chartView === "portfolio" ? 560 : outcomeLines ? 500 : statCards ? statCardBlockHeight(sheetRecords(sheet).length) : 360,
     },
   ];
+}
+
+/** Chart-editor type for the default view a sheet already uses. */
+const EDITOR_TYPE_BY_VIEW = {
+  "": "bar",
+  bars: "bar",
+  bar: "bar",
+  diverging: "bar",
+  "trade-volume": "bar",
+  "activity-stack": "bar",
+  treemap: "bar",
+  line: "line",
+  "trade-line": "line",
+  "event-lines": "line",
+  liveline: "line",
+  price: "price",
+  "trade-price": "price",
+  candles: "candlestick",
+  "order-book": "orderbook",
+  depth: "depth",
+  portfolio: "portfolio",
+  "activity-calendar": "calendar",
+  "stat-cards": "stats",
+  metric: "stats",
+  quote: "stats",
+  overview: "stats",
+};
+
+/**
+ * The chart the editor should open with for this sheet.
+ * Uses the sheet's existing default view, and a bar chart when the sheet has none.
+ * @param {object | null | undefined} sheet
+ * @param {string} [forcedView]
+ */
+export function chartDesignForSheet(sheet, forcedView) {
+  const specs = chartSpecsForSheet(sheet, forcedView);
+  const view = specs[0]?.chartView ?? "";
+  const type = EDITOR_TYPE_BY_VIEW[view] || "bar";
+  const def = getChartType(type) || getChartType("bar");
+  return {
+    type: def.id,
+    style: def.styles[0].id,
+    mapping: {},
+    options: {},
+  };
 }

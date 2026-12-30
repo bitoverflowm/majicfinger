@@ -70,7 +70,7 @@ import { RealtimePlaceDialog } from "@/components/dashboardComposer/RealtimePlac
 import { buildRealtimePlaceFeeds } from "@/components/dashboardComposer/realtimePlaceFeeds";
 import { defaultOrderBookCharts, isOrderBookSheet } from "@/components/dashboardComposer/orderBookLadder";
 import { columnKey, describeSheet } from "@/lib/visualizations/datasetDescriptor";
-import { chartSpecsForSheet, isMarketCardSheet, presentationForRunSheet } from "@/lib/visualizations/sheetCharts";
+import { chartDesignForSheet, chartSpecsForSheet, isMarketCardSheet, presentationForRunSheet } from "@/lib/visualizations/sheetCharts";
 import { hasVisualTable, resolveVisualization, visualPresentationLabel } from "@/lib/visualizations/presetRegistry";
 import { layoutRunCharts, layoutRunSheets } from "@/components/dashboardComposer/integrationRunSheets";
 import {
@@ -190,7 +190,7 @@ import {
   tradeToAlertRecord,
 } from "@/components/dashboardComposer/sheetTradeAlertsLogic";
 import { cn } from "@/lib/utils";
-import { CHART_CREATION_SOURCE, isChartCreationBlock } from "@/lib/chartSources";
+import { CHART_CREATION_SOURCE, chartSheetSummary, isChartCreationBlock } from "@/lib/chartSources";
 import { EmptyChartAxes } from "@/components/dashboardComposer/emptyChartAxes";
 
 const loadChartCreation = () => import("@/components/dashboardComposer/chartCreationMode");
@@ -2112,36 +2112,57 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const createChartFromBlock = useCallback(
     (id, forcedView) => {
       // Homepage explore: recipe-placed charts only — no freeform Create chart.
+      if (readOnly || !ready || chartCreationRef.current) return;
       if (ctx?.landingDemo && isLandingExploreSurface(ctx?.landingDemoSurface)) return;
-      const sheet = blocks.find((block) => block.id === id && block.type === "sheet");
+      const list = blocksByPageRef.current[pageId] || [];
+      const sheet = list.find((block) => block.id === id && block.type === "sheet");
       if (!sheet) return;
+      const openEditor = (chartId, initial) => {
+        void loadChartCreation().catch(() => {});
+        const session = { id: chartId, pageId, initial, startedAt: Date.now() };
+        chartCreationRef.current = session;
+        setChartCreation(session);
+        setSelectedId(chartId);
+        setTool("select");
+      };
+      // Create chart reopens the chart it already made for this sheet.
+      // A chart the user built separately can use the same sheet and stays separate.
+      const existing = list.find((block) => isChartCreationBlock(block) && block.sourceSheetId === sheet.id);
+      if (existing) {
+        openEditor(existing.id, false);
+        return;
+      }
       const base = String(sheet.title || "Sheet").replace(/\s+chart$/, "").trim() || "Sheet";
-      const specs = chartSpecsForSheet(sheet, forcedView);
-      const chartsForSheet = specs.length ? specs : [{ chartView: "", title: `${base} chart`, w: 540, h: 360 }];
+      const design = chartDesignForSheet(sheet, forcedView);
+      const summary = chartSheetSummary(sheet);
+      const tabId = tabIdFromPage(pageId);
+      const selection = { kind: "sheet", id: sheet.id, tabId };
       const chartId = newId();
+      if (projectIdRef.current) noteFreshDashboardActivity(projectIdRef.current);
       setBlocksByPage((prev) => {
-        const list = prev[pageId] || [];
-        const current = list.find((block) => block.id === id) || sheet;
-        const charts = chartsForSheet.map((spec, index) => ({
-          id: index === 0 ? chartId : newId(),
+        const current = prev[pageId] || [];
+        const block = {
+          id: chartId,
           type: "chart",
-          source: "sheet-chart",
-          sourceSheetId: current.id,
-          ...(current.datasetId ? { datasetId: current.datasetId } : {}),
-          ...(spec.chartView ? { chartView: spec.chartView } : {}),
-          x: current.x,
-          y: (current.y || 0) + index,
-          w: spec.w || 540,
-          h: spec.h || 360,
-          title: spec.title,
+          source: CHART_CREATION_SOURCE,
+          sourceSheetId: sheet.id,
+          ...findChartPlacement(current),
+          title: design.type === "stats" ? `${base} stats card` : `${base} chart`,
           body: "",
-        }));
-        return { ...prev, [pageId]: packClippedBlocks([...list, ...charts]) };
+          chartData: {
+            projects: [],
+            selected: selection,
+            picked: [selection],
+            columns: summary.columns.map((_, index) => index),
+            rows: [],
+          },
+          chartDesign: design,
+        };
+        return { ...prev, [pageId]: [...current, block] };
       });
-      setSelectedId(chartId);
-      setTool("select");
+      openEditor(chartId, true);
     },
-    [blocks, ctx?.landingDemo, ctx?.landingDemoSurface, pageId],
+    [ctx?.landingDemo, ctx?.landingDemoSurface, pageId, readOnly, ready],
   );
 
   const chartRunLock = useRef(false);
