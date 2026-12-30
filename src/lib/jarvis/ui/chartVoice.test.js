@@ -1103,3 +1103,117 @@ test("a smaller title command uses a size below the selected chart title", async
     resetPlatformWorkspaceStore();
   }
 });
+
+test("client tab welcome:welcome finds the chart stored under welcome", async () => {
+  const store = createMemoryWorkspaceStore();
+  const { projectId, sheetId } = await seedWorkspace(store);
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "line", sheetId, title: "Proof chart" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  const chartId = created.data.chartId;
+  const savedBefore = await store.get(projectId);
+  assert.equal(savedBefore.document.active_tab_id, "welcome");
+  assert.ok(savedBefore.document.blocks.welcome.some((block) => block.id === chartId));
+  assert.equal(savedBefore.document.blocks["welcome:welcome"], undefined);
+
+  const other = await run(
+    store,
+    "tabs.create",
+    { name: "Other", tabId: "other-tab" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(other.status, "success", other.explanation);
+  const otherSheet = await run(
+    store,
+    "sheets.create",
+    {
+      title: "Other trades",
+      tabId: "other-tab",
+      columns: [{ id: "price", title: "Price", width: 120, type: "number" }],
+      records: [{ price: 9 }],
+    },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(otherSheet.status, "success", otherSheet.explanation);
+  const otherChart = await run(
+    store,
+    "charts.create",
+    { type: "bar", sheetId: otherSheet.data.sheetId, title: "Other chart", tabId: "other-tab" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(otherChart.status, "success", otherChart.explanation);
+
+  putClientContext({
+    userId: "fixture-user-1",
+    clientId: "fixture-client-1",
+    context: {
+      projectId,
+      chartId,
+      tabId: "welcome:welcome",
+      titleFontSize: 16,
+      revision: await latestRevision(store, projectId),
+    },
+  });
+
+  const smaller = await executeWorkspaceCommand(
+    {
+      schemaVersion: JARVIS_CONTRACT_VERSION,
+      commandId: "cmd-welcome-page-tab",
+      idempotencyKey: "idem-welcome-page-tab",
+      capabilityId: "charts.update_text",
+      actor: fixtureActor(),
+      args: {
+        projectId,
+        chartId,
+        role: "title",
+        text: "Proof chart",
+        format: { fontSize: 14 },
+      },
+    },
+    store,
+  );
+  assert.equal(smaller.status, "success", smaller.explanation);
+  assert.notEqual(smaller.errorCode, "CHART_NOT_FOUND");
+  const saved = await store.get(projectId);
+  const block = saved.document.blocks.welcome.find((row) => row.id === chartId);
+  assert.match(String(block.chartDesign.options.titleFormat), /14/);
+  const untouched = saved.document.blocks["other-tab"].find((row) => row.id === otherChart.data.chartId);
+  assert.equal(untouched.chartDesign.options.title, "Other chart");
+  assert.equal(untouched.chartDesign.options.titleFormat, undefined);
+
+  putClientContext({
+    userId: "fixture-user-1",
+    clientId: "fixture-client-1",
+    context: {
+      projectId,
+      chartId: otherChart.data.chartId,
+      tabId: "welcome:welcome",
+      revision: await latestRevision(store, projectId),
+    },
+  });
+  const wrongTab = await executeWorkspaceCommand(
+    {
+      schemaVersion: JARVIS_CONTRACT_VERSION,
+      commandId: "cmd-welcome-wrong-tab",
+      idempotencyKey: "idem-welcome-wrong-tab",
+      capabilityId: "charts.update_text",
+      actor: fixtureActor(),
+      args: {
+        projectId,
+        chartId: otherChart.data.chartId,
+        role: "title",
+        format: { fontSize: 14 },
+      },
+    },
+    store,
+  );
+  assert.equal(wrongTab.status, "error");
+  assert.equal(wrongTab.errorCode, "CHART_NOT_FOUND");
+  const afterMiss = await store.get(projectId);
+  const stillOther = afterMiss.document.blocks["other-tab"].find((row) => row.id === otherChart.data.chartId);
+  assert.equal(stillOther.chartDesign.options.titleFormat, undefined);
+});

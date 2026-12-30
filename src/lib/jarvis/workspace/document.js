@@ -1,6 +1,7 @@
 /** Helpers that read and edit the sanitized workspace document. */
 
 import { chartSheetSummary } from "@/lib/chartSources";
+import { tabIdFromPage } from "@/lib/workspaceDashboardDocument";
 import { cloneJson, newWorkspaceId } from "./ids.js";
 
 export function findTab(document, tabId) {
@@ -14,10 +15,18 @@ export function tabBlocks(document, tabId) {
   return document.blocks[id];
 }
 
+/** Dashboard pages use `welcome:<tab>`. Stored blocks use the tab id itself. */
+export function storedTabId(document, tabId) {
+  const raw = String(tabId || "");
+  if (!raw) return "";
+  if (Array.isArray(document?.blocks?.[raw])) return raw;
+  return tabIdFromPage(raw);
+}
+
 export function findBlock(document, blockId, tabId) {
   const want = String(blockId || "");
   if (!want) return null;
-  const tabs = tabId ? [String(tabId)] : Object.keys(document.blocks || {});
+  const tabs = tabId ? [storedTabId(document, tabId)] : Object.keys(document.blocks || {});
   for (const id of tabs) {
     const list = document.blocks?.[id];
     if (!Array.isArray(list)) continue;
