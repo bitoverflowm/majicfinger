@@ -100,7 +100,7 @@ const EDITOR_TYPE_BY_VIEW = {
   line: "line",
   "trade-line": "line",
   "event-lines": "line",
-  liveline: "line",
+  liveline: "liveline",
   price: "price",
   "trade-price": "price",
   candles: "candlestick",

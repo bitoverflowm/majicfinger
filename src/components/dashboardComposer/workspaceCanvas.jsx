@@ -648,6 +648,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   realtimeModeRef.current = realtimeModeByPage;
   /** Post-Place dialog: which newly placed feeds should go live vs stay static. */
   const [realtimePlacePrompt, setRealtimePlacePrompt] = useState(null);
+  const [chartLiveChoice, setChartLiveChoice] = useState(null);
   const [leavePrompt, setLeavePrompt] = useState(null);
   const leavePromptRef = useRef(null);
   leavePromptRef.current = leavePrompt;
@@ -2318,8 +2319,16 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     if (readOnly) return;
     const page = opts.pageId || pageIdRef.current;
     const feeds = buildRealtimePlaceFeeds(opts.sheets);
-    if (!feeds.length) return;
-    setRealtimePlacePrompt({ pageId: page, feeds });
+    const chart = !!opts.chart;
+    if (!feeds.length) {
+      if (chart) setChartLiveChoice({ pending: false, liveIds: [] });
+      return;
+    }
+    setRealtimePlacePrompt({ pageId: page, feeds, chart });
+    if (chart) {
+      setChartLiveChoice({ pending: true, liveIds: [] });
+      return;
+    }
     const liveIds = feeds.filter((feed) => feed.wantLive !== false).map((feed) => feed.id);
     if (!liveIds.length) return;
     const arm = () => {
@@ -2345,6 +2354,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       const liveIds = Object.entries(choices)
         .filter(([, live]) => live)
         .map(([id]) => id);
+      if (prompt.chart) setChartLiveChoice({ pending: false, liveIds });
       const arm = () => {
         if (liveIds.length) {
           setRealtimeModeByPage((prev) => (prev[page] ? prev : { ...prev, [page]: true }));
@@ -2721,6 +2731,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       startRealtimeMode,
       stopRealtimeMode,
       promptRealtimePlace,
+      chartLiveChoice,
       requestTab,
       resolveLeave,
       leavePrompt,
@@ -2774,7 +2785,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [chartCreation, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [chartCreation, chartLiveChoice, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
@@ -2795,8 +2806,14 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       <RealtimePlaceDialog
         open={Boolean(realtimePlacePrompt?.feeds?.length)}
         feeds={realtimePlacePrompt?.feeds || []}
+        chart={!!realtimePlacePrompt?.chart}
         onOpenChange={(next) => {
-          if (!next) setRealtimePlacePrompt(null);
+          if (next) return;
+          if (realtimePlacePrompt?.chart) {
+            applyRealtimePlace(Object.fromEntries((realtimePlacePrompt.feeds || []).map((feed) => [feed.id, false])));
+            return;
+          }
+          setRealtimePlacePrompt(null);
         }}
         onApply={applyRealtimePlace}
       />
@@ -3052,7 +3069,7 @@ function ChartCreationHost({ session, projectId, onClose, pendingTabs, fetchPend
           const count = liveTradeDatasetStore.selectCount(datasetId);
           if (count > 0) {
             const records = [];
-            for (let i = 0; i < Math.min(count, 50); i += 1) {
+            for (let i = 0; i < Math.min(count, 1000); i += 1) {
               const row = liveTradeDatasetStore.getRowAt(datasetId, i);
               if (row) records.push(row);
             }

@@ -10163,16 +10163,25 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       rewriteId: claimRunSheetId,
     });
     // Related / markets-pull Place: ask Realtime vs Static for feeds that support live pulls.
+    // Chart pulls ask live feed vs snapshot before the chart editor reads the result.
     // Defer one frame so connect.close() + revealRunSheets finish before the dialog arms.
-    if (relatedMarketFlow && typeof canvas?.promptRealtimePlace === "function") {
+    if ((relatedMarketFlow || chartConnect) && typeof canvas?.promptRealtimePlace === "function") {
       const pageId = placement.pageId || undefined;
-      const sheetsForPrompt = placedSheets;
+      // revealRunSheets rewrites colliding ids. The live prompt and the chart editor
+      // have to name the sheet that actually landed on the tab.
+      const sheetsForPrompt = placedSheets.map((sheet) => {
+        const id = claimRunSheetId(sheet?.id) || sheet?.id;
+        return id && id !== sheet?.id ? { ...sheet, id } : sheet;
+      });
       const prompt = () =>
         canvas.promptRealtimePlace({
           pageId,
           sheets: sheetsForPrompt,
+          chart: !!chartConnect,
         });
-      if (typeof requestAnimationFrame === "function") {
+      if (chartConnect) {
+        prompt();
+      } else if (typeof requestAnimationFrame === "function") {
         requestAnimationFrame(() => {
           requestAnimationFrame(prompt);
         });

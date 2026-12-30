@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import {
   Activity, AreaChart, ArrowLeft, BarChart2, BarChart3, CalendarDays, CandlestickChart,
   ChevronDown, CircleGauge, Grid3x3, LayoutGrid, LineChart, ListOrdered, PieChart, Radar,
-  RotateCcw, Sparkles, TrendingUp, Wallet, Waves, LayoutDashboard, X,
+  RotateCcw, Radio, Sparkles, TrendingUp, Wallet, Waves, LayoutDashboard, X,
 } from "lucide-react";
 import {
   CHART_BASE_COLOR, CHART_CATEGORIES, CHART_TYPES, chartOptions, chartPalette, compatibleColumns,
@@ -32,6 +32,7 @@ const ICONS = {
   depth: Waves,
   orderbook: ListOrdered,
   portfolio: Wallet,
+  liveline: Radio,
   area: AreaChart,
   bar: BarChart3,
   line: LineChart,
@@ -336,6 +337,9 @@ export default function ChartDesignPanel({
   const [catalog, setCatalog] = useState(!design);
   const [openSection, setOpenSection] = useState("Data");
   useEffect(() => {
+    if (design?.type) setCatalog(false);
+  }, [design?.type]);
+  useEffect(() => {
     onCatalog?.(catalog || !getChartType(design?.type));
   }, [catalog, design?.type, onCatalog]);
   const styleId = useId();
@@ -375,7 +379,9 @@ export default function ChartDesignPanel({
           {CHART_CATEGORIES.map((cat) => (
             <section key={cat.id} aria-label={cat.label} data-chart-category={cat.id}>
               <h4 className="text-[12px] font-medium">{cat.label}</h4>
-              <p className={cn(MUTED, "mb-2 mt-0.5")}>{cat.description}</p>
+              <p className={cn(MUTED, "mb-2 mt-0.5")}>
+                {cat.id === "blocks" ? "Ready-made charts, including live charts" : cat.description}
+              </p>
               <div className="grid grid-cols-3 gap-2">
                 {CHART_TYPES.filter((c) => c.category === cat.id).map((c) => {
                   const Icon = ICONS[c.id];
@@ -410,6 +416,11 @@ export default function ChartDesignPanel({
                         className={cn("size-6 shrink-0 transition-colors group-hover:text-[#0d99ff]", active ? "text-[#0d99ff]" : "text-[#1c1916] dark:text-[#f4efe8]")}
                       />
                       <span className="w-full break-words text-[11px] leading-[13px]">{c.label}</span>
+                      {c.id === "liveline" ? (
+                        <span className="w-full break-words text-[10px] leading-[12px] text-[#526174] dark:text-[#A7B4C4]">
+                          Optimized for live charts
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}

@@ -17,6 +17,8 @@ import { FeatureTip, useFeatureTipDismissal } from "@/components/ui/feature-tip"
 import "@glideapps/glide-data-grid/dist/index.css";
 import { buildIntegrationPickerRows } from "@/lib/connectIntegrationPickerRows";
 import { chartSheetsFromTabs } from "@/lib/chartSources";
+import { chartDesignForSheet } from "@/lib/visualizations/sheetCharts";
+import { CHART_ROW_LIMIT } from "@/components/dashboardComposer/chartDesign/useChartSheet";
 import { retryImport } from "@/lib/retryImport";
 import { cn } from "@/lib/utils";
 import { EmptyChartAxes } from "@/components/dashboardComposer/emptyChartAxes";
@@ -898,7 +900,7 @@ export default function ChartCreationMode({
     [projects.data, projectId],
   );
   const availableProjects = otherProjects.filter((project) => !data.projects.includes(project.id));
-  const sheets = useMemo(() => chartSheetsFromTabs(pages, tabs, tables), [pages, tabs, tables]);
+  const sheets = useMemo(() => chartSheetsFromTabs(pages, tabs, tables, CHART_ROW_LIMIT), [pages, tabs, tables]);
   const canvas = useWorkspaceCanvas();
   const pullBaseRef = useRef(null);
   const pullArmedRef = useRef(false);
@@ -913,14 +915,40 @@ export default function ChartCreationMode({
     if (!pullArmedRef.current || canvas?.runFeed || loadingSheets) return;
     const base = pullBaseRef.current;
     if (!base) return;
-    const added = sheets.find((sheet) => !base.has(sheet.id) && (sheet.rows?.length || sheet.rowCount));
-    if (!added) return;
+    if (canvas?.chartLiveChoice?.pending) return;
+    const added = sheets.filter((sheet) => !base.has(sheet.id) && (sheet.rows?.length || sheet.rowCount));
+    if (!added.length) return;
     pullBaseRef.current = null;
     pullArmedRef.current = false;
     setConnectSurface(null);
     setSourceView("dashboard");
-    onSelect(sheetSelection(added));
-  }, [canvas?.runFeed, loadingSheets, onSelect, sheets]);
+    const picked = added.map((sheet) => sheetSelection(sheet));
+    const liveIds = new Set(canvas?.chartLiveChoice?.liveIds || []);
+    const rank = (sheet) => {
+      const type = chartDesignForSheet(findSheetBlock(pages, sheet.id) || sheet).type;
+      if (["portfolio", "orderbook", "stats", "liveline"].includes(type)) return 0;
+      if (type === "line" || type === "price") return 1;
+      return 2;
+    };
+    const focus = added.find((sheet) => liveIds.has(sheet.id))
+      || [...added].sort((a, b) => rank(a) - rank(b))[0];
+    const block = findSheetBlock(pages, focus.id) || focus;
+    const columns = focus.columns.map((_, index) => index);
+    onChange({
+      ...data,
+      selected: sheetSelection(focus),
+      picked,
+      columns,
+      rows: [],
+    });
+    const live = liveIds.has(focus.id);
+    if (live || !designRef.current) {
+      const fallback = chartDesignForSheet(block);
+      onDesignChange?.(live
+        ? { type: "liveline", style: "default", mapping: {}, options: {} }
+        : fallback);
+    }
+  }, [canvas?.chartLiveChoice, canvas?.runFeed, data, loadingSheets, onChange, onDesignChange, pages, sheets]);
   const groups = useMemo(() => integrationGroups(), []);
   const groupItems = useCallback((id) => groups.find((group) => group.id === id)?.items || [], [groups]);
   const sourceMarks = useMemo(() => ({

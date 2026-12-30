@@ -31,6 +31,7 @@ const loading = () => <div className="h-full w-full" aria-busy="true" />;
 const PrimitiveCharts = dynamic(() => retryImport(() => import("./PrimitiveCharts")), { ssr: false, loading });
 const SpectrumCharts = dynamic(() => retryImport(() => import("./SpectrumCharts")), { ssr: false, loading });
 const CustomCharts = dynamic(() => retryImport(() => import("./CustomCharts")), { ssr: false, loading });
+const ChartLiveline = dynamic(() => retryImport(() => import("./ChartLiveline")), { ssr: false, loading });
 
 class ChartErrorBoundary extends React.Component {
   constructor(props) {
@@ -264,6 +265,8 @@ export default function ChartDesignRenderer({ design, sheet, selection, sourceSh
         body = <PrimitiveCharts key={chartKey} model={sized} animate={animate} />;
       } else if (["heatmap", "animated"].includes(type)) {
         body = <CustomCharts key={chartKey} model={sized} animate={animate} />;
+      } else if (type === "liveline") {
+        body = <ChartLiveline key={chartKey} model={sized} />;
       } else {
         body = <SpectrumCharts key={chartKey} model={sized} design={design} animate={animate} compact={compact} />;
       }

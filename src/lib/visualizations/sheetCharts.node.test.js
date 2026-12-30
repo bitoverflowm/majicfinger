@@ -393,6 +393,13 @@ const lakeTradeCharts = chartSpecsForSheet(lakeFills);
 assert.deepEqual(lakeTradeCharts.map((chart) => chart.chartView), ["trade-line"]);
 assert.equal(lakeTradeCharts[0].w, 820);
 assert.equal(lakeTradeCharts[0].h, 460);
+assert.equal(chartDesignForSheet(lakeFills).type, "line");
+assert.equal(chartDesignForSheet({
+  type: "sheet",
+  title: "Orderbook(s) · Example",
+  table: "getOrderbooks",
+  columns: [{ id: "side" }, { id: "price" }, { id: "size" }, { id: "outcome" }],
+}).type, "orderbook");
 
 const lakeMarkets = {
   type: "sheet",

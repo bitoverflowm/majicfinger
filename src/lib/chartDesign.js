@@ -267,6 +267,15 @@ export const CHART_TYPES = [
     bool("compact", "Compact layout", "Market details", false),
     ...rangeOptions, ...blockAppearance,
   ]),
+  chart("liveline", "blocks", "Liveline", [
+    field("x", "X axis (time)", "any", { prefer: "time" }),
+    field("y", "Lines", "number", { multi: true, prefer: "value" }),
+  ], [
+    S("default", "Default"),
+  ], [
+    bool("livelineBadge", "Show live value", "Live chart", true),
+    bool("livelineFill", "Fill under the line", "Live chart", true),
+  ]),
 
   chart("area", "primitives", "Area chart", [X, Y, field("group", "Split series by", "any", { optional: true, prefer: "group" })], [
     S("default", "Default"),

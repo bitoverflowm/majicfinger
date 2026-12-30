@@ -21,9 +21,10 @@ import { cn } from "@/lib/utils";
  *   onOpenChange?: (open: boolean) => void,
  *   feeds?: Array<{ id: string, label: string, wantLive?: boolean }>,
  *   onApply?: (choices: Record<string, boolean>) => void,
+ *   chart?: boolean,
  * }} props
  */
-export function RealtimePlaceDialog({ open, onOpenChange, feeds = [], onApply }) {
+export function RealtimePlaceDialog({ open, onOpenChange, feeds = [], onApply, chart = false }) {
   const list = useMemo(
     () => (Array.isArray(feeds) ? feeds.filter((feed) => feed?.id) : []),
     [feeds],
@@ -36,8 +37,13 @@ export function RealtimePlaceDialog({ open, onOpenChange, feeds = [], onApply })
   }, [open, list]);
 
   const count = list.length;
-  const title =
-    count === 1 ? "This 1 data source has real time feeds" : `These ${count} data sources have real time feeds`;
+  const title = chart
+    ? count === 1
+      ? "This feed can stream live"
+      : `These ${count} feeds can stream live`
+    : count === 1
+      ? "This 1 data source has real time feeds"
+      : `These ${count} data sources have real time feeds`;
 
   const allLive = count > 0 && list.every((f) => liveById[f.id] !== false);
   const allStatic = count > 0 && list.every((f) => liveById[f.id] === false);
@@ -59,16 +65,19 @@ export function RealtimePlaceDialog({ open, onOpenChange, feeds = [], onApply })
       <DialogContent
         // Above IntegrationConnectDialog (z-[560]) / FeatureTip (z-[580]) so Place
         // can still show this after connect.close() races or residual overlays.
-        overlayClassName={cn(VIEWPORT_OVERLAY_Z_CLASS, "bg-black/40")}
+        overlayClassName={cn(chart ? "z-[920]" : VIEWPORT_OVERLAY_Z_CLASS, "bg-black/40")}
         className={cn(
-          VIEWPORT_OVERLAY_Z_CLASS,
+          chart ? "z-[920]" : VIEWPORT_OVERLAY_Z_CLASS,
           "max-w-md gap-0 overflow-hidden p-0 sm:rounded-2xl",
         )}
+        data-chart-live-prompt={chart ? "" : undefined}
       >
         <DialogHeader className="space-y-1 border-b border-border/70 px-5 py-4 pr-12 text-left">
           <DialogTitle className="text-[15px] font-semibold tracking-tight">{title}</DialogTitle>
           <DialogDescription className="text-[12px] leading-snug text-muted-foreground">
-            Choose Realtime to keep each feed updating, or Static for a snapshot of what was just placed.
+            {chart
+              ? "Choose the live feed to keep the chart updating, or a snapshot of this pull."
+              : "Choose Realtime to keep each feed updating, or Static for a snapshot of what was just placed."}
           </DialogDescription>
         </DialogHeader>
 
@@ -82,7 +91,7 @@ export function RealtimePlaceDialog({ open, onOpenChange, feeds = [], onApply })
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-medium text-foreground">{feed.label}</div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">{on ? "Realtime" : "Static"}</div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">{on ? (chart ? "Live feed" : "Realtime") : "Snapshot"}</div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <span
@@ -91,12 +100,12 @@ export function RealtimePlaceDialog({ open, onOpenChange, feeds = [], onApply })
                       on ? "text-muted-foreground" : "text-foreground",
                     )}
                   >
-                    Static
+                    {chart ? "Snapshot" : "Static"}
                   </span>
                   <Switch
                     size="sm"
                     checked={on}
-                    aria-label={`${feed.label}: ${on ? "Realtime" : "Static"}`}
+                    aria-label={`${feed.label}: ${on ? (chart ? "Live feed" : "Realtime") : "Snapshot"}`}
                     onCheckedChange={(checked) => {
                       setLiveById((prev) => ({ ...prev, [feed.id]: Boolean(checked) }));
                     }}
@@ -107,7 +116,7 @@ export function RealtimePlaceDialog({ open, onOpenChange, feeds = [], onApply })
                       on ? "text-foreground" : "text-muted-foreground",
                     )}
                   >
-                    Realtime
+                    {chart ? "Live feed" : "Realtime"}
                   </span>
                 </div>
               </div>
@@ -122,7 +131,7 @@ export function RealtimePlaceDialog({ open, onOpenChange, feeds = [], onApply })
             onClick={() => setAll(true)}
             className={bulkButtonClass(allLive)}
           >
-            Turn on real time for all
+            {chart ? "Live feed for all" : "Turn on real time for all"}
           </button>
           <button
             type="button"
@@ -147,7 +156,6 @@ export function RealtimePlaceDialog({ open, onOpenChange, feeds = [], onApply })
             onClick={() => {
               const choices = Object.fromEntries(list.map((f) => [f.id, liveById[f.id] !== false]));
               onApply?.(choices);
-              onOpenChange?.(false);
             }}
             className="inline-flex h-9 items-center rounded-lg bg-foreground px-3.5 text-[13px] font-semibold text-background transition-colors hover:bg-foreground/90"
           >

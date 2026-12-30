@@ -50,8 +50,8 @@ export function sampleSheet(design) {
   const identity = sampleIdentity(type, style);
   const rand = random(identity.seed);
   let result;
-  if (["market", "candlestick", "indicator", "price", "portfolio"].includes(type)) {
-    const count = type === "price" ? 30 : type === "candlestick" ? 30 : 120;
+  if (["market", "candlestick", "indicator", "price", "portfolio", "liveline"].includes(type)) {
+    const count = type === "price" || type === "liveline" ? 30 : type === "candlestick" ? 30 : 120;
     let price = identity.start;
     const rows = [];
     for (let i = 0; i < count; i += 1) {
@@ -60,12 +60,12 @@ export function sampleSheet(design) {
       const high = Math.max(open, close) * (1 + rand() * 0.012);
       const low = Math.min(open, close) * (1 - rand() * 0.012);
       const date = iso(END - (count - 1 - i) * DAY);
-      if (type === "price") rows.push([date, round(close), round(3420 * (1 + i * 0.004 + Math.sin(i / 3) * 0.025))]);
+      if (type === "price" || type === "liveline") rows.push([date, round(close), round(3420 * (1 + i * 0.004 + Math.sin(i / 3) * 0.025))]);
       else if (type === "portfolio") rows.push([date, round(42000 * close / identity.start), 40000 + Math.floor(i / 30) * 1800]);
       else rows.push([date, round(open), round(high), round(low), round(close), Math.round(400000 + rand() * 1200000)]);
       price = close;
     }
-    const columns = type === "price" ? ["Date", "Price", "Benchmark"]
+    const columns = type === "price" || type === "liveline" ? ["Date", "Price", "Benchmark"]
       : type === "portfolio" ? ["Date", "Portfolio value", "Cost basis"]
         : ["Date", "Open", "High", "Low", "Close", "Volume"];
     result = table(identity.name, columns, rows);
