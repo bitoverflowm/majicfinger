@@ -7,7 +7,7 @@ import {
   RadialBarChart, ReferenceLine, Sector, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { ChartContainer } from "@/components/ui/chart";
-import { aggregate, chartPalette, formatChartValue } from "@/lib/chartDesign";
+import { aggregate, chartPalette, formatChartValue, parseDate } from "@/lib/chartDesign";
 import { hasIndex } from "./chartModel";
 import { ChartLegendList, TooltipCard, tooltipPositionStyle } from "./shared";
 import { svgTextProps } from "./chartLabelFormat";
@@ -17,6 +17,18 @@ function labelFill(model, index, fallback) {
   if (color) return color;
   if (model.activeLabelIndex === index) return "#0d99ff";
   return fallback;
+}
+
+function formatAxisTick(value, model) {
+  const raw = String(value ?? "");
+  const time = parseDate(raw, model?.xColumn?.title || "");
+  if (time == null) return raw;
+  return new Date(time).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 function chartText(model, role, extra = {}) {
@@ -387,7 +399,7 @@ export default function PrimitiveCharts({ model, animate }) {
       ? ({ x, y, payload }) => (
           <g transform={`translate(${x},${y + 12})`}>
             <circle r={10} fill={palette[0]} fillOpacity={0.18} />
-            <text textAnchor="middle" dominantBaseline="central" fill="currentColor" {...chartText(model, "axis")}>{String(payload.value).slice(0, 1)}</text>
+            <text textAnchor="middle" dominantBaseline="central" fill="currentColor" {...chartText(model, "axis")}>{formatAxisTick(payload.value, model).slice(0, 1)}</text>
             <title>{String(payload.value)}</title>
           </g>
         )
@@ -413,13 +425,14 @@ export default function PrimitiveCharts({ model, animate }) {
         {horizontal ? (
           <>
             <XAxis {...valueProps} />
-            <YAxis {...categoryProps} width={o.yWidth + 20} />
+            <YAxis {...categoryProps} width={o.yWidth + 20} tickFormatter={(value) => formatAxisTick(value, model)} />
           </>
         ) : (
           <>
             <XAxis
               {...categoryProps}
               tick={xTick}
+              tickFormatter={(value) => formatAxisTick(value, model)}
               height={o.xLabel || o.xAngle ? 48 : 30}
               minTickGap={12}
             />

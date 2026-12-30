@@ -25,6 +25,38 @@ function plotBox(root) {
   };
 }
 
+function priceCurve(host) {
+  const curves = [...(host?.querySelectorAll(".recharts-line-curve, .recharts-area-curve") || [])];
+  return curves.find((curve) => /#f6339a|243,\s*51,\s*154/i.test(curve.getAttribute("stroke") || "")) || curves[0] || null;
+}
+
+function pointOnCurve(curve, clientX) {
+  const svg = curve?.ownerSVGElement;
+  const ctm = svg?.getScreenCTM?.();
+  if (!curve || !svg || !ctm || typeof curve.getTotalLength !== "function") return null;
+  const length = curve.getTotalLength();
+  if (!(length > 0)) return null;
+  const screenAt = (distance) => {
+    const point = curve.getPointAtLength(distance);
+    const mapped = svg.createSVGPoint();
+    mapped.x = point.x;
+    mapped.y = point.y;
+    return mapped.matrixTransform(ctm);
+  };
+  let low = 0;
+  let high = length;
+  const start = screenAt(0);
+  const end = screenAt(length);
+  const ascending = end.x >= start.x;
+  for (let i = 0; i < 28; i += 1) {
+    const mid = (low + high) / 2;
+    const screen = screenAt(mid);
+    if ((screen.x < clientX) === ascending) low = mid;
+    else high = mid;
+  }
+  return screenAt((low + high) / 2);
+}
+
 function yDomain(model) {
   const y = Array.isArray(model?.mapping?.y) ? model.mapping.y[0] : model?.mapping?.y;
   const values = (model?.rows || []).map((row) => model.valueOf(row, y)).filter((value) => value != null && Number.isFinite(value));
@@ -71,6 +103,7 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
   const rootRef = useRef(null);
   const dragRef = useRef(null);
   const [box, setBox] = useState(null);
+  const [anchors, setAnchors] = useState({});
   const [plotted, setPlotted] = useState(false);
   const [hoverId, setHoverId] = useState("");
   const overlay = annotationOverlay(design);
@@ -87,15 +120,37 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
       return undefined;
     }
     const sync = () => {
-      setBox(plotBox(root));
+      const nextBox = plotBox(root);
+      setBox(nextBox);
       setPlotted(!!root.parentElement?.querySelector("svg, canvas, [data-chart-liveline]"));
+      if (!nextBox) {
+        setAnchors({});
+        return;
+      }
+      const overlayRect = root.getBoundingClientRect();
+      const curve = priceCurve(root.parentElement);
+      const next = {};
+      for (const item of placed) {
+        const left = nextBox.left + item.fraction * nextBox.width;
+        const fallbackTop = nextBox.top + item.yFraction * nextBox.height;
+        const hit = curve ? pointOnCurve(curve, overlayRect.left + left) : null;
+        next[item.id] = {
+          left,
+          top: hit ? hit.y - overlayRect.top : fallbackTop,
+        };
+      }
+      setAnchors(next);
     };
     sync();
     const observer = new ResizeObserver(sync);
     observer.observe(root);
     if (root.parentElement) observer.observe(root.parentElement);
-    return () => observer.disconnect();
-  }, [placed.length, model?.def?.id, chartXs.join("|")]);
+    const timer = window.setTimeout(sync, 500);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [placed.length, model?.def?.id, chartXs.join("|"), placed.map((item) => `${item.id}:${item.fraction}:${item.yFraction}`).join("|")]);
 
   const moveAnnotation = (id, clientX) => {
     if (!onDesignChange || !box || !rootRef.current || !model?.rows?.length) return;
@@ -131,10 +186,9 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
       className="pointer-events-none absolute inset-0 z-10"
     >
       {placed.map((item) => {
-        const rawLeft = box ? box.left + item.fraction * box.width : null;
-        const rawTop = box ? box.top + item.yFraction * box.height : null;
-        const left = box ? Math.min(Math.max(rawLeft, box.left + 14), box.left + box.width - 14) : `${8 + item.fraction * 84}%`;
-        const top = box ? Math.min(Math.max(rawTop, box.top + 14), box.top + box.height - 14) : "50%";
+        const anchor = anchors[item.id];
+        const left = anchor ? anchor.left : box ? box.left + item.fraction * box.width : `${8 + item.fraction * 84}%`;
+        const top = anchor ? anchor.top : box ? box.top + item.yFraction * box.height : "50%";
         const mark = annotationMarkText(item, overlay);
         const letter = (mark || "?").slice(0, 1).toUpperCase();
         return (
@@ -184,8 +238,8 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
           data-chart-annotation-hover=""
           className="pointer-events-none absolute z-20 w-[min(14rem,calc(100%-1rem))] rounded-xl border border-[#ddd4c8] bg-[#f7f4ef] p-2.5 text-[#1c1916] shadow-lg dark:border-[#3a342e] dark:bg-[#1c1916] dark:text-[#f4efe8]"
           style={{
-            left: box ? Math.min(Math.max(8, box.left + hover.fraction * box.width + 16), Math.max(8, (box.left + box.width) - 180)) : 12,
-            top: box ? Math.max(8, box.top + hover.yFraction * box.height - 12) : 12,
+            left: box ? Math.min(Math.max(8, (anchors[hover.id]?.left ?? box.left + hover.fraction * box.width) + 16), Math.max(8, (box.left + box.width) - 180)) : 12,
+            top: Math.max(8, (anchors[hover.id]?.top ?? (box ? box.top + hover.yFraction * box.height : 20)) - 36),
           }}
         >
           {legendLines(hover, overlay).map((entry) => (
