@@ -1,5 +1,3 @@
-import { placeAnnotations } from "@/lib/chartAnnotations";
-
 function index(value) {
   return Number.isInteger(value) && value >= 0 && value < 2000;
 }
@@ -8,7 +6,46 @@ function text(value, max = 80) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
+function parseNumber(value) {
+  if (value == null || value === "") return null;
+  const n = Number(String(value).replace(/[$,%\s]/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseTime(value) {
+  if (value == null || value === "") return null;
+  const raw = String(value).trim();
+  if (/^\d{10}(\.\d+)?$/.test(raw) || /^\d{13}$/.test(raw)) {
+    const n = Number(raw);
+    return n < 1e12 ? n * 1000 : n;
+  }
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw) || /^\d{1,2}\/\d{1,2}\/\d{4}/.test(raw) || /[A-Za-z]{3}/.test(raw) || /\d{1,2}:\d{2}/.test(raw)) {
+    const t = Date.parse(raw);
+    return Number.isFinite(t) ? t : null;
+  }
+  return null;
+}
+
+function sameX(left, right) {
+  const a = String(left ?? "").trim();
+  const b = String(right ?? "").trim();
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const at = parseTime(a);
+  const bt = parseTime(b);
+  if (at != null && bt != null) return at === bt;
+  const an = parseNumber(a);
+  const bn = parseNumber(b);
+  return an != null && bn != null && an === bn;
+}
+
+/** Collision-safe token. Underscore is escaped so "A B" and "A_20B" stay distinct. */
 function token(value) {
+  return String(value ?? "").replace(/[^a-zA-Z0-9-]/g, (char) => `_${char.charCodeAt(0).toString(16)}`);
+}
+
+/** Encoding used before underscores were escaped. Saved ids may still use it. */
+function legacyToken(value) {
   return String(value ?? "").replace(/[^a-zA-Z0-9_-]/g, (char) => `_${char.charCodeAt(0).toString(16)}`);
 }
 
@@ -17,6 +54,12 @@ export function chartSeriesId(y, group) {
   if (!index(y) && y !== 0) return "";
   if (group == null || group === "") return `y-${y}`;
   return `y-${y}-g-${token(group)}`;
+}
+
+function legacyChartSeriesId(y, group) {
+  if (!index(y) && y !== 0) return "";
+  if (group == null || group === "") return `y-${y}`;
+  return `y-${y}-g-${legacyToken(group)}`;
 }
 
 /** Stable series id for an overlay chart. Overlay ids are persisted with the design. */
@@ -94,22 +137,42 @@ export function unambiguousPrimarySeries(series) {
   return Array.isArray(series) && series.length === 1 ? series[0] : null;
 }
 
+function legacySeriesHits(seriesId, list) {
+  return list.filter((item) => item.group != null && legacyChartSeriesId(item.y, item.group) === seriesId);
+}
+
 /**
  * Resolve an annotation onto a series.
  * A saved series id must match. A legacy annotation binds to the primary series only when that is the only series.
+ * A pre-escape grouped id binds only when exactly one plotted series could have produced it.
  */
 export function resolveAnnotationSeries(annotation, series) {
   const list = Array.isArray(series) ? series : [];
   const seriesId = text(annotation?.seriesId, 120);
   if (seriesId) {
-    const hit = list.find((item) => item.id === seriesId) || null;
-    return hit
-      ? { status: "bound", series: hit }
-      : { status: "missing", series: null, seriesId };
+    const exact = list.find((item) => item.id === seriesId) || null;
+    const legacyHits = legacySeriesHits(seriesId, list).filter((item) => item.id !== seriesId);
+    if (exact && legacyHits.length) {
+      return { status: "ambiguous", series: null, seriesId };
+    }
+    if (exact) return { status: "bound", series: exact };
+    if (legacyHits.length === 1) return { status: "bound", series: legacyHits[0], migratedFrom: seriesId };
+    return { status: legacyHits.length > 1 ? "ambiguous" : "missing", series: null, seriesId };
   }
   const primary = unambiguousPrimarySeries(list);
   if (primary) return { status: "legacy", series: primary };
   return { status: list.length ? "needs-selection" : "missing", series: null };
+}
+
+function rowLabel(model, row, i) {
+  return String(model.labelOf?.(row, i) ?? "");
+}
+
+function seriesValue(model, series, row) {
+  if (!row) return null;
+  if (series.group != null && String(row.cells?.[model.mapping?.group] ?? "") !== String(series.group)) return null;
+  const value = model.valueOf?.(row, series.y);
+  return value != null && Number.isFinite(value) ? value : null;
 }
 
 export function seriesValueAt(model, series, x) {
@@ -117,51 +180,210 @@ export function seriesValueAt(model, series, x) {
   const rows = model.rows || [];
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i];
-    const label = String(model.labelOf?.(row, i) ?? "");
-    const hit = placeAnnotations([{ id: "probe", sourceId: "probe", x: String(x ?? "") }], [label], model.def?.id)[0];
-    if (!hit?.matched) continue;
+    if (!sameX(rowLabel(model, row, i), x)) continue;
     if (series.group != null && String(row.cells?.[model.mapping?.group] ?? "") !== String(series.group)) continue;
-    const value = model.valueOf?.(row, series.y);
-    return value != null && Number.isFinite(value) ? value : null;
+    return seriesValue(model, series, row);
   }
   return null;
 }
 
+function slotFraction(index, count, band) {
+  if (count <= 1) return 0.5;
+  if (band) return (index + 0.5) / count;
+  return index / (count - 1);
+}
+
+function numericScale(model) {
+  return model?.options?.xScale === "number" && model?.xColumn?.type === "number";
+}
+
+function interpolates(model) {
+  return ["line", "area", "liveline"].includes(model?.def?.id);
+}
+
+function scaleValue(label, model) {
+  if (numericScale(model)) return parseNumber(label);
+  return parseTime(label) ?? parseNumber(label);
+}
+
+/**
+ * X fraction on the chart's own scale.
+ * Category axes space points by plot order. A timestamp between observations
+ * interpolates between those two plotted slots. Values outside the plotted
+ * domain stay unmatched instead of clamping to an edge.
+ */
+export function annotationPlotPosition(annotation, model, chartXs) {
+  const labels = (chartXs || (model?.rows || []).map((row, i) => rowLabel(model, row, i))).map((value) => String(value ?? ""));
+  const x = String(annotation?.x ?? "");
+  const band = ["bar", "histogram"].includes(model?.def?.id);
+  const exact = labels.findIndex((label) => sameX(label, x));
+  if (exact >= 0 && labels.length) {
+    return { matched: true, fraction: slotFraction(exact, labels.length, band), index: exact, interpolated: false };
+  }
+  if (!interpolates(model) || labels.length < 2) {
+    return { matched: false, fraction: 0.5, status: "out-of-range", interpolated: false };
+  }
+  const at = scaleValue(x, model);
+  if (at == null) return { matched: false, fraction: 0.5, status: "out-of-range", interpolated: false };
+
+  if (numericScale(model)) {
+    const numbers = labels.map((label) => parseNumber(label)).filter((value) => value != null);
+    if (numbers.length < 2) return { matched: false, fraction: 0.5, status: "out-of-range", interpolated: false };
+    const min = Math.min(...numbers);
+    const max = Math.max(...numbers);
+    if (!(max > min) || at < min || at > max) {
+      return { matched: false, fraction: 0.5, status: "out-of-range", interpolated: false };
+    }
+    const ordered = labels
+      .map((label, i) => ({ i, value: parseNumber(label) }))
+      .filter((point) => point.value != null)
+      .sort((a, b) => a.value - b.value);
+    let left = ordered[0];
+    let right = ordered[ordered.length - 1];
+    for (let i = 0; i < ordered.length - 1; i += 1) {
+      if (at >= ordered[i].value && at <= ordered[i + 1].value) {
+        left = ordered[i];
+        right = ordered[i + 1];
+        break;
+      }
+    }
+    const span = right.value - left.value;
+    return {
+      matched: true,
+      fraction: (at - min) / (max - min),
+      interpolated: true,
+      leftIndex: left.i,
+      rightIndex: right.i,
+      t: span ? (at - left.value) / span : 0,
+    };
+  }
+
+  const points = labels.map((label, i) => ({ i, value: scaleValue(label, model) }));
+  const known = points.filter((point) => point.value != null);
+  if (known.length < 2) return { matched: false, fraction: 0.5, status: "out-of-range", interpolated: false };
+  const min = Math.min(...known.map((point) => point.value));
+  const max = Math.max(...known.map((point) => point.value));
+  if (at < min || at > max) return { matched: false, fraction: 0.5, status: "out-of-range", interpolated: false };
+
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const left = points[i];
+    const right = points[i + 1];
+    if (left.value == null || right.value == null || left.value === right.value) continue;
+    const t = (at - left.value) / (right.value - left.value);
+    if (t < 0 || t > 1) continue;
+    const from = slotFraction(left.i, labels.length, false);
+    const to = slotFraction(right.i, labels.length, false);
+    return {
+      matched: true,
+      fraction: from + (to - from) * t,
+      interpolated: true,
+      leftIndex: left.i,
+      rightIndex: right.i,
+      t,
+    };
+  }
+  return { matched: false, fraction: 0.5, status: "out-of-range", interpolated: false };
+}
+
+function drawableSpan(model, series, leftIndex, rightIndex) {
+  const rows = model.rows || [];
+  const connect = model.options?.connectNulls === true;
+  if (!connect) {
+    return seriesValue(model, series, rows[leftIndex]) != null && seriesValue(model, series, rows[rightIndex]) != null;
+  }
+  let before = null;
+  let after = null;
+  for (let i = leftIndex; i >= 0; i -= 1) {
+    const value = seriesValue(model, series, rows[i]);
+    if (value != null) { before = value; break; }
+  }
+  for (let i = rightIndex; i < rows.length; i += 1) {
+    const value = seriesValue(model, series, rows[i]);
+    if (value != null) { after = value; break; }
+  }
+  return before != null && after != null;
+}
+
 /**
  * Place one annotation on its bound series and timestamp.
- * Missing series and out-of-range timestamps return unmatched instead of another series.
+ * A timestamp between observations stays on that series. Missing series, gaps,
+ * and out-of-range timestamps return unmatched instead of another series.
  */
 export function annotationAnchor(annotation, model, chartXs) {
   const series = listChartSeries(model);
   const resolved = resolveAnnotationSeries(annotation, series);
-  const labels = chartXs || (model?.rows || []).map((row, i) => model.labelOf(row, i));
-  const placed = placeAnnotations([annotation], labels, model?.def?.id)[0] || { matched: false, fraction: 0.5 };
+  const labels = chartXs || (model?.rows || []).map((row, i) => rowLabel(model, row, i));
+  const placed = annotationPlotPosition(annotation, model, labels);
   if (!resolved.series) {
-    return { ...placed, matched: false, status: resolved.status, seriesId: annotation?.seriesId || "", series: null, value: null };
+    return { ...annotation, ...placed, matched: false, status: resolved.status, seriesId: annotation?.seriesId || "", series: null, value: null };
   }
   if (!placed.matched) {
-    return { ...placed, matched: false, status: "out-of-range", seriesId: resolved.series.id, series: resolved.series, value: null };
+    return { ...annotation, ...placed, matched: false, status: placed.status || "out-of-range", seriesId: resolved.series.id, series: resolved.series, value: null };
   }
-  const value = seriesValueAt(model, resolved.series, annotation?.x);
+  if (!placed.interpolated) {
+    const value = seriesValueAt(model, resolved.series, annotation?.x);
+    if (value == null) {
+      return { ...annotation, ...placed, matched: false, status: "gap", seriesId: resolved.series.id, series: resolved.series, value: null };
+    }
+    return {
+      ...annotation,
+      ...placed,
+      status: resolved.status,
+      seriesId: resolved.series.id,
+      series: resolved.series,
+      value,
+      matched: true,
+    };
+  }
+  if (!drawableSpan(model, resolved.series, placed.leftIndex, placed.rightIndex)) {
+    return { ...annotation, ...placed, matched: false, status: "gap", seriesId: resolved.series.id, series: resolved.series, value: null };
+  }
+  const rows = model.rows || [];
   return {
+    ...annotation,
     ...placed,
     status: resolved.status,
     seriesId: resolved.series.id,
     series: resolved.series,
-    value,
-    matched: value != null,
+    value: null,
+    matched: true,
+    span: {
+      t: placed.t,
+      from: seriesValue(model, resolved.series, rows[placed.leftIndex]),
+      to: seriesValue(model, resolved.series, rows[placed.rightIndex]),
+      curve: model.options?.curve || "monotone",
+    },
   };
+}
+
+/** Y on a series span when the rendered curve is not available yet. Not a trade price. */
+export function annotationSpanValue(span) {
+  if (!span || span.from == null || span.to == null || !Number.isFinite(span.t)) return null;
+  const curve = span.curve || "monotone";
+  if (curve === "step") return span.t < 0.5 ? span.from : span.to;
+  if (curve === "stepBefore") return span.t <= 0 ? span.from : span.to;
+  if (curve === "stepAfter") return span.t >= 1 ? span.to : span.from;
+  return span.from + (span.to - span.from) * span.t;
 }
 
 /** Write the primary series onto legacy annotations only when the chart has one series. */
 export function migrateLegacyAnnotationSeries(annotations, series) {
   const primary = unambiguousPrimarySeries(series);
-  if (!primary) return { annotations: annotations || [], changed: false };
   let changed = false;
   const next = (annotations || []).map((item) => {
-    if (text(item?.seriesId, 120)) return item;
-    changed = true;
-    return { ...item, seriesId: primary.id };
+    const seriesId = text(item?.seriesId, 120);
+    if (!seriesId) {
+      if (!primary) return item;
+      changed = true;
+      return { ...item, seriesId: primary.id };
+    }
+    const resolved = resolveAnnotationSeries(item, series);
+    if (resolved.series && resolved.series.id !== seriesId) {
+      changed = true;
+      return { ...item, seriesId: resolved.series.id };
+    }
+    return item;
   });
+  if (!primary && !changed) return { annotations: annotations || [], changed: false };
   return { annotations: next, changed };
 }

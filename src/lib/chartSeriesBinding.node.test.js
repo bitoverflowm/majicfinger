@@ -10,6 +10,7 @@ import {
   listChartSeries,
   migrateLegacyAnnotationSeries,
   resolveAnnotationSeries,
+  seriesValueAt,
 } from "./chartSeriesBinding.js";
 
 function model(rows, mapping, overlays = []) {
@@ -22,6 +23,7 @@ function model(rows, mapping, overlays = []) {
     titleOf: (index) => ["Created time", "Yes Price Dollars", "No Price Dollars"][index] || `Column ${index + 1}`,
     labelOf: (row) => String(row.cells[mapping.x] ?? ""),
     valueOf: (row, index) => {
+      if (row.cells[index] == null || row.cells[index] === "") return null;
       const n = Number(row.cells[index]);
       return Number.isFinite(n) ? n : null;
     },
@@ -96,5 +98,76 @@ assert.equal(cleanSavedChartDesign(design).options.annotations[0].seriesId, "y-2
 
 const recolored = listChartSeries({ ...multi, options: { color: "#22c55e", color2: "#22c55e" } });
 assert.deepEqual(recolored.map((item) => item.id), ["y-1", "y-2", "overlay-bars"]);
+
+const sparse = model([
+  ["2026-12-30T10:00:00.000Z", "0.40", "0.60"],
+  ["2026-12-30T12:00:00.000Z", "0.60", "0.40"],
+], { x: 0, y: [1, 2] });
+const between = annotationAnchor({ id: "mid", seriesId: "y-1", sourceId: "s", x: "2026-12-30T11:00:00.000Z" }, sparse);
+assert.equal(between.matched, true);
+assert.equal(between.id, "mid");
+assert.equal(between.seriesId, "y-1");
+assert.equal(between.value, null);
+assert.equal(between.interpolated, true);
+assert.ok(Math.abs(between.fraction - 0.5) < 1e-9);
+assert.equal(seriesValueAt(sparse, listChartSeries(sparse)[0], "2026-12-30T11:00:00.000Z"), null);
+
+const irregular = model([
+  ["2026-12-30T10:00:00.000Z", "0.40", "0.60"],
+  ["2026-12-30T10:30:00.000Z", "0.50", "0.50"],
+  ["2026-12-30T12:00:00.000Z", "0.60", "0.40"],
+], { x: 0, y: [1, 2] });
+const irregularAnchor = annotationAnchor({ id: "irr", seriesId: "y-1", sourceId: "s", x: "2026-12-30T11:00:00.000Z" }, irregular);
+assert.equal(irregularAnchor.matched, true);
+assert.equal(irregularAnchor.seriesId, "y-1");
+assert.ok(Math.abs(irregularAnchor.fraction - (0.5 + 0.5 / 3)) < 1e-9);
+
+const identical = listChartSeries({ ...sparse, options: { color: "#22c55e", color2: "#22c55e" } });
+assert.deepEqual(identical.map((item) => item.id), ["y-1", "y-2"]);
+const identicalAnchor = annotationAnchor({ id: "same", seriesId: "y-2", sourceId: "s", x: "2026-12-30T11:00:00.000Z" }, { ...sparse, options: { color: "#22c55e", color2: "#22c55e" } });
+assert.equal(identicalAnchor.matched, true);
+assert.equal(identicalAnchor.seriesId, "y-2");
+
+assert.notEqual(chartSeriesId(1, "A B"), chartSeriesId(1, "A_20B"));
+assert.equal(chartSeriesId(1, "A B"), "y-1-g-A_20B");
+assert.equal(chartSeriesId(1, "A_20B"), "y-1-g-A_5f20B");
+
+const groupedOnly = model([
+  ["2026-12-30T10:00:00.000Z", "0.40", "A_20B"],
+  ["2026-12-30T12:00:00.000Z", "0.60", "A_20B"],
+], { x: 0, y: [1], group: 2 });
+const legacyGrouped = resolveAnnotationSeries({ id: "g", seriesId: "y-1-g-A_20B" }, listChartSeries(groupedOnly));
+assert.equal(legacyGrouped.status, "bound");
+assert.equal(legacyGrouped.series.id, "y-1-g-A_5f20B");
+const migratedGrouped = migrateLegacyAnnotationSeries([{ id: "g", seriesId: "y-1-g-A_20B", x: "2026-12-30T10:00:00.000Z" }], listChartSeries(groupedOnly));
+assert.equal(migratedGrouped.annotations[0].seriesId, "y-1-g-A_5f20B");
+
+const groupedBoth = model([
+  ["2026-12-30T10:00:00.000Z", "0.40", "A B"],
+  ["2026-12-30T12:00:00.000Z", "0.60", "A_20B"],
+], { x: 0, y: [1], group: 2 });
+const ambiguousGrouped = resolveAnnotationSeries({ id: "g", seriesId: "y-1-g-A_20B" }, listChartSeries(groupedBoth));
+assert.equal(ambiguousGrouped.status, "ambiguous");
+assert.equal(ambiguousGrouped.series, null);
+
+const gapModel = model([
+  ["2026-12-30T10:00:00.000Z", "0.40", "0.60"],
+  ["2026-12-30T11:00:00.000Z", "", "0.50"],
+  ["2026-12-30T12:00:00.000Z", "0.60", "0.40"],
+], { x: 0, y: [1, 2] });
+const gapAnchor = annotationAnchor({ id: "gap", seriesId: "y-1", sourceId: "s", x: "2026-12-30T11:30:00.000Z" }, gapModel);
+assert.equal(gapAnchor.matched, false);
+assert.equal(gapAnchor.status, "gap");
+
+const reloaded = cleanSavedChartDesign(withChartOverlays({ type: "line", style: "default", mapping: { x: 0, y: [1, 2] }, options: {} }, [
+  { id: "ann", kind: "annotation", marker: "avatar", placement: "align", legend: true, columns: [1], legendColumns: [1], seriesId: "y-1", items: cleanChartAnnotations([
+    { id: "mid", sourceId: "sheet", seriesId: "y-1", x: "2026-12-30T11:00:00.000Z", label: "Mid" },
+  ]) },
+]));
+assert.equal(reloaded.options.annotations[0].seriesId, "y-1");
+assert.equal(reloaded.options.annotations[0].x, "2026-12-30T11:00:00.000Z");
+const reloadedAnchor = annotationAnchor(reloaded.options.annotations[0], sparse);
+assert.equal(reloadedAnchor.matched, true);
+assert.equal(reloadedAnchor.seriesId, "y-1");
 
 console.log("chartSeriesBinding.node.test.js ok");

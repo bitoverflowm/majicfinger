@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  annotationAnchor, chartSeriesClass, listChartSeries, migrateLegacyAnnotationSeries,
+  annotationAnchor, annotationSpanValue, chartSeriesClass, listChartSeries, migrateLegacyAnnotationSeries,
 } from "@/lib/chartSeriesBinding";
 import {
   annotationMarkText, annotationOverlay, annotationValues, readChartOverlays, withChartOverlays,
@@ -39,11 +39,11 @@ function visibleRows(model, host) {
   return rows.slice(start, end + 1);
 }
 
-function seriesPath(host, seriesId) {
+function seriesCurves(host, seriesId) {
   const className = chartSeriesClass(seriesId);
-  if (!host || !className) return null;
+  if (!host || !className) return [];
   const series = host.querySelector(`.${className}`);
-  return series?.querySelector(".recharts-line-curve, .recharts-area-curve") || null;
+  return [...(series?.querySelectorAll(".recharts-line-curve, .recharts-area-curve") || [])];
 }
 
 function pointOnCurve(curve, clientX) {
@@ -63,6 +63,9 @@ function pointOnCurve(curve, clientX) {
   let high = length;
   const start = screenAt(0);
   const end = screenAt(length);
+  const minX = Math.min(start.x, end.x);
+  const maxX = Math.max(start.x, end.x);
+  if (clientX < minX - 1 || clientX > maxX + 1) return null;
   const ascending = end.x >= start.x;
   for (let i = 0; i < 28; i += 1) {
     const mid = (low + high) / 2;
@@ -170,18 +173,25 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
         if (!anchor.matched || !anchor.seriesId) continue;
         const left = nextBox.left + anchor.fraction * nextBox.width;
         const clientX = overlayRect.left + left;
-        const curve = seriesPath(host, anchor.seriesId);
-        const hit = curve ? pointOnCurve(curve, clientX) : pointOnBars(host, anchor.seriesId, clientX);
-        let top = nextBox.top + nextBox.height / 2;
+        const curves = seriesCurves(host, anchor.seriesId);
+        let hit = null;
+        for (const curve of curves) {
+          hit = pointOnCurve(curve, clientX);
+          if (hit) break;
+        }
+        if (!hit) hit = pointOnBars(host, anchor.seriesId, clientX);
+        let top = null;
         if (hit) top = hit.y - overlayRect.top;
         else {
+          const drawn = anchor.value != null ? anchor.value : annotationSpanValue(anchor.span);
           const domain = yDomain(model, anchor.series);
-          if (domain && anchor.value != null) {
-            const t = (anchor.value - domain.min) / (domain.max - domain.min);
+          if (domain && drawn != null) {
+            const t = (drawn - domain.min) / (domain.max - domain.min);
             const yFraction = model.options?.yReversed ? t : 1 - t;
             top = nextBox.top + yFraction * nextBox.height;
           }
         }
+        if (top == null) continue;
         next[item.id] = { left, top, seriesId: anchor.seriesId, fraction: anchor.fraction, value: anchor.value };
       }
       setAnchors((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));

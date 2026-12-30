@@ -360,10 +360,11 @@ export default function ChartDesignPanel({
   );
   const options = useMemo(() => resolveOptions(design), [design]);
   const mapping = useMemo(() => (def ? resolveMapping(design, columns) : {}), [def, design, columns]);
-  const series = useMemo(() => {
+  const chartModel = useMemo(() => {
     const model = buildChartModel(design, sheet, selection);
-    return model ? listChartSeries({ ...model, overlays: readChartOverlays(design) }) : [];
+    return model ? { ...model, overlays: readChartOverlays(design) } : null;
   }, [design, sheet, selection]);
+  const series = useMemo(() => (chartModel ? listChartSeries(chartModel) : []), [chartModel]);
   const groups = useMemo(() => {
     if (!def) return [];
     const map = new Map();
@@ -613,6 +614,7 @@ export default function ChartDesignPanel({
                     sheets={sheets}
                     selection={selection}
                     series={series}
+                    model={chartModel}
                     onChange={(next) => saveOverlays(overlays.map((item) => (item.id === overlay.id ? next : item)))}
                   />
                   <button

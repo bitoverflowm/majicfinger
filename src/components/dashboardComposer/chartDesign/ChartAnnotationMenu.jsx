@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { annotationsFromDraft } from "@/lib/chartAnnotations";
 import { annotationValues } from "@/lib/chartOverlays";
-import { unambiguousPrimarySeries } from "@/lib/chartSeriesBinding";
+import { annotationAnchor, unambiguousPrimarySeries } from "@/lib/chartSeriesBinding";
 import { cn } from "@/lib/utils";
 
 const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0d99ff]";
@@ -51,7 +51,15 @@ function Choice({ pressed, onClick, children, ...props }) {
   );
 }
 
-export default function ChartAnnotationMenu({ overlay, onChange, sheets = [], selection, series = [] }) {
+const STATUS = {
+  missing: "Series missing",
+  ambiguous: "Choose a series",
+  "needs-selection": "Choose a series",
+  "out-of-range": "Outside the visible range",
+  gap: "No value on this series",
+};
+
+export default function ChartAnnotationMenu({ overlay, onChange, sheets = [], selection, series = [], model = null }) {
   const annotations = overlay?.items || [];
   const selectedId = String(selection?.selected?.id || "");
   const [sourceKey, setSourceKey] = useState(() => {
@@ -348,9 +356,11 @@ export default function ChartAnnotationMenu({ overlay, onChange, sheets = [], se
         <ul data-chart-annotation-list="" className="flex flex-col gap-1">
           {annotations.map((item) => {
             const shown = annotationValues(item, overlay.legendColumns?.length ? overlay.legendColumns : overlay.columns);
+            const anchor = model ? annotationAnchor(item, model) : null;
+            const status = anchor && !anchor.matched ? STATUS[anchor.status] : "";
             return (
-              <li key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="min-w-0 truncate">{shown.map((entry) => entry.value).join(" · ") || item.label} · {showValue(item.x)}</span>
+              <li key={item.id} className="flex items-center justify-between gap-2 text-[11px]" data-chart-annotation-status={anchor?.matched ? "matched" : anchor?.status || ""}>
+                <span className="min-w-0 truncate">{shown.map((entry) => entry.value).join(" · ") || item.label} · {showValue(item.x)}{status ? ` · ${status}` : ""}</span>
                 <button type="button" className={cn("shrink-0 text-[#526174] hover:underline dark:text-[#A7B4C4]", FOCUS)} onClick={() => remove(item.id)}>
                   Remove
                 </button>
