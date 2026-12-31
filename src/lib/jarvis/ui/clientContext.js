@@ -122,11 +122,26 @@ export function readBrowserClientContext() {
   return sanitizeClientContext(browserSnapshot);
 }
 
+function semanticContextKey(context) {
+  const row = sanitizeClientContext(context);
+  return JSON.stringify({
+    ...row,
+    capturedAt: "",
+  });
+}
+
 export function publishBrowserClientContext(partial = {}) {
-  browserSnapshot = sanitizeClientContext({
+  const next = sanitizeClientContext({
     ...browserSnapshot,
     ...partial,
     clientId: partial.clientId || browserSnapshot.clientId,
+    capturedAt: browserSnapshot.capturedAt || "",
+  });
+  if (semanticContextKey(next) === semanticContextKey(browserSnapshot) && browserSnapshot.clientId) {
+    return browserSnapshot;
+  }
+  browserSnapshot = sanitizeClientContext({
+    ...next,
     capturedAt: new Date().toISOString(),
   });
   for (const listener of browserListeners) listener(browserSnapshot);
@@ -134,6 +149,31 @@ export function publishBrowserClientContext(partial = {}) {
     window.dispatchEvent(new CustomEvent(CONTEXT_EVENT, { detail: browserSnapshot }));
   }
   return browserSnapshot;
+}
+
+export function flushBrowserClientContext() {
+  if (typeof window === "undefined") return readBrowserClientContext();
+  window.dispatchEvent(new Event("lychee-jarvis-flush-context"));
+  return readBrowserClientContext();
+}
+
+const ACTION_EVENT = "lychee-jarvis-action";
+let actionUntil = 0;
+
+export function markJarvisAction(holdMs = 12000) {
+  const hold = Number(holdMs);
+  actionUntil = Date.now() + (Number.isFinite(hold) && hold > 0 ? hold : 12000);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(ACTION_EVENT));
+}
+
+export function jarvisActionActive(now = Date.now()) {
+  return now < actionUntil;
+}
+
+export function subscribeJarvisAction(listener) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(ACTION_EVENT, listener);
+  return () => window.removeEventListener(ACTION_EVENT, listener);
 }
 
 export function subscribeBrowserClientContext(listener) {

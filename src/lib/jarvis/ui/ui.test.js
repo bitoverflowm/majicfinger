@@ -17,6 +17,11 @@ import { createFixturePlannerPort } from "./fixtureTransport.js";
 import { createVoiceClient } from "./voiceClient.js";
 import { reduceJarvisEvents } from "./eventReduce.js";
 import { isJarvisUiEnabled } from "./flag.js";
+import {
+  publishBrowserClientContext,
+  readBrowserClientContext,
+  subscribeBrowserClientContext,
+} from "./clientContext.js";
 import { assertNoPublicSecret, resolveJarvisServerApiKey } from "./keys.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -192,6 +197,21 @@ test("UI flag stays off by default and public secret names are rejected", () => 
     NEXT_PUBLIC_JARVIS_LLM_API_KEY: "nope",
   });
   assert.equal(resolved.source, "JARVIS_LLM_API_KEY");
+});
+
+test("unchanged client context does not emit a new snapshot", () => {
+  let emissions = 0;
+  const stop = subscribeBrowserClientContext(() => {
+    emissions += 1;
+  });
+  publishBrowserClientContext({ clientId: "cli-idle", route: "/dashboard", chartId: "chart-1" });
+  const first = readBrowserClientContext();
+  publishBrowserClientContext({ clientId: "cli-idle", route: "/dashboard", chartId: "chart-1" });
+  const second = readBrowserClientContext();
+  stop();
+  assert.equal(emissions, 1);
+  assert.equal(second.capturedAt, first.capturedAt);
+  assert.equal(second.chartId, "chart-1");
 });
 
 test("client modules do not reference raw provider API keys", () => {

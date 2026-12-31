@@ -99,9 +99,10 @@ export function WorkspaceJarvisHost({ canvas }) {
       });
     };
     publish();
-    const timer = window.setInterval(publish, 400);
+    const onFlush = () => publish();
+    window.addEventListener("lychee-jarvis-flush-context", onFlush);
     return () => {
-      window.clearInterval(timer);
+      window.removeEventListener("lychee-jarvis-flush-context", onFlush);
       unregister();
     };
   }, [canvas, canvas?.selectedId, canvas?.pageId, canvas?.chartProjectId, canvas?.blocks]);

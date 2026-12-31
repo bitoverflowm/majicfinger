@@ -22,7 +22,7 @@ import { JarvisContext } from "./JarvisContext";
 import { JarvisEntryButton } from "./JarvisEntryButton";
 import { JarvisPanel } from "./JarvisPanel";
 import { JarvisClientBridge } from "./JarvisClientBridge";
-import { jarvisClientId, publicContextChips, readBrowserClientContext, subscribeBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
+import { flushBrowserClientContext, jarvisClientId, markJarvisAction, publicContextChips, readBrowserClientContext, subscribeBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
 import { followOwnedRunEvents, resumeOwnedConversation } from "@/lib/jarvis/ui/runStreamClient";
 import {
   matchesVoiceShortcut,
@@ -213,7 +213,15 @@ export function JarvisRoot({ enabled = false, children }) {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  useEffect(() => subscribeBrowserClientContext(() => setContextEpoch((value) => value + 1)), []);
+  useEffect(() => {
+    let previous = JSON.stringify(publicContextChips(readBrowserClientContext()));
+    return subscribeBrowserClientContext(() => {
+      const next = JSON.stringify(publicContextChips(readBrowserClientContext()));
+      if (next === previous) return;
+      previous = next;
+      setContextEpoch((value) => value + 1);
+    });
+  }, []);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -241,6 +249,7 @@ export function JarvisRoot({ enabled = false, children }) {
         const action = shortcutMicAction(micStateRef.current);
         if (action === "suppress") return;
         if (action === "finalize" || action === "interrupt" || action === "start") {
+          markJarvisAction();
           void onMicRef.current?.();
         }
       }
@@ -308,6 +317,8 @@ export function JarvisRoot({ enabled = false, children }) {
       if (!selectedRef.current) return;
       const conversation = selectedRef.current;
       persistConversation({ ...conversation, runStatus: "queued" });
+      markJarvisAction();
+      flushBrowserClientContext();
       try {
         const result = await planner.submitTurn({
           text,
@@ -465,6 +476,8 @@ export function JarvisRoot({ enabled = false, children }) {
     }
     const wakeStream = wakeRef.current?.getStream?.();
     if (wakeStream) await wakeRef.current?.pauseForManualVoice?.();
+    markJarvisAction();
+    flushBrowserClientContext();
     const started = await voice.start({
       conversationId: selectedRef.current?.id,
       pushToTalk: true,
@@ -516,6 +529,8 @@ export function JarvisRoot({ enabled = false, children }) {
         setPanel((prev) => ({ ...prev, open: true, collapsed: false }));
         const voice = voiceRef.current;
         if (!voice) return;
+        markJarvisAction();
+        flushBrowserClientContext();
         const ended = waitForVoiceSessionEnd();
         const started = await voice.start({
           conversationId: selectedRef.current?.id,
@@ -597,17 +612,34 @@ export function JarvisRoot({ enabled = false, children }) {
     pathname &&
     (!MARKETING_PATHS.has(pathname) || viewportWidth < 768);
 
-  const value = {
-    enabled,
-    open: panel.open,
-    wakeState: wake.state,
-    wakeLabel: wake.label,
-    toggle: () => setPanel((prev) => ({ ...prev, open: !prev.open, collapsed: false })),
-  };
+  const togglePanel = useCallback(() => {
+    setPanel((prev) => ({ ...prev, open: !prev.open, collapsed: false }));
+  }, []);
+  const value = useMemo(
+    () => ({
+      enabled,
+      open: panel.open,
+      wakeState: wake.state,
+      wakeLabel: wake.label,
+      toggle: togglePanel,
+    }),
+    [enabled, panel.open, wake.state, wake.label, togglePanel],
+  );
+  const interactive =
+    micState === "listening" ||
+    micState === "muted" ||
+    micState === "speaking" ||
+    micState === "connecting" ||
+    selected?.runStatus === "queued" ||
+    selected?.runStatus === "running" ||
+    wake.state === "active-voice";
+  useEffect(() => {
+    if (interactive) markJarvisAction(16000);
+  }, [interactive]);
 
   return (
     <JarvisContext.Provider value={value}>
-      <JarvisClientBridge enabled={enabled} signedIn={Boolean(user)} />
+      <JarvisClientBridge enabled={enabled} signedIn={Boolean(user)} interactive={interactive} />
       <div
         className="min-h-svh"
         style={

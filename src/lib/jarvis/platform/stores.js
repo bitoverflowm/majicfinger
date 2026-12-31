@@ -16,11 +16,19 @@ export function resetPlatformWorkspaceStore() {
 }
 
 export async function loadAuthorizedProjectIds(userId) {
-  if (!/^[a-fA-F0-9]{24}$/.test(String(userId || ""))) return [];
+  const id = String(userId || "");
+  if (!/^[a-fA-F0-9]{24}$/.test(id)) return [];
   try {
-    const store = await getPlatformWorkspaceStore();
-    const rows = await store.list({ userId: String(userId) });
-    return rows.map((row) => String(row.projectId));
+    if (injectedWorkspaceStore || process.env.JARVIS_WORKSPACE_STORE === "memory") {
+      const store = await getPlatformWorkspaceStore();
+      const rows = await store.list({ userId: id });
+      return rows.map((row) => String(row.projectId));
+    }
+    const dbConnect = (await import("@/lib/dbConnect")).default;
+    await dbConnect();
+    const Dashboard = (await import("@/models/WorkspaceDashboards")).default;
+    const rows = await Dashboard.find({ user_id: id }).select({ _id: 1 }).lean();
+    return (rows || []).map((row) => String(row._id));
   } catch {
     return [];
   }

@@ -64,6 +64,39 @@ export async function resolveUiActor(req, { allowPreviewFixture = false } = {}) 
   return { ok: true, session, actor };
 }
 
+/**
+ * Context and intent routes only need the signed-in user and client id.
+ * Project documents, membership, and tool authorization stay on resolveUiActor.
+ */
+export async function resolveUiClient(req, { allowPreviewFixture = false } = {}) {
+  let session;
+  try {
+    session = await getLoginSession(req);
+  } catch {
+    session = null;
+  }
+  if (!session?.userId) {
+    if (
+      allowPreviewFixture &&
+      isJarvisUiEnabled() &&
+      String(process.env.JARVIS_UI_PREVIEW || "") === "1" &&
+      isJarvisFixtureMode()
+    ) {
+      return { ok: true, preview: true, session: null, actor: previewFixtureActor() };
+    }
+    return { ok: false, status: 401, error: "Sign in to use Jarvis." };
+  }
+
+  await dbConnect();
+  const user = await User.findById(session.userId).select({ _id: 1 }).lean();
+  if (!user) return { ok: false, status: 401, error: "Sign in to use Jarvis." };
+  return {
+    ok: true,
+    session,
+    actor: { userId: String(user._id) },
+  };
+}
+
 export function rejectClientIdentity(body) {
   if (!body || typeof body !== "object") return null;
   const banned = ["userId", "actorUserId", "role", "apiKey", "membership"];

@@ -1,5 +1,5 @@
 import { isJarvisUiEnabled } from "@/lib/jarvis/ui/flag";
-import { rejectClientIdentity, resolveUiActor } from "@/lib/jarvis/ui/serverSession";
+import { rejectClientIdentity, resolveUiClient } from "@/lib/jarvis/ui/serverSession";
 import { acknowledgeClientIntent, listPendingClientIntents } from "@/lib/jarvis/ui/clientIntentBus";
 
 export default async function handler(req, res) {
@@ -8,7 +8,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === "GET") {
-    const auth = await resolveUiActor(req, { allowPreviewFixture: true });
+    const auth = await resolveUiClient(req, { allowPreviewFixture: true });
     if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
     const clientId = String(req.query?.clientId || "").slice(0, 120);
     if (!clientId) return res.status(400).json({ error: "clientId is required" });
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   if (req.method === "POST") {
     const identityError = rejectClientIdentity(req.body);
     if (identityError) return res.status(400).json({ error: identityError });
-    const auth = await resolveUiActor(req, { allowPreviewFixture: true });
+    const auth = await resolveUiClient(req, { allowPreviewFixture: true });
     if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
     const result = acknowledgeClientIntent({
       userId: auth.actor.userId,

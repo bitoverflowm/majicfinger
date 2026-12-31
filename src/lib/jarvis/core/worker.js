@@ -86,8 +86,9 @@ export function createWorker({
   async function runLoop({ intervalMs = 250, signal } = {}) {
     stopped = false;
     while (!stopped && !signal?.aborted) {
-      await tick();
-      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      const result = await tick();
+      const idleMs = result?.claimed ? intervalMs : Math.max(intervalMs, 1000);
+      await new Promise((resolve) => setTimeout(resolve, idleMs));
     }
   }
 

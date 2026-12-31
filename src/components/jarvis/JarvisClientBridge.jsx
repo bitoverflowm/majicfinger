@@ -3,109 +3,270 @@
 import { useEffect, useRef } from "react";
 import { applyBrowserIntent } from "@/lib/jarvis/ui/applyBrowserIntent";
 import {
+  flushBrowserClientContext,
+  jarvisActionActive,
   jarvisClientId,
   publishBrowserClientContext,
   readBrowserClientContext,
+  subscribeBrowserClientContext,
+  subscribeJarvisAction,
 } from "@/lib/jarvis/ui/clientContext";
 import { getTerminalHost, resolveVisibleTerminalSurface } from "@/lib/jarvis/terminals/viewStateStore";
 
-async function postJson(url, body) {
+const CONTEXT_DEBOUNCE_MS = 200;
+const HEARTBEAT_VISIBLE_MS = 5000;
+const HEARTBEAT_HIDDEN_MS = 30000;
+const INTENT_POLL_MS = 300;
+const INTENT_DRAIN_MS = 8000;
+
+async function postJson(url, body, signal) {
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
     body: JSON.stringify(body),
+    signal,
   });
-  return response.json().catch(() => ({}));
+  return { response, data: await response.json().catch(() => ({})) };
 }
 
-export function JarvisClientBridge({ enabled = false, signedIn = false }) {
-  const clientIdRef = useRef("");
+function readTerminalContext(clientId) {
+  const surface = resolveVisibleTerminalSurface();
+  const terminal = surface ? getTerminalHost(surface, clientId) || getTerminalHost(surface) : null;
+  const state = terminal?.read?.() || null;
+  return {
+    surface,
+    terminal: state
+      ? {
+          surface,
+          marketId: state.selectedMarketId || state.seedId || state.conditionId || "",
+          categoryId: state.categoryId || "",
+          projection: state.projection || "",
+          selectedId: state.selectedId || state.selectedSignalId || "",
+          feed: state.feed || "",
+          tab: state.tab || "",
+          zoom: state.zoom,
+          center: state.center,
+        }
+      : null,
+  };
+}
+
+export function JarvisClientBridge({ enabled = false, signedIn = false, interactive = false }) {
+  const interactiveRef = useRef(interactive);
+  const wakePollRef = useRef(null);
+  interactiveRef.current = interactive;
 
   useEffect(() => {
-    if (!enabled || typeof window === "undefined") return undefined;
+    if (interactive) wakePollRef.current?.();
+  }, [interactive]);
+
+  useEffect(() => {
+    if (!enabled || !signedIn || typeof window === "undefined") return undefined;
     const clientId = jarvisClientId();
-    clientIdRef.current = clientId;
+    const abort = new AbortController();
+    let stopped = false;
+    let authStopped = false;
+    let contextInFlight = false;
+    let intentInFlight = false;
+    let contextQueued = false;
+    let errorBackoffMs = 0;
+    let drainUntil = 0;
+    let wasInteractive = false;
+    let debounceTimer = 0;
+    let heartbeatTimer = 0;
+    let intentTimer = 0;
+
+    const stopAll = () => {
+      stopped = true;
+      authStopped = true;
+      window.clearTimeout(debounceTimer);
+      window.clearTimeout(heartbeatTimer);
+      window.clearTimeout(intentTimer);
+      abort.abort();
+    };
+
+    const noteAuth = (status) => {
+      if (status === 401) {
+        stopAll();
+        return false;
+      }
+      return true;
+    };
+
+    let refreshing = false;
+    const refreshLocalContext = () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        flushBrowserClientContext();
+        const terminal = readTerminalContext(clientId);
+        publishBrowserClientContext({
+          clientId,
+          route: window.location.pathname,
+          surface: terminal.surface || "",
+          terminal: terminal.terminal,
+        });
+      } finally {
+        refreshing = false;
+      }
+    };
+
+    const postContext = async () => {
+      if (stopped || authStopped) return;
+      if (contextInFlight) {
+        contextQueued = true;
+        return;
+      }
+      contextInFlight = true;
+      try {
+        refreshLocalContext();
+        const { response } = await postJson(
+          "/api/jarvis/ui/client-context",
+          { clientId, context: readBrowserClientContext() },
+          abort.signal,
+        );
+        if (!noteAuth(response.status)) return;
+        if (!response.ok) {
+          errorBackoffMs = Math.min(errorBackoffMs ? errorBackoffMs * 2 : 1000, 15000);
+        } else {
+          errorBackoffMs = 0;
+        }
+      } catch (error) {
+        if (error?.name === "AbortError") return;
+        errorBackoffMs = Math.min(errorBackoffMs ? errorBackoffMs * 2 : 1000, 15000);
+      } finally {
+        contextInFlight = false;
+        if (contextQueued && !stopped && !authStopped) {
+          contextQueued = false;
+          void postContext();
+        }
+      }
+    };
+
+    const scheduleContext = () => {
+      if (stopped || authStopped) return;
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        void postContext();
+      }, CONTEXT_DEBOUNCE_MS);
+    };
+
+    const scheduleHeartbeat = () => {
+      if (stopped || authStopped) return;
+      window.clearTimeout(heartbeatTimer);
+      const hidden = document.visibilityState !== "visible";
+      const delay = (hidden ? HEARTBEAT_HIDDEN_MS : HEARTBEAT_VISIBLE_MS) + errorBackoffMs;
+      heartbeatTimer = window.setTimeout(() => {
+        void postContext().finally(scheduleHeartbeat);
+      }, delay);
+    };
+
+    const interactiveNow = () => {
+      const active = Boolean(interactiveRef.current);
+      if (active) {
+        wasInteractive = true;
+        drainUntil = Date.now() + INTENT_DRAIN_MS;
+      } else if (wasInteractive) {
+        wasInteractive = false;
+        drainUntil = Date.now() + INTENT_DRAIN_MS;
+      }
+      return active || jarvisActionActive() || Date.now() < drainUntil;
+    };
+
+    const pollIntents = async () => {
+      if (stopped || authStopped) return;
+      const hidden = document.visibilityState !== "visible";
+      const active = interactiveNow();
+      if (!active || (hidden && !interactiveRef.current)) {
+        intentTimer = window.setTimeout(() => {
+          void pollIntents();
+        }, 1000);
+        return;
+      }
+      if (intentInFlight) return;
+      intentInFlight = true;
+      let delay = INTENT_POLL_MS + errorBackoffMs;
+      try {
+        const response = await fetch(`/api/jarvis/ui/intents?clientId=${encodeURIComponent(clientId)}`, {
+          credentials: "same-origin",
+          signal: abort.signal,
+        });
+        if (!noteAuth(response.status)) return;
+        if (!response.ok) {
+          errorBackoffMs = Math.min(errorBackoffMs ? errorBackoffMs * 2 : 1000, 15000);
+          delay = errorBackoffMs;
+        } else {
+          errorBackoffMs = 0;
+          const data = await response.json();
+          for (const intent of data.intents || []) {
+            const result = await applyBrowserIntent(intent, { clientId });
+            const ack = await postJson(
+              "/api/jarvis/ui/intents",
+              {
+                clientId,
+                operationId: intent.operationId,
+                applied: result.applied,
+                readback: result.readback,
+                error: result.error || "",
+              },
+              abort.signal,
+            );
+            if (!noteAuth(ack.response.status)) return;
+          }
+        }
+      } catch (error) {
+        if (error?.name === "AbortError") return;
+        errorBackoffMs = Math.min(errorBackoffMs ? errorBackoffMs * 2 : 1000, 15000);
+        delay = errorBackoffMs;
+      } finally {
+        intentInFlight = false;
+        if (!stopped && !authStopped) {
+          intentTimer = window.setTimeout(() => {
+            void pollIntents();
+          }, delay);
+        }
+      }
+    };
+
     publishBrowserClientContext({
       clientId,
       route: window.location.pathname,
     });
-
-    const publish = async () => {
-      const surface = resolveVisibleTerminalSurface();
-      const terminal = surface ? getTerminalHost(surface, clientId) || getTerminalHost(surface) : null;
-      const state = terminal?.read?.() || null;
-      publishBrowserClientContext({
-        clientId,
-        route: window.location.pathname,
-        surface,
-        terminal: state
-          ? {
-              surface,
-              marketId: state.selectedMarketId || state.seedId || state.conditionId || "",
-              categoryId: state.categoryId || "",
-              projection: state.projection || "",
-              selectedId: state.selectedId || state.selectedSignalId || "",
-              feed: state.feed || "",
-              tab: state.tab || "",
-              zoom: state.zoom,
-              center: state.center,
-            }
-          : null,
-      });
-      await postJson("/api/jarvis/ui/client-context", {
-        clientId,
-        context: readBrowserClientContext(),
-      });
+    void postContext();
+    scheduleHeartbeat();
+    void pollIntents();
+    wakePollRef.current = () => {
+      if (stopped || authStopped || intentInFlight) return;
+      window.clearTimeout(intentTimer);
+      void pollIntents();
     };
 
-    // Auth plus the project list can take seconds. Overlapping polls fill the
-    // browser connection pool and leave the dashboard on its loading screen.
-    let publishInFlight = false;
-    let pollInFlight = false;
-    const publishOnce = async () => {
-      if (publishInFlight) return;
-      publishInFlight = true;
-      try {
-        await publish();
-      } finally {
-        publishInFlight = false;
-      }
+    const unsubscribe = subscribeBrowserClientContext(() => {
+      scheduleContext();
+    });
+    const unsubscribeAction = subscribeJarvisAction(() => {
+      wakePollRef.current?.();
+    });
+    const onVisibility = () => {
+      scheduleHeartbeat();
+      if (interactiveRef.current) void postContext();
     };
-    void publishOnce();
-    const timer = window.setInterval(() => {
-      void publishOnce();
-    }, 400);
-
-    const poll = window.setInterval(async () => {
-      if (pollInFlight) return;
-      pollInFlight = true;
-      try {
-        const response = await fetch(`/api/jarvis/ui/intents?clientId=${encodeURIComponent(clientId)}`, {
-          credentials: "same-origin",
-        });
-        if (!response.ok) return;
-        const data = await response.json();
-        for (const intent of data.intents || []) {
-          const result = await applyBrowserIntent(intent, { clientId });
-          await postJson("/api/jarvis/ui/intents", {
-            clientId,
-            operationId: intent.operationId,
-            applied: result.applied,
-            readback: result.readback,
-            error: result.error || "",
-          });
-        }
-      } catch {
-        /* next poll */
-      } finally {
-        pollInFlight = false;
-      }
-    }, 300);
+    const onFlush = () => {
+      if (refreshing) return;
+      refreshLocalContext();
+      void postContext();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("lychee-jarvis-flush-context", onFlush);
 
     return () => {
-      window.clearInterval(timer);
-      window.clearInterval(poll);
+      unsubscribe();
+      unsubscribeAction();
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("lychee-jarvis-flush-context", onFlush);
+      wakePollRef.current = null;
+      stopAll();
     };
   }, [enabled, signedIn]);
 

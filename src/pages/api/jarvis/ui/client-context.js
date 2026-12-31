@@ -1,5 +1,5 @@
 import { isJarvisUiEnabled } from "@/lib/jarvis/ui/flag";
-import { rejectClientIdentity, resolveUiActor } from "@/lib/jarvis/ui/serverSession";
+import { rejectClientIdentity, resolveUiClient } from "@/lib/jarvis/ui/serverSession";
 import { noteLiveClient, putClientContext } from "@/lib/jarvis/ui/clientContextStore";
 import { sanitizeClientContext } from "@/lib/jarvis/ui/clientContext";
 
@@ -13,7 +13,7 @@ export default async function handler(req, res) {
   }
   const identityError = rejectClientIdentity(req.body);
   if (identityError) return res.status(400).json({ error: identityError });
-  const auth = await resolveUiActor(req, { allowPreviewFixture: true });
+  const auth = await resolveUiClient(req, { allowPreviewFixture: true });
   if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
 
   const clientId = String(req.body?.clientId || "").slice(0, 120);
