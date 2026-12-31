@@ -425,6 +425,10 @@ function cleanEnrichment(value) {
         ...(cleanText(rawDetail.matchVenue, 40) ? { matchVenue: cleanText(rawDetail.matchVenue, 40) } : {}),
         ...(cleanText(rawDetail.path, 40) ? { path: cleanText(rawDetail.path, 40) } : {}),
         ...(cleanText(rawDetail.tradeVenue, 40) ? { tradeVenue: cleanText(rawDetail.tradeVenue, 40) } : {}),
+        ...(cleanText(rawDetail.formula, 400) ? { formula: cleanText(rawDetail.formula, 400) } : {}),
+        ...(cleanText(rawDetail.columnId, 80) ? { columnId: cleanText(rawDetail.columnId, 80) } : {}),
+        ...(cleanText(rawDetail.placement, 20) ? { placement: cleanText(rawDetail.placement, 20) } : {}),
+        ...(cleanText(rawDetail.recalc, 20) ? { recalc: cleanText(rawDetail.recalc, 20) } : {}),
       }
     : null;
   if (!operation && !(detail && Object.keys(detail).length)) return null;

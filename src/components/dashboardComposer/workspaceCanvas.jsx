@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import { BarChart3, Copy, Database, Download, Maximize2, MoreVertical, Pencil, Play, Square, Table2, X } from "lucide-react";
 import { TypingAnimation } from "@/components/magicui/typing-animation";
 import { WorkspaceJarvisHost } from "@/components/dashboardComposer/WorkspaceJarvisHost";
+import { recomputeFunctionColumn } from "@/lib/sheetFunctionColumn";
 import { applyPersistedChartPatchState } from "@/components/dashboardComposer/persistedChartPatch";
 import { retryImport } from "@/lib/retryImport";
 import { toast } from "sonner";
@@ -672,6 +673,12 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
                     }),
                 ...(nextRecords !== undefined ? { records: nextRecords } : {}),
                 ...(datasetId ? { datasetId } : {}),
+                ...(() => {
+                  if (current.type !== "sheet" || nextRecords === undefined) return {};
+                  const recomputed = recomputeFunctionColumn({ ...current, records: nextRecords });
+                  if (recomputed.records === nextRecords) return {};
+                  return { records: recomputed.records, columns: recomputed.columns, rowCount: recomputed.rowCount };
+                })(),
               }
             : block,
         ),

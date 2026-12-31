@@ -597,6 +597,7 @@ function evalCall(node, scope) {
 }
 
 function evalNode(node, scope) {
+  if (node.type === "precomputed") return node.value;
   if (node.type === "num" || node.type === "str") return node.value;
   if (node.type === "ref") return scope[node.index] ?? null;
   if (node.type === "unary") {
@@ -692,6 +693,67 @@ export function evaluateCellFormula(formula, options = {}) {
   }
 }
 
+const COLUMN_AGGREGATES = new Set(["SUM", "AVERAGE", "MIN", "MAX"]);
+
+function astContainsFiltered(node) {
+  if (!node || typeof node !== "object") return false;
+  if (node.type === "filtered") return true;
+  return ["value", "left", "right", "expr"].some((key) => astContainsFiltered(node[key]))
+    || (Array.isArray(node.args) && node.args.some(astContainsFiltered))
+    || (Array.isArray(node.filters) && node.filters.some(astContainsFiltered));
+}
+
+function columnScope(refs, rows, sheets) {
+  return refs.map((ref) => {
+    const sourceRows = sheetRows(sheets, ref.sheetId, rows);
+    if (ref.row == null) {
+      return sourceRows.map((row) => formulaValue(ref.column, row?.[ref.column.id]));
+    }
+    const sourceRow = sourceRows[ref.row - 1];
+    return formulaValue(ref.column, sourceRow?.[ref.column.id]);
+  });
+}
+
+function evalColumnNode(node, rowScope, wholeScope, refs) {
+  if (!node) return null;
+  if (node.type === "filtered") return evalNode(node, wholeScope);
+  if (node.type === "call" && COLUMN_AGGREGATES.has(node.name)) {
+    const singleWholeColumn = node.args.length === 1 && node.args[0]?.type === "ref" && refs[node.args[0].index]?.row == null;
+    if (singleWholeColumn || node.args.some(astContainsFiltered)) return evalNode(node, wholeScope);
+  }
+  if (node.type === "num" || node.type === "str") return node.value;
+  if (node.type === "ref") return rowScope[node.index] ?? null;
+  if (node.type === "unary") {
+    const value = evalColumnNode(node.value, rowScope, wholeScope, refs);
+    if (Array.isArray(value)) return value.map((item) => (node.op === "-" ? -asNumber(item) : asNumber(item)));
+    return node.op === "-" ? -asNumber(value) : asNumber(value);
+  }
+  if (node.type === "binary") {
+    return applyBinary(
+      node.op,
+      evalColumnNode(node.left, rowScope, wholeScope, refs),
+      evalColumnNode(node.right, rowScope, wholeScope, refs),
+    );
+  }
+  if (node.type === "cmp") {
+    return applyCompare(
+      node.op,
+      evalColumnNode(node.left, rowScope, wholeScope, refs),
+      evalColumnNode(node.right, rowScope, wholeScope, refs),
+    );
+  }
+  if (node.type === "call") {
+    return evalNode(
+      {
+        ...node,
+        args: node.args.map((arg) => ({ type: "precomputed", value: evalColumnNode(arg, rowScope, wholeScope, refs) })),
+      },
+      rowScope,
+    );
+  }
+  return evalNode(node, rowScope);
+}
+
 export function evaluateColumnFormula(formula, columns, rows, options = {}) {
   const raw = String(formula || "").trim();
   const body = raw.startsWith("=") ? raw.slice(1).trim() : raw;
@@ -700,6 +762,7 @@ export function evaluateColumnFormula(formula, columns, rows, options = {}) {
   try {
     const { expr, refs } = substituteColumns(body, columns, options.sheets, options.sheetId);
     const ast = parseExpression(tokenize(expr));
+    const wholeScope = columnScope(refs, rows, options.sheets);
     const values = rows.map((row, rowIndex) => {
       const scope = refs.map((ref) => {
         const sourceRows = sheetRows(options.sheets, ref.sheetId, rows);
@@ -707,7 +770,8 @@ export function evaluateColumnFormula(formula, columns, rows, options = {}) {
         return formulaValue(ref.column, sourceRow?.[ref.column.id]);
       });
       try {
-        const value = evalNode(ast, scope);
+        const value = evalColumnNode(ast, scope, wholeScope, refs);
+        if (Array.isArray(value)) return null;
         if (typeof value === "number" && !Number.isFinite(value)) return null;
         return value == null ? null : value;
       } catch {

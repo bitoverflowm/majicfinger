@@ -5,7 +5,10 @@
  */
 
 import { emptyWorkspaceDashboard } from "@/lib/workspaceDashboardDocument";
-import { evaluateCellFormula, evaluateColumnFormula } from "@/lib/columnFormula";
+import { evaluateCellFormula } from "@/lib/columnFormula";
+import { applyFunctionColumn, recomputeFunctionColumn } from "@/lib/sheetFunctionColumn";
+import { getSharedDatasetStore } from "../data/datasetStore.js";
+import { FORMULA_RECALC_SNAPSHOT } from "@/lib/sheetFormulaRuntime/formulaModes";
 import { applyRefineQueryToRows, inferRefineColumnKind } from "@/lib/sheetOperations/refineQuery";
 import { aggregateBucketRows } from "@/lib/sheetOperations/aggregateBucketRows";
 import { formulaHasWhereSugar } from "@/lib/sheetFormulaRuntime/formulaModes";
@@ -293,10 +296,25 @@ async function handleSheets(store, command) {
 
   if (command.capabilityId === "sheets.create") {
     const list = tabBlocks(next, tabId);
+    let records = Array.isArray(args.records) ? args.records : undefined;
+    let columns = args.columns;
+    if (args.datasetId && !records) {
+      const owned = await getSharedDatasetStore().requireOwned(command.actor, args.datasetId);
+      if (!owned.ok) return errorResult(command, "Dataset not found or not owned.", "DATASET_NOT_FOUND");
+      records = await getSharedDatasetStore().readRows(owned.record.datasetId);
+      if (!columns?.length) {
+        columns = (owned.record.schema || []).map((column) => ({
+          id: column.id,
+          title: column.id,
+          width: 120,
+          type: column.type || "text",
+        }));
+      }
+    }
     const block = makeSheetBlock({
       title: safePlainText(args.title || "Sheet", 200),
-      columns: args.columns,
-      records: Array.isArray(args.records) ? args.records : undefined,
+      columns,
+      records,
       role: args.role,
     });
     Object.assign(block, nextBlockPlacement(list), { w: 640, h: 360 });
@@ -322,6 +340,9 @@ async function handleSheets(store, command) {
       rowCount: Math.max(recordsOf(sheet).length, Number(sheet.rowCount) || 0),
       datasetId: sheet.datasetId || "",
       query: sheet.query || null,
+      enrichment: sheet.enrichment || null,
+      provenance: sheet.provenance || null,
+      formulaModes: sheet.formulaModes || null,
     }, { counts: { rows: recordsOf(sheet).length, returned: recordsOf(sheet).length } });
   }
 
@@ -349,6 +370,11 @@ async function handleSheets(store, command) {
       const columnId = sheet.columns[col]?.id;
       recs[rowIndex][columnId] = args.cell.value;
       writeRecords(sheet, recs);
+      const recomputed = recomputeFunctionColumn(sheet);
+      if (recomputed !== sheet) {
+        sheet.columns = recomputed.columns;
+        writeRecords(sheet, recomputed.records);
+      }
     }
     const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
@@ -433,27 +459,78 @@ async function handleSheets(store, command) {
     const formula = String(args.formula || "").trim();
     const columnId = String(args.columnId || "derived");
     if (!formula) return errorResult(command, "Derive needs a formula.", "ARGS");
+    const placement = args.placement === "column" || args.placement === "tab" ? args.placement : "sheet";
     const recs = recordsOf(sheet);
-    const columns = [...(sheet.columns || [])];
-    if (columnIndex({ columns }, columnId) < 0) {
-      columns.push({ id: columnId, title: args.title || columnId, width: 120, type: "number" });
-    }
-    const evaluated = evaluateColumnFormula(formula, columns, recs, { sheets: [{ id: sheet.id, title: sheet.title, columns, rows: recs }], sheetId: sheet.id });
-    if (evaluated.error) return errorResult(command, evaluated.error, "FORMULA_ERROR");
-    const nextRecords = recs.map((record, index) => ({ ...record, [columnId]: evaluated.values[index] }));
-    const list = tabBlocks(next, found.tabId);
-    const derived = makeSheetBlock({
-      title: safePlainText(args.sheetTitle || `${sheet.title} derived`, 200),
-      columns,
-      records: nextRecords,
-      role: "calculation",
+    const applied = applyFunctionColumn({
+      columns: sheet.columns,
+      rows: recs,
+      formula,
+      columnId,
+      title: args.title || columnId,
+      sheets: [{ id: sheet.id, title: sheet.title, columns: sheet.columns, rows: recs }],
+      sheetId: sheet.id,
     });
-    derived.provenance = { kind: "enrichment", operation: "derive", parentSheetId: sheet.id };
-    Object.assign(derived, nextBlockPlacement(list));
-    list.push(derived);
+    if (applied.error) return errorResult(command, applied.error, "FORMULA_ERROR");
+    const enrichment = {
+      operation: "function",
+      detail: {
+        formula,
+        columnId,
+        placement,
+        recalc: FORMULA_RECALC_SNAPSHOT,
+        parentSheetId: sheet.id,
+      },
+    };
+    let targetTabId = found.tabId;
+    if (placement === "tab") {
+      if (next.tabs.length >= 30) return errorResult(command, "This project already has the maximum number of tabs.", "TAB_LIMIT");
+      targetTabId = newWorkspaceId("tab");
+      next.tabs.push({ id: targetTabId, name: safePlainText(args.tabName || `${sheet.title} analysis`, 80), blank: true });
+      next.blocks[targetTabId] = [];
+    }
+    let target = sheet;
+    if (placement === "column") {
+      sheet.columns = applied.columns;
+      writeRecords(sheet, applied.rows);
+      sheet.enrichment = enrichment;
+      sheet.provenance = {
+        kind: "enrichment",
+        operation: "function",
+        parentSheetId: sheet.id,
+        detail: enrichment.detail,
+      };
+    } else {
+      const list = tabBlocks(next, targetTabId);
+      target = makeSheetBlock({
+        title: safePlainText(args.sheetTitle || `${sheet.title} derived`, 200),
+        columns: applied.columns,
+        records: applied.rows,
+      });
+      target.enrichment = enrichment;
+      target.provenance = {
+        kind: "enrichment",
+        operation: "function",
+        parentSheetId: sheet.id,
+        detail: enrichment.detail,
+      };
+      if (sheet.datasetId) target.datasetId = sheet.datasetId;
+      Object.assign(target, nextBlockPlacement(list));
+      list.push(target);
+    }
     const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
-    return ok(command, saved, `Derived column ${columnId}.`, { sheetId: derived.id });
+    const persisted = findSheet(saved.document, target.id, targetTabId)?.block;
+    return ok(command, saved, `Saved function column ${columnId} with formula ${formula}. Values are a snapshot until a source cell on this sheet changes.`, {
+      sheetId: target.id,
+      sourceSheetId: sheet.id,
+      columnId,
+      formula: persisted?.enrichment?.detail?.formula || formula,
+      placement,
+      recalc: FORMULA_RECALC_SNAPSHOT,
+      values: applied.values,
+      references: applied.references,
+      tabId: targetTabId,
+    });
   }
 
   if (command.capabilityId === "sheets.formula") {

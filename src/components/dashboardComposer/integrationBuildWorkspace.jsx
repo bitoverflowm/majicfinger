@@ -10124,7 +10124,12 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         span: sheets.some((sheet) => sheet.span !== "full") || sheets.length ? "half" : "full",
         table: tableId || "markets",
         summary: entry.item.formula.trim() ? `Function · ${entry.item.formula.trim()}` : "Function column",
-        enrichment: { operation: "function", detail: entry.item.formula.trim() ? { formula: entry.item.formula.trim() } : {} },
+        enrichment: {
+          operation: "function",
+          detail: entry.item.formula.trim()
+            ? { formula: entry.item.formula.trim(), columnId: entry.item.columnId, recalc: "snapshot" }
+            : {},
+        },
       });
     });
     if (enrichPicks.has("function")) {
