@@ -206,9 +206,11 @@ async function canvasInventory(page) {
         .map((el) => {
           const title =
             el.querySelector("[data-block-title]")?.textContent ||
+            el.querySelector('[class*="BlockTitle"]')?.textContent ||
             el.querySelector("h2,h3")?.textContent ||
+            String(el.textContent || "").split("\n")[0] ||
             "";
-          return String(title || "").trim();
+          return String(title || "").trim().slice(0, 120);
         })
         .filter(Boolean),
       blockIds: blocks.map((el) => el.getAttribute("data-block-id")),
@@ -432,7 +434,13 @@ try {
   await composer.press("Enter");
   await maybeApprove(page);
   await waitForCanvasSheets(page, { minSheets: 2, timeoutMs: 900000 });
-  await stopJarvisIfBusy(page);
+  const chartsDeadline = Date.now() + 300000;
+  while (Date.now() < chartsDeadline) {
+    const charts = await page.locator('[data-block-id][data-block-type="chart"], [data-chart-root]').count();
+    if (charts >= 1) break;
+    await page.waitForTimeout(1000);
+  }
+  await waitJarvisIdle(page, 240000).catch(() => stopJarvisIfBusy(page));
   await page.waitForTimeout(2000);
   const afterApprove = await threadSnapshot(page);
   await switchToMainTab(page);
@@ -472,8 +480,9 @@ try {
   await saveBtn.first().click();
   await page.waitForTimeout(4000);
   await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
-  await page.waitForTimeout(5000);
-  await page.locator('[data-jarvis-entry="true"]').first().click({ timeout: 120000 }).catch(() => {});
+  await waitDashboardReady(page);
+  await switchToMainTab(page);
+  await page.waitForTimeout(2000);
   const afterReload = await canvasInventory(page);
   report.steps.push({ step: "save_reload", beforeSave, afterReload });
   report.screenshots.push(await screenshot(page, "08-after-reload"));
