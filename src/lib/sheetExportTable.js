@@ -5,6 +5,7 @@
  */
 
 import { asDate } from "@/components/dashboardComposer/integrationRunSheets";
+import { evaluateCalculationCell } from "@/lib/calculationSheet";
 
 function columnLetter(index) {
   let name = "";
@@ -15,6 +16,25 @@ function columnLetter(index) {
     n = Math.floor((n - 1) / 26);
   }
   return name;
+}
+
+/** Formula cells export the result the sheet grid shows. Errors stay as the stored formula. */
+function displayedSheetValue(value, block) {
+  const raw = value == null ? "" : String(value);
+  if (!raw.trim().startsWith("=")) return value;
+  try {
+    const evaluated = evaluateCalculationCell(raw, {
+      sheetId: block?.id,
+      columns: block?.columns,
+      cells: block?.cells,
+      rows: Array.isArray(block?.records) ? block.records : undefined,
+    });
+    if (evaluated?.error || evaluated?.display == null || evaluated.display === "") return raw;
+    if (typeof evaluated.display === "string" && evaluated.display.trim().startsWith("=")) return raw;
+    return evaluated.display;
+  } catch {
+    return raw;
+  }
 }
 
 function exportValue(value, column) {
@@ -40,7 +60,7 @@ export function sheetExportTableFromDocument(block) {
   if (Array.isArray(block?.records) && block.records.length) {
     return {
       headers: titles,
-      rows: block.records.map((record) => columns.map((column) => exportValue(record?.[String(column?.id || column?.name || "").trim()], column))),
+      rows: block.records.map((record) => columns.map((column) => exportValue(displayedSheetValue(record?.[String(column?.id || column?.name || "").trim()], block), column))),
       rowCount: Math.max(block.records.length, Number(block?.rowCount) || 0),
     };
   }
@@ -56,7 +76,7 @@ export function sheetExportTableFromDocument(block) {
     maxRow = Math.max(maxRow, row);
   }
   const headers = Array.from({ length: maxCol + 1 }, (_, index) => titles[index] || columnLetter(index));
-  const rows = Array.from({ length: maxRow + 1 }, (_, row) => headers.map((_, col) => cells[`${col},${row}`] ?? ""));
+  const rows = Array.from({ length: maxRow + 1 }, (_, row) => headers.map((_, col) => displayedSheetValue(cells[`${col},${row}`] ?? "", block)));
   return { headers, rows, rowCount: rows.length };
 }
 
