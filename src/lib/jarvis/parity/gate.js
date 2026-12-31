@@ -233,6 +233,27 @@ export function evaluateParityGate({
   if (!rankSource.includes("volume_window_unsupported") || rankSource.includes("order=volume24hr") && !rankSource.includes("not volume over the requested")) {
     failures.push(issue("parameter_not_honored", "research.rank_markets does not refuse an unsupported volume window"));
   }
+  const integration = registryById.get("data.integration_query");
+  for (const key of ["integrationId", "operation", "order", "fields", "min_ts", "max_ts", "ticker", "tag_slug", "minBalance", "start_ts", "period_interval", "start_utc"]) {
+    if (!integration?.inputSchema?.properties?.[key]) {
+      failures.push(issue("missing_parameter", `data.integration_query does not expose ${key}`, { capabilityId: "data.integration_query" }));
+    }
+  }
+  const integrationSource = readCommitted("src/lib/jarvis/data/integrationQuery.js") || "";
+  if (!integrationSource.includes("getTradesByMarket") || !integrationSource.includes("min_ts") || !integrationSource.includes("min_balance") || !integrationSource.includes("endpointParams") || !integrationSource.includes("live-volume")) {
+    failures.push(issue("parameter_not_honored", "data.integration_query does not refuse broken trades or honor integration parameters"));
+  }
+  const handbookSource = readCommitted("src/lib/jarvis/contract/handbook.js") || "";
+  if (!handbookSource.includes("getLiveVolume") && !handbookSource.includes("ENDPOINTS.map")) {
+    failures.push(issue("handbook_drift", "Operational handbook is not generated from Polymarket ENDPOINTS"));
+  }
+  if (!rank?.inputSchema?.properties?.metric?.enum?.includes("price_change")) {
+    failures.push(issue("missing_parameter", "research.rank_markets does not expose price_change", { capabilityId: "research.rank_markets" }));
+  }
+  const querySource = readCommitted("src/lib/jarvis/data/query.js") || "";
+  if (!querySource.includes("time_window_not_applied")) {
+    failures.push(issue("parameter_not_honored", "data.query silently ignores time windows"));
+  }
   const bindingSource = readCommitted("src/lib/jarvis/platform/bindings.js") || "";
   if (!bindingSource.includes('get_most_active_markets: "research.rank_markets"')) {
     failures.push(issue("semantic_collapse", "get_most_active_markets is not bound to research.rank_markets"));

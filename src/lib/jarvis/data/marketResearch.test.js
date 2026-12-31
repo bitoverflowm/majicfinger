@@ -5,6 +5,8 @@ import { listMarkets, rankMarkets } from "./marketList.js";
 import { capabilityForControl } from "../platform/bindings.js";
 import { buildOperationalHandbook, handbookPromptText } from "../contract/handbook.js";
 import { capabilityContract } from "../core/capabilitySchemas.js";
+import { queryIntegration } from "./integrationQuery.js";
+import { queryDataset } from "./query.js";
 
 test("keyword search applies venue and keeps volume fields", async () => {
   let polyCalls = 0;
@@ -96,4 +98,211 @@ test("handbook is generated from Polymarket listMarkets parameters", () => {
   const schema = capabilityContract("research.rank_markets").inputSchema.properties;
   assert.ok(schema.windowHours);
   assert.ok(schema.metric);
+  assert.ok(schema.metric.enum.includes("price_change"));
+});
+
+test("integration query honors order and field projection", async () => {
+  const calls = [];
+  const result = await queryIntegration(
+    {
+      actor: { userId: "fixture-user" },
+      capabilityId: "data.integration_query",
+      commandId: "integration-1",
+      args: {
+        integrationId: "polymarket",
+        operation: "listMarkets",
+        order: "volume24hr",
+        limit: 2,
+        fields: ["conditionId", "question", "volume24hr"],
+      },
+    },
+    {
+      fetchJson: async (url) => {
+        calls.push(url);
+        return [{ conditionId: "0xabc", question: "Fixture", volume24hr: 9, slug: "hidden" }];
+      },
+      store: {
+        async put(record) {
+          return { ...record, revision: 1, rowCount: record.rows.length };
+        },
+      },
+    },
+  );
+  assert.equal(result.status, "success");
+  assert.match(calls[0], /order=volume24hr/);
+  assert.deepEqual(result.data.preview[0], { conditionId: "0xabc", question: "Fixture", volume24hr: 9 });
+});
+
+test("broken playground trades and unavailable sources stay unavailable", async () => {
+  const broken = await queryIntegration({
+    actor: { userId: "fixture-user" },
+    args: { integrationId: "polymarket", operation: "getTradesByMarket", market: "0xabc" },
+    capabilityId: "data.integration_query",
+    commandId: "integration-2",
+  });
+  assert.equal(broken.status, "unavailable");
+  const future = await queryIntegration({
+    actor: { userId: "fixture-user" },
+    args: { integrationId: "noaa", operation: "list" },
+    capabilityId: "data.integration_query",
+    commandId: "integration-3",
+  });
+  assert.equal(future.status, "unavailable");
+});
+
+test("catalog preview refuses a time window it does not apply", async () => {
+  const result = await queryDataset({
+    actor: { userId: "fixture-user" },
+    capabilityId: "data.query",
+    commandId: "query-time",
+    args: { catalogId: "polymarket.trades", condition_id: "0xabc", start_utc: "2026-12-31T12:00:00Z" },
+  });
+  assert.equal(result.status, "unavailable");
+  assert.equal(result.errorCode, "time_window_not_applied");
+});
+
+test("integration query sends playground event filters", async () => {
+  const calls = [];
+  const result = await queryIntegration(
+    {
+      actor: { userId: "fixture-user" },
+      capabilityId: "data.integration_query",
+      commandId: "integration-events",
+      args: { integrationId: "polymarket", operation: "listEvents", tag_slug: "sports", limit: 3 },
+    },
+    {
+      fetchJson: async (url) => {
+        calls.push(url);
+        return [{ id: "10", title: "Fixture event" }];
+      },
+      store: {
+        async put(record) {
+          return { ...record, revision: 1, rowCount: record.rows.length };
+        },
+      },
+    },
+  );
+  assert.equal(result.status, "success");
+  assert.match(calls[0], /tag_slug=sports/);
+});
+
+test("Kalshi trade query keeps observation time bounds", async () => {
+  const calls = [];
+  const result = await queryIntegration(
+    {
+      actor: { userId: "fixture-user" },
+      capabilityId: "data.integration_query",
+      commandId: "integration-trades",
+      args: { integrationId: "kalshiLive", operation: "trades", ticker: "KXTEST", min_ts: 100, max_ts: 200 },
+    },
+    {
+      fetchJson: async (url) => {
+        calls.push(url);
+        return { trades: [{ ticker: "KXTEST", count: 2 }], cursor: "" };
+      },
+      store: {
+        async put(record) {
+          return { ...record, revision: 1, rowCount: record.rows.length };
+        },
+      },
+    },
+  );
+  assert.equal(result.status, "success");
+  assert.match(calls[0], /min_ts=100/);
+  assert.match(calls[0], /max_ts=200/);
+});
+
+test("historical integration query needs a market identity", async () => {
+  const result = await queryIntegration({
+    actor: { userId: "fixture-user" },
+    capabilityId: "data.integration_query",
+    commandId: "integration-hist",
+    args: { integrationId: "polymarketHistorical", operation: "trades", start_utc: "2026-12-31T12:00:00Z" },
+  });
+  assert.equal(result.status, "needs_clarification");
+});
+
+test("retired live-volume route stays unavailable", async () => {
+  const result = await queryIntegration(
+    {
+      actor: { userId: "fixture-user" },
+      capabilityId: "data.integration_query",
+      commandId: "integration-live-volume",
+      args: { integrationId: "polymarket", operation: "getLiveVolume", id: "16183" },
+    },
+    {
+      fetchJson: async () => {
+        throw new Error('{"error":"Data API v1 has been retired"}');
+      },
+    },
+  );
+  assert.equal(result.status, "unavailable");
+  assert.match(result.explanation, /retired/);
+});
+
+test("Binance stream is not advertised as a one-shot query", async () => {
+  const result = await queryIntegration({
+    actor: { userId: "fixture-user" },
+    capabilityId: "data.integration_query",
+    commandId: "integration-binance",
+    args: { integrationId: "binance", operation: "snapshot" },
+  });
+  assert.equal(result.status, "unavailable");
+});
+
+test("catalog preview forwards wallet and interval arguments", async () => {
+  let seen = null;
+  const result = await queryDataset(
+    {
+      actor: { userId: "fixture-user" },
+      capabilityId: "data.query",
+      commandId: "query-wallet",
+      args: { catalogId: "polymarket.trader_positions", proxy_wallet: "0xabc", interval: "1h", limit: 4 },
+    },
+    {
+      resolveDatasetPull: async (_id, args) => {
+        seen = args;
+        return { meta: { id: "polymarket.trader_positions", venue: "polymarket" }, rows: [{ proxy_wallet: "0xabc" }], title: "Positions" };
+      },
+      store: {
+        async put(record) {
+          return { ...record, revision: 1, rowCount: record.rows.length };
+        },
+      },
+    },
+  );
+  assert.equal(result.status, "success");
+  assert.equal(seen.proxy_wallet, "0xabc");
+  assert.equal(seen.interval, "1h");
+});
+
+test("Kalshi price-change ranking stays a limitation", async () => {
+  const result = await rankMarkets({
+    args: { venue: "kalshi", metric: "price_change", windowHours: 24, limit: 5 },
+    capabilityId: "research.rank_markets",
+    commandId: "rank-kalshi-price",
+  });
+  assert.equal(result.status, "unavailable");
+  assert.equal(result.data.exact.length, 0);
+  assert.match(result.data.limitations[0].reason, /previous price/);
+});
+
+test("price-change ranking uses the matching Polymarket field", async () => {
+  const calls = [];
+  const result = await rankMarkets(
+    {
+      args: { venue: "polymarket", metric: "price_change", windowHours: 24, limit: 2 },
+      capabilityId: "research.rank_markets",
+      commandId: "rank-price",
+    },
+    {
+      fetchJson: async (url) => {
+        calls.push(url);
+        return [{ conditionId: "0x1", question: "Moved", oneDayPriceChange: 0.2, volume24hr: 1 }];
+      },
+    },
+  );
+  assert.equal(result.status, "success");
+  assert.match(calls[0], /order=oneDayPriceChange/);
+  assert.equal(result.data.exact[0].rows[0].rankedField, "oneDayPriceChange");
 });
