@@ -7115,14 +7115,20 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       const count = preview.rows?.length || 0;
       return `Previewing ${count.toLocaleString()} ${title.toLowerCase()} ${count === 1 ? "row" : "rows"} for ${detectedPreviewTicker}. Save and run covers the other markets in this series.`;
     }
-    if (previewSheet.startsWith("mjoin:") && downstreamFromPositions) {
+    if (previewSheet.startsWith("mjoin:") && (downstreamFromPositions || downstreamFromEvents)) {
       const kind = previewSheet.slice("mjoin:".length);
       const preview = downstreamJoinPreview[kind];
       const title = joinSourceTitle(kind);
       const market = downstreamPreviewMarkets[0];
       const label = market?.label || market?.ticker || "";
-      if (!downstreamBearingId) return "Select positions or activity to name the markets.";
       if (!market) {
+        if (downstreamFromEvents) {
+          const bearing = liveJoinPreview.getMarketsByEvents;
+          if (!bearing || bearing.status === "loading") return "Loading the markets inside this event.";
+          if (bearing.status === "error") return bearing.error;
+          return "This event does not name a market yet.";
+        }
+        if (!downstreamBearingId) return "Select positions or activity to name the markets.";
         const bearing = liveJoinPreview[downstreamBearingId];
         if (!bearing || bearing.status === "loading") return "Loading the markets inside this positions pull.";
         return "These rows do not name a market yet.";
@@ -12543,7 +12549,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
               focusTicker={liveJoinFocus(previewSheet).ticker}
               focusTarget={liveJoinFocus(previewSheet).target}
             />
-          ) : previewSheet.startsWith("mjoin:") && downstreamFromPositions ? (
+          ) : previewSheet.startsWith("mjoin:") && (downstreamFromPositions || downstreamFromEvents) ? (
             (() => {
               const kind = previewSheet.slice("mjoin:".length);
               const preview = downstreamJoinPreview[kind];
@@ -12551,12 +12557,18 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
               const market = downstreamPreviewMarkets[0];
               const label = market?.label || market?.ticker || "this market";
               if (!market) {
-                const bearing = liveJoinPreview[downstreamBearingId];
+                const bearing = downstreamFromEvents ? liveJoinPreview.getMarketsByEvents : liveJoinPreview[downstreamBearingId];
                 return (
                   <div className="flex h-full items-center justify-center rounded-xl border border-border/70 bg-background px-6 text-center text-[13px] leading-relaxed text-muted-foreground shadow-sm">
                     {!bearing || bearing.status === "loading"
-                      ? "Loading the markets inside this positions pull."
-                      : "These rows do not name a market yet."}
+                      ? downstreamFromEvents
+                        ? "Loading the markets inside this event."
+                        : "Loading the markets inside this positions pull."
+                      : bearing.status === "error"
+                        ? bearing.error
+                        : downstreamFromEvents
+                          ? "This event does not name a market yet."
+                          : "These rows do not name a market yet."}
                   </div>
                 );
               }
