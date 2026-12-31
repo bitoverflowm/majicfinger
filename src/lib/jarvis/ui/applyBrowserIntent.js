@@ -50,7 +50,9 @@ export async function applyBrowserIntent(intent, { clientId } = {}) {
   if (intent.kind === "chart.patch") {
     const host = getWorkspaceClientHost(clientId);
     if (!host) return { applied: false, error: "chart_editor_unavailable", readback: null };
-    const current = host.read() || {};
+    const targetId = intent.target?.chartId || intent.payload?.chartId || "";
+    const current =
+      (targetId && typeof host.readTarget === "function" ? host.readTarget(targetId) : null) || host.read() || {};
     if (
       intent.expectedRevision != null &&
       current.revision != null &&
@@ -66,11 +68,12 @@ export async function applyBrowserIntent(intent, { clientId } = {}) {
       intent.payload?.mappingChanged,
     );
     const applied = host.applyChart({
-      chartId: intent.target?.chartId || intent.payload?.chartId,
+      chartId: targetId || current.chartId,
       chartDesign: nextDesign,
       expectedRevision: intent.expectedRevision,
     });
-    const readback = host.read();
+    const readback =
+      (targetId && typeof host.readTarget === "function" ? host.readTarget(targetId) : null) || host.read();
     if (!applied?.ok) {
       return { applied: false, error: applied?.error || "chart_apply_failed", readback };
     }

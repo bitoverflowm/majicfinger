@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import { BarChart3, Copy, Database, Download, Maximize2, MoreVertical, Pencil, Play, Square, Table2, X } from "lucide-react";
 import { TypingAnimation } from "@/components/magicui/typing-animation";
 import { WorkspaceJarvisHost } from "@/components/dashboardComposer/WorkspaceJarvisHost";
+import { applyPersistedChartPatchState } from "@/components/dashboardComposer/persistedChartPatch";
 import { retryImport } from "@/lib/retryImport";
 import { toast } from "sonner";
 import {
@@ -1556,22 +1557,29 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
   const applyPersistedChartPatch = useCallback(
     (id, patch, revision) => {
       const page = pageIdRef.current;
-      const prev = liveRef.current?.blocksByPage || {};
-      const list = prev[page] || [];
-      if (!id || !list.some((block) => block.id === id)) return { ok: false, error: "no_chart" };
       const wasDirty = dirtyRef.current;
       const cleanBefore = liveDocumentMatchesSave(saveBaseRef.current, liveRef.current, removedTabsRef.current);
-      const nextList = list.map((block) => (block.id === id ? { ...block, ...patch } : block));
-      const nextBlocks = { ...prev, [page]: nextList };
+      const applied = applyPersistedChartPatchState(
+        {
+          pageId: page,
+          blocksByPage: liveRef.current?.blocksByPage || {},
+          revision: revisionRef.current,
+          dirty: wasDirty,
+          cleanBefore,
+        },
+        id,
+        patch,
+        revision,
+      );
+      if (!applied.ok) return { ok: false, error: applied.error };
+      const nextBlocks = applied.state.blocksByPage;
       liveRef.current = { ...liveRef.current, blocksByPage: nextBlocks };
       setBlocksByPage(nextBlocks);
       if (revision != null && revision !== "") {
-        const incoming = readDocumentRevision({ document_revision: revision });
-        if (incoming < Number(revisionRef.current || 0)) return { ok: false, error: "stale_revision" };
-        revisionRef.current = incoming;
+        revisionRef.current = applied.state.revision;
         saveConflictRef.current = false;
         // Adopted revision is clean when the page was already saved. A stale dirty flag must not keep the readback or chip dirty.
-        if (!wasDirty || cleanBefore) {
+        if (applied.state.adoptClean) {
           const base = saveBaseRef.current;
           if (base) rememberLoadedTabs(base, nextBlocks, savedBlocksByPage(nextBlocks).blocksByPage);
           adoptCleanSaveRef.current = true;

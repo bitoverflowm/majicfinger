@@ -5,14 +5,41 @@ import { registerWorkspaceClientHost } from "@/lib/jarvis/ui/applyBrowserIntent"
 import { readTextFormat } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
 import { jarvisClientId, publishBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
 
-function selectedBlock(canvas) {
-  const id = canvas?.selectedId;
+function blockById(canvas, id) {
   if (!id) return null;
   if (typeof canvas?.getLiveBlock === "function") {
     const live = canvas.getLiveBlock(id);
     if (live) return live;
   }
   return (canvas.blocks || []).find((block) => block.id === id) || null;
+}
+
+function selectedBlock(canvas) {
+  return blockById(canvas, canvas?.selectedId);
+}
+
+function chartSnapshot(current, block) {
+  return {
+    projectId: current?.chartProjectId || "",
+    tabId: current?.pageId || "",
+    chartId: block?.type === "chart" ? block.id : "",
+    sheetId: block?.type === "sheet" ? block.id : block?.sourceSheetId || "",
+    datasetId: block?.datasetId || "",
+    revision:
+      typeof current?.getDocumentRevision === "function"
+        ? current.getDocumentRevision()
+        : current?.revision || null,
+    dirty:
+      (typeof current?.isDocumentDirty === "function" ? current.isDocumentDirty() : Boolean(current?.dirty)) ||
+      Boolean(current?.formulaSession) ||
+      Boolean(current?.renameId),
+    chartDesign: block?.chartDesign || null,
+    titleFontSize:
+      block?.type === "chart"
+        ? readTextFormat(block.chartDesign?.options || {}, "title").fontSize
+        : null,
+    blockId: block?.id || "",
+  };
 }
 
 export function WorkspaceJarvisHost({ canvas }) {
@@ -26,28 +53,11 @@ export function WorkspaceJarvisHost({ canvas }) {
       clientId,
       read() {
         const current = canvasRef.current;
-        const block = selectedBlock(current);
-        return {
-          projectId: current?.chartProjectId || "",
-          tabId: current?.pageId || "",
-          chartId: block?.type === "chart" ? block.id : "",
-          sheetId: block?.type === "sheet" ? block.id : block?.sourceSheetId || "",
-          datasetId: block?.datasetId || "",
-          revision:
-            typeof current?.getDocumentRevision === "function"
-              ? current.getDocumentRevision()
-              : current?.revision || null,
-          dirty:
-            (typeof current?.isDocumentDirty === "function" ? current.isDocumentDirty() : Boolean(current?.dirty)) ||
-            Boolean(current?.formulaSession) ||
-            Boolean(current?.renameId),
-          chartDesign: block?.chartDesign || null,
-          titleFontSize:
-            block?.type === "chart"
-              ? readTextFormat(block.chartDesign?.options || {}, "title").fontSize
-              : null,
-          blockId: block?.id || "",
-        };
+        return chartSnapshot(current, selectedBlock(current));
+      },
+      readTarget(chartId) {
+        const current = canvasRef.current;
+        return chartSnapshot(current, blockById(current, chartId));
       },
       applyChart({ chartId, chartDesign, expectedRevision }) {
         const current = canvasRef.current;

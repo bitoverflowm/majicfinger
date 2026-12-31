@@ -6,6 +6,10 @@ import { buildActorContext } from "./actor.js";
 import { explicitTerminalSurface, terminalRequestIsMutation } from "./planner.js";
 import { resolvePublicationView, publishedContent } from "../../server/workspacePublication.js";
 import { applyBrowserIntent, registerWorkspaceClientHost, resetWorkspaceClientHosts } from "../ui/applyBrowserIntent.js";
+import { applyPersistedChartPatchState } from "../../../components/dashboardComposer/persistedChartPatch.js";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 import { createVoiceClient } from "../ui/voiceClient.js";
 import { createPlannerClient } from "../ui/plannerClient.js";
 import { createFixturePlannerPort } from "../ui/fixtureTransport.js";
@@ -97,6 +101,221 @@ test("live publication refreshes approved feeds and snapshot stays frozen", () =
   const republished = publishedContent(project, ["welcome"]);
   const after = resolvePublicationView({ publication, snapshot: republished, project });
   assert.equal(JSON.stringify(after).includes("later private note"), true);
+});
+
+test("live publication refreshes the same approved feed and denies a rebound dataset", () => {
+  const publication = { mode: "live", tabs: ["welcome"], published_at: "2026-01-01T00:00:00.000Z" };
+  const pinned = publishedContent(
+    {
+      name: "Public",
+      document_revision: 3,
+      active_tab_id: "welcome",
+      tabs: [{ id: "welcome", name: "Welcome" }],
+      blocks: {
+        welcome: [
+          {
+            id: "sheet-1",
+            type: "sheet",
+            tableId: "sheet-1",
+            datasetId: "dataset-a",
+            integrationId: "kalshi",
+            source: "integration-run",
+            pull: { lake: "kalshi", table: "trades", ticker: "MARKET-A" },
+            records: [{ price: 1 }],
+            cells: { "0,0": "approved-cell" },
+          },
+        ],
+      },
+      tables: [{ id: "sheet-1", integrationId: "kalshi", datasetId: "dataset-a", rows: [[1]] }],
+    },
+    ["welcome"],
+  );
+  const sameFeed = {
+    name: "Public",
+    document_revision: 4,
+    active_tab_id: "welcome",
+    tabs: [{ id: "welcome", name: "Welcome" }],
+    blocks: {
+      welcome: [
+        {
+          id: "sheet-1",
+          type: "sheet",
+          tableId: "sheet-1",
+          datasetId: "dataset-a",
+          integrationId: "kalshi",
+          source: "integration-run",
+          pull: { lake: "kalshi", table: "trades", ticker: "MARKET-A" },
+          records: [{ price: 9 }],
+          cells: { "0,0": "private-cell" },
+        },
+      ],
+    },
+    tables: [{ id: "sheet-1", integrationId: "kalshi", datasetId: "dataset-a", rows: [[9]] }],
+  };
+  const refreshed = resolvePublicationView({ publication, snapshot: pinned, project: sameFeed });
+  assert.equal(refreshed.blocks.welcome[0].datasetId, "dataset-a");
+  assert.equal(refreshed.blocks.welcome[0].records[0].price, 9);
+  assert.deepEqual(refreshed.tables[0].rows, [[9]]);
+  assert.equal(refreshed.blocks.welcome[0].cells["0,0"], "approved-cell");
+  assert.equal(JSON.stringify(refreshed).includes("private-cell"), false);
+
+  const rebound = {
+    ...sameFeed,
+    document_revision: 5,
+    blocks: {
+      welcome: [
+        {
+          id: "sheet-1",
+          type: "sheet",
+          tableId: "sheet-1",
+          datasetId: "dataset-b",
+          integrationId: "kalshi",
+          source: "integration-run",
+          pull: { lake: "kalshi", table: "trades", ticker: "MARKET-B" },
+          records: [{ price: 77 }],
+          cells: { "0,0": "rebound-cell" },
+        },
+      ],
+    },
+    tables: [{ id: "sheet-1", integrationId: "kalshi", datasetId: "dataset-b", rows: [[77]] }],
+  };
+  const denied = resolvePublicationView({ publication, snapshot: pinned, project: rebound });
+  assert.equal(denied.blocks.welcome[0].datasetId, "dataset-a");
+  assert.equal(denied.blocks.welcome[0].records[0].price, 1);
+  assert.deepEqual(denied.tables[0].rows, [[1]]);
+  assert.equal(JSON.stringify(denied).includes("77"), false);
+  assert.equal(JSON.stringify(denied).includes("rebound-cell"), false);
+  assert.equal(JSON.stringify(denied).includes("MARKET-B"), false);
+
+  const older = resolvePublicationView({
+    publication,
+    snapshot: pinned,
+    project: { ...sameFeed, document_revision: 2 },
+  });
+  assert.equal(older.blocks.welcome[0].records[0].price, 1);
+});
+
+test("canvas chart callback rejects revision 5 after revision 6 without changing either chart", () => {
+  const canvasPath = join(dirname(fileURLToPath(import.meta.url)), "../../../components/dashboardComposer/workspaceCanvas.jsx");
+  const source = readFileSync(canvasPath, "utf8");
+  const start = source.indexOf("const applyPersistedChartPatch = useCallback");
+  const body = source.slice(start, source.indexOf("const reportRun", start));
+  const guard = body.indexOf("if (!applied.ok) return");
+  const mutate = body.indexOf("liveRef.current =");
+  assert.ok(body.includes("applyPersistedChartPatchState"), "canvas callback must use the shared revision check");
+  assert.ok(guard >= 0 && mutate > guard, "canvas callback must reject a stale revision before mutating live state");
+
+  const state = {
+    pageId: "welcome",
+    revision: 6,
+    dirty: true,
+    cleanBefore: false,
+    blocksByPage: {
+      welcome: [
+        { id: "chart-a", type: "chart", chartDesign: { options: { title: "A dirty", color: "#111111" } } },
+        { id: "chart-b", type: "chart", chartDesign: { options: { title: "B dirty", color: "#222222" } } },
+      ],
+    },
+  };
+  const before = structuredClone(state);
+  const stale = applyPersistedChartPatchState(
+    state,
+    "chart-b",
+    { chartDesign: { options: { title: "B older", color: "#abcdef" } } },
+    5,
+  );
+  assert.equal(stale.ok, false);
+  assert.equal(stale.error, "stale_revision");
+  assert.deepEqual(stale.state, before);
+  assert.deepEqual(state, before);
+  assert.equal(stale.state.blocksByPage.welcome[0].chartDesign.options.title, "A dirty");
+  assert.equal(stale.state.blocksByPage.welcome[1].chartDesign.options.color, "#222222");
+  assert.equal(stale.state.revision, 6);
+  assert.equal(stale.state.dirty, true);
+
+  const fresh = applyPersistedChartPatchState(
+    state,
+    "chart-b",
+    { chartDesign: { options: { title: "B saved", color: "#333333" } } },
+    7,
+  );
+  assert.equal(fresh.ok, true);
+  assert.equal(fresh.state.blocksByPage.welcome[0].chartDesign.options.title, "A dirty");
+  assert.equal(fresh.state.blocksByPage.welcome[1].chartDesign.options.title, "B saved");
+  assert.equal(state.blocksByPage.welcome[1].chartDesign.options.title, "B dirty");
+});
+
+test("a chart patch uses the target chart design when another chart is selected", async () => {
+  resetWorkspaceClientHosts();
+  const charts = {
+    "chart-a": { options: { title: "A dirty", color: "#111111" } },
+    "chart-b": { options: { title: "B dirty", color: "#222222" } },
+  };
+  let revision = 6;
+  const canvasState = () => ({
+    pageId: "welcome",
+    revision,
+    dirty: true,
+    cleanBefore: false,
+    blocksByPage: {
+      welcome: [
+        { id: "chart-a", type: "chart", chartDesign: charts["chart-a"] },
+        { id: "chart-b", type: "chart", chartDesign: charts["chart-b"] },
+      ],
+    },
+  });
+  registerWorkspaceClientHost({
+    clientId: "cli-two",
+    read: () => ({ chartId: "chart-a", chartDesign: charts["chart-a"], revision, dirty: true }),
+    readTarget: (chartId) => ({ chartId, chartDesign: charts[chartId], revision, dirty: true }),
+    applyChart: ({ chartId, chartDesign, expectedRevision }) => {
+      const applied = applyPersistedChartPatchState(canvasState(), chartId, { chartDesign }, expectedRevision);
+      if (!applied.ok) return applied;
+      charts[chartId] = chartDesign;
+      revision = applied.state.revision;
+      return { ok: true };
+    },
+  });
+  const stale = await applyBrowserIntent(
+    {
+      clientId: "cli-two",
+      kind: "chart.patch",
+      target: { chartId: "chart-b" },
+      expectedRevision: 5,
+      payload: {
+        chartId: "chart-b",
+        chartDesign: { options: { title: "B older", color: "#abcdef" } },
+        changedOptions: ["color"],
+      },
+    },
+    { clientId: "cli-two" },
+  );
+  assert.equal(stale.applied, false);
+  assert.equal(stale.error, "stale_revision");
+  assert.equal(charts["chart-a"].options.color, "#111111");
+  assert.equal(charts["chart-b"].options.color, "#222222");
+  assert.equal(revision, 6);
+
+  const applied = await applyBrowserIntent(
+    {
+      clientId: "cli-two",
+      kind: "chart.patch",
+      target: { chartId: "chart-b" },
+      expectedRevision: 6,
+      payload: {
+        chartId: "chart-b",
+        chartDesign: { options: { title: "B dirty", color: "#2563eb" } },
+        changedOptions: ["color"],
+      },
+    },
+    { clientId: "cli-two" },
+  );
+  assert.equal(applied.applied, true, applied.error);
+  assert.equal(applied.readback.chartId, "chart-b");
+  assert.equal(charts["chart-b"].options.color, "#2563eb");
+  assert.equal(charts["chart-a"].options.color, "#111111");
+  assert.equal(charts["chart-a"].options.title, "A dirty");
+  resetWorkspaceClientHosts();
 });
 
 test("same funded operation charges once and a changed payload is rejected", async () => {

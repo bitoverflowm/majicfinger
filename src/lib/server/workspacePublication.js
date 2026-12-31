@@ -152,25 +152,95 @@ function pinApproved(content, publication) {
   return { ...content, tabs, blocks, tables, active_tab_id: active };
 }
 
-function liveFeedBinding(block, table) {
+function textId(value) {
+  return String(value || "").trim();
+}
+
+function stableValue(value) {
+  if (value == null || typeof value !== "object") return value ?? null;
+  if (Array.isArray(value)) return value.map((item) => stableValue(item));
+  const out = {};
+  for (const key of Object.keys(value).sort()) {
+    if (key === "rows" || key === "records" || key === "cells" || key === "rowCount") continue;
+    out[key] = stableValue(value[key]);
+  }
+  return out;
+}
+
+/** Approved source, feed, dataset, and query. Row payloads are not identity. */
+export function approvedFeedIdentity(block, table) {
+  const query = block?.query || table?.query || null;
+  const pull = block?.pull || query?.pull || null;
+  return {
+    source: textId(block?.source),
+    datasetId: textId(block?.datasetId || table?.datasetId),
+    integrationId: textId(
+      block?.integrationId ||
+        block?.provenance?.integrationId ||
+        table?.integrationId ||
+        table?.provenance?.integrationId ||
+        query?.integrationId,
+    ),
+    lake: textId(pull?.lake || block?.provenance?.lake || query?.athena?.lake),
+    table: textId(block?.table || pull?.table || block?.provenance?.table || query?.tableId || query?.table),
+    ticker: textId(pull?.ticker || query?.pull?.ticker),
+    query: stableValue(block?.query || null),
+    tableQuery: stableValue(table?.query || null),
+  };
+}
+
+function isApprovedLiveFeed(identity) {
   return Boolean(
-    block?.integrationId ||
-      block?.provenance?.integrationId ||
-      table?.integrationId ||
-      table?.provenance?.integrationId ||
-      block?.source === "integration",
+    identity?.integrationId ||
+      identity?.datasetId ||
+      identity?.ticker ||
+      identity?.source === "integration" ||
+      identity?.source === "integration-run",
   );
 }
 
-/** Live pages keep the approved layout and refresh only approved live feed bindings. */
+function sameApprovedFeed(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function blockForTable(content, tableId) {
+  const wanted = String(tableId || "");
+  if (!wanted) return null;
+  for (const list of Object.values(content?.blocks || {})) {
+    const sheets = (list || []).filter((block) => block?.type === "sheet" || !block?.type);
+    const found =
+      sheets.find((block) => String(block?.tableId || "") === wanted || String(block?.id || "") === wanted) ||
+      (list || []).find((block) => String(block?.tableId || "") === wanted);
+    if (found) return found;
+  }
+  return null;
+}
+
+function projectRevisionBehindPin(pinned, project) {
+  const pin = Number(pinned?.revision);
+  const live = Number(project?.document_revision);
+  return Number.isFinite(pin) && pin > 0 && Number.isFinite(live) && live > 0 && live < pin;
+}
+
+/**
+ * Live pages keep the approved layout and refresh only the same approved feed.
+ * A rebound dataset, query, or source keeps the pinned rows. Local cells stay pinned.
+ */
 export function overlayLiveFeeds(pinned, project, publication) {
   if (!pinned || !project) return pinned;
+  if (projectRevisionBehindPin(pinned, project)) return pinned;
   const live = publishedContent(projectDocument(project), approvedTabIds(publication, pinned));
   const liveTables = new Map((live.tables || []).map((table) => [String(table.id), table]));
   const pinnedTables = new Map((pinned.tables || []).map((table) => [String(table.id), table]));
+  const liveTablesByBlock = live;
   const tables = (pinned.tables || []).map((table) => {
     const fresh = liveTables.get(String(table.id));
-    if (!fresh || (!liveFeedBinding(null, table) && !liveFeedBinding(null, fresh))) return table;
+    if (!fresh) return table;
+    const pinnedBlock = blockForTable(pinned, table.id);
+    const freshBlock = blockForTable(liveTablesByBlock, table.id);
+    const approved = approvedFeedIdentity(pinnedBlock, table);
+    const current = approvedFeedIdentity(freshBlock, fresh);
+    if (!isApprovedLiveFeed(approved) || !sameApprovedFeed(approved, current)) return table;
     const next = { ...table };
     if (Array.isArray(fresh.rows)) next.rows = fresh.rows;
     if (Array.isArray(fresh.records)) next.records = fresh.records;
@@ -181,11 +251,14 @@ export function overlayLiveFeeds(pinned, project, publication) {
     const liveList = Array.isArray(live.blocks?.[tabId]) ? live.blocks[tabId] : [];
     blocks[tabId] = (list || []).map((block) => {
       const fresh = liveList.find((item) => item?.id === block?.id);
+      if (!fresh) return block;
       const table = pinnedTables.get(String(block?.tableId || ""));
-      if (!fresh || !liveFeedBinding(block, table)) return block;
+      const freshTable = liveTables.get(String(block?.tableId || fresh?.tableId || ""));
+      const approved = approvedFeedIdentity(block, table);
+      const current = approvedFeedIdentity(fresh, freshTable);
+      if (!isApprovedLiveFeed(approved) || !sameApprovedFeed(approved, current)) return block;
       const next = { ...block };
       if (Array.isArray(fresh.records)) next.records = fresh.records;
-      if (fresh.cells && typeof fresh.cells === "object") next.cells = fresh.cells;
       if (fresh.rowCount != null) next.rowCount = fresh.rowCount;
       return next;
     });
