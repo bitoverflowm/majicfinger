@@ -59,12 +59,27 @@ export function JarvisClientBridge({ enabled = false, signedIn = false }) {
       });
     };
 
-    void publish();
+    // Auth plus the project list can take seconds. Overlapping polls fill the
+    // browser connection pool and leave the dashboard on its loading screen.
+    let publishInFlight = false;
+    let pollInFlight = false;
+    const publishOnce = async () => {
+      if (publishInFlight) return;
+      publishInFlight = true;
+      try {
+        await publish();
+      } finally {
+        publishInFlight = false;
+      }
+    };
+    void publishOnce();
     const timer = window.setInterval(() => {
-      void publish();
+      void publishOnce();
     }, 400);
 
     const poll = window.setInterval(async () => {
+      if (pollInFlight) return;
+      pollInFlight = true;
       try {
         const response = await fetch(`/api/jarvis/ui/intents?clientId=${encodeURIComponent(clientId)}`, {
           credentials: "same-origin",
@@ -83,6 +98,8 @@ export function JarvisClientBridge({ enabled = false, signedIn = false }) {
         }
       } catch {
         /* next poll */
+      } finally {
+        pollInFlight = false;
       }
     }, 300);
 
