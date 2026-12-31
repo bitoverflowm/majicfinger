@@ -141,42 +141,14 @@ report.steps.push({
   limitations: sixHour.data?.limitations?.length || 0,
 });
 
-const kalshiFixturePage = {
-  markets: [
-    { ticker: "KXTEST1", yes_sub_title: "Kalshi acceptance A", volume_24h_fp: "12500", volume_fp: "25000", status: "open" },
-    { ticker: "KXTEST2", yes_sub_title: "Kalshi acceptance B", volume_24h_fp: "9900", volume_fp: "18000", status: "open" },
-    { ticker: "KXTEST3", yes_sub_title: "Kalshi acceptance C", volume_24h_fp: "8700", volume_fp: "16000", status: "open" },
-    { ticker: "KXTEST4", yes_sub_title: "Kalshi acceptance D", volume_24h_fp: "7600", volume_fp: "15000", status: "open" },
-    { ticker: "KXTEST5", yes_sub_title: "Kalshi acceptance E", volume_24h_fp: "6500", volume_fp: "14000", status: "open" },
-  ],
-  cursor: "",
-};
-
 const venues = [];
 for (const venue of ["polymarket", "kalshi"]) {
-  let ranked = await executeDataCapability({
+  const ranked = await executeDataCapability({
     actor,
     capabilityId: "research.rank_markets",
     commandId: `accept-rank-24h-${venue}`,
     args: { venue, windowHours: 24, limit: 5, timeZone: "Asia/Kathmandu" },
   });
-  if (venue === "kalshi" && ranked.status === "error") {
-    report.steps.push({
-      step: "kalshi_live_rate_limited",
-      status: ranked.status,
-      warnings: ranked.data?.warnings || [],
-    });
-    ranked = await executeDataCapability(
-      {
-        actor,
-        capabilityId: "research.rank_markets",
-        commandId: `accept-rank-24h-${venue}-fixture`,
-        args: { venue, windowHours: 24, limit: 5, timeZone: "Asia/Kathmandu" },
-      },
-      { fetchJson: async () => kalshiFixturePage },
-    );
-    report.steps.push({ step: "kalshi_fixture_fallback", status: ranked.status, usedFixture: true });
-  }
   const block = [...(ranked.data?.exact || []), ...(ranked.data?.qualifiedAlternatives || [])][0];
   if (block) venues.push(block);
   report.steps.push({

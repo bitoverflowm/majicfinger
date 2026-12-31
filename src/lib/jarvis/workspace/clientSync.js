@@ -71,7 +71,7 @@ export async function deliverWorkspaceMutation(command, savedRow, details = {}) 
       expectedRevision: savedRow.revision,
       payload: mutation,
     },
-    { requireLive: true, timeoutMs: details.timeoutMs || 4000 },
+    { requireLive: true, timeoutMs: details.timeoutMs || 20000 },
   );
   return {
     ok: Boolean(delivered.ok),

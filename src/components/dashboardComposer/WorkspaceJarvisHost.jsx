@@ -44,10 +44,11 @@ function chartSnapshot(current, block) {
 
 export function WorkspaceJarvisHost({ canvas }) {
   const canvasRef = useRef(canvas);
+  const publishRef = useRef(null);
   canvasRef.current = canvas;
 
   useEffect(() => {
-    if (!canvas) return undefined;
+    if (!canvas?.ready) return undefined;
     const clientId = jarvisClientId();
     const host = {
       clientId,
@@ -114,14 +115,20 @@ export function WorkspaceJarvisHost({ canvas }) {
         titleFontSize: snap.titleFontSize,
       });
     };
+    publishRef.current = publish;
     publish();
     const onFlush = () => publish();
     window.addEventListener("lychee-jarvis-flush-context", onFlush);
     return () => {
       window.removeEventListener("lychee-jarvis-flush-context", onFlush);
+      publishRef.current = null;
       unregister();
     };
-  }, [canvas, canvas?.selectedId, canvas?.pageId, canvas?.chartProjectId, canvas?.blocks]);
+  }, [canvas?.chartProjectId, canvas?.ready]);
+
+  useEffect(() => {
+    publishRef.current?.();
+  }, [canvas?.selectedId, canvas?.pageId, canvas?.revision, canvas?.blocks]);
 
   return null;
 }

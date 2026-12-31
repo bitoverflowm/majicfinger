@@ -57,13 +57,37 @@ function clampInt(value, fallback, min, max) {
   return Math.min(max, Math.max(min, n));
 }
 
-async function defaultFetchJson(url) {
-  const res = await fetch(url, { headers: { accept: "application/json" } });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(text || `Request failed (${res.status})`);
+async function defaultFetchJson(url, { attempts = 5, baseDelayMs = 800 } = {}) {
+  let lastError = null;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const res = await fetch(url, { headers: { accept: "application/json" } });
+      if (res.status === 429 && attempt < attempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, baseDelayMs * 2 ** attempt));
+        continue;
+      }
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        const err = new Error(text || `Request failed (${res.status})`);
+        if ((res.status === 429 || /too many requests/i.test(text)) && attempt < attempts - 1) {
+          lastError = err;
+          await new Promise((resolve) => setTimeout(resolve, baseDelayMs * 2 ** attempt));
+          continue;
+        }
+        throw err;
+      }
+      return res.json();
+    } catch (error) {
+      lastError = error;
+      const message = String(error?.message || error);
+      if (/too many requests/i.test(message) && attempt < attempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, baseDelayMs * 2 ** attempt));
+        continue;
+      }
+      throw error;
+    }
   }
-  return res.json();
+  throw lastError || new Error("Request failed after retries");
 }
 
 function venuesFrom(args) {
