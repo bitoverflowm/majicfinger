@@ -4,7 +4,7 @@ import {
 } from "../contract/version.js";
 
 /**
- * Production stays off unless the owner sets JARVIS_FULL_PLATFORM_ENABLED.
+ * On unless JARVIS_FULL_PLATFORM_ENABLED is explicitly disabled.
  * Tests inject `enabled` on the runtime instead of mutating process env.
  */
 export function isJarvisFullPlatformEnabled(env = process.env) {

@@ -5,7 +5,7 @@
  *   node --import ./scripts/register-alias.mjs ./scripts/jarvis-worker.mjs
  *
  * Uses Mongo when MONGODB_URI / MONGODB_URI_DEV is set; otherwise an in-memory
- * store for local fixture runs. Feature flag defaults off, so the process
+ * store for local fixture runs. Feature flag defaults on, so the process
  * stays healthy and does not claim jobs until the owner enables it.
  */
 import { createJarvisRuntime } from "../src/lib/jarvis/core/runtime.js";

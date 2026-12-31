@@ -18,12 +18,12 @@ function falsy(value) {
 }
 
 /**
- * Jarvis UI stays off unless the owner flag or an explicit preview switch is on.
+ * Jarvis UI is on unless JARVIS_FULL_PLATFORM_ENABLED is explicitly disabled.
  * No NEXT_PUBLIC secrets. Preview switch is a non-secret boolean only.
  */
 export function isJarvisUiEnabled(env = process.env) {
+  if (falsy(env?.[JARVIS_FULL_PLATFORM_FLAG])) return false;
   if (truthy(env?.[JARVIS_FULL_PLATFORM_FLAG])) return true;
-  if (falsy(env?.[JARVIS_FULL_PLATFORM_FLAG])) return JARVIS_FULL_PLATFORM_DEFAULT;
   if (truthy(env?.JARVIS_UI_PREVIEW)) return true;
   return JARVIS_FULL_PLATFORM_DEFAULT;
 }

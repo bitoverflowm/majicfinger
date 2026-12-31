@@ -185,9 +185,10 @@ test("panel layout docks on desktop and uses a full-width drawer on mobile", () 
   assert.ok(storage.getItem(JARVIS_PANEL_STORAGE_KEY));
 });
 
-test("UI flag stays off by default and public secret names are rejected", () => {
-  assert.equal(isJarvisUiEnabled({}), false);
+test("UI flag stays on by default and public secret names are rejected", () => {
+  assert.equal(isJarvisUiEnabled({}), true);
   assert.equal(isJarvisUiEnabled({ JARVIS_FULL_PLATFORM_ENABLED: "true" }), true);
+  assert.equal(isJarvisUiEnabled({ JARVIS_FULL_PLATFORM_ENABLED: "0" }), false);
   assert.equal(isJarvisUiEnabled({ JARVIS_UI_PREVIEW: "1" }), true);
   assert.deepEqual(assertNoPublicSecret({ NEXT_PUBLIC_OPENAI_API_KEY: "x" }), [
     "NEXT_PUBLIC_OPENAI_API_KEY",

@@ -97,9 +97,10 @@ async function seededRuntime({ flagEnabled = true, balance = 20, provider } = {}
   return runtime;
 }
 
-test("feature flag defaults off", () => {
-  assert.equal(isJarvisFullPlatformEnabled({}), false);
+test("feature flag defaults on", () => {
+  assert.equal(isJarvisFullPlatformEnabled({}), true);
   assert.equal(isJarvisFullPlatformEnabled({ JARVIS_FULL_PLATFORM_ENABLED: "1" }), true);
+  assert.equal(isJarvisFullPlatformEnabled({ JARVIS_FULL_PLATFORM_ENABLED: "0" }), false);
 });
 
 test("idempotency: retrying the same actor key does not re-execute or re-charge", async () => {

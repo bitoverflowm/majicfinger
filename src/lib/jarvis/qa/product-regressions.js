@@ -20,10 +20,10 @@ export function evaluateProductRegressions() {
   const rows = [];
 
   rows.push({
-    id: "product.feature-flag-default-off",
-    ...(JARVIS_FULL_PLATFORM_DEFAULT === false && JARVIS_FULL_PLATFORM_FLAG === "JARVIS_FULL_PLATFORM_ENABLED"
-      ? pass("JARVIS_FULL_PLATFORM_ENABLED defaults false")
-      : fail("Jarvis full platform flag default is not off")),
+    id: "product.feature-flag-default-on",
+    ...(JARVIS_FULL_PLATFORM_DEFAULT === true && JARVIS_FULL_PLATFORM_FLAG === "JARVIS_FULL_PLATFORM_ENABLED"
+      ? pass("JARVIS_FULL_PLATFORM_ENABLED defaults true")
+      : fail("Jarvis full platform flag default is not on")),
   });
 
   const inventory = buildCapabilityInventory();
