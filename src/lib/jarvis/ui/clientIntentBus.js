@@ -120,7 +120,7 @@ export function waitForClientAck(operationId, { timeoutMs = 4000 } = {}) {
     const timer = setTimeout(() => {
       waiters().delete(existing.operationId);
       const latest = intents().get(existing.operationId);
-      if (latest && latest.status === "queued") latest.status = "timeout";
+      // Keep status "queued" so dashboard polling can still deliver and apply the mutation.
       resolve({ ok: false, reason: "ack_timeout", intent: latest ? clone(latest) : null });
     }, timeoutMs);
     waiters().set(existing.operationId, (intent) => {

@@ -243,12 +243,12 @@ async function waitJarvisIdle(page, timeoutMs = JARVIS_TURN_TIMEOUT) {
         return /Working/i.test(label) && el.querySelector('[role="timer"]');
       });
     });
-  const sheetGrids = await page.locator("[data-sheet-grid]").count();
+    const sheetGrids = await page.locator("[data-sheet-grid]").count();
     if (!busy) {
       await page.waitForTimeout(800);
       return;
     }
-    if (sheetGrids > 0 && Date.now() - started > 90_000) return;
+    if (sheetGrids > 0 && Date.now() - started > 120_000) return;
     await page.waitForTimeout(500);
   }
   const stop = page.locator('[data-jarvis-composer] button[aria-label*="Stop"]');

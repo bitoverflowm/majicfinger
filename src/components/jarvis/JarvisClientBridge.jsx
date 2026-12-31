@@ -16,7 +16,7 @@ import { getTerminalHost, resolveVisibleTerminalSurface } from "@/lib/jarvis/ter
 const CONTEXT_DEBOUNCE_MS = 200;
 const HEARTBEAT_VISIBLE_MS = 5000;
 const HEARTBEAT_HIDDEN_MS = 30000;
-const INTENT_POLL_MS = 300;
+const INTENT_POLL_MS = 150;
 const INTENT_DRAIN_MS = 8000;
 
 async function postJson(url, body, signal) {
@@ -121,6 +121,7 @@ export function JarvisClientBridge({
 
     const applyIntentBatch = async (items) => {
       if (!Array.isArray(items) || !items.length) return;
+      markJarvisAction(45000);
       for (const intent of items) {
         const result = await applyBrowserIntent(intent, { clientId });
         const ack = await postJson(

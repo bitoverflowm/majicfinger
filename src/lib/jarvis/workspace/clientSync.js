@@ -29,9 +29,10 @@ export function buildWorkspaceMutationPayload(document, { projectId, tabId, bloc
     tabPatches = [{ tabId: activeTabId, upsertBlocks: document.blocks?.[activeTabId] || [] }];
   }
   if (!tabPatches.length && !tabs && !activeTabId) return null;
+  const focusTab = activeTabId || tabId || document.active_tab_id;
   return {
     projectId,
-    activeTabId: activeTabId || undefined,
+    activeTabId: focusTab || undefined,
     tabs: tabs || undefined,
     tabPatches,
   };
@@ -71,21 +72,32 @@ export async function deliverWorkspaceMutation(command, savedRow, details = {}) 
     expectedRevision: savedRow.revision,
     payload: mutation,
   };
-  const deliverOpts = { requireLive: true, timeoutMs: details.timeoutMs || 30000, liveStaleMs: 45000 };
+  const deliverOpts = { requireLive: true, timeoutMs: details.timeoutMs || 45000, liveStaleMs: 60000 };
   let delivered = await deliverClientIntent(intentPayload, deliverOpts);
   if (!delivered.ok && delivered.reason === "ack_timeout") {
-    delivered = await deliverClientIntent(
-      { ...intentPayload, operationId: `${operationId}-retry` },
-      { ...deliverOpts, timeoutMs: 20000 },
-    );
+    delivered = await deliverClientIntent(intentPayload, { ...deliverOpts, timeoutMs: 30000 });
   }
+  const readback = delivered.readback || delivered.intent?.ack?.readback || null;
+  const confirmed = readbackConfirmsWorkspaceMutation(readback, details);
   return {
-    ok: Boolean(delivered.ok),
+    ok: Boolean(delivered.ok) && confirmed,
     required: true,
-    reason: delivered.reason,
-    readback: delivered.readback || delivered.intent?.ack?.readback || null,
+    reason: confirmed ? delivered.reason : delivered.ok ? "readback_mismatch" : delivered.reason,
+    readback,
     intent: delivered.intent || null,
   };
+}
+
+function readbackConfirmsWorkspaceMutation(readback, details = {}) {
+  if (!readback || typeof readback !== "object") return false;
+  const blockIds = Array.isArray(details.blockIds) ? details.blockIds.map(String).filter(Boolean) : [];
+  const touched = Array.isArray(readback.blocks) ? readback.blocks : [];
+  if (blockIds.length) {
+    return blockIds.every((id) => touched.some((row) => String(row.blockId || row.id || "") === id));
+  }
+  if (details.tabId && touched.length) return true;
+  if (readback.revision != null && (touched.length > 0 || details.activeTabId || details.tabId)) return true;
+  return false;
 }
 
 export async function attachWorkspaceClientSync(command, savedRow, result, details) {

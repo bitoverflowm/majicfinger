@@ -350,7 +350,11 @@ async function handleSheets(store, command) {
         counts: { rows: rowCount, returned: rowCount },
       },
     );
-    return attachWorkspaceClientSync(command, saved, base, { tabId, blockIds: [block.id] });
+    return attachWorkspaceClientSync(command, saved, base, {
+      tabId,
+      blockIds: [block.id],
+      activeTabId: tabId,
+    });
   }
 
   const found = findSheet(next, args.sheetId || command.target?.blockId, args.tabId);
@@ -677,7 +681,11 @@ async function handleCharts(store, command) {
       sample: false,
       datasetId: bound.found.block.datasetId || "",
     }, { refs: [{ kind: "block", projectId: row.projectId, tabId, blockId: block.id, blockType: "chart", revision: saved.revision }] });
-    return attachWorkspaceClientSync(command, saved, base, { tabId, blockIds: [block.id] });
+    return attachWorkspaceClientSync(command, saved, base, {
+      tabId,
+      blockIds: [block.id],
+      activeTabId: tabId,
+    });
   }
 
   const chartsOnTab = tabBlocks(next, tabId).filter((block) => block.type === "chart");
@@ -894,7 +902,11 @@ async function handleText(store, command) {
       textVariant: persisted?.textVariant || block.textVariant,
       textTheme: persisted?.textTheme || block.textTheme,
     });
-    return attachWorkspaceClientSync(command, saved, base, { tabId, blockIds: [block.id] });
+    return attachWorkspaceClientSync(command, saved, base, {
+      tabId,
+      blockIds: [block.id],
+      activeTabId: tabId,
+    });
   }
 
   const found = findBlock(next, args.blockId || command.target?.blockId, args.tabId);
