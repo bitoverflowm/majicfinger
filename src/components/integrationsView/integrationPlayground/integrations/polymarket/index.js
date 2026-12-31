@@ -2822,7 +2822,9 @@ const Polymarket = ({ setConnectedData, requestSheetDestination, connectHomePull
     runRequest(selectedAction.query, paramValues);
   };
 
-  const groups = Object.keys(POLYMARKET_GROUPS);
+  const groups = Object.keys(POLYMARKET_GROUPS).filter((groupKey) =>
+    ENDPOINTS.some((endpoint) => endpoint.group === groupKey && !endpoint.hidden),
+  );
   const canSubmit = selectedAction && validate(selectedAction) && !loading && throttleRemaining <= 0;
   const selectedPriceHistoryMarketData = (listOptions.market || []).find((o) => o.value === selectedPriceHistoryMarket)?.marketData;
   const selectedPriceHistoryOutcomes = selectedPriceHistoryMarketData
@@ -3340,7 +3342,7 @@ const Polymarket = ({ setConnectedData, requestSheetDestination, connectHomePull
             </AccordionTrigger>
             <AccordionContent>
               <div className="flex flex-wrap gap-1.5 min-w-0">
-                {ENDPOINTS.filter((e) => e.group === groupKey).map((action) => (
+                {ENDPOINTS.filter((e) => e.group === groupKey && !e.hidden).map((action) => (
                   <button
                     key={action.query}
                     type="button"

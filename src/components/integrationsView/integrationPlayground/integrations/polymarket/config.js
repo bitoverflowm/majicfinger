@@ -251,6 +251,8 @@ export const ENDPOINTS = [
     name: "Price history",
     description: "Retrieve historical prices for one or more CLOB asset IDs. Select a market to pick Yes/No token IDs, or paste IDs directly.",
     group: "prices",
+    // CLOB GET /prices-history returns 410. Live connect already hides this query.
+    hidden: true,
     responseFields: PRICES_HISTORY_RESPONSE_FIELDS,
     params: [
       {
