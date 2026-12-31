@@ -526,6 +526,12 @@ export function WarRoomView({
     const source = allMapMarkets.length ? allMapMarkets : allMarkets;
     return source.filter((row) => venueMatches(venueToggles, row.venue));
   }, [allMarkets, allMapMarkets, venueToggles, selectOnly, pickRow, market]);
+  warRoomSnapRef.current = {
+    ...warRoomSnapRef.current,
+    visibleMarketTitle: markets[0]?.title || "",
+    visibleMarketId: markets[0]?.id || "",
+    visibleMarketCount: markets.length,
+  };
   const mapMarkets = useMemo(() => {
     if (selectOnly) return markets;
     return showsBothVenues(venueToggles)

@@ -437,14 +437,31 @@ export function SocialSignalsDemo({
 
   useRegisterTerminalHost("social-signals", {
     clientId: "browser",
-    read: () => ({
-      selectedClasses,
-      selectedAssetIds: selectedAssets.map((asset) => asset.id),
-      selectedSignalId: popupItem ? String((popupItem as { id?: string }).id || "") : "",
-      popupOpen: !!popupItem,
-      feedCursor,
-      nextFeedCursor,
-    }),
+    read: () => {
+      const feed = stateRef.current;
+      const items = feed.status === "ready" ? feed.items : [];
+      const first = items[0];
+      const trader = first?.trader?.name || first?.source?.identity?.displayName || first?.source?.identity?.handle || "";
+      const text = String(first?.source?.text || "").replace(/\s+/g, " ").trim().slice(0, 180);
+      return {
+        selectedClasses,
+        selectedAssetIds: selectedAssets.map((asset) => asset.id),
+        selectedSignalId: popupItem ? String((popupItem as { id?: string }).id || "") : "",
+        popupOpen: !!popupItem,
+        feedCursor,
+        nextFeedCursor,
+        feedStatus: feed.status,
+        feedLoaded: feed.status === "ready" || feed.status === "empty",
+        missingSource: feed.status === "error" ? feed.message || "Social Signals feed failed to load." : "",
+        visibleSignal: first
+          ? {
+              id: String(first.id || ""),
+              trader,
+              text,
+            }
+          : null,
+      };
+    },
     write: (next: {
       selectedClasses?: string[];
       selectedAssetIds?: number[];

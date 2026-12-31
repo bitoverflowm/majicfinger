@@ -86,7 +86,6 @@ export function WorkspaceJarvisHost({ canvas }) {
         dirty: snap.dirty,
         selectedLabel: block?.chartDesign?.options?.title || block?.title || "",
         titleFontSize: snap.titleFontSize,
-        surface: "dashboard",
       });
     };
     publish();

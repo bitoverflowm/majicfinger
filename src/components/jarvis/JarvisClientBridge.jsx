@@ -7,7 +7,7 @@ import {
   publishBrowserClientContext,
   readBrowserClientContext,
 } from "@/lib/jarvis/ui/clientContext";
-import { getTerminalHost, listRegisteredTerminalHosts } from "@/lib/jarvis/terminals/viewStateStore";
+import { getTerminalHost, resolveVisibleTerminalSurface } from "@/lib/jarvis/terminals/viewStateStore";
 
 async function postJson(url, body) {
   const response = await fetch(url, {
@@ -32,20 +32,22 @@ export function JarvisClientBridge({ enabled = false, signedIn = false }) {
     });
 
     const publish = async () => {
-      const hosts = listRegisteredTerminalHosts();
-      const terminal = hosts[0] ? getTerminalHost(hosts[0].surface, clientId) || getTerminalHost(hosts[0].surface) : null;
+      const surface = resolveVisibleTerminalSurface();
+      const terminal = surface ? getTerminalHost(surface, clientId) || getTerminalHost(surface) : null;
       const state = terminal?.read?.() || null;
       publishBrowserClientContext({
         clientId,
         route: window.location.pathname,
-        surface: hosts[0]?.surface || "",
+        surface,
         terminal: state
           ? {
-              surface: hosts[0].surface,
-              marketId: state.selectedMarketId || state.conditionId || "",
+              surface,
+              marketId: state.selectedMarketId || state.seedId || state.conditionId || "",
               categoryId: state.categoryId || "",
               projection: state.projection || "",
-              selectedId: state.selectedId || "",
+              selectedId: state.selectedId || state.selectedSignalId || "",
+              feed: state.feed || "",
+              tab: state.tab || "",
               zoom: state.zoom,
               center: state.center,
             }
@@ -60,7 +62,7 @@ export function JarvisClientBridge({ enabled = false, signedIn = false }) {
     void publish();
     const timer = window.setInterval(() => {
       void publish();
-    }, 1500);
+    }, 400);
 
     const poll = window.setInterval(async () => {
       try {

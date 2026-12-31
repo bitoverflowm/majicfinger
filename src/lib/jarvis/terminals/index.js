@@ -5,6 +5,7 @@ export {
   resetTerminalViewStore,
   registerTerminalHost,
   getTerminalHost,
+  resolveVisibleTerminalSurface,
   createMemoryTerminalHost,
   setActiveTerminalClient,
   peekPendingTerminalCommands,

@@ -6,7 +6,8 @@ import { WORKSPACE_CAPABILITY_IDS } from "../workspace/executor.js";
 import { executeWorkspaceCommand } from "../workspace/executor.js";
 import { TERMINAL_EXECUTORS, executeTerminalCapability } from "../terminals/execute.js";
 import { deliverClientIntent } from "../ui/clientIntentBus.js";
-import { getClientContext } from "../ui/clientContextStore.js";
+import { getClientContext, getRunClientContext } from "../ui/clientContextStore.js";
+import { isTerminalSurface } from "../terminals/surfaces.js";
 import { executeAlertOrWatch } from "./alerts.js";
 import { getPlatformWorkspaceStore } from "./stores.js";
 
@@ -30,6 +31,19 @@ function asCapabilityResult(partial, fallbackId) {
     ...(partial.followUp ? { followUp: partial.followUp } : {}),
     ...(partial.errorCode ? { errorCode: partial.errorCode } : {}),
   });
+}
+
+function boundTerminalSurface(args = {}, context = null) {
+  const requested = String(args.surface || args.target?.surface || "").trim();
+  const open = String(context?.surface || "").trim();
+  const terminalSurface = String(context?.terminal?.surface || "").trim();
+  const openProduct = isTerminalSurface(open) && open !== "dashboard" && open !== "projects" ? open : "";
+  if (isTerminalSurface(requested) && requested !== "dashboard") return requested;
+  if (openProduct) return openProduct;
+  if (isTerminalSurface(open)) return open;
+  if (isTerminalSurface(terminalSurface) && terminalSurface !== "dashboard") return terminalSurface;
+  if (isTerminalSurface(requested)) return requested;
+  return "";
 }
 
 function workspaceOwns(capabilityId, args = {}) {
@@ -77,22 +91,23 @@ export async function executeJarvisCapability(command, deps = {}) {
 
   if (TERMINAL_IDS.has(capabilityId)) {
     const actor = command?.actor || {};
-    const context = getClientContext(actor.userId, actor.clientId);
+    const context = getClientContext(actor.userId, actor.clientId) || getRunClientContext(actor.runId);
+    const surface = boundTerminalSurface(args, context);
     const local = executeTerminalCapability(capabilityId, {
       ...args,
       clientId: args.clientId || actor.clientId,
       userId: actor.userId,
-      surface: args.surface || context?.surface || context?.terminal?.surface,
+      surface,
     });
     if (local?.status === "partial" && local?.data?.pending && actor.userId && actor.clientId) {
-      const surface = args.surface || context?.surface || local.data.surface;
+      const deliveredSurface = surface || local.data.surface;
       const delivered = await deliverClientIntent(
         {
           userId: actor.userId,
           clientId: actor.clientId,
           kind: capabilityId === "terminal.read_state" ? "terminal.read" : capabilityId === "terminal.open" ? "terminal.open" : "terminal.apply",
-          surface,
-          target: { surface, clientId: actor.clientId },
+          surface: deliveredSurface,
+          target: { surface: deliveredSurface, clientId: actor.clientId },
           payload: {
             control:
               args.control ||
@@ -126,9 +141,9 @@ export async function executeJarvisCapability(command, deps = {}) {
             status: "error",
             capabilityId,
             operationId: command.commandId || local.operationId,
-            explanation: "The active client did not acknowledge the view change.",
-            errorCode: delivered.reason || "ack_missing",
-            data: { pending: true, surface, clientApplied: false },
+            explanation: delivered.intent?.ack?.error || "The active client did not acknowledge the view change.",
+            errorCode: delivered.reason || delivered.intent?.status || "ack_missing",
+            data: { pending: true, surface: deliveredSurface, clientApplied: false },
           },
           capabilityId,
         );

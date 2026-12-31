@@ -1013,6 +1013,7 @@ export function KalshiVsPolymarketFastTrackDialog({
       step,
       sourceVenue,
       seedId: seed?.ticker || seed?.conditionId || "",
+      seedTitle: seed?.title || seed?.question || "",
       seedVenue: sourceVenue || "",
       polyOutcome: polyOutcome || "",
       selectedMatchId: selectedMatch?.ticker || selectedMatch?.conditionId || "",

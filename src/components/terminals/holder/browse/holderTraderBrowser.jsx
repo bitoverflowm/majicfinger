@@ -90,7 +90,16 @@ export function HolderTraderBrowser({ onPick, heading, className }) {
   const [now, setNow] = useState(() => Date.now());
   useRegisterTerminalHost("holders", {
     clientId: "browser",
-    read: () => ({ surface: "holders", browseMode: "holders", feed, period, categoryId: category, view }),
+    read: () => ({
+      surface: "holders",
+      browseMode: "holders",
+      feed,
+      period,
+      categoryId: category,
+      view,
+      topTrader: board.rows[0]?.name || board.rows[0]?.address || "",
+      topTraderAddress: board.rows[0]?.address || "",
+    }),
     write: (next) => {
       if (next.feed) setFeed(next.feed);
       if (next.period) setPeriod(next.period);

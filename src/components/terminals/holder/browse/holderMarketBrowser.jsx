@@ -291,17 +291,10 @@ export function HolderMarketBrowser({ onPick, heading, onReveal, className }) {
   const [retry, setRetry] = useState(0);
   const pausedRef = useRef(false);
   pausedRef.current = paused;
+  const marketsReadRef = useRef({});
   useRegisterTerminalHost("markets", {
     clientId: "browser",
-    read: () => ({
-      surface: "markets",
-      feed,
-      categoryId: feed.startsWith("cat:") ? feed.slice(4) : "",
-      view,
-      sort,
-      livePaused,
-      alertsPaused: paused,
-    }),
+    read: () => marketsReadRef.current,
     write: (next) => {
       if (next.categoryId) setFeed(`cat:${next.categoryId}`);
       else if (next.feed) setFeed(next.feed);
@@ -610,6 +603,17 @@ export function HolderMarketBrowser({ onPick, heading, onReveal, className }) {
   const selectedLabel = categoryId
     ? `${CATEGORIES.find((category) => category.id === categoryId)?.label} markets`
     : FEEDS.find((item) => item.id === feed)?.label;
+  marketsReadRef.current = {
+    surface: "markets",
+    feed,
+    categoryId,
+    view,
+    sort,
+    livePaused,
+    alertsPaused: paused,
+    listedCount: base.length,
+    listLabel: selectedLabel || "",
+  };
   const sortOptions = sortsFor(categoryId ? "tradable" : feed).map((id) => ({ id, label: SORTS[id].label }));
   const tableProps = { live, arrivals: feed === "new" ? arrivals : NO_ARRIVALS, resolved, onPick: open, onVisible: setVisible, showQuote: feed === "competitive" };
   const feedChip = (item) => (

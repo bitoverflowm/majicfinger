@@ -85,11 +85,68 @@ export function registerTerminalHost(host) {
 export function getTerminalHost(surface, clientId = activeClientId) {
   const exact = hosts.get(hostKey(surface, clientId || "default"));
   if (exact) return exact;
-  if (clientId) return hosts.get(hostKey(surface, "default")) || null;
-  for (const host of hosts.values()) {
-    if (host.surface === surface) return host;
+  const fallback = hosts.get(hostKey(surface, "default"));
+  if (fallback) return fallback;
+  const matches = [...hosts.values()].filter((host) => host.surface === surface);
+  if (!matches.length) return null;
+  if (!clientId || clientId === "default") return matches[0];
+  // Product views register as "browser". A Jarvis client id still reads that open view.
+  return matches.find((host) => host.clientId === "browser") || (matches.length === 1 ? matches[0] : null);
+}
+
+const WAR_ROOM_TAB_SURFACE = Object.freeze({
+  "war-room": "war-room",
+  past: "historical",
+  present: "present",
+  markets: "markets",
+  holders: "holders",
+  "kalshi-polymarket": "kalshi-vs-polymarket",
+  "social-signals": "social-signals",
+});
+
+function hostState(surface) {
+  const host = getTerminalHost(surface);
+  if (!host) return null;
+  try {
+    return host.read() || {};
+  } catch {
+    return {};
   }
-  return null;
+}
+
+/** Surface the signed-in view is actually showing, not the first registered host. */
+export function resolveVisibleTerminalSurface() {
+  const war = hostState("war-room");
+  if (war) {
+    const mapped = WAR_ROOM_TAB_SURFACE[war.tab] || "war-room";
+    if (mapped === "kalshi-vs-polymarket") {
+      const compare = hostState("kalshi-vs-polymarket");
+      if (compare && (compare.open || compare.embedded)) return "kalshi-vs-polymarket";
+      return "war-room";
+    }
+    if (mapped === "social-signals" && getTerminalHost("social-signals")) return "social-signals";
+    if (mapped !== "war-room" && getTerminalHost(mapped)) return mapped;
+    return "war-room";
+  }
+
+  const compare = hostState("kalshi-vs-polymarket");
+  if (compare && (compare.open || compare.embedded)) return "kalshi-vs-polymarket";
+
+  if (getTerminalHost("social-signals") && typeof window !== "undefined" && String(window.location?.pathname || "").startsWith("/war-room")) {
+    return "social-signals";
+  }
+
+  const holders = hostState("holders");
+  const markets = hostState("markets");
+  const browseMode = holders?.browseMode || markets?.browseMode || "";
+  if (browseMode === "holders" && getTerminalHost("holders")) return "holders";
+  if (getTerminalHost("markets")) return "markets";
+  if (getTerminalHost("holders")) return "holders";
+
+  for (const surface of ["historical", "present", "integrations", "connect-data", "projects", "dashboard"]) {
+    if (getTerminalHost(surface)) return surface;
+  }
+  return listRegisteredTerminalHosts()[0]?.surface || "";
 }
 
 export function listRegisteredTerminalHosts() {

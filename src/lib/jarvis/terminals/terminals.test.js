@@ -4,8 +4,10 @@ import {
   applyTerminalControls,
   createMemoryTerminalHost,
   executeTerminalCapability,
+  getTerminalHost,
   readTerminalState,
   resetTerminalViewStore,
+  resolveVisibleTerminalSurface,
   setActiveTerminalClient,
   toggleSupportedLayer,
 } from "./index.js";
@@ -185,6 +187,38 @@ test("unrelated filters survive a later control", () => {
   assert.equal(memory.read().venueToggles.polymarket, false);
   assert.equal(memory.read().chartWindow, "1d");
   memory.unregister();
+});
+
+test("a Jarvis client id reads the browser host for the open surface", () => {
+  const memory = createMemoryTerminalHost("markets", {
+    clientId: "browser",
+    state: { surface: "markets", listedCount: 12, browseMode: "markets" },
+  });
+  const host = getTerminalHost("markets", "cli-signed-in");
+  assert.equal(host?.clientId, "browser");
+  assert.equal(host.read().listedCount, 12);
+  memory.unregister();
+});
+
+test("the visible Markets host wins over a closed compare host and dashboard", () => {
+  const dash = createMemoryTerminalHost("dashboard", { clientId: "browser" });
+  const compare = createMemoryTerminalHost("kalshi-vs-polymarket", {
+    clientId: "browser",
+    state: { open: false, embedded: false },
+  });
+  const markets = createMemoryTerminalHost("markets", {
+    clientId: "browser",
+    state: { surface: "markets", browseMode: "markets", listedCount: 4 },
+  });
+  const holders = createMemoryTerminalHost("holders", {
+    clientId: "browser",
+    state: { surface: "holders", browseMode: "markets" },
+  });
+  assert.equal(resolveVisibleTerminalSurface(), "markets");
+  dash.unregister();
+  compare.unregister();
+  markets.unregister();
+  holders.unregister();
 });
 
 test("stale client and disconnected readback do not claim success", () => {
