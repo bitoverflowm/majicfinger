@@ -437,8 +437,31 @@ function asNumber(value) {
   return n == null ? 0 : n;
 }
 
+/** Missing stays missing in scalar arithmetic. SUM still skips blanks through flattenCallValues. */
+function numericOperand(value) {
+  if (!presentValue(value)) return null;
+  return parseFormulaNumber(value);
+}
+
+function applyNumeric(op, left, right) {
+  const a = numericOperand(left);
+  const b = numericOperand(right);
+  if (a == null || b == null) return null;
+  if (op === "+") return a + b;
+  if (op === "-") return a - b;
+  if (op === "*") return a * b;
+  if (op === "/") return b === 0 ? null : a / b;
+  if (op === "^") return a ** b;
+  return null;
+}
+
 function compare(op, left, right) {
   const numeric = isNumeric(left) && isNumeric(right) && typeof left !== "string" && typeof right !== "string";
+  if (numeric && (!presentValue(left) || !presentValue(right))) {
+    if (op === "=") return !presentValue(left) && !presentValue(right);
+    if (op === "<>") return presentValue(left) || presentValue(right);
+    return false;
+  }
   const a = numeric ? asNumber(left) : String(left ?? "").toLowerCase();
   const b = numeric ? asNumber(right) : String(right ?? "").toLowerCase();
   if (op === ">") return a > b;
@@ -502,30 +525,15 @@ function applyBinary(op, left, right) {
         const aText = typeof a === "string" && !isNumeric(a);
         const bText = typeof b === "string" && !isNumeric(b);
         if (aText || bText) return `${a ?? ""}${b ?? ""}`;
-        return asNumber(a) + asNumber(b);
+        return applyNumeric("+", a, b);
       });
     }
-    return asNumber(left) + asNumber(right);
+    return applyNumeric("+", left, right);
   }
   if (Array.isArray(left) || Array.isArray(right)) {
-    return mapPair(left, right, (a, b) => {
-      if (!presentValue(a) || !presentValue(b)) return null;
-      const x = asNumber(a);
-      const y = asNumber(b);
-      if (op === "-") return x - y;
-      if (op === "*") return x * y;
-      if (op === "/") return y === 0 ? null : x / y;
-      if (op === "^") return x ** y;
-      return null;
-    });
+    return mapPair(left, right, (a, b) => applyNumeric(op, a, b));
   }
-  const a = asNumber(left);
-  const b = asNumber(right);
-  if (op === "-") return a - b;
-  if (op === "*") return a * b;
-  if (op === "/") return b === 0 ? null : a / b;
-  if (op === "^") return a ** b;
-  return null;
+  return applyNumeric(op, left, right);
 }
 
 function applyCompare(op, left, right) {
@@ -564,13 +572,17 @@ function evalCall(node, scope) {
       : rawValues;
   if (node.name === "ABS") {
     if (values.length !== 1) throw new Error("ABS needs one value.");
-    return Math.abs(asNumber(values[0]));
+    const value = numericOperand(values[0]);
+    return value == null ? null : Math.abs(value);
   }
   if (node.name === "ROUND") {
     if (values.length < 1 || values.length > 2) throw new Error("ROUND needs a value, and optionally how many decimals.");
-    const digits = values.length === 2 ? asNumber(values[1]) : 0;
+    const value = numericOperand(values[0]);
+    if (value == null) return null;
+    const digits = values.length === 2 ? numericOperand(values[1]) : 0;
+    if (digits == null) return null;
     const factor = 10 ** digits;
-    return Math.round(asNumber(values[0]) * factor) / factor;
+    return Math.round(value * factor) / factor;
   }
   if (node.name === "MIN" || node.name === "MAX") {
     if (!values.length) throw new Error(`${node.name} needs at least one value.`);
@@ -602,8 +614,16 @@ function evalNode(node, scope) {
   if (node.type === "ref") return scope[node.index] ?? null;
   if (node.type === "unary") {
     const value = evalNode(node.value, scope);
-    if (Array.isArray(value)) return value.map((item) => (node.op === "-" ? -asNumber(item) : asNumber(item)));
-    return node.op === "-" ? -asNumber(value) : asNumber(value);
+    if (Array.isArray(value)) {
+      return value.map((item) => {
+        const number = numericOperand(item);
+        if (number == null) return null;
+        return node.op === "-" ? -number : number;
+      });
+    }
+    const number = numericOperand(value);
+    if (number == null) return null;
+    return node.op === "-" ? -number : number;
   }
   if (node.type === "binary") return applyBinary(node.op, evalNode(node.left, scope), evalNode(node.right, scope));
   if (node.type === "cmp") return applyCompare(node.op, evalNode(node.left, scope), evalNode(node.right, scope));
@@ -725,8 +745,16 @@ function evalColumnNode(node, rowScope, wholeScope, refs) {
   if (node.type === "ref") return rowScope[node.index] ?? null;
   if (node.type === "unary") {
     const value = evalColumnNode(node.value, rowScope, wholeScope, refs);
-    if (Array.isArray(value)) return value.map((item) => (node.op === "-" ? -asNumber(item) : asNumber(item)));
-    return node.op === "-" ? -asNumber(value) : asNumber(value);
+    if (Array.isArray(value)) {
+      return value.map((item) => {
+        const number = numericOperand(item);
+        if (number == null) return null;
+        return node.op === "-" ? -number : number;
+      });
+    }
+    const number = numericOperand(value);
+    if (number == null) return null;
+    return node.op === "-" ? -number : number;
   }
   if (node.type === "binary") {
     return applyBinary(

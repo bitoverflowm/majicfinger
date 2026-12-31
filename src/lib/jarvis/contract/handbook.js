@@ -215,7 +215,7 @@ export function buildOperationalHandbook() {
         })),
         patterns: FORMULA_REFERENCE_NOTES,
         references: "Sheet formulas address column titles. Dataset derive addresses column ids. Cross-sheet refs use 'Sheet'!Column. Cell refs use Column[2].",
-        missingValues: "Scalar arithmetic treats a missing operand as 0. Division by zero returns null. Array multiply and divide keep a missing operand missing. Row errors become null.",
+        missingValues: "Missing operands stay missing in add, subtract, multiply, divide, and power. Division by zero returns null. SUM skips blank cells. Row errors become null.",
         aggregates: "SUM(Size), AVERAGE(Size), MIN(Size), and MAX(Size) total that column. SUM(Yes price, Size) adds those columns on the same row. WHERE totals matching rows and broadcasts the total.",
         rules: [
           "Inspect columns, types, and units before writing a formula.",
@@ -245,7 +245,7 @@ export function handbookPromptText() {
     `Executable formula functions: ${formulas.runtimeFunctions.map((item) => item.name).join(", ")}.`,
     `Catalog-only functions that the parser rejects: ${formulas.catalogOnlyFunctions.map((item) => item.name).join(", ")}.`,
     "Patterns include Price * Size, Size / SUM(Size), SUM(Size WHERE Outcome = B2), and 'Sheet'!Column. SUM(Size) totals the column. SUM of two columns adds them on the same row.",
-    "Polymarket notional uses price times size. Missing scalar operands currently evaluate as 0 in columnFormula. Division by zero returns null.",
+    "Polymarket notional uses price times size. Kalshi historical trades store yes price in dollars and size in contracts, so dollar notional is price times size. Raw Kalshi live trades use the returned price and count fields. Missing scalar operands stay missing. Division by zero returns null.",
     `Supported Polymarket volume windows: lifetime volume, ${Object.keys(POLY_VOLUME_WINDOWS).join(", ")} hours.`,
     `Supported Kalshi volume windows: lifetime volume_fp, ${Object.keys(KALSHI_VOLUME_WINDOWS).join(", ")} hours.`,
     rank.unsupported,

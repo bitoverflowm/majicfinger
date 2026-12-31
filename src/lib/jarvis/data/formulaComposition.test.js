@@ -107,6 +107,7 @@ test("dataset derive keeps the formula and does not invent a complete pull", asy
   );
   assert.equal(derived.status, "success", derived.explanation);
   assert.equal(derived.data.preview[0].notional, 4.2);
+  assert.equal(derived.data.preview[1].notional, null);
   assert.equal(derived.data.provenance.formula, "price * size");
   assert.equal(derived.data.incomplete, true);
 });
@@ -254,3 +255,40 @@ test("rolling aggregate formula and cell formula survive readback", async () => 
   assert.equal(cell.status, "success", cell.explanation);
   assert.equal(cell.data.value, 55);
 });
+
+test("scalar missing values stay missing on multiply and add", async () => {
+  const columns = [
+    { id: "price", title: "Price", type: "number" },
+    { id: "size", title: "Size", type: "number" },
+  ];
+  const rows = [
+    { price: 0.42, size: 10 },
+    { price: 0.5, size: null },
+    { price: null, size: 4 },
+  ];
+  assert.deepEqual(evaluateColumnFormula("Price * Size", columns, rows).values, [4.2, null, null]);
+  assert.deepEqual(evaluateColumnFormula("Price + Size", columns, rows).values, [10.42, null, null]);
+  assert.deepEqual(evaluateColumnFormula("SUM(Size)", columns, rows).values, [14, 14, 14]);
+
+  const { store, projectId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "sheets.create",
+    { title: "Missing trades", columns, records: rows },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  const derived = await run(
+    store,
+    "sheets.derive",
+    { sheetId: created.data.sheetId, formula: "Price * Size", columnId: "notional", title: "Notional", placement: "column" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(derived.status, "success", derived.explanation);
+  assert.deepEqual(derived.data.values, [4.2, null, null]);
+  const read = await run(store, "sheets.read", { sheetId: created.data.sheetId }, { projectId });
+  assert.equal(read.data.records[1].notional ?? null, null);
+  assert.equal(read.data.records[2].notional ?? null, null);
+  assert.equal(read.data.enrichment.detail.formula, "Price * Size");
+});
+
