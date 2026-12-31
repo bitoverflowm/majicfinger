@@ -5,7 +5,7 @@
 export const JARVIS_CAPABILITY_FAMILIES = Object.freeze([
   { id: "catalog", operations: ["list", "describe"] },
   { id: "research", operations: ["resolve_entity", "search_events", "search_markets", "list_markets", "rank_markets", "search_wallets"] },
-  { id: "data", operations: ["estimate_query", "query", "integration_query", "materialize", "continue", "read_preview", "read_schema", "sample", "filter", "join", "aggregate", "transform", "derive", "export"] },
+  { id: "data", operations: ["estimate_query", "query", "integration_query", "materialize", "continue", "read_preview", "read_schema", "sample", "filter", "sort", "join", "aggregate", "transform", "derive", "export"] },
   { id: "datasets", operations: ["attach_live", "stop", "refresh"] },
   { id: "workspace", operations: ["create", "list", "open", "read", "rename", "duplicate"] },
   { id: "tabs", operations: ["create", "rename", "reorder", "remove"] },

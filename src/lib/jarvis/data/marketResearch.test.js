@@ -95,6 +95,10 @@ test("handbook is generated from Polymarket listMarkets parameters", () => {
   assert.ok(handbook.operations["research.list_markets"].canonical.polymarket.responseFields.includes("volume24hr"));
   assert.equal(handbook.operations["research.list_markets"].canonical.polymarket.responseFields.includes("volume6hr"), false);
   assert.match(handbookPromptText(), /research.rank_markets/);
+  assert.match(handbookPromptText(), /Executable formula functions: SUM/);
+  assert.match(handbookPromptText(), /data.sort/);
+  assert.equal(handbook.operations.formulas.runtimeFunctions.some((row) => row.name === "SUMIF"), false);
+  assert.ok(handbook.operations["data.integration_query"].binance.pairs.includes("btcusdt"));
   const schema = capabilityContract("research.rank_markets").inputSchema.properties;
   assert.ok(schema.windowHours);
   assert.ok(schema.metric);
@@ -248,6 +252,16 @@ test("Binance stream is not advertised as a one-shot query", async () => {
     args: { integrationId: "binance", operation: "snapshot" },
   });
   assert.equal(result.status, "unavailable");
+  const described = await queryIntegration({
+    actor: { userId: "fixture-user" },
+    capabilityId: "data.integration_query",
+    commandId: "integration-binance-describe",
+    args: { integrationId: "binance", operation: "describe", symbol: "btcusdt" },
+  });
+  assert.equal(described.status, "success");
+  assert.equal(described.data.symbol, "btcusdt");
+  assert.ok(described.data.pairs.some((pair) => pair.id === "btcusdt"));
+  assert.match(described.explanation, /not a price snapshot/);
 });
 
 test("catalog preview forwards wallet and interval arguments", async () => {

@@ -13,6 +13,7 @@ export { exportDataset, previewExport } from "./exportData.js";
 export {
   queryDataset,
   filterDataset,
+  sortDataset,
   aggregateDataset,
   transformDataset,
   deriveDataset,

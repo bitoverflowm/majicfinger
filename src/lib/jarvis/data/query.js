@@ -30,9 +30,9 @@ async function derivedRecord(store, actor, source, rows, provenance) {
     schema: schemaFromRows(rows),
     query: source.query,
     range: source.range,
-    complete: true,
-    incomplete: false,
-    warnings: [],
+    complete: source.complete !== false && source.incomplete !== true,
+    incomplete: source.incomplete === true || source.complete === false,
+    warnings: source.warnings || [],
     sources: source.sources || [],
     hash: hashRows(rows),
     provenance: {
@@ -58,6 +58,9 @@ async function successFromDerived(store, command, record, explanation) {
       preview,
       provenance: record.provenance,
       hash: record.hash,
+      complete: record.complete !== false && record.incomplete !== true,
+      incomplete: record.incomplete === true || record.complete === false,
+      warnings: record.warnings || [],
     },
   });
 }
@@ -152,16 +155,29 @@ export async function filterDataset(command, deps = {}) {
       errorCode: owned.reason === "denied" ? "permission_denied" : "not_found",
     });
   }
+  const predicates = Array.isArray(command.args?.predicates)
+    ? command.args.predicates
+    : command.args?.columnId
+      ? [{ column: command.args.columnId, op: command.args.op || "eq", value: command.args.value }]
+      : [];
   const spec = {
     selectColumns: command.args?.selectColumns,
-    filters: command.args?.filters || { and: command.args?.predicates || [] },
+    filters: command.args?.filters || { and: predicates },
   };
   const rows = applyRefineQueryToRows(owned.rows, spec);
   const record = await derivedRecord(owned.store, command.actor, owned.record, rows, {
     operation: "filter",
     spec,
   });
-  return successFromDerived(owned.store, { ...command, capabilityId: command.capabilityId || "data.filter" }, record, `Filtered to ${rows.length} rows.`);
+  const coverage = record.incomplete
+    ? " Filtered rows come from an incomplete source dataset. This is not a complete exchange-wide result."
+    : "";
+  return successFromDerived(
+    owned.store,
+    { ...command, capabilityId: command.capabilityId || "data.filter" },
+    record,
+    `Filtered to ${rows.length} rows.${coverage}`,
+  );
 }
 
 export async function aggregateDataset(command, deps = {}) {
@@ -193,6 +209,53 @@ export function transformDataset(command, deps = {}) {
   return filterDataset({ ...command, capabilityId: command.capabilityId || "data.transform" }, deps);
 }
 
+export async function sortDataset(command, deps = {}) {
+  const owned = await ownedDataset(command, deps);
+  if (!owned.ok) {
+    return errorResult({
+      capabilityId: command.capabilityId || "data.sort",
+      operationId: command.operationId || command.commandId || "sort",
+      explanation: owned.reason === "denied" ? "This dataset belongs to another actor." : "Dataset not found.",
+      errorCode: owned.reason === "denied" ? "permission_denied" : "not_found",
+    });
+  }
+  const columnId = String(command.args?.columnId || "").trim();
+  if (!columnId) {
+    return dataResult({
+      status: "needs_clarification",
+      capabilityId: command.capabilityId || "data.sort",
+      operationId: command.operationId || command.commandId || "sort",
+      explanation: "Sort needs an exact column id.",
+    });
+  }
+  const direction = command.args?.direction === "asc" ? "asc" : "desc";
+  const limit = Number(command.args?.limit);
+  const rows = [...owned.rows].sort((left, right) => {
+    const a = left?.[columnId];
+    const b = right?.[columnId];
+    const an = Number(a);
+    const bn = Number(b);
+    const cmp = Number.isFinite(an) && Number.isFinite(bn) ? an - bn : String(a ?? "").localeCompare(String(b ?? ""));
+    return direction === "asc" ? cmp : -cmp;
+  });
+  const limited = Number.isFinite(limit) && limit > 0 ? rows.slice(0, Math.floor(limit)) : rows;
+  const record = await derivedRecord(owned.store, command.actor, owned.record, limited, {
+    operation: "sort",
+    columnId,
+    direction,
+    limit: Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : null,
+    coverageNote: owned.record.incomplete || owned.record.complete === false
+      ? "Sorted rows come from an incomplete source dataset. This is not a complete exchange-wide ranking."
+      : "Sorted the retrieved dataset. Coverage is only as complete as the source pull.",
+  });
+  return successFromDerived(
+    owned.store,
+    { ...command, capabilityId: command.capabilityId || "data.sort" },
+    record,
+    record.provenance?.coverageNote || `Sorted by ${columnId}.`,
+  );
+}
+
 export async function deriveDataset(command, deps = {}) {
   const owned = await ownedDataset(command, deps);
   if (!owned.ok) {
@@ -213,7 +276,11 @@ export async function deriveDataset(command, deps = {}) {
       explanation: "Provide a formula for the derived column.",
     });
   }
-  const columns = (owned.record.schema || []).map((col) => ({ id: col.id, title: col.id }));
+  const columns = (owned.record.schema || []).map((col) => ({
+    id: col.id,
+    title: col.title || col.id,
+    type: col.type === "number" || col.type === "datetime" ? "number" : col.type || "text",
+  }));
   const evaluated = evaluateColumnFormula(formula, columns, owned.rows);
   if (evaluated.error) {
     return errorResult({

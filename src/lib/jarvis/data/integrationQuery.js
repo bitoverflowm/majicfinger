@@ -1,6 +1,5 @@
 import { ENDPOINTS } from "@/components/integrationsView/integrationPlayground/integrations/polymarket/config";
 import { buildKalshiLiveEventsDiscoveryQueryParams, validateKalshiLiveEventsDiscoveryPull } from "@/lib/kalshiLive/eventDiscovery";
-import { buildKalshiLiveMarketsDiscoveryQueryParams } from "@/lib/kalshiLive/marketDiscovery";
 import { kalshiLiveSocialUrl, kalshiLiveUrl } from "@/lib/kalshiLive/kalshiLiveApiBase";
 import {
   normalizeKalshiLiveLeaderboardLimit,
@@ -9,6 +8,12 @@ import {
 } from "@/lib/kalshiLive/leaderboardColumns";
 import { flattenPolymarketHoldersV2 } from "@/lib/mcp/data/holdersFlatten";
 import { materializeHistorical } from "./historical.js";
+import { fetchKalshiLiveMarketsPage, fetchPolymarketGammaList } from "./marketList.js";
+import {
+  PRICE_STREAM_SOCKET_URL,
+  priceStreamFeeds,
+  priceStreamPairs,
+} from "@/lib/priceStreams";
 import { datasetRef, getSharedDatasetStore, hashRows, newDatasetId } from "./datasetStore.js";
 import { schemaFromRows } from "./missing.js";
 import { MODEL_PREVIEW_ROWS } from "./constants.js";
@@ -37,8 +42,6 @@ const UNAVAILABLE_INTEGRATIONS = Object.freeze([
   "twitter",
   "geckoDex",
   "wallStreetBets",
-  "binance",
-  "chainlink",
 ]);
 
 function operationId(command, fallback) {
@@ -101,11 +104,7 @@ async function runPolymarket(operation, args, fetchJson) {
     throw err;
   }
   if (operation === "listEvents" || operation === "listMarkets") {
-    const params = new URLSearchParams();
-    appendParams(params, { limit: args.limit || 20, ...args }, endpointParams(operation));
-    const path = operation === "listEvents" ? "events" : "markets";
-    const body = await fetchJson(`${GAMMA_BASE}/${path}?${params}`);
-    return { rows: asRows(body), source: `lychee:polymarket-gamma/${path}`, query: Object.fromEntries(params) };
+    return fetchPolymarketGammaList(operation, { limit: args.limit || 20, ...args }, fetchJson);
   }
   if (operation === "getEvent" || operation === "getMarket") {
     if (!args.id) throw new Error(`${operation} needs id.`);
@@ -190,32 +189,7 @@ function kalshiRows(body, key) {
 
 async function runKalshi(operation, args, fetchJson) {
   if (operation === "markets") {
-    const params = buildKalshiLiveMarketsDiscoveryQueryParams(
-      {
-        status: args.status || "",
-        mveFilter: args.mveFilter || "exclude",
-        eventTicker: args.eventTicker || "",
-        seriesTicker: args.seriesTicker || "",
-        tickers: args.tickers || "",
-        minCreatedTs: args.minCreatedTs || "",
-        maxCreatedTs: args.maxCreatedTs || "",
-        minUpdatedTs: args.minUpdatedTs || "",
-        maxUpdatedTs: args.maxUpdatedTs || "",
-        minCloseTs: args.minCloseTs || "",
-        maxCloseTs: args.maxCloseTs || "",
-        minSettledTs: args.minSettledTs || "",
-        maxSettledTs: args.maxSettledTs || "",
-      },
-      { limit: args.limit || 100 },
-    );
-    if (args.cursor) params.cursor = String(args.cursor);
-    const body = await fetchJson(`${kalshiLiveUrl("markets")}?${new URLSearchParams(params)}`);
-    return {
-      rows: Array.isArray(body?.markets) ? body.markets : [],
-      source: "lychee:kalshi-live/markets",
-      query: params,
-      nextCursor: String(body?.cursor || "").trim() || null,
-    };
+    return fetchKalshiLiveMarketsPage(args, fetchJson);
   }
   if (operation === "events") {
     const discovery = {
@@ -332,6 +306,63 @@ async function runKalshi(operation, args, fetchJson) {
   throw err;
 }
 
+function describePriceStream(command, integrationId, operation, args) {
+  const capabilityId = command.capabilityId || "data.integration_query";
+  const op = operationId(command, "integration-query");
+  if (operation === "snapshot" || operation === "prices") {
+    return unavailableResult({
+      capabilityId,
+      operationId: op,
+      explanation: `${integrationId} prices arrive on the manual client websocket ${PRICE_STREAM_SOCKET_URL}. There is no one-shot price snapshot in that integration, so this query does not invent one.`,
+    });
+  }
+  if (operation && operation !== "describe" && operation !== "feeds" && operation !== "stream") {
+    return unavailableResult({
+      capabilityId,
+      operationId: op,
+      explanation: `${integrationId} supports describe, feeds, and stream. It does not support ${operation}.`,
+    });
+  }
+  const feeds = priceStreamFeeds(integrationId);
+  const pairs = priceStreamPairs(integrationId);
+  const feed = args.feed ? feeds.find((row) => row.id === args.feed) : null;
+  const symbol = args.symbol ? String(args.symbol).toLowerCase() : "";
+  if (args.feed && !feed) {
+    return dataResult({
+      status: "needs_clarification",
+      capabilityId,
+      operationId: op,
+      explanation: `${integrationId} feed must be one of ${feeds.map((row) => row.id).join(", ")}.`,
+    });
+  }
+  if (symbol && !pairs.some((row) => row.id === symbol)) {
+    return dataResult({
+      status: "needs_clarification",
+      capabilityId,
+      operationId: op,
+      explanation: `${integrationId} symbol must be one of ${pairs.map((row) => row.id).join(", ")}.`,
+    });
+  }
+  return dataResult({
+    status: "success",
+    capabilityId,
+    operationId: op,
+    explanation: `${integrationId} is a manual live price stream. This result describes the stream parameters. It is not a price snapshot.`,
+    data: {
+      integrationId,
+      operation: operation || "describe",
+      transport: "client_websocket",
+      socketUrl: PRICE_STREAM_SOCKET_URL,
+      feeds,
+      pairs,
+      feed: feed || null,
+      symbol: symbol || null,
+      columns: ["time", "symbol", "price"],
+      note: "The browser opens one pair per connection. MCP marks price_stream datasets next because a serverless snapshot is not the manual stream.",
+    },
+  });
+}
+
 export async function queryIntegration(command, deps = {}) {
   const args = command.args || {};
   const integrationId = String(args.integrationId || "").trim();
@@ -344,14 +375,14 @@ export async function queryIntegration(command, deps = {}) {
       explanation: "Integration query needs integrationId and operation from the operational handbook.",
     });
   }
+  if (integrationId === "binance" || integrationId === "chainlink") {
+    return describePriceStream(command, integrationId, operation, args);
+  }
   if (UNAVAILABLE_INTEGRATIONS.includes(integrationId)) {
-    const stream = integrationId === "binance" || integrationId === "chainlink";
     return unavailableResult({
       capabilityId: command.capabilityId || "data.integration_query",
       operationId: operationId(command, "integration-query"),
-      explanation: stream
-        ? `${integrationId} is a live price stream in the manual UI. The MCP catalog still marks price_stream.${integrationId} as next, so this query does not invent a snapshot.`
-        : `${integrationId} is not a live Lychee integration.`,
+      explanation: `${integrationId} is not a live Lychee integration.`,
     });
   }
   if (HISTORICAL[integrationId]) {

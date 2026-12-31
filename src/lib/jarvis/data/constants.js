@@ -22,6 +22,7 @@ export const DATA_CAPABILITY_IDS = Object.freeze([
   "data.read_schema",
   "data.sample",
   "data.filter",
+  "data.sort",
   "data.join",
   "data.aggregate",
   "data.transform",

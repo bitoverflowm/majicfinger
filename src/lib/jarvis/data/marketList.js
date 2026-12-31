@@ -134,43 +134,30 @@ function kalshiRow(market) {
   };
 }
 
-async function listPolymarket(args, fetchJson) {
+export function polymarketGammaListParams(operation, args = {}) {
+  const endpoint = ENDPOINTS.find((row) => row.query === operation);
   const params = new URLSearchParams();
-  const limit = clampInt(args.limit, 20, 1, 100);
-  params.set("limit", String(limit));
-  if (args.offset != null) params.set("offset", String(clampInt(args.offset, 0, 0, 100000)));
-  if (args.order) {
-    if (!POLY_ORDER_FIELDS.has(String(args.order))) {
-      throw new Error(`Polymarket listMarkets order must be one of ${[...POLY_ORDER_FIELDS].join(", ")}.`);
-    }
-    params.set("order", String(args.order));
-    params.set("ascending", args.ascending === true ? "true" : "false");
+  for (const key of (endpoint?.params || []).map((param) => param.key)) {
+    if (key === "outcomeOptimizedFormat") continue;
+    if (args[key] == null || args[key] === "") continue;
+    params.set(key, String(args[key]));
   }
-  if (args.closed === true || args.closed === false) params.set("closed", String(args.closed));
-  if (args.active === true || args.active === false) params.set("active", String(args.active));
-  const listKeys = (ENDPOINTS.find((row) => row.query === "listMarkets")?.params || [])
-    .map((param) => param.key)
-    .filter((key) => !["limit", "offset", "order", "ascending", "closed", "outcomeOptimizedFormat"].includes(key));
-  for (const key of listKeys) {
-    if (args[key] != null && args[key] !== "") params.set(key, String(args[key]));
-  }
-  const body = await fetchJson(`${GAMMA_BASE}/markets?${params}`);
-  const rows = (Array.isArray(body) ? body : []).map(polyRow);
+  if (!params.has("limit")) params.set("limit", "20");
+  return params;
+}
+
+export async function fetchPolymarketGammaList(operation, args, fetchJson) {
+  const params = polymarketGammaListParams(operation, args);
+  const path = operation === "listEvents" ? "events" : "markets";
+  const body = await fetchJson(`${GAMMA_BASE}/${path}?${params}`);
   return {
-    venue: "polymarket",
-    source: "lychee:polymarket-gamma/markets",
-    operation: "listMarkets",
+    rows: Array.isArray(body) ? body : [],
+    source: `lychee:polymarket-gamma/${path}`,
     query: Object.fromEntries(params.entries()),
-    rows,
-    nextCursor: null,
-    coverage: {
-      complete: rows.length < limit,
-      note: "Gamma listMarkets returns one page. A full page means more markets may exist after this offset.",
-    },
   };
 }
 
-async function listKalshi(args, fetchJson) {
+export async function fetchKalshiLiveMarketsPage(args, fetchJson) {
   const built = buildKalshiLiveMarketsDiscoveryQueryParams(
     {
       status: args.status || "",
@@ -187,23 +174,62 @@ async function listKalshi(args, fetchJson) {
       minSettledTs: args.minSettledTs || "",
       maxSettledTs: args.maxSettledTs || "",
     },
-    { limit: clampInt(args.limit, 100, 1, 200) },
+    { limit: args.limit || 100 },
   );
   const params = new URLSearchParams(built);
   if (args.cursor) params.set("cursor", String(args.cursor));
   const body = await fetchJson(`${kalshiLiveUrl("markets")}?${params}`);
-  const rows = (Array.isArray(body?.markets) ? body.markets : []).map(kalshiRow);
-  const nextCursor = String(body?.cursor || "").trim() || null;
+  return {
+    rows: Array.isArray(body?.markets) ? body.markets : [],
+    source: "lychee:kalshi-live/markets",
+    query: Object.fromEntries(params.entries()),
+    nextCursor: String(body?.cursor || "").trim() || null,
+  };
+}
+
+async function listPolymarket(args, fetchJson) {
+  const limit = clampInt(args.limit, 20, 1, 100);
+  if (args.order && !POLY_ORDER_FIELDS.has(String(args.order))) {
+    throw new Error(`Polymarket listMarkets order must be one of ${[...POLY_ORDER_FIELDS].join(", ")}.`);
+  }
+  const page = await fetchPolymarketGammaList(
+    "listMarkets",
+    {
+      ...args,
+      limit,
+      offset: args.offset != null ? clampInt(args.offset, 0, 0, 100000) : args.offset,
+      ascending: args.order ? args.ascending === true : args.ascending,
+    },
+    fetchJson,
+  );
+  const rows = page.rows.map(polyRow);
+  return {
+    venue: "polymarket",
+    source: page.source,
+    operation: "listMarkets",
+    query: page.query,
+    rows,
+    nextCursor: null,
+    coverage: {
+      complete: rows.length < limit,
+      note: "Gamma listMarkets returns one page. A full page means more markets may exist after this offset.",
+    },
+  };
+}
+
+async function listKalshi(args, fetchJson) {
+  const page = await fetchKalshiLiveMarketsPage({ ...args, limit: clampInt(args.limit, 100, 1, 200) }, fetchJson);
+  const rows = page.rows.map(kalshiRow);
   return {
     venue: "kalshi",
-    source: "lychee:kalshi-live/markets",
+    source: page.source,
     operation: "markets",
-    query: Object.fromEntries(params.entries()),
+    query: page.query,
     rows,
-    nextCursor,
+    nextCursor: page.nextCursor,
     coverage: {
-      complete: !nextCursor,
-      note: nextCursor
+      complete: !page.nextCursor,
+      note: page.nextCursor
         ? "Kalshi GET /markets returned a cursor. This page is not the full market universe."
         : "Kalshi GET /markets returned no further cursor for this query.",
     },

@@ -282,6 +282,8 @@ const SCHEMAS = {
       end_ts: INT(),
       period_interval: INT(),
       include_latest_before_start: BOOL(),
+      feed: STR(40),
+      symbol: STR(40),
       metric_name: STR(40),
       time_period: STR(40),
       query: STR(240),
@@ -347,6 +349,18 @@ const SCHEMAS = {
       columnId: STR(80),
       op: STR(20),
       value: {},
+      selectColumns: STR_LIST(40),
+      predicates: { type: "array", maxItems: 12, items: obj({ column: STR(80), op: STR(20), value: {} }) },
+    }),
+  },
+  "data.sort": {
+    description: "Sort an owned dataset by one column and optionally keep the first rows. Coverage stays that of the source pull.",
+    examples: ["Sort this dataset by volume and keep five rows"],
+    inputSchema: obj({
+      datasetId: STR(80),
+      columnId: STR(80),
+      direction: { type: "string", enum: ["asc", "desc"] },
+      limit: INT(),
     }),
   },
   "data.join": {
@@ -547,7 +561,7 @@ const SCHEMAS = {
     }),
   },
   "sheets.derive": {
-    description: "Derive a column with the shared formula runtime. Free-form JavaScript is rejected.",
+    description: "Apply a native function column. Persists the formula, source sheet, and computed values. Placement is column, sheet, or tab.",
     examples: ["Add a notional column"],
     inputSchema: obj({
       projectId: STR(80),
@@ -556,6 +570,8 @@ const SCHEMAS = {
       columnId: STR(80),
       title: STR(120),
       sheetTitle: STR(200),
+      placement: { type: "string", enum: ["column", "sheet", "tab"] },
+      tabName: STR(80),
     }),
   },
   "sheets.formula": {

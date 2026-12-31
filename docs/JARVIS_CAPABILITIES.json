@@ -38,8 +38,8 @@
   "honesty": "Inventory is generated from product schemas and the Jarvis capability registry. Unimplemented capabilities are not marked done. Unavailable and permission-gated product features stay explicit.",
   "counts": {
     "productControls": 1836,
-    "registeredCapabilities": 90,
-    "registeredExecutors": 90,
+    "registeredCapabilities": 91,
+    "registeredExecutors": 91,
     "productBindings": 1836,
     "unboundProductControls": 0,
     "unavailable": 32,
@@ -47457,6 +47457,30 @@
       "productBindings": []
     },
     {
+      "id": "capability.data.sort",
+      "family": "data",
+      "kind": "registered_capability",
+      "humanAction": "Sort an owned dataset by one column and optionally keep the first rows. Coverage stays that of the source pull.",
+      "source": "src/lib/jarvis/contract/registry.js",
+      "productStatus": "jarvis_wired",
+      "jarvisStatus": "implemented",
+      "availability": "jarvis_wired",
+      "executor": "src/lib/jarvis/platform/execute.js",
+      "scopes": [
+        "data.read"
+      ],
+      "usageCategory": "sample",
+      "metering": {
+        "usageCategory": "sample",
+        "billable": true,
+        "quote": "dev_schedule"
+      },
+      "tests": [
+        "src/lib/jarvis/platform/bindings.test.js"
+      ],
+      "productBindings": []
+    },
+    {
       "id": "capability.data.join",
       "family": "data",
       "kind": "registered_capability",
@@ -48440,7 +48464,7 @@
       "id": "capability.sheets.derive",
       "family": "sheets",
       "kind": "registered_capability",
-      "humanAction": "Derive a column with the shared formula runtime. Free-form JavaScript is rejected.",
+      "humanAction": "Apply a native function column. Persists the formula, source sheet, and computed values. Placement is column, sheet, or tab.",
       "source": "src/lib/jarvis/contract/registry.js",
       "productStatus": "jarvis_wired",
       "jarvisStatus": "implemented",

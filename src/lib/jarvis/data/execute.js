@@ -15,6 +15,7 @@ import {
   analyzeDataset,
   deriveDataset,
   filterDataset,
+  sortDataset,
   joinDatasets,
   queryDataset,
   sampleDataset,
@@ -60,6 +61,8 @@ export async function executeDataCapability(command, deps = {}) {
       return sampleDataset(command, deps);
     case "data.filter":
       return filterDataset(command, deps);
+    case "data.sort":
+      return sortDataset(command, deps);
     case "data.join":
       return joinDatasets(command, deps);
     case "data.aggregate":

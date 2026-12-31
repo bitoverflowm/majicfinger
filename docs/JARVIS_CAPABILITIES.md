@@ -13,8 +13,8 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | Metric | Count |
 |---|---|
 | productControls | 1836 |
-| registeredCapabilities | 90 |
-| registeredExecutors | 90 |
+| registeredCapabilities | 91 |
+| registeredExecutors | 91 |
 | productBindings | 1836 |
 | unboundProductControls | 0 |
 | unavailable | 32 |
@@ -1918,6 +1918,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `capability.data.read_schema` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | sample/dev_schedule | 0 |
 | `capability.data.sample` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | sample/dev_schedule | 0 |
 | `capability.data.filter` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | sample/dev_schedule | 0 |
+| `capability.data.sort` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | sample/dev_schedule | 0 |
 | `capability.data.join` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | sample/dev_schedule | 0 |
 | `capability.data.aggregate` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | sample/dev_schedule | 0 |
 | `capability.data.transform` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | sample/dev_schedule | 3 |

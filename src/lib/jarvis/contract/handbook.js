@@ -1,9 +1,11 @@
 import { ENDPOINTS } from "@/components/integrationsView/integrationPlayground/integrations/polymarket/config";
 import { KALSHI_LIVE_MARKET_STATUS_OPTIONS } from "@/lib/kalshiLive/marketsColumns";
+import { FORMULA_FUNCTIONS, FORMULA_CATALOG_EXTRA, FORMULA_REFERENCE_NOTES } from "@/lib/columnFormula";
+import { priceStreamFeeds, priceStreamPairs, PRICE_STREAM_SOCKET_URL } from "@/lib/priceStreams";
 import { JARVIS_CONTRACT_VERSION } from "./version.js";
 import { KALSHI_VOLUME_WINDOWS, POLY_VOLUME_WINDOWS } from "../data/marketList.js";
 
-export const JARVIS_HANDBOOK_VERSION = "1.2.0";
+export const JARVIS_HANDBOOK_VERSION = "1.3.0";
 
 function endpointSummary(query) {
   const endpoint = ENDPOINTS.find((row) => row.query === query);
@@ -30,6 +32,25 @@ function summarizeEndpoint(endpoint) {
   };
 }
 
+function streamSummary(integrationId) {
+  return {
+    integrationId,
+    transport: "client_websocket",
+    socketUrl: PRICE_STREAM_SOCKET_URL,
+    operations: ["describe", "feeds", "stream"],
+    unavailableOperations: ["snapshot", "prices"],
+    feeds: priceStreamFeeds(integrationId).map((feed) => ({
+      id: feed.id,
+      topic: feed.topic,
+      label: feed.label,
+      windowSeconds: feed.windowSeconds,
+    })),
+    pairs: priceStreamPairs(integrationId).map((pair) => pair.id),
+    columns: ["time", "symbol", "price"],
+    note: "Manual Binance and Chainlink sheets subscribe on the browser socket. describe returns those parameters. A one-shot snapshot is not available.",
+  };
+}
+
 /**
  * Versioned operational handbook derived from canonical Lychee integration
  * definitions. Semantic notes are limited to measurement meaning the source
@@ -47,6 +68,9 @@ export function buildOperationalHandbook() {
       "src/lib/kalshiLive/marketDiscovery.js",
       "src/lib/kalshiLive/fetchKalshiLiveFeaturedMarkets.js",
       "src/lib/mcp/data/historical.js",
+      "src/lib/columnFormula.js",
+      "src/lib/priceStreams.js",
+      "src/lib/sheetFunctionColumn.js",
     ],
     operations: {
       "research.search_markets": {
@@ -80,6 +104,7 @@ export function buildOperationalHandbook() {
       },
       "research.rank_markets": {
         useWhen: "The user asked for highest volume, most active, or largest price-change markets over a stated window.",
+        convenience: "Ranking delegates to the same list and discovery builders. It is optional. The same result can be composed from source order, then filter, sort, and limit, with coverage labeled.",
         priceChangeWindows: { polymarketHours: [1, 24, 168, 720, 8760], kalshi: "previous_price_dollars is not a price-change window" },
         parameters: ["venue", "windowHours", "metric", "limit", "includeQualifiedAlternative", "timeZone"],
         supportedWindows: {
@@ -111,15 +136,17 @@ export function buildOperationalHandbook() {
           candlesticks: ["market_tickers", "start_ts", "end_ts", "period_interval", "include_latest_before_start"],
           leaderboard: ["metric_name", "time_period", "category", "limit"],
         },
+        binance: streamSummary("binance"),
+        chainlink: streamSummary("chainlink"),
         historical: {
           integrations: ["polymarketHistorical", "kalshiHistorical", "kalshiHistoricalV2"],
           parameters: ["query", "condition_id", "ticker", "data_type", "start_utc", "end_utc", "limit", "markets_per_venue"],
           note: "Historical pulls use the existing materialize service and require a resolved market identity.",
         },
-        unavailable: ["binance", "chainlink", "coinGecko", "twitter", "geckoDex", "wallStreetBets", "noaa", "spc", "novig"],
+        unavailable: ["coinGecko", "twitter", "geckoDex", "wallStreetBets", "noaa", "spc", "novig"],
         refused: ["getTradesByMarket", "getTradesByUser", "getPricesHistory", "websocket operations", "outcomeOptimizedFormat"],
         liveVolume: "getLiveVolume is a playground operation. The configured Data API /live-volume route currently reports that v1 is retired, so the query returns unavailable instead of a volume.",
-        note: "start_date and end_date filter market schedules. Trade min_ts and max_ts, and candlestick start_ts and end_ts, are observation bounds. fields projects returned columns after the pull.",
+        note: "start_date and end_date filter market schedules. Trade min_ts and max_ts, and candlestick start_ts and end_ts, are observation bounds. fields projects returned columns after the pull. Polymarket listMarkets and listEvents, and Kalshi markets, use the same query builders as research.list_markets.",
       },
       "data.query": {
         note: "Catalog preview. start_utc and end_utc are refused here because the preview resolver does not apply them.",
@@ -128,9 +155,74 @@ export function buildOperationalHandbook() {
         parameters: ["query", "condition_id", "ticker", "venue", "data_type", "start_utc", "end_utc", "limit", "markets_per_venue"],
         note: "Requires a market identity. markets_per_venue can include sibling markets from the same event. This is not an exchange-wide ranking.",
       },
+      "data.filter": {
+        parameters: ["datasetId", "columnId", "op", "value", "predicates", "selectColumns"],
+        note: "Filters an owned dataset. Coverage stays that of the source pull.",
+      },
+      "data.sort": {
+        parameters: ["datasetId", "columnId", "direction", "limit"],
+        note: "Sorts a retrieved dataset. An incomplete source stays incomplete. This is not an exchange-wide ranking.",
+      },
+      "data.join": {
+        parameters: ["leftDatasetId", "rightDatasetId", "leftKey", "rightKey"],
+      },
+      "data.aggregate": {
+        parameters: ["datasetId", "groupBy", "metrics"],
+        note: "Groups and aggregates owned rows. Methodology is the group keys and metric operators.",
+      },
+      "data.derive": {
+        parameters: ["datasetId", "formula", "columnId", "title"],
+        note: "Evaluates columnFormula against dataset column ids and stores the formula in dataset provenance. Materialize the result with sheets.derive or sheets.create when the user needs an editable sheet formula.",
+      },
+      "sheets.create": {
+        parameters: ["title", "datasetId", "columns", "records"],
+        note: "When datasetId is set and records are omitted, the sheet loads the owned dataset rows.",
+      },
+      "sheets.derive": {
+        parameters: ["sheetId", "formula", "columnId", "title", "sheetTitle", "placement", "tabName"],
+        placement: {
+          column: "Add the calculated column to the existing sheet.",
+          sheet: "Create a derived sheet on the same tab and leave the source sheet unchanged.",
+          tab: "Create a research tab with the derived sheet.",
+        },
+        defaultPlacement: "sheet",
+        persistence: "Computed values are stored with enrichment.operation function and enrichment.detail.formula, matching manual function columns. Recalc is snapshot. Editing a source cell on that sheet, or a live row commit, recomputes the column with columnFormula.",
+      },
+      "sheets.formula": {
+        parameters: ["sheetId", "columnId", "row", "formula"],
+        note: "Writes one cell formula. Live cell formulas use the sheet formula runtime. WHERE sugar stays on the column formula path.",
+      },
+      "sheets.bucket": {
+        parameters: ["sheetId", "bucketColumn", "valueColumn", "op", "bucketMode"],
+        note: "Buckets or time-aligns sheet rows with the existing bucket operation.",
+      },
       trades: {
         polymarketPlayground: trades,
         historical: "Historical trade pulls require a resolved market id and optional start_utc/end_utc. They are not an exchange-wide ranking.",
+        units: {
+          polymarket: "Polymarket trade price is a probability in dollars per share. Size is shares. Notional is Price * Size.",
+          kalshi: "Kalshi trade price and count use the venue fields on that tape. Do not treat Kalshi count as Polymarket USD size without checking the returned columns.",
+        },
+      },
+      formulas: {
+        engine: "columnFormula",
+        runtimeFunctions: FORMULA_FUNCTIONS,
+        catalogOnlyFunctions: FORMULA_CATALOG_EXTRA.map((item) => ({
+          name: item.name,
+          format: item.format,
+          available: false,
+          reason: "Listed in the equations catalog. The columnFormula parser rejects this name until the Formualizer path evaluates it.",
+        })),
+        patterns: FORMULA_REFERENCE_NOTES,
+        references: "Sheet formulas address column titles. Dataset derive addresses column ids. Cross-sheet refs use 'Sheet'!Column. Cell refs use Column[2].",
+        missingValues: "Scalar arithmetic treats a missing operand as 0. Division by zero returns null. Array multiply and divide keep a missing operand missing. Row errors become null.",
+        aggregates: "SUM(Size), AVERAGE(Size), MIN(Size), and MAX(Size) total that column. SUM(Yes price, Size) adds those columns on the same row. WHERE totals matching rows and broadcasts the total.",
+        rules: [
+          "Inspect columns, types, and units before writing a formula.",
+          "Validate the formula with the native evaluator. Do not calculate the result in the reply.",
+          "Persist the equation on the sheet. Do not store only computed numbers.",
+          "Do not use eval, SQL, or generated code.",
+        ],
       },
     },
   };
@@ -139,14 +231,21 @@ export function buildOperationalHandbook() {
 export function handbookPromptText() {
   const handbook = buildOperationalHandbook();
   const rank = handbook.operations["research.rank_markets"];
+  const formulas = handbook.operations.formulas;
   return [
     `Lychee operational handbook ${handbook.handbookVersion}.`,
     "Use research.search_markets only when the user supplied a market keyword, ticker, or name.",
-    "Use research.list_markets to list or filter markets with venue and integration parameters.",
-    "Use research.rank_markets for highest-volume, most-active, or price-change questions. Pass windowHours and metric from the request.",
+    "Use research.list_markets or data.integration_query to list or filter markets with venue and integration parameters, including order, filters, dates, fields, and limits.",
+    "research.rank_markets is an optional convenience for highest-volume, most-active, or price-change questions. Pass windowHours and metric from the request. The same question can be composed from source sorting plus filter, sort, and limit.",
     "Use data.integration_query for a live or historical integration operation and its own parameters. Do not substitute keyword search.",
-    "Binance and Chainlink are manual live price streams. Their catalog datasets are still marked next, so do not invent a snapshot.",
+    "Binance and Chainlink are manual live price streams. Use data.integration_query with operation describe to read pairs, feeds, and the socket. Do not invent a snapshot.",
+    "Compose analysis from data.filter, data.sort, data.join, data.derive, data.aggregate, sheets.bucket, sheets.derive, and charts. Keep dataset ids. Label incomplete coverage. Sorting a retrieved page is not an exchange-wide ranking.",
     "Use data.materialize for time-bounded trades of a resolved market. data.query is a capped preview and does not apply start_utc.",
+    "Inspect sheet columns and units, compose a columnFormula expression, validate it, and apply sheets.derive. The formula stays on the sheet. Default placement is a derived sheet. Use placement column or tab when the user chooses.",
+    `Executable formula functions: ${formulas.runtimeFunctions.map((item) => item.name).join(", ")}.`,
+    `Catalog-only functions that the parser rejects: ${formulas.catalogOnlyFunctions.map((item) => item.name).join(", ")}.`,
+    "Patterns include Price * Size, Size / SUM(Size), SUM(Size WHERE Outcome = B2), and 'Sheet'!Column. SUM(Size) totals the column. SUM of two columns adds them on the same row.",
+    "Polymarket notional uses price times size. Missing scalar operands currently evaluate as 0 in columnFormula. Division by zero returns null.",
     `Supported Polymarket volume windows: lifetime volume, ${Object.keys(POLY_VOLUME_WINDOWS).join(", ")} hours.`,
     `Supported Kalshi volume windows: lifetime volume_fp, ${Object.keys(KALSHI_VOLUME_WINDOWS).join(", ")} hours.`,
     rank.unsupported,
