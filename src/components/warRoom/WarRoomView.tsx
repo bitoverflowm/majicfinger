@@ -361,6 +361,9 @@ export function WarRoomView({
     ...defaultWarRoomState(),
     activityId: null as string | null,
     detailKind: null as string | null,
+    visibleMarketTitle: "",
+    visibleMarketId: "",
+    visibleMarketCount: 0,
   });
   warRoomSnapRef.current = {
     ...defaultWarRoomState(),
@@ -384,6 +387,9 @@ export function WarRoomView({
     selectOnly,
     newsQuery: newsPickRow?.title || "",
     mapResetNonce,
+    visibleMarketTitle: warRoomSnapRef.current.visibleMarketTitle,
+    visibleMarketId: warRoomSnapRef.current.visibleMarketId,
+    visibleMarketCount: warRoomSnapRef.current.visibleMarketCount,
   };
 
   const emptyCollection = useMemo(
