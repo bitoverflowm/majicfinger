@@ -1,6 +1,7 @@
 import { catalogDescribe, catalogList } from "./catalog.js";
 import { resolveEntity, searchEvents, searchMarkets, searchWallets } from "./identity.js";
 import { listMarkets, rankMarkets } from "./marketList.js";
+import { queryIntegration } from "./integrationQuery.js";
 import {
   continueHistoricalUntilComplete,
   estimateQuery,
@@ -45,6 +46,8 @@ export async function executeDataCapability(command, deps = {}) {
       return estimateQuery(command);
     case "data.query":
       return queryDataset(command, deps);
+    case "data.integration_query":
+      return queryIntegration(command, deps);
     case "data.materialize":
       return materializeHistorical(command, deps);
     case "data.continue":

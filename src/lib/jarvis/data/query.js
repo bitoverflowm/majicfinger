@@ -76,6 +76,14 @@ export async function queryDataset(command, deps = {}) {
       });
     }
   }
+  if (args.start_utc || args.end_utc) {
+    return unavailableResult({
+      capabilityId: command.capabilityId || "data.query",
+      operationId: command.operationId || command.commandId || "query",
+      explanation: "data.query is a capped catalog preview. Time-bounded trade history uses data.materialize or data.integration_query with trade observation bounds.",
+      errorCode: "time_window_not_applied",
+    });
+  }
   if (args.sql || args.rawSql) {
     return errorResult({
       capabilityId: command.capabilityId || "data.query",
@@ -99,7 +107,14 @@ export async function queryDataset(command, deps = {}) {
       complete: true,
       sources: [{ sourceId: pulled.meta?.id || sourceId, venue: pulled.meta?.venue }],
       hash: hashRows(rows),
-      query: sourceId,
+      query: {
+        sourceId,
+        condition_id: args.condition_id || null,
+        ticker: args.ticker || null,
+        proxy_wallet: args.proxy_wallet || null,
+        interval: args.interval || null,
+        limit: args.limit || null,
+      },
     });
     return dataResult({
       status: rows.length ? "success" : "no_data",

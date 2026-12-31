@@ -38,8 +38,8 @@
   "honesty": "Inventory is generated from product schemas and the Jarvis capability registry. Unimplemented capabilities are not marked done. Unavailable and permission-gated product features stay explicit.",
   "counts": {
     "productControls": 1836,
-    "registeredCapabilities": 89,
-    "registeredExecutors": 89,
+    "registeredCapabilities": 90,
+    "registeredExecutors": 90,
     "productBindings": 1836,
     "unboundProductControls": 0,
     "unavailable": 32,
@@ -46911,7 +46911,7 @@
       "id": "capability.research.rank_markets",
       "family": "research",
       "kind": "registered_capability",
-      "humanAction": "Rank markets by a supported volume field. windowHours must match a real field. Unsupported windows return a limitation and a labeled alternative, never a substituted metric.",
+      "humanAction": "Rank markets by a supported volume or price-change field. windowHours must match a real field. Unsupported windows return a limitation and a labeled alternative, never a substituted metric.",
       "source": "src/lib/jarvis/contract/registry.js",
       "productStatus": "jarvis_wired",
       "jarvisStatus": "implemented",
@@ -47226,6 +47226,30 @@
           "fingerprint": "46e01eefb18b99f7"
         }
       ]
+    },
+    {
+      "id": "capability.data.integration_query",
+      "family": "data",
+      "kind": "registered_capability",
+      "humanAction": "Run one live or historical integration operation with that integration's own parameters. Hidden, broken, and unimplemented operations are refused.",
+      "source": "src/lib/jarvis/contract/registry.js",
+      "productStatus": "jarvis_wired",
+      "jarvisStatus": "implemented",
+      "availability": "jarvis_wired",
+      "executor": "src/lib/jarvis/platform/execute.js",
+      "scopes": [
+        "data.read"
+      ],
+      "usageCategory": "sample",
+      "metering": {
+        "usageCategory": "sample",
+        "billable": true,
+        "quote": "dev_schedule"
+      },
+      "tests": [
+        "src/lib/jarvis/platform/bindings.test.js"
+      ],
+      "productBindings": []
     },
     {
       "id": "capability.data.materialize",

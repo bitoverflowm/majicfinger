@@ -1,3 +1,5 @@
+import { ENDPOINTS } from "@/components/integrationsView/integrationPlayground/integrations/polymarket/config";
+import { buildKalshiLiveMarketsDiscoveryQueryParams } from "@/lib/kalshiLive/marketDiscovery";
 import { kalshiLiveUrl } from "@/lib/kalshiLive/kalshiLiveApiBase";
 import { dataResult } from "./result.js";
 
@@ -12,7 +14,20 @@ const POLY_ORDER_FIELDS = new Set([
   "liquidity",
   "endDate",
   "startDate",
+  "oneHourPriceChange",
+  "oneDayPriceChange",
+  "oneWeekPriceChange",
+  "oneMonthPriceChange",
+  "oneYearPriceChange",
 ]);
+
+const POLY_PRICE_CHANGE_WINDOWS = Object.freeze({
+  1: "oneHourPriceChange",
+  24: "oneDayPriceChange",
+  168: "oneWeekPriceChange",
+  720: "oneMonthPriceChange",
+  8760: "oneYearPriceChange",
+});
 
 /** Volume windows the current market-list fields can measure. Hours, not labels. */
 export const POLY_VOLUME_WINDOWS = Object.freeze({
@@ -98,6 +113,9 @@ function polyRow(market) {
     volume1wk: finiteOrNull(market.volume1wk),
     volume1mo: finiteOrNull(market.volume1mo),
     volume1yr: finiteOrNull(market.volume1yr),
+    oneHourPriceChange: finiteOrNull(market.oneHourPriceChange),
+    oneDayPriceChange: finiteOrNull(market.oneDayPriceChange),
+    oneWeekPriceChange: finiteOrNull(market.oneWeekPriceChange),
     startDate: market.startDate || null,
     endDate: market.endDate || null,
   };
@@ -130,18 +148,10 @@ async function listPolymarket(args, fetchJson) {
   }
   if (args.closed === true || args.closed === false) params.set("closed", String(args.closed));
   if (args.active === true || args.active === false) params.set("active", String(args.active));
-  for (const key of [
-    "slug",
-    "condition_ids",
-    "tag_id",
-    "volume_num_min",
-    "volume_num_max",
-    "start_date_min",
-    "start_date_max",
-    "end_date_min",
-    "end_date_max",
-    "sports_market_types",
-  ]) {
+  const listKeys = (ENDPOINTS.find((row) => row.query === "listMarkets")?.params || [])
+    .map((param) => param.key)
+    .filter((key) => !["limit", "offset", "order", "ascending", "closed", "outcomeOptimizedFormat"].includes(key));
+  for (const key of listKeys) {
     if (args[key] != null && args[key] !== "") params.set(key, String(args[key]));
   }
   const body = await fetchJson(`${GAMMA_BASE}/markets?${params}`);
@@ -161,21 +171,26 @@ async function listPolymarket(args, fetchJson) {
 }
 
 async function listKalshi(args, fetchJson) {
-  const params = new URLSearchParams();
-  const limit = clampInt(args.limit, 100, 1, 200);
-  params.set("limit", String(limit));
-  if (args.status) params.set("status", String(args.status));
-  params.set("mve_filter", args.mveFilter === "any" ? "" : "exclude");
-  if (!params.get("mve_filter")) params.delete("mve_filter");
-  if (args.eventTicker) params.set("event_ticker", String(args.eventTicker));
-  if (args.seriesTicker) params.set("series_ticker", String(args.seriesTicker));
-  if (args.tickers) params.set("tickers", String(args.tickers));
+  const built = buildKalshiLiveMarketsDiscoveryQueryParams(
+    {
+      status: args.status || "",
+      mveFilter: args.mveFilter || "exclude",
+      eventTicker: args.eventTicker || "",
+      seriesTicker: args.seriesTicker || "",
+      tickers: args.tickers || "",
+      minCreatedTs: args.minCreatedTs || "",
+      maxCreatedTs: args.maxCreatedTs || "",
+      minUpdatedTs: args.minUpdatedTs || "",
+      maxUpdatedTs: args.maxUpdatedTs || "",
+      minCloseTs: args.minCloseTs || "",
+      maxCloseTs: args.maxCloseTs || "",
+      minSettledTs: args.minSettledTs || "",
+      maxSettledTs: args.maxSettledTs || "",
+    },
+    { limit: clampInt(args.limit, 100, 1, 200) },
+  );
+  const params = new URLSearchParams(built);
   if (args.cursor) params.set("cursor", String(args.cursor));
-  for (const key of ["min_created_ts", "max_created_ts", "min_close_ts", "max_close_ts"]) {
-    const camel = key.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
-    const value = args[camel] ?? args[key];
-    if (value != null && value !== "") params.set(key, String(value));
-  }
   const body = await fetchJson(`${kalshiLiveUrl("markets")}?${params}`);
   const rows = (Array.isArray(body?.markets) ? body.markets : []).map(kalshiRow);
   const nextCursor = String(body?.cursor || "").trim() || null;
@@ -357,7 +372,7 @@ async function rankKalshi(windowSpec, limit, fetchJson, deps = {}) {
 export async function rankMarkets(command, deps = {}) {
   const args = command.args || {};
   const windowHours = Number(args.windowHours);
-  const metric = args.metric === "lifetime_volume" ? "lifetime_volume" : "window_volume";
+  const metric = args.metric === "lifetime_volume" || args.metric === "price_change" ? args.metric : "window_volume";
   if (metric !== "lifetime_volume" && (!Number.isFinite(windowHours) || windowHours <= 0)) {
     return dataResult({
       status: "needs_clarification",
@@ -377,7 +392,44 @@ export async function rankMarkets(command, deps = {}) {
   const alternatives = [];
   const warnings = [];
 
-  for (const venue of venues) {
+  if (metric === "price_change") {
+    for (const venue of venues) {
+      const field = venue === "polymarket" ? POLY_PRICE_CHANGE_WINDOWS[windowHours] : null;
+      if (!field) {
+        limitations.push({
+          venue,
+          requestedWindowHours: windowHours,
+          exact: false,
+          reason:
+            venue === "polymarket"
+              ? "Polymarket listMarkets exposes oneHourPriceChange, oneDayPriceChange, oneWeekPriceChange, oneMonthPriceChange, and oneYearPriceChange. Other price-change windows are not fields."
+              : "Kalshi previous_price_dollars is a previous price, not a stated price-change window. It is not treated as a 24-hour or arbitrary-hour change.",
+        });
+        continue;
+      }
+      try {
+        const page = await listPolymarket({ limit, order: field, ascending: false, closed: false, active: true }, fetchJson);
+        exact.push({
+          venue,
+          exactForField: true,
+          field,
+          unit: "price_change",
+          label: `Polymarket Gamma ${field}`,
+          source: page.source,
+          coverage: { complete: true, note: `Gamma order ranks active markets by ${field}.` },
+          rows: page.rows.slice(0, limit).map((row, index) => ({
+            rank: index + 1,
+            ...row,
+            rankedValue: row[field],
+            rankedField: field,
+            unit: "price_change",
+          })),
+        });
+      } catch (err) {
+        warnings.push(`${venue}: ${err.message}`);
+      }
+    }
+  } else for (const venue of venues) {
     const spec = supportedWindow(venue, windowHours, metric);
     if (!spec) {
       limitations.push({
@@ -420,10 +472,10 @@ export async function rankMarkets(command, deps = {}) {
   const exactComplete = limitations.length === 0 && exact.length === venues.length && exact.every((row) => row.exactForField);
   const status = exactComplete ? "success" : exact.length || alternatives.length ? "partial" : warnings.length ? "error" : "unavailable";
   const explanation = exactComplete
-    ? `Ranked markets by the supported ${metric === "lifetime_volume" ? "lifetime" : `${windowHours}-hour`} volume field.`
+    ? `Ranked markets by the supported ${metric === "price_change" ? `${windowHours}-hour price-change` : metric === "lifetime_volume" ? "lifetime volume" : `${windowHours}-hour volume`} field.`
     : limitations.length
-      ? "Exact ranking for the requested volume window is not available from current market-list fields. Qualified alternatives use a different measurement and are labeled as such."
-      : "The requested volume field is supported, but at least one venue ranking is not exchange-wide. Coverage notes say what was scanned.";
+      ? "Exact ranking for the requested measurement window is not available from current market-list fields. Qualified alternatives, when present, use a different measurement and are labeled as such."
+      : "The requested field is supported, but at least one venue ranking is not exchange-wide. Coverage notes say what was scanned.";
   return dataResult({
     status,
     capabilityId: command.capabilityId || "research.rank_markets",

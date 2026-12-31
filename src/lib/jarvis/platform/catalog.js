@@ -19,6 +19,7 @@ const READ_IDS = new Set([
   "research.search_wallets",
   "data.estimate_query",
   "data.query",
+  "data.integration_query",
   "data.read_preview",
   "data.read_schema",
   "data.sample",
