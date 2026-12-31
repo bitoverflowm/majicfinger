@@ -9,6 +9,7 @@ import { TypingAnimation } from "@/components/magicui/typing-animation";
 import { WorkspaceJarvisHost } from "@/components/dashboardComposer/WorkspaceJarvisHost";
 import { recomputeFunctionColumn } from "@/lib/sheetFunctionColumn";
 import { applyPersistedChartPatchState } from "@/components/dashboardComposer/persistedChartPatch";
+import { applyPersistedWorkspaceMutationState } from "@/components/dashboardComposer/persistedWorkspaceMutation";
 import { retryImport } from "@/lib/retryImport";
 import { toast } from "sonner";
 import {
@@ -1598,6 +1599,45 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     [],
   );
 
+  const applyPersistedWorkspaceMutation = useCallback(
+    (mutation, revision) => {
+      const page = pageIdRef.current;
+      const wasDirty = dirtyRef.current;
+      const cleanBefore = liveDocumentMatchesSave(saveBaseRef.current, liveRef.current, removedTabsRef.current);
+      const applied = applyPersistedWorkspaceMutationState(
+        {
+          pageId: page,
+          blocksByPage: liveRef.current?.blocksByPage || {},
+          tabs,
+          revision: revisionRef.current,
+          dirty: wasDirty,
+          cleanBefore,
+        },
+        mutation,
+        revision,
+      );
+      if (!applied.ok) return applied;
+      const nextBlocks = applied.state.blocksByPage;
+      liveRef.current = { ...liveRef.current, blocksByPage: nextBlocks };
+      setBlocksByPage(nextBlocks);
+      if (Array.isArray(applied.state.tabs)) {
+        setTabs(applied.state.tabs);
+      }
+      if (revision != null && revision !== "") {
+        revisionRef.current = applied.state.revision;
+        saveConflictRef.current = false;
+        if (applied.state.adoptClean) {
+          const base = saveBaseRef.current;
+          if (base) rememberLoadedTabs(base, nextBlocks, savedBlocksByPage(nextBlocks).blocksByPage);
+          adoptCleanSaveRef.current = true;
+          dirtyRef.current = false;
+        }
+      }
+      return applied;
+    },
+    [tabs],
+  );
+
   const reportRun = useCallback((next) => {
     setRunFeed((current) => (typeof next === "function" ? next(current) : next));
     if (next && typeof next === "object" && next.id) setTour((current) => (current && current.runId !== next.id ? null : current));
@@ -2985,6 +3025,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       getPageId,
       updateBlock,
       applyPersistedChartPatch,
+      applyPersistedWorkspaceMutation,
       getLiveBlock,
       fitBlock,
       replacePageBlocks,
@@ -3008,7 +3049,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [chartCreation, chartLiveChoice, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, applyPersistedChartPatch, getLiveBlock, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [chartCreation, chartLiveChoice, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, applyPersistedChartPatch, applyPersistedWorkspaceMutation, getLiveBlock, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (

@@ -39,6 +39,7 @@ import {
 } from "./chartPatch.js";
 import { getClientContext } from "../ui/clientContextStore.js";
 import { deliverClientIntent } from "../ui/clientIntentBus.js";
+import { attachWorkspaceClientSync } from "./clientSync.js";
 import { expandChartSpeechArgs, resolveChartTarget } from "../ui/referenceResolve.js";
 import { applyCanonicalPublish, previewPublication, publicPublicationView, unpublishPublication } from "./publish.js";
 import { CHART_DASHBOARD_TEXT_CAPABILITY_IDS, handleChartDashboardText } from "./chartDashboardText.js";
@@ -229,7 +230,14 @@ async function handleTabs(store, command) {
     if (args.active) next.active_tab_id = id;
     const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
-    return ok(command, saved, `Created tab ${tab.name}.`, { tab }, { refs: [{ kind: "tab", projectId: row.projectId, tabId: id, revision: saved.revision }] });
+    const base = ok(command, saved, `Created tab ${tab.name}.`, { tab }, {
+      refs: [{ kind: "tab", projectId: row.projectId, tabId: id, revision: saved.revision }],
+    });
+    return attachWorkspaceClientSync(command, saved, base, {
+      tabId: id,
+      activeTabId: args.active ? id : undefined,
+      tabs: saved.document.tabs,
+    });
   }
 
   const tab = findTab(next, args.tabId);
@@ -322,9 +330,27 @@ async function handleSheets(store, command) {
     list.push(block);
     const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
-    return ok(command, saved, `Created sheet ${block.title}.`, { sheetId: block.id, tabId }, {
-      refs: [{ kind: "block", projectId: row.projectId, tabId, blockId: block.id, blockType: "sheet", revision: saved.revision }],
-    });
+    const persisted = findBlock(saved.document, block.id, tabId)?.block || block;
+    const rowCount = recordsOf(persisted).length;
+    if (args.datasetId && rowCount === 0) {
+      return errorResult(
+        command,
+        "The sheet was saved but has no rows from the bound dataset. Use a datasetId from research.rank_markets or data.integration_query with rows.",
+        "SHEET_EMPTY",
+        { status: "no_data", data: { datasetId: args.datasetId, rowCount } },
+      );
+    }
+    const base = ok(
+      command,
+      saved,
+      `Created sheet ${block.title} with ${rowCount} row${rowCount === 1 ? "" : "s"}.`,
+      { sheetId: block.id, tabId, datasetId: persisted.datasetId || "", rowCount },
+      {
+        refs: [{ kind: "block", projectId: row.projectId, tabId, blockId: block.id, blockType: "sheet", revision: saved.revision }],
+        counts: { rows: rowCount, returned: rowCount },
+      },
+    );
+    return attachWorkspaceClientSync(command, saved, base, { tabId, blockIds: [block.id] });
   }
 
   const found = findSheet(next, args.sheetId || command.target?.blockId, args.tabId);
@@ -645,12 +671,13 @@ async function handleCharts(store, command) {
     if (!persisted?.block?.chartDesign) {
       return errorResult(command, "Chart design did not persist on the canonical document.", "CHART_PERSIST");
     }
-    return ok(command, saved, `Created a ${design.type} chart from ${bound.found.block.title}.`, {
+    const base = ok(command, saved, `Created a ${design.type} chart from ${bound.found.block.title}.`, {
       chartId: block.id,
       chartDesign: persisted.block.chartDesign,
       sample: false,
       datasetId: bound.found.block.datasetId || "",
     }, { refs: [{ kind: "block", projectId: row.projectId, tabId, blockId: block.id, blockType: "chart", revision: saved.revision }] });
+    return attachWorkspaceClientSync(command, saved, base, { tabId, blockIds: [block.id] });
   }
 
   const chartsOnTab = tabBlocks(next, tabId).filter((block) => block.type === "chart");
@@ -861,12 +888,13 @@ async function handleText(store, command) {
     const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     const persisted = findBlock(saved.document, block.id)?.block;
-    return ok(command, saved, "Created a text block.", {
+    const base = ok(command, saved, "Created a text block.", {
       blockId: block.id,
       body: persisted?.body || block.body,
       textVariant: persisted?.textVariant || block.textVariant,
       textTheme: persisted?.textTheme || block.textTheme,
     });
+    return attachWorkspaceClientSync(command, saved, base, { tabId, blockIds: [block.id] });
   }
 
   const found = findBlock(next, args.blockId || command.target?.blockId, args.tabId);

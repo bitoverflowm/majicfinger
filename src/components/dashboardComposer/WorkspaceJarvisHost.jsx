@@ -76,6 +76,22 @@ export function WorkspaceJarvisHost({ canvas }) {
         current.setSelectedId?.(id);
         return { ok: true };
       },
+      applyWorkspaceMutation({ mutation, expectedRevision }) {
+        const current = canvasRef.current;
+        if (typeof current?.applyPersistedWorkspaceMutation !== "function") {
+          return { ok: false, error: "editor_unavailable" };
+        }
+        const applied = current.applyPersistedWorkspaceMutation(mutation, expectedRevision);
+        if (applied?.ok && mutation?.activeTabId && typeof current?.requestTab === "function") {
+          current.requestTab(mutation.activeTabId);
+        }
+        if (applied?.ok) publish();
+        return applied;
+      },
+      readWorkspace() {
+        const current = canvasRef.current;
+        return chartSnapshot(current, selectedBlock(current));
+      },
     };
     const unregister = registerWorkspaceClientHost(host);
 

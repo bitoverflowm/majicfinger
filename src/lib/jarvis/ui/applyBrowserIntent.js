@@ -1,4 +1,5 @@
 import { applyChartOptionPatch } from "../workspace/chartPatch.js";
+import { applyPersistedWorkspaceMutationState } from "@/components/dashboardComposer/persistedWorkspaceMutation";
 import { applySurfaceControl } from "../terminals/apply.js";
 import { defaultStateForSurface } from "../terminals/defaults.js";
 import { getTerminalHost } from "../terminals/viewStateStore.js";
@@ -8,6 +9,12 @@ const canvasHosts = new Map();
 export function registerWorkspaceClientHost(host) {
   if (!host?.clientId || typeof host.read !== "function" || typeof host.applyChart !== "function") {
     throw new Error("Workspace client host needs clientId, read, and applyChart");
+  }
+  if (typeof host.applyWorkspaceMutation !== "function") {
+    host.applyWorkspaceMutation = () => ({ ok: false, error: "workspace_apply_unavailable" });
+  }
+  if (typeof host.readWorkspace !== "function") {
+    host.readWorkspace = () => host.read();
   }
   canvasHosts.set(host.clientId, host);
   return () => {
@@ -109,6 +116,23 @@ export async function applyBrowserIntent(intent, { clientId } = {}) {
     }
     host.write(applied.state);
     return { applied: true, readback: host.read() };
+  }
+
+  if (intent.kind === "workspace.mutation") {
+    const host = getWorkspaceClientHost(clientId);
+    if (!host) return { applied: false, error: "workspace_editor_unavailable", readback: null };
+    const applied = host.applyWorkspaceMutation({
+      mutation: intent.payload,
+      expectedRevision: intent.expectedRevision,
+    });
+    const snapshot = host.readWorkspace?.() || host.read();
+    if (!applied?.ok) {
+      return { applied: false, error: applied?.error || "workspace_apply_failed", readback: snapshot };
+    }
+    return {
+      applied: true,
+      readback: applied.readback || snapshot,
+    };
   }
 
   if (intent.kind === "chart.option" && intent.payload?.field) {

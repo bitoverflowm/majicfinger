@@ -176,7 +176,13 @@ export function buildOperationalHandbook() {
       },
       "sheets.create": {
         parameters: ["title", "datasetId", "columns", "records"],
-        note: "When datasetId is set and records are omitted, the sheet loads the owned dataset rows.",
+        note: "When datasetId is set and records are omitted, the sheet loads the owned dataset rows. A successful sheet must have a positive rowCount when bound to a dataset.",
+      },
+      canvas: {
+        default:
+          "When a dashboard is open and the user asks to retrieve, rank, or analyze tabular data, materialize populated sheets and appropriate charts on the active project without waiting for a separate place-on-dashboard request. Reuse datasetId values from research.rank_markets or other data tools. Do not ask permission for trivial formatting such as title abbreviations.",
+        verify:
+          "After sheets.create, confirm rowCount and dataset binding from the tool result. Do not treat an empty sheet as success.",
       },
       "sheets.derive": {
         parameters: ["sheetId", "formula", "columnId", "title", "sheetTitle", "placement", "tabName"],
@@ -248,6 +254,9 @@ export function handbookPromptText() {
     "Polymarket notional uses price times size. Kalshi historical trades store yes price in dollars and size in contracts, so dollar notional is price times size. Raw Kalshi live trades use the returned price and count fields. Missing scalar operands stay missing. Division by zero returns null.",
     `Supported Polymarket volume windows: lifetime volume, ${Object.keys(POLY_VOLUME_WINDOWS).join(", ")} hours.`,
     `Supported Kalshi volume windows: lifetime volume_fp, ${Object.keys(KALSHI_VOLUME_WINDOWS).join(", ")} hours.`,
+    handbook.operations.canvas.default,
+    handbook.operations.canvas.verify,
+    "research.rank_markets persists each venue ranking as an owned dataset with datasetId for sheets.create.",
     rank.unsupported,
     rank.units.polymarket,
     rank.units.kalshi,

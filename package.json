@@ -35,7 +35,7 @@
     "test:jarvis-data": "node --import ./scripts/register-alias.mjs --test --test-concurrency=1 src/lib/jarvis/data/data.test.js src/lib/jarvis/data/liveAlerts.test.js",
     "jarvis:worker": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-worker.mjs",
     "jarvis:core-indexes": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-core-indexes.mjs",
-    "test:jarvis-workspace": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/workspace/chartCoverage.test.js src/lib/jarvis/workspace/revisionUndo.test.js src/lib/jarvis/workspace/workspaceCommands.test.js src/lib/jarvis/workspace/mongoCas.test.js src/lib/jarvis/workspace/chartDashboardText.test.js",
+    "test:jarvis-workspace": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/workspace/chartCoverage.test.js src/lib/jarvis/workspace/revisionUndo.test.js src/lib/jarvis/workspace/workspaceCommands.test.js src/lib/jarvis/workspace/mongoCas.test.js src/lib/jarvis/workspace/chartDashboardText.test.js src/lib/jarvis/workspace/workspaceClientSync.test.js",
     "test:jarvis-terminals": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/terminals/manifest.test.js src/lib/jarvis/terminals/terminals.test.js",
     "test:jarvis-ui": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/ui/ui.test.js src/lib/jarvis/ui/wakeword.test.js src/lib/jarvis/ui/chartVoice.test.js",
     "test:jarvis-qa": "node --import ./scripts/register-alias.mjs --test --test-force-exit src/lib/jarvis/qa/coverage.test.js src/lib/jarvis/qa/gates.test.js src/lib/jarvis/qa/security.test.js src/lib/jarvis/qa/product-regressions.test.js && node --import ./scripts/register-alias.mjs ./scripts/jarvis-qa-coverage.mjs",
