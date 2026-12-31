@@ -232,6 +232,30 @@ async function threadSnapshot(page) {
   });
 }
 
+async function stopJarvisIfBusy(page) {
+  const stop = page.locator('[data-jarvis-composer] button[aria-label*="Stop"]');
+  if (await stop.count()) {
+  const busy = await page.evaluate(() =>
+      [...document.querySelectorAll('[role="status"]')].some((el) => /Working/i.test(el.textContent || "")),
+    );
+    if (busy) await stop.first().click({ timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+  }
+}
+
+async function waitForCanvasSheets(page, { minSheets = 2, timeoutMs = 900000 } = {}) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const sheetGrids = await page.locator("[data-sheet-grid]").count();
+    if (sheetGrids >= minSheets) {
+      await page.waitForTimeout(2000);
+      return sheetGrids;
+    }
+    await page.waitForTimeout(800);
+  }
+  return page.locator("[data-sheet-grid]").count();
+}
+
 async function waitJarvisIdle(page, timeoutMs = JARVIS_TURN_TIMEOUT) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
@@ -399,13 +423,16 @@ try {
   report.screenshots.push(await screenshot(page, "03-after-six-hour"));
 
   console.log("[accept] 24h placement");
-  await sendJarvis(
-    page,
+  await openJarvis(page);
+  const composer = page.locator("#jarvis-composer");
+  await composer.waitFor({ state: "visible", timeout: 120000 });
+  await composer.fill(
     "Yes — use the qualified 24-hour alternative for each venue. Put two populated sheets and bar charts on this dashboard now. Do not ask about abbreviating titles.",
   );
+  await composer.press("Enter");
   await maybeApprove(page);
-  await waitJarvisIdle(page);
-  await page.waitForSelector("[data-sheet-grid]", { timeout: 120000 }).catch(() => {});
+  await waitForCanvasSheets(page, { minSheets: 2, timeoutMs: 900000 });
+  await stopJarvisIfBusy(page);
   await page.waitForTimeout(2000);
   const afterApprove = await threadSnapshot(page);
   await switchToMainTab(page);
