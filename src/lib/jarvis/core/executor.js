@@ -7,7 +7,12 @@ import { JARVIS_CORE_LIMITS } from "./limits.js";
 import { newId } from "./ids.js";
 
 function billableFailureStatus(resultStatus) {
-  return resultStatus === "error" || resultStatus === "permission_required" || resultStatus === "unavailable";
+  return (
+    resultStatus === "error" ||
+    resultStatus === "permission_required" ||
+    resultStatus === "unavailable" ||
+    resultStatus === "needs_clarification"
+  );
 }
 
 async function waitForReceipt(idempotency, userId, idempotencyKey, { timeoutMs = 4000 } = {}) {

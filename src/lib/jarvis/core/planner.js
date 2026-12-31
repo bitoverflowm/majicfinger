@@ -6,6 +6,7 @@ import { quoteCapabilityCredits, quoteModelUsageCredits } from "./priceSchedule.
 import { parseCapabilityArgs } from "./schemaValidate.js";
 import { sanitizeClientContext } from "../ui/clientContext.js";
 import { getClientContext, putRunClientContext } from "../ui/clientContextStore.js";
+import { handbookPromptText } from "../contract/handbook.js";
 
 const SYSTEM_PROMPT = `You are Jarvis, Lychee's conversational research assistant.
 Use only the provided Lychee capability tools. Never request web search, arbitrary HTTP, shell, eval, SQL, or exchange APIs.
@@ -84,12 +85,54 @@ function assistantToolMessage(completion) {
   };
 }
 
+function summarizeToolPayload(payload) {
+  const data = payload?.data;
+  const summary = {
+    status: payload?.status || null,
+    explanation: payload?.explanation || null,
+    errorCode: payload?.errorCode || null,
+    counts: payload?.counts || null,
+    refs: Array.isArray(payload?.refs) ? payload.refs.slice(0, 12) : [],
+    sources: payload?.sources || [],
+    datasetId: data?.datasetId || null,
+    revision: payload?.revision || data?.revision || null,
+  };
+  if (data && typeof data === "object") {
+    const rows = data.markets || data.rows || data.exact || data.qualifiedAlternatives || null;
+    summary.data = {
+      ...Object.fromEntries(
+        Object.entries(data).filter(([key]) => !["markets", "rows", "pages"].includes(key)),
+      ),
+      previewRows: Array.isArray(rows) ? rows.slice(0, 8) : undefined,
+      previewTruncated: Array.isArray(rows) ? rows.length > 8 : false,
+    };
+  }
+  let encoded = JSON.stringify(summary);
+  if (encoded.length > JARVIS_CORE_LIMITS.maxResultPreviewChars) {
+    encoded = JSON.stringify({
+      status: summary.status,
+      explanation: summary.explanation,
+      errorCode: summary.errorCode,
+      counts: summary.counts,
+      datasetId: summary.datasetId,
+      revision: summary.revision,
+      truncated: true,
+      note: "Structured summary exceeded the preview budget. Use the dataset reference or repeat a narrower read. The result was not marked complete.",
+    });
+  }
+  return encoded;
+}
+
 function toolResultMessage(callId, payload) {
   return {
     role: "tool",
     tool_call_id: callId,
-    content: JSON.stringify(payload).slice(0, JARVIS_CORE_LIMITS.maxResultPreviewChars),
+    content: summarizeToolPayload(payload),
   };
+}
+
+function callFingerprint(capabilityId, args) {
+  return `${capabilityId}:${JSON.stringify(args || {})}`;
 }
 
 /** Selection ids the signed-in client already named. Empty ids stay empty so the model cannot treat a missing chart as selected. */
@@ -214,7 +257,10 @@ export function createPlanner({
       });
     }
 
-    const messages = [{ role: "system", content: SYSTEM_PROMPT }];
+    const messages = [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: handbookPromptText() },
+    ];
     if (conversation?.workingContext) {
       messages.push({
         role: "system",
@@ -270,6 +316,7 @@ export function createPlanner({
     let toolCallsUsed = 0;
     let assistantText = "";
     const receipts = [];
+    const failedCalls = new Map();
     let modelCalls = 0;
     let outstandingQuestion = conversation?.workingContext?.outstandingQuestion || null;
     const datasets = [...(conversation?.workingContext?.datasets || [])];
@@ -460,6 +507,19 @@ export function createPlanner({
           resultsById.set(item.call.id, result);
           return result;
         }
+        const fingerprint = callFingerprint(item.capabilityId, item.call.args);
+        if (failedCalls.has(fingerprint)) {
+          const result = {
+            status: "error",
+            capabilityId: item.capabilityId,
+            explanation: "This identical call already failed and was not retried.",
+            errorCode: "DUPLICATE_FAILED_CALL",
+            cost: { chargedCredits: 0 },
+          };
+          receipts.push(result);
+          resultsById.set(item.call.id, result);
+          return result;
+        }
         if (toolCallsUsed >= limits.maxToolCallsPerTurn) {
           const result = {
             status: "budget_exhausted",
@@ -489,6 +549,9 @@ export function createPlanner({
         );
         receipts.push(result);
         resultsById.set(item.call.id, result);
+        if (["error", "needs_clarification", "unavailable"].includes(result.status)) {
+          failedCalls.set(fingerprint, result.status);
+        }
         if (result.data?.datasetId) {
           datasets.push({ datasetId: result.data.datasetId, revision: result.revision || result.data.revision || 1 });
         }
@@ -534,21 +597,31 @@ export function createPlanner({
           receipts,
         };
       }
-      if (receipts.some((row) => row.status === "needs_clarification")) {
-        const asked = receipts.find((row) => row.status === "needs_clarification");
-        outstandingQuestion = asked?.explanation || "Which option should I use?";
-        if (mode === "direct") {
-          continue;
-        }
-        break;
+      if (receipts.some((row) => row.status === "needs_clarification" || row.status === "error")) {
+        const failed = [...receipts].reverse().find((row) => row.status === "needs_clarification" || row.status === "error");
+        outstandingQuestion = failed?.status === "needs_clarification" ? failed.explanation : outstandingQuestion;
+        messages.push({
+          role: "system",
+          content:
+            "A tool call failed or returned needs_clarification. That is not evidence the user request is ambiguous. Read the operational handbook, choose a supported operation with valid parameters, and do not repeat the identical failed call.",
+        });
       }
+    }
+
+    if (receipts.some((row) => row.status === "budget_exhausted") || (toolCallsUsed >= limits.maxToolCallsPerTurn && !assistantText)) {
+      await runs.update(run.runId, { status: "budget_exhausted" });
+      return {
+        status: "budget_exhausted",
+        text: assistantText || "The tool-call budget for this turn is exhausted before the research finished.",
+        receipts,
+      };
     }
 
     const canceled = (await runs.get({ actor, runId: run.runId })).status === "canceled";
     if (canceled) return { status: "canceled", text: assistantText, receipts };
 
     if (outstandingQuestion && mode !== "direct" && !assistantText) {
-      assistantText = outstandingQuestion;
+      assistantText = `The last tool call did not finish the request: ${outstandingQuestion}`;
     }
 
     if (conversationId && sessions) {
