@@ -71,4 +71,5 @@ export const JARVIS_METER_STATUSES = Object.freeze([
   "released",
   "refunded",
   "unknown",
+  "failed",
 ]);

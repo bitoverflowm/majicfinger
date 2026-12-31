@@ -86,6 +86,8 @@ import "@/lib/workspaceQueryRecord.test.js";
 import "@/lib/columnFormula.summary.test.js";
 import "@/lib/columnFormula.catalog.test.js";
 import "@/lib/calculationSheet.test.js";
+import "@/lib/sheetExportTable.formula.test.js";
+import "@/lib/chartSources.formula.test.js";
 import "@/lib/workspaceTabDuplicate.test.js";
 import "@/lib/sheetFormulaRuntime.node.test.js";
 import "@/lib/sheetFormulaRuntime.shadow.test.js";

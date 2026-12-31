@@ -18,7 +18,11 @@ function columnLetter(index) {
   return name;
 }
 
-/** Formula cells export the result the sheet grid shows. Errors stay as the stored formula. */
+/**
+ * Formula cells export the evaluated value at source precision.
+ * Compact display stays on the sheet. Errors export the error text.
+ * The stored formula is left unchanged on the sheet document.
+ */
 function displayedSheetValue(value, block) {
   const raw = value == null ? "" : String(value);
   if (!raw.trim().startsWith("=")) return value;
@@ -29,9 +33,10 @@ function displayedSheetValue(value, block) {
       cells: block?.cells,
       rows: Array.isArray(block?.records) ? block.records : undefined,
     });
-    if (evaluated?.error || evaluated?.display == null || evaluated.display === "") return raw;
-    if (typeof evaluated.display === "string" && evaluated.display.trim().startsWith("=")) return raw;
-    return evaluated.display;
+    if (evaluated?.error) return evaluated.error;
+    if (evaluated?.value == null || evaluated.value === "") return "";
+    if (typeof evaluated.value === "string" && evaluated.value.trim().startsWith("=")) return raw;
+    return evaluated.value;
   } catch {
     return raw;
   }
@@ -76,15 +81,29 @@ export function sheetExportTableFromDocument(block) {
     maxRow = Math.max(maxRow, row);
   }
   const headers = Array.from({ length: maxCol + 1 }, (_, index) => titles[index] || columnLetter(index));
-  const rows = Array.from({ length: maxRow + 1 }, (_, row) => headers.map((_, col) => displayedSheetValue(cells[`${col},${row}`] ?? "", block)));
+  const rows = Array.from({ length: maxRow + 1 }, (_, row) =>
+    headers.map((_, col) => {
+      const shown = displayedSheetValue(cells[`${col},${row}`] ?? "", block);
+      return typeof shown === "number" && Number.isFinite(shown) ? shown : shown;
+    }),
+  );
   return { headers, rows, rowCount: rows.length };
 }
 
 const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/;
 const CSV_NUMERIC_CELL = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
 
+function csvSourceText(value) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const raw = String(value);
+    if (!/[eE]/.test(raw)) return raw;
+    return value.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 });
+  }
+  return value == null ? "" : String(value);
+}
+
 export function csvField(value) {
-  const raw = value == null ? "" : String(value);
+  const raw = csvSourceText(value);
   const text = CSV_FORMULA_PREFIX.test(raw) && !CSV_NUMERIC_CELL.test(raw) ? `'${raw}` : raw;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }

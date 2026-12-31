@@ -120,9 +120,15 @@ export async function reserveVoiceUsage({
   idempotencyKey,
   credits,
   store,
+  payloadHash,
 } = {}) {
   const existing = await readDurableVoiceReceipt(store, actor.userId, operationId);
-  if (existing) return { ok: true, replay: true, receipt: existing };
+  if (existing) {
+    if (payloadHash && existing.payloadHash && existing.payloadHash !== payloadHash) {
+      return { ok: false, status: 409, error: "This voice operation was already used with a different request.", code: "IDEMPOTENCY_PAYLOAD_MISMATCH" };
+    }
+    return { ok: true, replay: true, receipt: existing };
+  }
 
   const runtime = credits ? { credits } : await defaultCredits();
   const capability = VOICE_CAPABILITIES[kind] || VOICE_CAPABILITIES.session;
@@ -136,10 +142,14 @@ export async function reserveVoiceUsage({
   if (!reserved.ok) {
     return {
       ok: false,
-      status: 402,
+      status: reserved.code === "IDEMPOTENCY_PAYLOAD_MISMATCH" ? 409 : 402,
       error: reserved.message || "Not enough credits for this voice action.",
       code: reserved.code || "CREDITS_EXHAUSTED",
     };
+  }
+  if (reserved.replay) {
+    const current = await readDurableVoiceReceipt(store, actor.userId, operationId);
+    if (current) return { ok: true, replay: true, receipt: current, reservation: reserved.reservation };
   }
   const receipt = {
     operationId,
@@ -148,10 +158,30 @@ export async function reserveVoiceUsage({
     reservationId: reserved.reservation.reservationId,
     estimatedCredits: reserved.reservation.estimatedCredits,
     status: "reserved",
+    payloadHash: payloadHash || "",
     createdAt: reserved.reservation.createdAt,
   };
   await writeDurableVoiceReceipt(store, receipt);
   return { ok: true, replay: Boolean(reserved.replay), receipt, reservation: reserved.reservation };
+}
+
+/** One funded voice operation may enter the provider once. A pending replay waits and does not call again. */
+export async function claimVoiceExecution({ actor, operationId, store, credits }) {
+  if (credits?.claimExecution) {
+    const claimed = await credits.claimExecution({ actor, operationId, leaseOwner: operationId });
+    if (!claimed.claimed) return { ok: false, replay: true, receipt: await readDurableVoiceReceipt(store, actor.userId, operationId) };
+  }
+  return { ok: true, replay: false };
+}
+
+export async function waitForVoiceSettlement({ actor, operationId, store, timeoutMs = 2000 } = {}) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const receipt = await readDurableVoiceReceipt(store, actor.userId, operationId);
+    if (receipt && (receipt.status === "settled" || receipt.status === "released" || receipt.status === "unknown")) return receipt;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return readDurableVoiceReceipt(store, actor.userId, operationId);
 }
 
 export async function settleVoiceUsage({
@@ -162,6 +192,7 @@ export async function settleVoiceUsage({
   canceled = false,
   credits,
   store,
+  text,
 } = {}) {
   const key = receiptKey(actor.userId, operationId);
   const existing = await readDurableVoiceReceipt(store, actor.userId, operationId);
@@ -188,6 +219,7 @@ export async function settleVoiceUsage({
   });
   existing.status = unknownActual ? "unknown" : "settled";
   existing.actualCredits = settled.reservation?.actualCredits ?? actualCredits;
+  if (text != null) existing.text = String(text);
   await writeDurableVoiceReceipt(store, existing);
   return { ok: true, receipt: existing, reservation: settled.reservation };
 }

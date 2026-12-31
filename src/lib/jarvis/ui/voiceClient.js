@@ -215,6 +215,7 @@ export function createVoiceClient({
     }
 
     let session = null;
+    let realtimeConnected = false;
     if (!preferCapture) {
       try {
         session = mintSession ? await mintSession({ conversationId }) : { available: false };
@@ -243,10 +244,12 @@ export function createVoiceClient({
         }
         recorder = null;
         chunks = [];
+        realtimeConnected = true;
         setState("listening");
         return { ok: true, state, mode: "realtime", textFallback: true };
       } catch {
         realtime = null;
+        realtimeConnected = false;
       }
     }
 
@@ -265,7 +268,8 @@ export function createVoiceClient({
     return {
       ok: true,
       state,
-      mode: !preferCapture && session?.available ? "realtime" : "streaming_transcribe",
+      mode: realtimeConnected ? "realtime" : "streaming_transcribe",
+      realtimeConnected,
       textFallback: true,
     };
   }

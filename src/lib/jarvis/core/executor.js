@@ -243,6 +243,24 @@ export function createExecutor({
       rows: command.args?.rows,
       estimatedCredits: quote.estimatedCredits,
     });
+    if (reserved.ok && credits.claimExecution) {
+      const execution = await credits.claimExecution({
+        actor: serverActor,
+        operationId: command.commandId,
+        leaseOwner: command.idempotencyKey,
+      });
+      if (execution.replay && !execution.claimed) {
+        const waited = await waitForReceipt(idempotency, serverActor.userId, command.idempotencyKey);
+        if (waited?.result) return waited.result;
+        return makeResult({
+          status: "error",
+          capabilityId: capability.id,
+          operationId: command.commandId,
+          explanation: "The same funded operation is already running.",
+          errorCode: "IDEMPOTENCY_IN_FLIGHT",
+        });
+      }
+    }
     if (!reserved.ok) {
       const result = makeResult({
         status: "budget_exhausted",

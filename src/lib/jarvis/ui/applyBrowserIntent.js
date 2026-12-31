@@ -51,8 +51,12 @@ export async function applyBrowserIntent(intent, { clientId } = {}) {
     const host = getWorkspaceClientHost(clientId);
     if (!host) return { applied: false, error: "chart_editor_unavailable", readback: null };
     const current = host.read() || {};
-    if (intent.expectedRevision != null && current.revision != null && current.dirty) {
-      // Keep unsaved local fields; apply only the incoming design keys.
+    if (
+      intent.expectedRevision != null &&
+      current.revision != null &&
+      Number(current.revision) > Number(intent.expectedRevision)
+    ) {
+      return { applied: false, error: "stale_revision", readback: current };
     }
     const nextDesign = mergeChartDesign(
       current.chartDesign,

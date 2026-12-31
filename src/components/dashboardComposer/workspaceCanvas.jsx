@@ -1566,7 +1566,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       liveRef.current = { ...liveRef.current, blocksByPage: nextBlocks };
       setBlocksByPage(nextBlocks);
       if (revision != null && revision !== "") {
-        revisionRef.current = readDocumentRevision({ document_revision: revision });
+        const incoming = readDocumentRevision({ document_revision: revision });
+        if (incoming < Number(revisionRef.current || 0)) return { ok: false, error: "stale_revision" };
+        revisionRef.current = incoming;
         saveConflictRef.current = false;
         // Adopted revision is clean when the page was already saved. A stale dirty flag must not keep the readback or chip dirty.
         if (!wasDirty || cleanBefore) {

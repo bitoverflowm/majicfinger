@@ -15,6 +15,7 @@ import {
   publishSlugProblem,
 } from "@/lib/workspacePublish";
 import { hashPublishPassword } from "@/lib/publishPassword";
+import { publishedContent } from "@/lib/server/workspacePublication";
 import { safePlainText } from "./safeText.js";
 
 export function previewPublication({ project, existing, args, handle }) {
@@ -96,11 +97,17 @@ function buildPublicationSet({ project, existing, args = {}, handle }) {
     category,
     password_on: passwordOn,
     password_hash: passwordHash,
-    snapshot: {
-      name: project.name || "Untitled",
+    snapshot: publishedContent(
+      {
+        name: project.name || "Untitled",
+        document_revision: project.document_revision || project.revision || null,
+        active_tab_id: project.active_tab_id,
+        tabs: project.tabs,
+        blocks: project.blocks,
+        tables: project.tables,
+      },
       tabs,
-      revision: project.revision || null,
-    },
+    ),
     snapshot_at: now,
     handle: handle || existing?.handle || "",
   };

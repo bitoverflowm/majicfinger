@@ -20,7 +20,7 @@ const JarvisCreditReservationSchema = new Schema(
     actual_credits: { type: Number, default: null },
     status: {
       type: String,
-      enum: ["quoted", "reserved", "settled", "released", "refunded", "unknown"],
+      enum: ["quoted", "reserved", "settled", "released", "refunded", "unknown", "failed"],
       default: "reserved",
       index: true,
     },

@@ -4,8 +4,10 @@ import { synthesizeSpeech } from "@/lib/jarvis/ui/voiceServer";
 import { createJarvisId } from "@/lib/jarvis/ui/ids";
 import {
   checkVoiceRateLimit,
+  claimVoiceExecution,
   reserveVoiceUsage,
   settleVoiceUsage,
+  waitForVoiceSettlement,
   validateVoiceInput,
 } from "@/lib/jarvis/ui/voiceMeter";
 import { getUiRuntimeForActor } from "@/lib/jarvis/ui/serverPlanner";
@@ -42,6 +44,17 @@ export default async function handler(req, res) {
   });
   if (!reserved.ok) {
     return res.status(reserved.status || 402).json({ error: reserved.error, code: reserved.code, browserSpeechFallback: true });
+  }
+  if (reserved.replay) {
+    const settledReceipt = await waitForVoiceSettlement({ actor: auth.actor, operationId, store: runtime.store });
+    if (settledReceipt?.status === "settled") {
+      return res.status(409).json({ error: "This voice operation already completed.", duplicate: true, browserSpeechFallback: true, receipt: settledReceipt });
+    }
+    return res.status(409).json({ error: "This voice operation is already running.", duplicate: true, browserSpeechFallback: true, receipt: reserved.receipt });
+  }
+  const execution = await claimVoiceExecution({ actor: auth.actor, operationId, store: runtime.store, credits: runtime.credits });
+  if (!execution.ok) {
+    return res.status(409).json({ error: "This voice operation is already running.", duplicate: true, browserSpeechFallback: true, receipt: reserved.receipt });
   }
 
   const spoken = await synthesizeSpeech({ text: req.body?.text });

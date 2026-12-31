@@ -87,6 +87,10 @@ export async function tickDurableWatches({
     const claimed = await claimWatch({ watchId: candidate.watchId, workerId, now });
     if (!claimed) continue;
     try {
+      if (claimed.datasetId) {
+        const owned = await store.requireOwned({ userId: claimed.userId }, claimed.datasetId);
+        if (!owned.ok) throw new Error(owned.reason === "denied" ? "permission_revoked" : "dataset_missing");
+      }
       if (!refreshFeed) {
         throw new Error("stale_snapshot");
       }

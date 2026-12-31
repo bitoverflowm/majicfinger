@@ -15,6 +15,7 @@ import { getSiteUrl } from "@/lib/site";
 import { layoutRunSheets, recordsFromRows } from "@/components/dashboardComposer/integrationRunSheets";
 import { chartSpecsForSheet } from "@/lib/visualizations/sheetCharts";
 import { snapshotForSheet } from "@/lib/mcp/chartSnapshots";
+import { publishedContent } from "@/lib/server/workspacePublication";
 
 /** Must match WORKSPACE_PROJECT_PARAM in workspaceProjectContext (`workspace`, not `project`). */
 function dashboardPathForProject(id) {
@@ -624,8 +625,8 @@ export async function publishProject(userId, projectId, { slug, title, descripti
     category: "Trader research",
     password_on: false,
     password_hash: "",
-    snapshot: null,
-    snapshot_at: null,
+    snapshot: publishedContent(project, tabs),
+    snapshot_at: now,
   };
 
   await WorkspacePublication.updateOne(

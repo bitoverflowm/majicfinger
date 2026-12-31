@@ -2,11 +2,14 @@ import { isJarvisUiEnabled } from "@/lib/jarvis/ui/flag";
 import { resolveUiActor } from "@/lib/jarvis/ui/serverSession";
 import { transcribeAudioBuffer } from "@/lib/jarvis/ui/voiceServer";
 import { createJarvisId } from "@/lib/jarvis/ui/ids";
+import crypto from "crypto";
 import {
   checkVoiceRateLimit,
+  claimVoiceExecution,
   reserveVoiceUsage,
   settleVoiceUsage,
   validateVoiceInput,
+  waitForVoiceSettlement,
 } from "@/lib/jarvis/ui/voiceMeter";
 import { getUiRuntimeForActor } from "@/lib/jarvis/ui/serverPlanner";
 
@@ -59,6 +62,7 @@ export default async function handler(req, res) {
 
     const runtime = await getUiRuntimeForActor(auth.actor);
     const operationId = String(req.headers["x-jarvis-operation-id"] || createJarvisId("vtr")).slice(0, 120);
+    const payloadHash = crypto.createHash("sha256").update(buffer).digest("hex");
     const reserved = await reserveVoiceUsage({
       actor: auth.actor,
       kind: "transcribe",
@@ -66,12 +70,23 @@ export default async function handler(req, res) {
       idempotencyKey: String(req.headers["x-jarvis-idempotency-key"] || operationId),
       credits: runtime.credits,
       store: runtime.store,
+      payloadHash,
     });
     if (!reserved.ok) {
       return res.status(reserved.status || 402).json({ error: reserved.error, code: reserved.code, textFallback: true });
     }
-    if (reserved.replay && reserved.receipt?.status === "settled") {
-      return res.status(200).json({ ok: true, duplicate: true, receipt: reserved.receipt, text: reserved.receipt.text || "" });
+    if (reserved.replay) {
+      const settledReceipt = reserved.receipt?.status === "settled"
+        ? reserved.receipt
+        : await waitForVoiceSettlement({ actor: auth.actor, operationId, store: runtime.store });
+      if (settledReceipt?.status === "settled") {
+        return res.status(200).json({ ok: true, duplicate: true, receipt: settledReceipt, text: settledReceipt.text || "" });
+      }
+      return res.status(409).json({ error: "This voice operation is already running.", duplicate: true, textFallback: true, receipt: reserved.receipt });
+    }
+    const execution = await claimVoiceExecution({ actor: auth.actor, operationId, store: runtime.store, credits: runtime.credits });
+    if (!execution.ok) {
+      return res.status(409).json({ error: "This voice operation is already running.", duplicate: true, textFallback: true, receipt: reserved.receipt });
     }
 
     const result = await transcribeAudioBuffer({
@@ -89,6 +104,7 @@ export default async function handler(req, res) {
       actualCredits: reserved.receipt.estimatedCredits,
       credits: runtime.credits,
       store: runtime.store,
+      text: result.text || "",
     });
     return res.status(200).json({ ...result, operationId, receipt: settled.receipt });
   } catch (error) {

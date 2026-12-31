@@ -75,6 +75,59 @@ export function createCreditService({ store, now = () => Date.now() }) {
           reservation: asReservation(existing),
         };
       }
+      if (
+        (idempotencyKey && existing.idempotencyKey && existing.idempotencyKey !== idempotencyKey) ||
+        (capability?.id && existing.capabilityId && existing.capabilityId !== capability.id)
+      ) {
+        return {
+          ok: false,
+          code: "IDEMPOTENCY_PAYLOAD_MISMATCH",
+          message: "This operation was already used with a different request.",
+          reservation: asReservation(existing),
+        };
+      }
+      if (existing.status === "quoted") {
+        let funded = await waitForFunded(key);
+        if (funded?.status === "quoted") {
+          try {
+            const recovered = await fundClaimedReservation({
+              key,
+              reservation: funded,
+              actor,
+              need: Number(funded.reservedCredits) || 0,
+              capability: { id: funded.capabilityId, usageCategory: funded.usageCategory },
+            });
+            if (recovered.ok) return { ...recovered, replay: true };
+          } catch (err) {
+            await markReserveFailed(key, funded);
+            if (err?.code === "CREDITS_EXHAUSTED") {
+              return { ok: false, code: "CREDITS_EXHAUSTED", message: err.message, snapshot: err.snapshot };
+            }
+            throw err;
+          }
+          funded = await store.getReservation(key);
+        }
+        if (!funded || funded.status === "quoted") {
+          return { ok: false, code: "RESERVATION_PENDING", message: "This reservation is not funded yet." };
+        }
+        if (funded.status === "failed" || funded.status === "released") {
+          return {
+            ok: false,
+            code: funded.releaseReason === "reserve_failed" || funded.status === "failed" ? "CREDITS_EXHAUSTED" : "RESERVATION_RELEASED",
+            message: "This reservation did not fund.",
+            reservation: asReservation(funded),
+          };
+        }
+        return { ok: true, replay: true, reservation: asReservation(funded) };
+      }
+      if (existing.status === "failed") {
+        return {
+          ok: false,
+          code: "CREDITS_EXHAUSTED",
+          message: "This reservation failed and was not funded.",
+          reservation: asReservation(existing),
+        };
+      }
       return { ok: true, replay: true, reservation: asReservation(existing) };
     }
 
@@ -99,7 +152,7 @@ export function createCreditService({ store, now = () => Date.now() }) {
       usageCategory: capability.usageCategory,
       estimatedCredits: need,
       reservedCredits: need,
-      status: "reserved",
+      status: "quoted",
       priceScheduleVersion: JARVIS_PRICE_SCHEDULE_VERSION,
       createdAt: nowIso(now()),
     };
@@ -108,11 +161,103 @@ export function createCreditService({ store, now = () => Date.now() }) {
       ? await store.claimReservation(key, reservation)
       : { claimed: true, reservation: await store.putReservation(key, reservation) };
     if (!claimed.claimed) {
-      return { ok: true, replay: true, reservation: asReservation(claimed.reservation) };
+      const current = claimed.reservation;
+      if (current?.status === "quoted") {
+        const funded = await waitForFunded(key);
+        if (funded?.status === "reserved" || funded?.status === "settled" || funded?.status === "unknown") {
+          return { ok: true, replay: true, reservation: asReservation(funded) };
+        }
+        return {
+          ok: false,
+          code: funded?.status === "failed" ? "CREDITS_EXHAUSTED" : "RESERVATION_PENDING",
+          message: "This reservation is not funded yet.",
+          reservation: funded ? asReservation(funded) : undefined,
+        };
+      }
+      if (current?.status === "failed" || current?.status === "released") {
+        return {
+          ok: false,
+          code: current.status === "failed" ? "CREDITS_EXHAUSTED" : "RESERVATION_RELEASED",
+          message: "This reservation did not fund.",
+          reservation: asReservation(current),
+        };
+      }
+      return { ok: true, replay: true, reservation: asReservation(current) };
     }
 
     try {
-      const updated = await store.updateAccount(userId, (account) => {
+      const fundedNow = await fundClaimedReservation({ key, reservation, actor, need, capability });
+      return fundedNow;
+    } catch (err) {
+      await markReserveFailed(key, reservation);
+      if (err?.code === "CREDITS_EXHAUSTED") {
+        return {
+          ok: false,
+          code: "CREDITS_EXHAUSTED",
+          message: err.message,
+          snapshot: err.snapshot,
+        };
+      }
+      throw err;
+    }
+  }
+
+  async function waitForFunded(key, timeoutMs = 2000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const row = await store.getReservation(key);
+      if (!row || row.status !== "quoted") return row;
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    }
+    return store.getReservation(key);
+  }
+
+  async function markReserveFailed(key, reservation) {
+    if (store.transitionReservation) {
+      await store.transitionReservation(key, ["quoted", "reserved"], {
+        status: "failed",
+        actualCredits: 0,
+        settledAt: nowIso(now()),
+        releaseReason: "reserve_failed",
+      });
+      return;
+    }
+    await store.putReservation(key, {
+      ...reservation,
+      status: "failed",
+      actualCredits: 0,
+      releaseReason: "reserve_failed",
+    });
+  }
+
+  async function ledgerHasReserve(userId, reservationId) {
+    if (!store.listLedger) return false;
+    const rows = await store.listLedger(userId);
+    return rows.some((row) => row.reservationId === reservationId && row.reason === "jarvis_reserve");
+  }
+
+  async function fundClaimedReservation({ key, reservation, actor, need, capability }) {
+    const userId = actor.userId;
+    const fundKey = `fund:${key}`;
+    if (store.claimReceipt) {
+      const fundClaim = await store.claimReceipt(fundKey, { pending: true, reservationId: reservation.reservationId });
+      if (!fundClaim.claimed) {
+        const funded = await waitForFunded(key);
+        if (funded?.status === "reserved" || funded?.status === "settled" || funded?.status === "unknown") {
+          return { ok: true, replay: true, reservation: asReservation(funded) };
+        }
+        if (funded?.status === "failed") {
+          return { ok: false, code: "CREDITS_EXHAUSTED", message: "This reservation did not fund.", reservation: asReservation(funded) };
+        }
+        if (!(await ledgerHasReserve(userId, reservation.reservationId))) {
+          return { ok: false, code: "RESERVATION_PENDING", message: "This reservation is not funded yet." };
+        }
+      }
+    }
+    const already = await ledgerHasReserve(userId, reservation.reservationId);
+    let updated = await store.getAccount(userId);
+    if (!already) {
+      updated = await store.updateAccount(userId, (account) => {
         if (account.unlimited || need === 0) {
           return { ...account, reserved: (account.reserved || 0) + need };
         }
@@ -135,38 +280,43 @@ export function createCreditService({ store, now = () => Date.now() }) {
         tool: capability.id,
         class: capability.usageCategory,
         reservationId: reservation.reservationId,
-        operationId,
+        operationId: reservation.operationId,
         unlimited: !!updated.unlimited,
         createdAt: reservation.createdAt,
       });
-      return { ok: true, replay: false, reservation: asReservation(reservation), snapshot: updated };
-    } catch (err) {
-      if (store.transitionReservation) {
-        await store.transitionReservation(key, ["reserved"], {
-          status: "released",
-          actualCredits: 0,
-          settledAt: nowIso(now()),
-          releaseReason: "reserve_failed",
-        });
-      } else {
-        await store.putReservation(key, {
-          ...reservation,
-          status: "released",
-          actualCredits: 0,
-          releaseReason: "reserve_failed",
-        });
-      }
-      if (store.deleteReservation) await store.deleteReservation(key);
-      if (err?.code === "CREDITS_EXHAUSTED") {
-        return {
-          ok: false,
-          code: "CREDITS_EXHAUSTED",
-          message: err.message,
-          snapshot: err.snapshot,
-        };
-      }
-      throw err;
     }
+    const funded = { ...reservation, status: "reserved" };
+    if (store.transitionReservation) {
+      const moved = await store.transitionReservation(key, ["quoted"], { status: "reserved" });
+      if (!moved) {
+        const latest = await store.getReservation(key);
+        if (latest?.status === "reserved" || latest?.status === "settled") {
+          return { ok: true, replay: true, reservation: asReservation(latest), snapshot: updated };
+        }
+      }
+    } else {
+      await store.putReservation(key, funded);
+    }
+    return { ok: true, replay: false, reservation: asReservation(funded), snapshot: updated };
+  }
+
+  async function claimExecution({ actor, operationId, leaseOwner }) {
+    const key = reservationKey(actor.userId, operationId);
+    const existing = await store.getReservation(key);
+    if (!existing || existing.status !== "reserved") {
+      return { ok: false, replay: Boolean(existing), reservation: existing ? asReservation(existing) : null };
+    }
+    const receiptKey = `exec:${actor.userId}:${operationId}`;
+    if (!store.claimReceipt) return { ok: true, claimed: true, reservation: asReservation(existing) };
+    const claimed = await store.claimReceipt(receiptKey, {
+      pending: true,
+      leaseOwner: leaseOwner || "exec",
+      claimedAt: nowIso(now()),
+    });
+    if (!claimed.claimed) {
+      return { ok: true, claimed: false, replay: true, reservation: asReservation(existing), receipt: claimed.receipt };
+    }
+    return { ok: true, claimed: true, reservation: asReservation(existing) };
   }
 
   async function settle({ actor, operationId, actualCredits, unknownActual = false }) {
@@ -178,8 +328,13 @@ export function createCreditService({ store, now = () => Date.now() }) {
       err.code = "RESERVATION_MISSING";
       throw err;
     }
-    if (existing.status === "settled" || existing.status === "released" || existing.status === "refunded") {
+    if (existing.status === "settled" || existing.status === "released" || existing.status === "refunded" || existing.status === "failed") {
       return { ok: true, replay: true, reservation: asReservation(existing) };
+    }
+    if (existing.status !== "reserved") {
+      const err = new Error("Reservation is not funded");
+      err.code = "RESERVATION_NOT_FUNDED";
+      throw err;
     }
     if (existing.status === "unknown") {
       return { ok: true, replay: true, reservation: asReservation(existing) };
@@ -320,6 +475,7 @@ export function createCreditService({ store, now = () => Date.now() }) {
     settle,
     release,
     reconcileOrphans,
+    claimExecution,
     reservationKey,
   };
 }

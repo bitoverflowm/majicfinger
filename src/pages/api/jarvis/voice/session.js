@@ -5,8 +5,10 @@ import { resolveJarvisServerApiKey } from "@/lib/jarvis/ui/keys";
 import { createJarvisId } from "@/lib/jarvis/ui/ids";
 import {
   checkVoiceRateLimit,
+  claimVoiceExecution,
   reserveVoiceUsage,
   settleVoiceUsage,
+  waitForVoiceSettlement,
 } from "@/lib/jarvis/ui/voiceMeter";
 import {
   enforceRealtimeCallLimits,
@@ -43,6 +45,19 @@ export default async function handler(req, res) {
   });
   if (!reserved.ok) {
     return res.status(reserved.status || 402).json({ error: reserved.error, code: reserved.code, textFallback: true });
+  }
+  if (reserved.replay) {
+    const settledReceipt = await waitForVoiceSettlement({ actor: auth.actor, operationId, store: runtime.store });
+    return res.status(409).json({
+      error: settledReceipt?.status === "settled" ? "This voice session was already minted." : "This voice operation is already running.",
+      duplicate: true,
+      textFallback: true,
+      receipt: settledReceipt || reserved.receipt,
+    });
+  }
+  const execution = await claimVoiceExecution({ actor: auth.actor, operationId, store: runtime.store, credits: runtime.credits });
+  if (!execution.ok) {
+    return res.status(409).json({ error: "This voice operation is already running.", duplicate: true, textFallback: true, receipt: reserved.receipt });
   }
 
   const { key } = resolveJarvisServerApiKey();

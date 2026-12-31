@@ -112,13 +112,126 @@ export async function resolvePublication(handle, slug, { select = "" } = {}) {
   return { user, publication };
 }
 
-/** What the page shows: the approved snapshot pinned at publish time. Later edits stay private until republish. */
+function projectDocument(row) {
+  if (!row) return null;
+  return {
+    name: row.name,
+    document_revision: row.document_revision,
+    active_tab_id: row.active_tab_id,
+    tabs: row.tabs,
+    blocks: row.blocks,
+    tables: row.tables,
+  };
+}
+
+function snapshotIsComplete(snapshot) {
+  return Boolean(snapshot && Array.isArray(snapshot.tabs) && snapshot.blocks && typeof snapshot.blocks === "object");
+}
+
+function approvedTabIds(publication, content) {
+  const listed = Array.isArray(publication?.tabs) ? publication.tabs.map(String).filter(Boolean) : [];
+  if (listed.length) return listed;
+  return (content?.tabs || []).map((tab) => String(tab?.id || "")).filter(Boolean);
+}
+
+function pinApproved(content, publication) {
+  if (!content) return null;
+  const wanted = new Set(approvedTabIds(publication, content));
+  const tabs = (content.tabs || []).filter((tab) => wanted.has(String(tab?.id)));
+  const blocks = {};
+  for (const tab of tabs) blocks[tab.id] = Array.isArray(content.blocks?.[tab.id]) ? content.blocks[tab.id] : [];
+  const used = new Set();
+  for (const list of Object.values(blocks)) {
+    for (const block of list) {
+      if (block?.id) used.add(String(block.id));
+      if (block?.tableId) used.add(String(block.tableId));
+    }
+  }
+  const tables = (content.tables || []).filter((table) => table?.id && used.has(String(table.id)));
+  const active = tabs.find((tab) => tab.id === content.active_tab_id)?.id || tabs[0]?.id || "";
+  return { ...content, tabs, blocks, tables, active_tab_id: active };
+}
+
+function liveFeedBinding(block, table) {
+  return Boolean(
+    block?.integrationId ||
+      block?.provenance?.integrationId ||
+      table?.integrationId ||
+      table?.provenance?.integrationId ||
+      block?.source === "integration",
+  );
+}
+
+/** Live pages keep the approved layout and refresh only approved live feed bindings. */
+export function overlayLiveFeeds(pinned, project, publication) {
+  if (!pinned || !project) return pinned;
+  const live = publishedContent(projectDocument(project), approvedTabIds(publication, pinned));
+  const liveTables = new Map((live.tables || []).map((table) => [String(table.id), table]));
+  const pinnedTables = new Map((pinned.tables || []).map((table) => [String(table.id), table]));
+  const tables = (pinned.tables || []).map((table) => {
+    const fresh = liveTables.get(String(table.id));
+    if (!fresh || (!liveFeedBinding(null, table) && !liveFeedBinding(null, fresh))) return table;
+    const next = { ...table };
+    if (Array.isArray(fresh.rows)) next.rows = fresh.rows;
+    if (Array.isArray(fresh.records)) next.records = fresh.records;
+    return next;
+  });
+  const blocks = {};
+  for (const [tabId, list] of Object.entries(pinned.blocks || {})) {
+    const liveList = Array.isArray(live.blocks?.[tabId]) ? live.blocks[tabId] : [];
+    blocks[tabId] = (list || []).map((block) => {
+      const fresh = liveList.find((item) => item?.id === block?.id);
+      const table = pinnedTables.get(String(block?.tableId || ""));
+      if (!fresh || !liveFeedBinding(block, table)) return block;
+      const next = { ...block };
+      if (Array.isArray(fresh.records)) next.records = fresh.records;
+      if (fresh.cells && typeof fresh.cells === "object") next.cells = fresh.cells;
+      if (fresh.rowCount != null) next.rowCount = fresh.rowCount;
+      return next;
+    });
+  }
+  return { ...pinned, tables, blocks };
+}
+
+/**
+ * Snapshot pages return the pinned copy. Live pages keep that pin for layout,
+ * tabs, and bindings, then refresh approved live feeds. Legacy live rows with
+ * no snapshot still resolve from the approved tab list so old links keep working.
+ */
+export function resolvePublicationView({ publication, snapshot, project }) {
+  const mode = publication?.mode === "snapshot" ? "snapshot" : "live";
+  const pinned = snapshotIsComplete(snapshot) ? pinApproved(snapshot, publication) : null;
+  if (mode === "snapshot") {
+    if (!pinned) return null;
+    return { ...pinned, updatedAt: publication.snapshot_at || publication.published_at };
+  }
+  if (pinned) {
+    const refreshed = overlayLiveFeeds(pinned, project, publication);
+    return { ...refreshed, updatedAt: project?.updatedAt || publication.snapshot_at || publication.published_at };
+  }
+  if (!project) return null;
+  const legacy = pinApproved(publishedContent(projectDocument(project), publication.tabs || []), publication);
+  if (!legacy?.tabs?.length) return null;
+  return { ...legacy, updatedAt: project.updatedAt || publication.published_at };
+}
+
+/** What the page shows. Snapshot stays frozen. Live keeps the approved pin and refreshes approved feeds. */
 export async function publicationContent(publication) {
   const row = publication.snapshot !== undefined
     ? publication
     : await WorkspacePublication.findById(publication._id).select("+snapshot").lean();
-  if (!row?.snapshot) return null;
-  return { ...row.snapshot, updatedAt: publication.snapshot_at || publication.published_at };
+  if (!row) return null;
+  const needsProject = row.mode !== "snapshot" || !snapshotIsComplete(row.snapshot);
+  let project = null;
+  if (needsProject && row.project_id) {
+    try {
+      await dbConnect();
+      project = await WorkspaceDashboard.findOne({ _id: row.project_id, user_id: row.user_id }).lean();
+    } catch {
+      project = null;
+    }
+  }
+  return resolvePublicationView({ publication: row, snapshot: row.snapshot, project });
 }
 
 /** A stored image data URL as `{ type, body }`, or null. */
