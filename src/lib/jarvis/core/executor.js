@@ -63,7 +63,10 @@ export function createExecutor({
     try {
       command = parseJarvisCommand({
         ...rawCommand,
-        actor: serverActor,
+        actor: {
+          ...serverActor,
+          clientId: rawCommand?.actor?.clientId || serverActor?.clientId,
+        },
       });
     } catch (err) {
       return makeResult({

@@ -52,10 +52,17 @@ function readTerminalContext(clientId) {
   };
 }
 
-export function JarvisClientBridge({ enabled = false, signedIn = false, interactive = false }) {
+export function JarvisClientBridge({
+  enabled = false,
+  signedIn = false,
+  interactive = false,
+  panelOpen = false,
+}) {
   const interactiveRef = useRef(interactive);
+  const panelOpenRef = useRef(panelOpen);
   const wakePollRef = useRef(null);
   interactiveRef.current = interactive;
+  panelOpenRef.current = panelOpen;
 
   useEffect(() => {
     if (interactive) wakePollRef.current?.();
@@ -112,6 +119,25 @@ export function JarvisClientBridge({ enabled = false, signedIn = false, interact
       }
     };
 
+    const applyIntentBatch = async (items) => {
+      if (!Array.isArray(items) || !items.length) return;
+      for (const intent of items) {
+        const result = await applyBrowserIntent(intent, { clientId });
+        const ack = await postJson(
+          "/api/jarvis/ui/intents",
+          {
+            clientId,
+            operationId: intent.operationId,
+            applied: result.applied,
+            readback: result.readback,
+            error: result.error || "",
+          },
+          abort.signal,
+        );
+        if (!noteAuth(ack.response.status)) return;
+      }
+    };
+
     const postContext = async () => {
       if (stopped || authStopped) return;
       if (contextInFlight) {
@@ -121,7 +147,7 @@ export function JarvisClientBridge({ enabled = false, signedIn = false, interact
       contextInFlight = true;
       try {
         refreshLocalContext();
-        const { response } = await postJson(
+        const { response, data } = await postJson(
           "/api/jarvis/ui/client-context",
           { clientId, context: readBrowserClientContext() },
           abort.signal,
@@ -131,6 +157,7 @@ export function JarvisClientBridge({ enabled = false, signedIn = false, interact
           errorBackoffMs = Math.min(errorBackoffMs ? errorBackoffMs * 2 : 1000, 15000);
         } else {
           errorBackoffMs = 0;
+          if (data?.intents?.length) await applyIntentBatch(data.intents);
         }
       } catch (error) {
         if (error?.name === "AbortError") return;
@@ -171,14 +198,19 @@ export function JarvisClientBridge({ enabled = false, signedIn = false, interact
         wasInteractive = false;
         drainUntil = Date.now() + INTENT_DRAIN_MS;
       }
-      return active || jarvisActionActive() || Date.now() < drainUntil;
+      return (
+        active ||
+        jarvisActionActive() ||
+        Date.now() < drainUntil ||
+        (panelOpenRef.current && window.location.pathname.startsWith("/dashboard"))
+      );
     };
 
     const pollIntents = async () => {
       if (stopped || authStopped) return;
       const hidden = document.visibilityState !== "visible";
       const active = interactiveNow();
-      if (!active || (hidden && !interactiveRef.current)) {
+      if ((!active && !panelOpenRef.current) || (hidden && !interactiveRef.current && !panelOpenRef.current)) {
         intentTimer = window.setTimeout(() => {
           void pollIntents();
         }, 1000);
@@ -199,21 +231,7 @@ export function JarvisClientBridge({ enabled = false, signedIn = false, interact
         } else {
           errorBackoffMs = 0;
           const data = await response.json();
-          for (const intent of data.intents || []) {
-            const result = await applyBrowserIntent(intent, { clientId });
-            const ack = await postJson(
-              "/api/jarvis/ui/intents",
-              {
-                clientId,
-                operationId: intent.operationId,
-                applied: result.applied,
-                readback: result.readback,
-                error: result.error || "",
-              },
-              abort.signal,
-            );
-            if (!noteAuth(ack.response.status)) return;
-          }
+          await applyIntentBatch(data.intents || []);
         }
       } catch (error) {
         if (error?.name === "AbortError") return;
@@ -268,7 +286,7 @@ export function JarvisClientBridge({ enabled = false, signedIn = false, interact
       wakePollRef.current = null;
       stopAll();
     };
-  }, [enabled, signedIn]);
+  }, [enabled, signedIn, panelOpen]);
 
   return null;
 }

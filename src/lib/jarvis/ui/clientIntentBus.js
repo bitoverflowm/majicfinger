@@ -130,17 +130,22 @@ export function waitForClientAck(operationId, { timeoutMs = 4000 } = {}) {
   });
 }
 
-export async function deliverClientIntent(intent, { timeoutMs = 4000, requireLive = true } = {}) {
-  if (requireLive && !isLiveClient({ userId: intent.userId, clientId: intent.clientId })) {
-    return {
-      ok: false,
-      reason: "client_unavailable",
-      intent: null,
-    };
-  }
+export async function deliverClientIntent(
+  intent,
+  { timeoutMs = 4000, requireLive = true, liveStaleMs = 30000 } = {},
+) {
   const queued = enqueueClientIntent(intent);
   const waited = await waitForClientAck(queued.operationId, { timeoutMs });
-  if (!waited.ok) return waited;
+  if (!waited.ok) {
+    if (
+      requireLive &&
+      (waited.reason === "ack_timeout" || waited.reason === "unknown_operation") &&
+      !isLiveClient({ userId: intent.userId, clientId: intent.clientId, staleMs: liveStaleMs })
+    ) {
+      return { ok: false, reason: "client_unavailable", intent: waited.intent };
+    }
+    return waited;
+  }
   const readback = waited.intent?.ack?.readback;
   if (readback == null) {
     return { ok: false, reason: "missing_readback", intent: waited.intent };

@@ -639,7 +639,12 @@ export function JarvisRoot({ enabled = false, children }) {
 
   return (
     <JarvisContext.Provider value={value}>
-      <JarvisClientBridge enabled={enabled} signedIn={Boolean(user)} interactive={interactive} />
+      <JarvisClientBridge
+        enabled={enabled}
+        signedIn={Boolean(user)}
+        interactive={interactive}
+        panelOpen={panel.open}
+      />
       <div
         className="min-h-svh"
         style={

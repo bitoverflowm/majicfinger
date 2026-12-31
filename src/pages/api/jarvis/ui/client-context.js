@@ -2,6 +2,7 @@ import { isJarvisUiEnabled } from "@/lib/jarvis/ui/flag";
 import { rejectClientIdentity, resolveUiClient } from "@/lib/jarvis/ui/serverSession";
 import { noteLiveClient, putClientContext } from "@/lib/jarvis/ui/clientContextStore";
 import { sanitizeClientContext } from "@/lib/jarvis/ui/clientContext";
+import { listPendingClientIntents } from "@/lib/jarvis/ui/clientIntentBus";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -24,5 +25,6 @@ export default async function handler(req, res) {
     context: sanitizeClientContext(req.body?.context || {}, { clientId }),
   });
   noteLiveClient({ userId: auth.actor.userId, clientId });
-  return res.status(200).json({ ok: true, context });
+  const intents = listPendingClientIntents({ userId: auth.actor.userId, clientId });
+  return res.status(200).json({ ok: true, context, intents });
 }

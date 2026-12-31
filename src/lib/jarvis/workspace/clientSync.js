@@ -57,22 +57,28 @@ export async function deliverWorkspaceMutation(command, savedRow, details = {}) 
     return { ok: false, reason: "empty_mutation", required: false };
   }
   const tabId = storedTabId(savedRow.document, details.tabId || savedRow.document.active_tab_id);
-  const delivered = await deliverClientIntent(
-    {
-      userId,
-      clientId,
-      kind: "workspace.mutation",
-      operationId: details.operationId || `ws-${command.commandId || nextClientOperationId()}`,
-      target: {
-        projectId: savedRow.projectId,
-        tabId,
-        pageId: pageIdForTab(tabId),
-      },
-      expectedRevision: savedRow.revision,
-      payload: mutation,
+  const operationId = details.operationId || `ws-${command.commandId || nextClientOperationId()}`;
+  const intentPayload = {
+    userId,
+    clientId,
+    kind: "workspace.mutation",
+    operationId,
+    target: {
+      projectId: savedRow.projectId,
+      tabId,
+      pageId: pageIdForTab(tabId),
     },
-    { requireLive: true, timeoutMs: details.timeoutMs || 20000 },
-  );
+    expectedRevision: savedRow.revision,
+    payload: mutation,
+  };
+  const deliverOpts = { requireLive: true, timeoutMs: details.timeoutMs || 30000, liveStaleMs: 45000 };
+  let delivered = await deliverClientIntent(intentPayload, deliverOpts);
+  if (!delivered.ok && delivered.reason === "ack_timeout") {
+    delivered = await deliverClientIntent(
+      { ...intentPayload, operationId: `${operationId}-retry` },
+      { ...deliverOpts, timeoutMs: 20000 },
+    );
+  }
   return {
     ok: Boolean(delivered.ok),
     required: true,

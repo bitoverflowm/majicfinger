@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { registerWorkspaceClientHost } from "@/lib/jarvis/ui/applyBrowserIntent";
 import { readTextFormat } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
-import { jarvisClientId, publishBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
+import { jarvisClientId, markJarvisAction, publishBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
+import { pageIdForTab } from "@/lib/workspaceDashboardDocument";
 
 function blockById(canvas, id) {
   if (!id) return null;
@@ -82,9 +83,23 @@ export function WorkspaceJarvisHost({ canvas }) {
         if (typeof current?.applyPersistedWorkspaceMutation !== "function") {
           return { ok: false, error: "editor_unavailable" };
         }
+        if (
+          mutation?.projectId &&
+          current?.chartProjectId &&
+          String(mutation.projectId) !== String(current.chartProjectId)
+        ) {
+          return { ok: false, error: "project_mismatch" };
+        }
         const applied = current.applyPersistedWorkspaceMutation(mutation, expectedRevision);
-        if (applied?.ok && mutation?.activeTabId && typeof current?.requestTab === "function") {
-          current.requestTab(mutation.activeTabId);
+        if (applied?.ok) {
+          markJarvisAction(20000);
+          const touched = applied.readback?.blocks || [];
+          const focus = touched[0];
+          if (mutation?.activeTabId && typeof current?.requestTab === "function") {
+            current.requestTab(mutation.activeTabId, focus?.blockId || undefined);
+          } else if (focus?.blockId && typeof current?.revealBlock === "function") {
+            current.revealBlock(focus.blockId, pageIdForTab(focus.tabId || mutation?.activeTabId || "welcome"));
+          }
         }
         if (applied?.ok) publish();
         return applied;
