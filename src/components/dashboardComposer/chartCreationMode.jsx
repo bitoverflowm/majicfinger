@@ -911,6 +911,13 @@ export default function ChartCreationMode({
   useEffect(() => {
     if (canvas?.runFeed) pullArmedRef.current = true;
   }, [canvas?.runFeed]);
+  // Sheets land on the dashboard one at a time. List them here as soon as each one exists,
+  // instead of waiting for the pull to finish before leaving the source grid.
+  useEffect(() => {
+    if (!canvas?.runFeed || !pullArmedRef.current) return;
+    setConnectSurface(null);
+    setSourceView("dashboard");
+  }, [canvas?.runFeed]);
   useEffect(() => {
     if (!pullArmedRef.current || canvas?.runFeed || loadingSheets) return;
     const base = pullBaseRef.current;
@@ -985,6 +992,22 @@ export default function ChartCreationMode({
   const sourceLabel = SOURCE_OPTIONS.find((option) => option.id === sourceView)?.label || "This dashboard";
   const selectedData = useChartSheet(design ? data : null, pages, tables, projectId || "");
   const leftRef = useRef(null);
+  const pullSheetCountRef = useRef(0);
+  useEffect(() => {
+    if (!canvas?.runFeed) {
+      pullSheetCountRef.current = sheets.length;
+      return;
+    }
+    if (sourceView !== "dashboard" || sheets.length <= pullSheetCountRef.current) {
+      pullSheetCountRef.current = Math.max(pullSheetCountRef.current, sheets.length);
+      return;
+    }
+    pullSheetCountRef.current = sheets.length;
+    const newest = sheets[sheets.length - 1];
+    if (!newest?.id) return;
+    const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(newest.id) : newest.id.replace(/"/g, "");
+    leftRef.current?.querySelector(`[data-chart-sheet="${escaped}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [canvas?.runFeed, sheets, sourceView]);
   const dataSectionRef = useRef(null);
   const mappingRef = useRef(null);
   const [catalogOpen, setCatalogOpen] = useState(!design);
