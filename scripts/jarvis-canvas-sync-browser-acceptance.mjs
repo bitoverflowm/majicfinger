@@ -322,8 +322,11 @@ async function openJarvis(page) {
 
 async function sendJarvis(page, text) {
   await openJarvis(page);
+  await stopJarvisIfBusy(page);
   const composer = page.locator("#jarvis-composer");
   await composer.waitFor({ state: "visible", timeout: 120000 });
+  await composer.click();
+  await composer.fill("");
   await composer.fill(text);
   await composer.press("Enter");
   try {
