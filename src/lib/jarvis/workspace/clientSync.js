@@ -75,7 +75,10 @@ export async function deliverWorkspaceMutation(command, savedRow, details = {}) 
   const deliverOpts = { requireLive: true, timeoutMs: details.timeoutMs || 45000, liveStaleMs: 60000 };
   let delivered = await deliverClientIntent(intentPayload, deliverOpts);
   if (!delivered.ok && delivered.reason === "ack_timeout") {
-    delivered = await deliverClientIntent(intentPayload, { ...deliverOpts, timeoutMs: 30000 });
+    delivered = await deliverClientIntent(
+      { ...intentPayload, operationId: `${operationId}-r2` },
+      { ...deliverOpts, timeoutMs: 30000 },
+    );
   }
   const readback = delivered.readback || delivered.intent?.ack?.readback || null;
   const confirmed = readbackConfirmsWorkspaceMutation(readback, details);

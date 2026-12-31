@@ -248,7 +248,15 @@ async function waitJarvisIdle(page, timeoutMs = JARVIS_TURN_TIMEOUT) {
       await page.waitForTimeout(800);
       return;
     }
-    if (sheetGrids > 0 && Date.now() - started > 120_000) return;
+    const elapsed = Date.now() - started;
+    if (sheetGrids >= 2 && elapsed > 60_000) {
+      await page.waitForTimeout(1500);
+      return;
+    }
+    if (sheetGrids >= 1 && elapsed > 180_000) {
+      await page.waitForTimeout(1000);
+      return;
+    }
     await page.waitForTimeout(500);
   }
   const stop = page.locator('[data-jarvis-composer] button[aria-label*="Stop"]');
@@ -335,6 +343,7 @@ try {
   });
   const context = await browser.newContext({ viewport: { width: 1680, height: 1050 } });
   page = await context.newPage();
+  page.setDefaultNavigationTimeout(120000);
   page.setDefaultTimeout(JARVIS_TURN_TIMEOUT);
 
   const login = await page.request.post(`${BASE}/api/login`, {
@@ -435,7 +444,7 @@ try {
   const saveBtn = page.getByRole("button", { name: /Save dashboard|Saved/i });
   await saveBtn.first().click();
   await page.waitForTimeout(4000);
-  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
   await page.waitForTimeout(5000);
   await page.locator('[data-jarvis-entry="true"]').first().click({ timeout: 120000 }).catch(() => {});
   const afterReload = await canvasInventory(page);
