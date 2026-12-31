@@ -1,7 +1,7 @@
 import { getSharedDatasetStore, rowIdentity } from "../data/datasetStore.js";
 import { tradeNotionalUsd } from "../data/missing.js";
 import { tradeKey } from "../data/liveIdentity.js";
-import { ingestSharedLiveRows, restoreSharedLiveFeed, sharedLiveFeedStats } from "../data/sharedLiveFeed.js";
+import { sharedLiveFeedStats } from "../data/sharedLiveFeed.js";
 import {
   claimWatch,
   insertNotification,
@@ -87,13 +87,12 @@ export async function tickDurableWatches({
     const claimed = await claimWatch({ watchId: candidate.watchId, workerId, now });
     if (!claimed) continue;
     try {
-      if (refreshFeed && claimed.sourceIdentity && !refreshed.has(claimed.sourceIdentity)) {
+      if (!refreshFeed) {
+        throw new Error("stale_snapshot");
+      }
+      if (claimed.sourceIdentity && !refreshed.has(claimed.sourceIdentity)) {
         await refreshFeed(claimed);
         refreshed.add(claimed.sourceIdentity);
-      } else if (claimed.datasetId && claimed.sourceIdentity) {
-        const rows = await store.readRows(claimed.datasetId);
-        restoreSharedLiveFeed(claimed.sourceIdentity, rows, claimed.lastEvaluatedRevision || 1);
-        ingestSharedLiveRows(claimed.sourceIdentity, rows);
       }
       const evaluated = await evaluateWatch(claimed, { store });
       const saved = await releaseWatch(claimed.watchId, {

@@ -3,8 +3,8 @@ import mongoose from "mongoose";
 const { Schema } = mongoose;
 
 /**
- * A project published at `/<handle>/<slug>`. One per project. A live page reads the project as it
- * is saved now; a snapshot page reads `snapshot`, a copy taken when it was last published.
+ * A project published at `/<handle>/<slug>`. One per project. The public page reads `snapshot`,
+ * the approved copy and revision taken when it was last published. Later edits stay private until republish.
  */
 const WorkspacePublicationSchema = new mongoose.Schema(
   {

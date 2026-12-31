@@ -9,7 +9,6 @@ export function fixtureActor(overrides = {}) {
     authKind: "preview_fixture",
     sessionId: "fixture-session-1",
     runId: "fixture-run-1",
-    clientId: "fixture-client-1",
     isOwner: false,
     hasMembership: true,
     membershipTier: "lite",

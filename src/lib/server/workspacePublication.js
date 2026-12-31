@@ -52,7 +52,15 @@ export function publishedContent(doc, tabIds) {
   }
   const tables = (Array.isArray(doc?.tables) ? doc.tables : []).filter((table) => table?.id && blockById.has(String(table.id))).map((table) => scrubSecrets(table));
   const active = tabs.find((tab) => tab.id === doc?.active_tab_id)?.id || tabs[0]?.id || "";
-  return { name: String(doc?.name || "").trim() || "Untitled", tabs, blocks, tables, active_tab_id: active };
+  const revision = Number(doc?.document_revision);
+  return {
+    name: String(doc?.name || "").trim() || "Untitled",
+    tabs,
+    blocks,
+    tables,
+    active_tab_id: active,
+    ...(Number.isFinite(revision) && revision > 0 ? { revision } : {}),
+  };
 }
 
 export { hashPublishPassword, verifyPublishPassword } from "@/lib/publishPassword";
@@ -104,17 +112,13 @@ export async function resolvePublication(handle, slug, { select = "" } = {}) {
   return { user, publication };
 }
 
-/** What the page shows: the saved snapshot, or the project as it is now. */
+/** What the page shows: the approved snapshot pinned at publish time. Later edits stay private until republish. */
 export async function publicationContent(publication) {
-  if (publication.mode === "snapshot") {
-    const row = publication.snapshot !== undefined
-      ? publication
-      : await WorkspacePublication.findById(publication._id).select("+snapshot").lean();
-    if (row?.snapshot) return { ...row.snapshot, updatedAt: publication.snapshot_at || publication.published_at };
-  }
-  const doc = await WorkspaceDashboard.findOne({ _id: publication.project_id, user_id: publication.user_id }).lean();
-  if (!doc) return null;
-  return { ...publishedContent(doc, publication.tabs), updatedAt: doc.updatedAt };
+  const row = publication.snapshot !== undefined
+    ? publication
+    : await WorkspacePublication.findById(publication._id).select("+snapshot").lean();
+  if (!row?.snapshot) return null;
+  return { ...row.snapshot, updatedAt: publication.snapshot_at || publication.published_at };
 }
 
 /** A stored image data URL as `{ type, body }`, or null. */

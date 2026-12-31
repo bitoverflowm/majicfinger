@@ -477,6 +477,7 @@ const SCHEMAS = {
         x: STR(80),
         y: STR(80),
         series: STR(80),
+        group: STR(80),
         color: STR(80),
       } },
     }),

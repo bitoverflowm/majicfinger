@@ -27,7 +27,7 @@ export function createJarvisRuntime({
   const events = createEventLog({ store, now });
   const jobs = createJobService({ store, now });
   const sessions = createSessionService({ store, now });
-  const runs = createRunService({ store, events, jobs, now });
+  const runs = createRunService({ store, events, jobs, credits, now });
   const executor = createExecutor({
     registry,
     store,

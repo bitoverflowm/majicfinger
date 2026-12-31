@@ -171,7 +171,8 @@ export function createMemoryStore() {
       return clone(receipts.get(key) || null);
     },
     async putReceipt(key, receipt) {
-      if (receipts.has(key)) return clone(receipts.get(key));
+      const existing = receipts.get(key);
+      if (existing && existing.pending !== true) return clone(existing);
       receipts.set(key, clone(receipt));
       return clone(receipt);
     },

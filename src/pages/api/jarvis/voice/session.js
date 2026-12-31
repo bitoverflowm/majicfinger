@@ -39,6 +39,7 @@ export default async function handler(req, res) {
     operationId,
     idempotencyKey: req.body?.idempotencyKey || operationId,
     credits: runtime.credits,
+    store: runtime.store,
   });
   if (!reserved.ok) {
     return res.status(reserved.status || 402).json({ error: reserved.error, code: reserved.code, textFallback: true });
@@ -52,7 +53,7 @@ export default async function handler(req, res) {
     operationId,
   });
   if (!call.ok) {
-    await settleVoiceUsage({ actor: auth.actor, operationId, canceled: true, credits: runtime.credits });
+    await settleVoiceUsage({ actor: auth.actor, operationId, canceled: true, credits: runtime.credits, store: runtime.store });
     return res.status(409).json({ error: "A voice session is already reserved", textFallback: true });
   }
 
@@ -61,7 +62,7 @@ export default async function handler(req, res) {
     conversationId: req.body?.conversationId || null,
   });
   if (!minted.available) {
-    await settleVoiceUsage({ actor: auth.actor, operationId, canceled: true, credits: runtime.credits });
+    await settleVoiceUsage({ actor: auth.actor, operationId, canceled: true, credits: runtime.credits, store: runtime.store });
     return res.status(200).json({ ...minted, receipt: reserved.receipt, operationId });
   }
   await settleVoiceUsage({
@@ -69,6 +70,7 @@ export default async function handler(req, res) {
     operationId,
     actualCredits: reserved.receipt.estimatedCredits,
     credits: runtime.credits,
+    store: runtime.store,
   });
   return res.status(200).json({
     ...minted,

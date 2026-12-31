@@ -96,8 +96,12 @@ function buildPublicationSet({ project, existing, args = {}, handle }) {
     category,
     password_on: passwordOn,
     password_hash: passwordHash,
-    snapshot: mode === "snapshot" ? { tabs, name: project.name } : existing?.snapshot || null,
-    snapshot_at: mode === "snapshot" ? now : existing?.snapshot_at || null,
+    snapshot: {
+      name: project.name || "Untitled",
+      tabs,
+      revision: project.revision || null,
+    },
+    snapshot_at: now,
     handle: handle || existing?.handle || "",
   };
   return { set, passwordChanged };

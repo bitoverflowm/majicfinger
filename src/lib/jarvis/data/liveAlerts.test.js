@@ -200,7 +200,8 @@ test("sports fixture watch fires once for a new qualifying trade after reload", 
     command("watch.create"),
   );
   assert.equal(watch.status, "success");
-  const backfillTick = await tickDurableWatches({ workerId: "watch-a", now: new Date(Date.now() + 10_000) });
+  const refreshFeed = async () => {};
+  const backfillTick = await tickDurableWatches({ workerId: "watch-a", now: new Date(Date.now() + 10_000), refreshFeed });
   assert.equal(backfillTick.results[0].fired, 0);
 
   resetSharedLiveFeeds();
@@ -229,9 +230,9 @@ test("sports fixture watch fires once for a new qualifying trade after reload", 
   );
   assert.equal(duplicate.ingested.added, 0);
 
-  const first = await tickDurableWatches({ workerId: "watch-a", now: new Date(Date.now() + 20_000) });
+  const first = await tickDurableWatches({ workerId: "watch-a", now: new Date(Date.now() + 20_000), refreshFeed });
   assert.equal(first.results[0].fired, 1);
-  const second = await tickDurableWatches({ workerId: "watch-b", now: new Date(Date.now() + 30_000) });
+  const second = await tickDurableWatches({ workerId: "watch-b", now: new Date(Date.now() + 30_000), refreshFeed });
   assert.equal(second.results[0].fired, 0);
   const notes = await listNotifications(actor.userId, { watchId: watch.data.watch.watchId });
   assert.equal(notes.length, 1);
@@ -268,7 +269,7 @@ test("canceled watch stops evaluation and missing notional does not fire", async
     }),
     { store },
   );
-  const missingTick = await tickDurableWatches({ workerId: "watch-a", now: new Date(Date.now() + 10_000) });
+  const missingTick = await tickDurableWatches({ workerId: "watch-a", now: new Date(Date.now() + 10_000), refreshFeed: async () => {} });
   assert.equal(missingTick.results[0].fired, 0);
 
   const canceled = await executeAlertOrWatch(
@@ -284,8 +285,29 @@ test("canceled watch stops evaluation and missing notional does not fire", async
     }),
     { store },
   );
-  const afterCancel = await tickDurableWatches({ workerId: "watch-a", now: new Date(Date.now() + 20_000) });
+  const afterCancel = await tickDurableWatches({ workerId: "watch-a", now: new Date(Date.now() + 20_000), refreshFeed: async () => {} });
   assert.equal(afterCancel.evaluated, 0);
   const notes = await listNotifications(actor.userId);
+  assert.equal(notes.length, 0);
+});
+
+test("watch restart does not evaluate a saved snapshot as the current tape", async () => {
+  const store = createDatasetStore();
+  const created = await executeDataCapability(
+    command("datasets.attach_live", { feed: "polymarket", condition_id: MARKET }),
+    { store, getRealtimeSnapshot: tape([trade("fixture-trade-1", { price: 0.9, size: 400 })]) },
+  );
+  const watch = await executeAlertOrWatch(
+    "watch.create",
+    { datasetId: created.data.datasetId, threshold: 50, marketId: MARKET },
+    command("watch.create"),
+  );
+  assert.equal(watch.status, "success");
+  resetSharedLiveFeeds();
+  const stale = await tickDurableWatches({ workerId: "watch-stale", now: new Date(Date.now() + 10_000) });
+  assert.equal(stale.results[0].fired, undefined);
+  assert.equal(stale.results[0].error, "stale_snapshot");
+  assert.equal(stale.refreshedIdentities.length, 0);
+  const notes = await listNotifications(actor.userId, { watchId: watch.data.watch.watchId });
   assert.equal(notes.length, 0);
 });

@@ -3,7 +3,7 @@ import { jarvisRunSchema } from "../contract/runtime.js";
 import { authorizeOwnedRecord } from "./authorize.js";
 import { newId, nowIso } from "./ids.js";
 
-export function createRunService({ store, events, jobs, now = () => Date.now() }) {
+export function createRunService({ store, events, jobs, credits, now = () => Date.now() }) {
   async function create({ actor, sessionId, goal, conversationId, userText }) {
     if (!actor?.userId) {
       const err = new Error("Sign in to start a run");
@@ -122,6 +122,16 @@ export function createRunService({ store, events, jobs, now = () => Date.now() }
       generation: run.generation + 1,
     });
     if (jobs) await jobs.cancelForRun({ actor, runId });
+    if (credits?.release && store.listReservations) {
+      const open = await store.listReservations({ status: "reserved" });
+      for (const row of open) {
+        if (row.actorUserId !== actor.userId) continue;
+        const key = String(row.idempotencyKey || "");
+        if (key === runId || key.startsWith(`${runId}:`)) {
+          await credits.release({ actor, operationId: row.operationId, reason: "run_canceled" });
+        }
+      }
+    }
     await events.emit({
       type: "run.canceled",
       actorUserId: actor.userId,

@@ -24,6 +24,7 @@ import {
   applyChartAnnotationPatch,
   applyChartCitationPatch,
   applyChartMappingPatch,
+  rebindChartAnnotationsAfterMapping,
   applyChartOptionPatch,
   colorOptionPatchesFromMappingArgs,
   applyChartOverlayPatch,
@@ -661,7 +662,12 @@ async function handleCharts(store, command) {
     } else {
       const bound = boundSheetForChart(next, chart, args);
       if (!bound) return errorResult(command, "Chart mapping needs the bound sheet.", "CHART_NO_DATA", { status: "no_data" });
-      const result = patchChart(() => applyChartMappingPatch(chart.chartDesign, args, bound.summary));
+      const result = patchChart(() => {
+        const mapped = applyChartMappingPatch(chart.chartDesign, spoken, bound.summary);
+        const rebound = rebindChartAnnotationsAfterMapping(mapped.design, bound.summary);
+        chart.annotationBinding = rebound;
+        return { design: rebound.design, changed: mapped.changed };
+      });
       if (result.error) {
         return errorResult(command, result.error.message, result.error.code, {
           status: result.error.status,
@@ -729,14 +735,27 @@ async function handleCharts(store, command) {
     );
     payload.clientApplied = Boolean(delivered.ok);
     payload.clientReadback = delivered.readback || null;
-    if (!delivered.ok && delivered.reason !== "client_unavailable") {
-      return ok(command, saved, `Updated chart ${chart.id} on the saved project. The open editor did not confirm the change.`, payload, {
+    if (!delivered.ok) {
+      return ok(command, saved, chartUpdateExplanation(chart, " on the saved project. The open editor did not confirm the change."), payload, {
         status: "partial",
         followUp: "Keep the chart editor open so the visible chart can apply the same patch.",
       });
     }
   }
-  return ok(command, saved, `Updated chart ${chart.id}.`, payload);
+  return ok(command, saved, chartUpdateExplanation(chart, "."), payload);
+}
+
+function chartUpdateExplanation(chart, suffix) {
+  const unmatched = chart?.annotationBinding?.unmatched || [];
+  const rebound = chart?.annotationBinding?.rebound || [];
+  let text = `Updated chart ${chart.id}${suffix}`;
+  if (rebound.length) {
+    text += ` Rebound ${rebound.map((item) => item.label || item.seriesId).join(", ")} to the plotted series.`;
+  }
+  if (unmatched.length) {
+    text += ` These annotations no longer match a plotted series: ${unmatched.map((item) => `${item.label || "annotation"} at ${item.x || "an unknown time"}`).join(", ")}.`;
+  }
+  return text;
 }
 
 async function handleText(store, command) {

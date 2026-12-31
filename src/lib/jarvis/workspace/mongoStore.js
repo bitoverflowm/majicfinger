@@ -81,10 +81,10 @@ export function createMongoWorkspaceStore(options = {}) {
 
   async function owned(actor, projectId) {
     if (!actor?.userId) return false;
-    if (actor.isOwner) return true;
-    if (Array.isArray(actor.authorizedProjectIds) && actor.authorizedProjectIds.includes(String(projectId))) return true;
     const row = await get(projectId);
-    return !!row && row.userId === actor.userId;
+    if (!row) return false;
+    if (actor.isOwner) return true;
+    return row.userId === actor.userId;
   }
 
   async function get(projectId) {

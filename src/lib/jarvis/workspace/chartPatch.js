@@ -14,7 +14,7 @@ import {
   resolveMapping,
   resolveOptions,
 } from "@/lib/chartDesign";
-import { chartSeriesId, listChartSeries } from "@/lib/chartSeriesBinding";
+import { chartSeriesId, listChartSeries, resolveAnnotationSeries } from "@/lib/chartSeriesBinding";
 import { cleanSavedChartDesign } from "@/lib/cleanChartDesign";
 import {
   LABEL_FONT_SIZES,
@@ -216,6 +216,8 @@ export function colorOptionPatchesFromMappingArgs(design, args) {
     const key = resolveChartOptionKey(current.type, fieldKey);
     const spec = optionSpec(current.type, key);
     if (!knownChartOptionKey(current.type, key) || spec?.kind !== "color") return null;
+    // A column name such as C is a mapping value, not a color. Leave it on the mapping path.
+    if (raw !== "" && raw != null && !exactChartColor(raw)) return null;
     patches.push({ field: key, value: raw });
   }
   return patches.length ? patches : null;
@@ -383,16 +385,65 @@ function spokenAnnotationRecords(value, sheet) {
   });
 }
 
+function annotationReplaceRequested(value) {
+  const parsed = parseAnnotationValue(value);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+  if (parsed.replace === true) return true;
+  return Boolean(parsed.mode || parsed.rows || parsed.cells || parsed.columns);
+}
+
+function rawAnnotationList(value) {
+  let parsed = parseAnnotationValue(value);
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    if (Array.isArray(parsed.annotations)) parsed = parsed.annotations;
+    else if (Array.isArray(parsed.items)) parsed = parsed.items;
+    else if (parsed.x || parsed.timestamp || parsed.time || parsed.label) parsed = [parsed];
+    else parsed = [];
+  }
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function nextAnnotationId(items) {
+  const used = new Set(items.map((item) => item.id));
+  let n = items.length + 1;
+  while (used.has(`annotation-${n}`)) n += 1;
+  return `annotation-${n}`;
+}
+
+/** Keep annotations already on the chart when the command adds another one. */
+function mergeChartAnnotations(existing, incoming, rawIncoming) {
+  const next = existing.map((item) => ({ ...item }));
+  incoming.forEach((item, index) => {
+    const raw = rawIncoming[index] && typeof rawIncoming[index] === "object" ? rawIncoming[index] : {};
+    const explicitId = String(raw.id || "").trim();
+    const matchIndex = explicitId
+      ? next.findIndex((row) => row.id === explicitId)
+      : next.findIndex((row) => row.label === item.label && row.x === item.x && row.seriesId === item.seriesId);
+    if (matchIndex >= 0) {
+      next[matchIndex] = { ...item, id: next[matchIndex].id };
+      return;
+    }
+    const id = explicitId && !next.some((row) => row.id === explicitId) ? explicitId : nextAnnotationId(next);
+    next.push({ ...item, id });
+  });
+  return cleanChartAnnotations(next);
+}
+
 export function applyChartAnnotationPatch(design, value, sheet) {
   const current = canonicalizeChartDesign(design);
   if (!current) throw fail("Chart design is missing or uses an unknown type");
   if (!sheet?.id) throw fail("Annotations need the bound sheet.", { status: "no_data", code: "CHART_NO_DATA" });
+  const rawIncoming = rawAnnotationList(value);
   const drafted = spokenAnnotationRecords(value, sheet).map((item) => ({
     ...item,
     sourceId: item?.sourceId || sheet.id,
     seriesId: resolveAnnotationSeriesId(current, sheet, item?.seriesHint || item?.seriesId || ""),
   }));
-  const items = bindAnnotationSource(drafted, sheet);
+  const incoming = bindAnnotationSource(drafted, sheet);
+  const existing = cleanChartAnnotations(current.options?.annotations || []);
+  const items = annotationReplaceRequested(value) || !existing.length
+    ? incoming
+    : mergeChartAnnotations(existing, incoming, rawIncoming);
   return applyChartOptionPatch(current, [{ field: "annotations", value: items }]);
 }
 
@@ -462,6 +513,33 @@ export function applyChartTextPatch(design, args) {
   return { design: next, changed };
 }
 
+/** Line, area, and bar charts split series with mapping field group. Spoken "series" means that field. */
+export function resolveChartMappingField(type, key) {
+  const raw = String(key || "").trim();
+  if (!raw) return raw;
+  if (mappingField(type, raw)) return raw;
+  const needle = raw.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if ((needle === "series" || needle === "split" || needle === "split series" || needle === "split series by") && mappingField(type, "group")) {
+    return "group";
+  }
+  return raw;
+}
+
+export function normalizeChartMappingArgs(design, args = {}) {
+  const type = design?.type;
+  const next = { ...(args || {}) };
+  if (next.mapping && typeof next.mapping === "object" && !Array.isArray(next.mapping)) {
+    const mapping = {};
+    for (const [key, value] of Object.entries(next.mapping)) {
+      mapping[resolveChartMappingField(type, key)] = value;
+    }
+    next.mapping = mapping;
+  }
+  if (next.field) next.field = resolveChartMappingField(type, next.field);
+  if (next.key && !next.field) next.field = resolveChartMappingField(type, next.key);
+  return next;
+}
+
 function columnIndexById(sheet, columnId) {
   const id = String(columnId || "").trim();
   if (!id) return null;
@@ -474,13 +552,14 @@ export function applyChartMappingPatch(design, args, sheet) {
   const current = canonicalizeChartDesign(design);
   if (!current) throw fail("Chart design is missing or uses an unknown type");
   if (!sheet) throw fail("Chart mapping needs the bound sheet", { status: "no_data", code: "CHART_NO_DATA" });
+  const mappedArgs = normalizeChartMappingArgs(current, args);
   const columns = chartMappingColumns(sheet, { selected: true, columns: (sheet.columns || []).map((_, i) => i) }, current);
   const described = columns.length ? columns : describeColumns(sheet);
   const mapping = { ...(current.mapping || {}) };
-  const entries = args.mapping && typeof args.mapping === "object" && !Array.isArray(args.mapping)
-    ? Object.entries(args.mapping)
-    : args.field
-      ? [[args.field, args.columnIndex ?? args.columnId ?? args.value]]
+  const entries = mappedArgs.mapping && typeof mappedArgs.mapping === "object" && !Array.isArray(mappedArgs.mapping)
+    ? Object.entries(mappedArgs.mapping)
+    : mappedArgs.field
+      ? [[mappedArgs.field, mappedArgs.columnIndex ?? mappedArgs.columnId ?? mappedArgs.value]]
       : [];
   if (!entries.length) throw fail("Mapping patch needs field and column");
   for (const [fieldKey, raw] of entries) {
@@ -524,6 +603,64 @@ export function applyChartMappingPatch(design, args, sheet) {
   }
   const next = canonicalizeChartDesign({ ...current, mapping });
   return { design: next, changed: entries.map(([key]) => key), resolved: resolveMapping(next, described) };
+}
+
+/**
+ * After a split, a pre-split series id no longer names one plotted series.
+ * Rebind an annotation when its timestamp matches exactly one sheet row and
+ * that row's group names one series. Otherwise leave it stored and report it.
+ */
+export function rebindChartAnnotationsAfterMapping(design, sheet) {
+  const current = canonicalizeChartDesign(design);
+  if (!current) throw fail("Chart design is missing or uses an unknown type");
+  const annotations = Array.isArray(current.options?.annotations) ? current.options.annotations : [];
+  if (!annotations.length || !sheet) return { design: current, rebound: [], unmatched: [] };
+  const model = annotationSeriesModel(current, sheet);
+  const series = listChartSeries(model);
+  const mapping = model.mapping || {};
+  const rows = Array.isArray(sheet.rows) ? sheet.rows : [];
+  const rebound = [];
+  const unmatched = [];
+  const nextItems = annotations.map((item) => {
+    const resolved = resolveAnnotationSeries(item, series, model);
+    if (resolved.series) {
+      if (resolved.series.id !== item.seriesId) {
+        rebound.push({ label: item.label || "", seriesId: resolved.series.id });
+        return { ...item, seriesId: resolved.series.id };
+      }
+      return item;
+    }
+    const xIndex = mapping.x;
+    const groupIndex = mapping.group;
+    const needle = String(item?.x || "").trim();
+    if (!needle || !Number.isInteger(xIndex) || !Number.isInteger(groupIndex)) {
+      unmatched.push(item);
+      return item;
+    }
+    const hits = rows.filter((row) => String(row?.[xIndex] ?? "").trim() === needle);
+    const groups = [...new Set(hits.map((row) => String(row?.[groupIndex] ?? "")))];
+    const yMatch = /^y-(\d+)(?:-g-.*)?$/.exec(String(item?.seriesId || ""));
+    const y = yMatch ? Number(yMatch[1]) : null;
+    const candidates = groups.length === 1
+      ? series.filter((entry) => String(entry.group ?? "") === groups[0] && (y == null || entry.y === y))
+      : [];
+    if (candidates.length !== 1) {
+      unmatched.push(item);
+      return item;
+    }
+    rebound.push({ label: item.label || "", seriesId: candidates[0].id });
+    return { ...item, seriesId: candidates[0].id };
+  });
+  const applied = applyChartOptionPatch(current, [{ field: "annotations", value: nextItems }]);
+  return {
+    design: applied.design,
+    rebound,
+    unmatched: unmatched.map((item) => ({
+      label: item.label || "",
+      x: item.x || "",
+      seriesId: item.seriesId || "",
+    })),
+  };
 }
 
 export function changeChartType(design, nextType, nextStyle) {

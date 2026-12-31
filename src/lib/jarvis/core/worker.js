@@ -1,6 +1,7 @@
 import { JARVIS_CORE_LIMITS } from "./limits.js";
 import { isJarvisFullPlatformEnabled } from "./flag.js";
 import { actorFromJobCheckpoint } from "./actor.js";
+import { revalidateJobActor } from "./revalidateActor.js";
 
 /**
  * Durable worker loop. Claims Mongo/memory jobs with a lease, heartbeats,
@@ -17,6 +18,7 @@ export function createWorker({
   flagEnabled = isJarvisFullPlatformEnabled(),
   handlers = {},
   now = () => Date.now(),
+  revalidateActor = revalidateJobActor,
 }) {
   let stopped = false;
 
@@ -37,8 +39,9 @@ export function createWorker({
       if (!storedActor || storedActor.userId !== job.userId) {
         throw new Error("job_actor_mismatch");
       }
-      const actor = actorFromJobCheckpoint(storedActor, { runId: run.runId, sessionId: run.sessionId });
-      if (!actor) throw new Error("job_actor_mismatch");
+      const actor = await revalidateActor(storedActor, { runId: run.runId, sessionId: run.sessionId });
+      if (!actor) throw new Error("job_actor_unauthorized");
+      if (actor.userId !== job.userId) throw new Error("job_actor_mismatch");
       if (!planner) return { skipped: "no_planner" };
       return planner.executeTurn({
         actor,

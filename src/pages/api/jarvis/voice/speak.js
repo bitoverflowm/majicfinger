@@ -38,6 +38,7 @@ export default async function handler(req, res) {
     operationId,
     idempotencyKey: req.body?.idempotencyKey || operationId,
     credits: runtime.credits,
+    store: runtime.store,
   });
   if (!reserved.ok) {
     return res.status(reserved.status || 402).json({ error: reserved.error, code: reserved.code, browserSpeechFallback: true });
@@ -45,7 +46,8 @@ export default async function handler(req, res) {
 
   const spoken = await synthesizeSpeech({ text: req.body?.text });
   if (!spoken.ok) {
-    await settleVoiceUsage({ actor: auth.actor, operationId, canceled: true, credits: runtime.credits });
+    await settleVoiceUsage({ actor: auth.actor, operationId, canceled: true, credits: runtime.credits,
+    store: runtime.store });
     return res.status(503).json({ ...spoken, browserSpeechFallback: true, receipt: reserved.receipt });
   }
   const settled = await settleVoiceUsage({
@@ -53,6 +55,7 @@ export default async function handler(req, res) {
     operationId,
     actualCredits: reserved.receipt.estimatedCredits,
     credits: runtime.credits,
+    store: runtime.store,
   });
   res.setHeader("Content-Type", spoken.mimeType);
   res.setHeader("Cache-Control", "no-store");

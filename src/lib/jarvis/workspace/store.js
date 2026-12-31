@@ -15,8 +15,10 @@ export function createMemoryWorkspaceStore() {
 
   function owned(actor, projectId) {
     if (!actor?.userId) return false;
+    const row = projects.get(String(projectId));
+    if (!row) return false;
     if (actor.isOwner) return true;
-    return Array.isArray(actor.authorizedProjectIds) && actor.authorizedProjectIds.includes(projectId);
+    return row.userId === actor.userId;
   }
 
   function get(projectId) {

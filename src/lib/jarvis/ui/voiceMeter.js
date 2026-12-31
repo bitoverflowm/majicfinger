@@ -92,14 +92,36 @@ function receiptKey(userId, operationId) {
   return `${userId}:${operationId}`;
 }
 
+function voiceReceiptStoreKey(userId, operationId) {
+  return `voice:${userId}:${operationId}`;
+}
+
+async function readDurableVoiceReceipt(store, userId, operationId) {
+  const local = receipts().get(receiptKey(userId, operationId));
+  if (local) return local;
+  if (!store?.getReceipt) return null;
+  const stored = await store.getReceipt(voiceReceiptStoreKey(userId, operationId));
+  if (stored?.receipt) {
+    receipts().set(receiptKey(userId, operationId), stored.receipt);
+    return stored.receipt;
+  }
+  return null;
+}
+
+async function writeDurableVoiceReceipt(store, receipt) {
+  receipts().set(receiptKey(receipt.userId, receipt.operationId), receipt);
+  if (store?.putReceipt) await store.putReceipt(voiceReceiptStoreKey(receipt.userId, receipt.operationId), { receipt });
+}
+
 export async function reserveVoiceUsage({
   actor,
   kind,
   operationId,
   idempotencyKey,
   credits,
+  store,
 } = {}) {
-  const existing = receipts().get(receiptKey(actor.userId, operationId));
+  const existing = await readDurableVoiceReceipt(store, actor.userId, operationId);
   if (existing) return { ok: true, replay: true, receipt: existing };
 
   const runtime = credits ? { credits } : await defaultCredits();
@@ -128,7 +150,7 @@ export async function reserveVoiceUsage({
     status: "reserved",
     createdAt: reserved.reservation.createdAt,
   };
-  receipts().set(receiptKey(actor.userId, operationId), receipt);
+  await writeDurableVoiceReceipt(store, receipt);
   return { ok: true, replay: Boolean(reserved.replay), receipt, reservation: reserved.reservation };
 }
 
@@ -139,9 +161,10 @@ export async function settleVoiceUsage({
   unknownActual = false,
   canceled = false,
   credits,
+  store,
 } = {}) {
   const key = receiptKey(actor.userId, operationId);
-  const existing = receipts().get(key);
+  const existing = await readDurableVoiceReceipt(store, actor.userId, operationId);
   if (!existing) return { ok: false, reason: "missing_receipt" };
   if (existing.status === "settled" || existing.status === "released") {
     return { ok: true, replay: true, receipt: existing };
@@ -154,7 +177,7 @@ export async function settleVoiceUsage({
     }
     existing.status = "released";
     existing.actualCredits = 0;
-    receipts().set(key, existing);
+    await writeDurableVoiceReceipt(store, existing);
     return { ok: true, receipt: existing };
   }
   const settled = await runtime.credits.settle({
@@ -165,7 +188,7 @@ export async function settleVoiceUsage({
   });
   existing.status = unknownActual ? "unknown" : "settled";
   existing.actualCredits = settled.reservation?.actualCredits ?? actualCredits;
-  receipts().set(key, existing);
+  await writeDurableVoiceReceipt(store, existing);
   return { ok: true, receipt: existing, reservation: settled.reservation };
 }
 

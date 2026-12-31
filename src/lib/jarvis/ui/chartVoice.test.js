@@ -136,12 +136,12 @@ test("this chart and the second series resolve from the active selection", async
       commandId: "cmd-title-smaller",
       idempotencyKey: "idem-title-smaller",
       capabilityId: "charts.update_text",
-      actor: fixtureActor(),
+      actor: fixtureActor({ clientId: "fixture-client-1" }),
       args: { relativeSize: "smaller", role: "title" },
     },
     store,
   );
-  assert.equal(smaller.status, "success", smaller.explanation);
+  assert.equal(smaller.status, "partial", smaller.explanation);
   assert.match(String(smaller.data.chartDesign.options.titleFormat), /14/);
 
   const second = await executeWorkspaceCommand(
@@ -150,12 +150,12 @@ test("this chart and the second series resolve from the active selection", async
       commandId: "cmd-series-red",
       idempotencyKey: "idem-series-red",
       capabilityId: "charts.update_config",
-      actor: fixtureActor(),
+      actor: fixtureActor({ clientId: "fixture-client-1" }),
       args: { series: "second", color: "red" },
     },
     store,
   );
-  assert.equal(second.status, "success", second.explanation);
+  assert.equal(second.status, "partial", second.explanation);
   assert.equal(second.data.chartDesign.options.color2, "#ef4444");
   assert.equal(seriesColorField(1), "color2");
 
@@ -183,7 +183,7 @@ test("this chart and the second series resolve from the active selection", async
       commandId: "cmd-cite-01",
       idempotencyKey: "idem-cite-01",
       capabilityId: "charts.update_text",
-      actor: fixtureActor(),
+      actor: fixtureActor({ clientId: "fixture-client-1" }),
       target: { kind: "workspace", projectId },
       args: {
         chartId,
@@ -192,7 +192,7 @@ test("this chart and the second series resolve from the active selection", async
     },
     store,
   );
-  assert.equal(cited.status, "success", cited.explanation);
+  assert.equal(cited.status, "partial", cited.explanation);
   assert.equal(cited.data.chartDesign.options.citations[0].name, "Fixture trades");
 
   const beforeType = cited.data.chartDesign;
@@ -1172,7 +1172,7 @@ test("client tab welcome:welcome finds the chart stored under welcome", async ()
       commandId: "cmd-welcome-page-tab",
       idempotencyKey: "idem-welcome-page-tab",
       capabilityId: "charts.update_text",
-      actor: fixtureActor(),
+      actor: fixtureActor({ clientId: "fixture-client-1" }),
       args: {
         projectId,
         chartId,
@@ -1183,7 +1183,7 @@ test("client tab welcome:welcome finds the chart stored under welcome", async ()
     },
     store,
   );
-  assert.equal(smaller.status, "success", smaller.explanation);
+  assert.equal(smaller.status, "partial", smaller.explanation);
   assert.notEqual(smaller.errorCode, "CHART_NOT_FOUND");
   const saved = await store.get(projectId);
   const block = saved.document.blocks.welcome.find((row) => row.id === chartId);
@@ -1208,7 +1208,7 @@ test("client tab welcome:welcome finds the chart stored under welcome", async ()
       commandId: "cmd-welcome-wrong-tab",
       idempotencyKey: "idem-welcome-wrong-tab",
       capabilityId: "charts.update_text",
-      actor: fixtureActor(),
+      actor: fixtureActor({ clientId: "fixture-client-1" }),
       args: {
         projectId,
         chartId: otherChart.data.chartId,

@@ -395,6 +395,12 @@ export async function createMongoStore() {
       return doc?.receipt || null;
     },
     async putReceipt(key, receipt) {
+      const existing = await JarvisIdempotency.findOne({ key }).lean();
+      if (existing?.receipt && existing.receipt.pending !== true) return existing.receipt;
+      if (existing) {
+        await JarvisIdempotency.updateOne({ key }, { $set: { receipt } });
+        return receipt;
+      }
       try {
         await JarvisIdempotency.create({
           key,
@@ -404,8 +410,8 @@ export async function createMongoStore() {
         return receipt;
       } catch (err) {
         if (err?.code === 11000) {
-          const existing = await JarvisIdempotency.findOne({ key }).lean();
-          return existing?.receipt || receipt;
+          const raced = await JarvisIdempotency.findOne({ key }).lean();
+          return raced?.receipt || receipt;
         }
         throw err;
       }

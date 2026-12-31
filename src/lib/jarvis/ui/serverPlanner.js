@@ -94,10 +94,6 @@ export async function submitUiTurn(turn) {
   }
 
   const idempotencyKey = String(turn?.idempotencyKey || "");
-  const prior = idempotencyKey ? turnLog().get(`${actor.userId}:${idempotencyKey}`) : null;
-  if (prior) {
-    return { ...prior, duplicate: true };
-  }
 
   let runtime;
   try {
@@ -106,60 +102,97 @@ export async function submitUiTurn(turn) {
     return { error: err.message || "Jarvis runtime is unavailable.", status: 503 };
   }
 
-  let resolved;
-  try {
-    resolved = await runtime.sessions.resolveOwnedConversation({
-      actor,
-      conversationId: turn.conversationId || null,
-      clientId: turn.clientId,
-      locale: actor.locale,
-      timezone: actor.timezone,
-    });
-  } catch (err) {
-    return { error: err.message || "Conversation is not available.", status: err.code === "TENANT_DENIED" ? 403 : 404 };
+  const turnReceiptKey = idempotencyKey ? `ui-turn:${actor.userId}:${idempotencyKey}` : "";
+  if (turnReceiptKey) {
+    const prior = await runtime.store.getReceipt(turnReceiptKey);
+    if (prior?.result) return { ...prior.result, duplicate: true };
+    if (runtime.store.claimReceipt) {
+      const claimed = await runtime.store.claimReceipt(turnReceiptKey, { pending: true });
+      if (!claimed.claimed) {
+        if (claimed.receipt?.result) return { ...claimed.receipt.result, duplicate: true };
+        const started = Date.now();
+        while (Date.now() - started < 4000) {
+          const waited = await runtime.store.getReceipt(turnReceiptKey);
+          if (waited?.result) return { ...waited.result, duplicate: true };
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        return { error: "The same turn is already running.", status: 409 };
+      }
+    }
+  }
+  if (idempotencyKey) {
+    const memoryPrior = turnLog().get(`${actor.userId}:${idempotencyKey}`);
+    if (memoryPrior) return { ...memoryPrior, duplicate: true };
   }
 
-  await runtime.sessions.appendMessage({
-    actor,
-    conversationId: resolved.conversation.conversationId,
-    role: "user",
-    text: turn.text,
-  });
+  try {
+    let resolved;
+    try {
+      resolved = await runtime.sessions.resolveOwnedConversation({
+        actor,
+        conversationId: turn.conversationId || null,
+        clientId: turn.clientId,
+        locale: actor.locale,
+        timezone: actor.timezone,
+      });
+    } catch (err) {
+      const failed = { error: err.message || "Conversation is not available.", status: err.code === "TENANT_DENIED" ? 403 : 404 };
+      if (turnReceiptKey) await runtime.store.putReceipt(turnReceiptKey, { result: failed });
+      return failed;
+    }
 
-  if (turn.clientContext) {
-    await runtime.sessions.saveWorkingContext({
+    await runtime.sessions.appendMessage({
       actor,
       conversationId: resolved.conversation.conversationId,
-      workingContext: { clientContext: turn.clientContext },
+      role: "user",
+      text: turn.text,
     });
+
+    if (turn.clientContext) {
+      await runtime.sessions.saveWorkingContext({
+        actor,
+        conversationId: resolved.conversation.conversationId,
+        workingContext: { clientContext: turn.clientContext },
+      });
+    }
+
+    const run = await runtime.runs.create({
+      actor: { ...actor, clientId: turn.clientId },
+      sessionId: resolved.session.sessionId,
+      conversationId: resolved.conversation.conversationId,
+      goal: turn.text,
+      userText: turn.text,
+    });
+
+    if (turn.wait !== false) {
+      await waitForRun(runtime, actor, run.runId);
+    }
+
+    const events = await eventsFor(runtime, actor, run.runId);
+    const latest = await runtime.runs.get({ actor, runId: run.runId });
+    const result = {
+      duplicate: false,
+      runId: run.runId,
+      conversationId: resolved.conversation.conversationId,
+      sessionId: resolved.session.sessionId,
+      streamUrl: `/api/jarvis/ui/events?runId=${encodeURIComponent(run.runId)}`,
+      events,
+      status: latest.status,
+      text: latest.resultText || "",
+    };
+    if (idempotencyKey) {
+      turnLog().set(`${actor.userId}:${idempotencyKey}`, result);
+      if (turnReceiptKey) await runtime.store.putReceipt(turnReceiptKey, { result });
+    }
+    return result;
+  } catch (err) {
+    if (turnReceiptKey) {
+      await runtime.store.putReceipt(turnReceiptKey, {
+        result: { error: err.message || "Jarvis turn failed.", status: 500 },
+      });
+    }
+    throw err;
   }
-
-  const run = await runtime.runs.create({
-    actor: { ...actor, clientId: turn.clientId },
-    sessionId: resolved.session.sessionId,
-    conversationId: resolved.conversation.conversationId,
-    goal: turn.text,
-    userText: turn.text,
-  });
-
-  if (turn.wait !== false) {
-    await waitForRun(runtime, actor, run.runId);
-  }
-
-  const events = await eventsFor(runtime, actor, run.runId);
-  const latest = await runtime.runs.get({ actor, runId: run.runId });
-  const result = {
-    duplicate: false,
-    runId: run.runId,
-    conversationId: resolved.conversation.conversationId,
-    sessionId: resolved.session.sessionId,
-    streamUrl: `/api/jarvis/ui/events?runId=${encodeURIComponent(run.runId)}`,
-    events,
-    status: latest.status,
-    text: latest.resultText || "",
-  };
-  if (idempotencyKey) turnLog().set(`${actor.userId}:${idempotencyKey}`, result);
-  return result;
 }
 
 export async function resolveUiApproval(input) {

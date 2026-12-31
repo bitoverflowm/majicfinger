@@ -30,7 +30,7 @@
     "jarvis:eval": "node scripts/jarvis-eval.mjs",
     "jarvis:ask": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs ./scripts/jarvis-ask.mjs",
     "test:jarvis-contract": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/contract/contract.test.js src/lib/jarvis/inventory/inventory.test.js src/lib/jarvis/parity/parity.test.js",
-    "test:jarvis-core": "TOKEN_SECRET=\"${TOKEN_SECRET:-jarvis-p0-test-secret-jarvis-p0-test-secret}\" node --import ./scripts/register-alias.mjs --test --test-force-exit src/lib/jarvis/core/core.test.js src/lib/jarvis/core/p0.test.js src/lib/jarvis/ui/http-auth.test.js",
+    "test:jarvis-core": "TOKEN_SECRET=\"${TOKEN_SECRET:-jarvis-p0-test-secret-jarvis-p0-test-secret}\" node --import ./scripts/register-alias.mjs --test --test-force-exit src/lib/jarvis/core/core.test.js src/lib/jarvis/core/p0.test.js src/lib/jarvis/core/operatingLayer.test.js src/lib/jarvis/ui/http-auth.test.js",
     "test:jarvis-platform": "node --import ./scripts/register-alias.mjs --test --test-force-exit src/lib/jarvis/platform/bindings.test.js",
     "test:jarvis-data": "node --import ./scripts/register-alias.mjs --test --test-concurrency=1 src/lib/jarvis/data/data.test.js src/lib/jarvis/data/liveAlerts.test.js",
     "jarvis:worker": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-worker.mjs",

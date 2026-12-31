@@ -11,5 +11,14 @@ export function createIdempotencyService({ store }) {
     return store.putReceipt(idempotencyStoreKey(userId, idempotencyKey), receipt);
   }
 
-  return { lookup, remember, idempotencyStoreKey };
+  async function claim(userId, idempotencyKey, receipt) {
+    const key = idempotencyStoreKey(userId, idempotencyKey);
+    if (store.claimReceipt) return store.claimReceipt(key, receipt);
+    const existing = await store.getReceipt(key);
+    if (existing) return { claimed: false, receipt: existing };
+    await store.putReceipt(key, receipt);
+    return { claimed: true, receipt };
+  }
+
+  return { lookup, remember, claim, idempotencyStoreKey };
 }

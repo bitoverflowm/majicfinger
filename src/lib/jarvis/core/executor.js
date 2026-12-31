@@ -10,6 +10,16 @@ function billableFailureStatus(resultStatus) {
   return resultStatus === "error" || resultStatus === "permission_required" || resultStatus === "unavailable";
 }
 
+async function waitForReceipt(idempotency, userId, idempotencyKey, { timeoutMs = 4000 } = {}) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const current = await idempotency.lookup(userId, idempotencyKey);
+    if (current?.result) return current;
+    await new Promise((resolve) => setTimeout(resolve, 15));
+  }
+  return idempotency.lookup(userId, idempotencyKey);
+}
+
 /**
  * Canonical capability executor. Validates schema, auth, confirmation,
  * idempotency, and credits before calling a trusted service function.
@@ -136,6 +146,22 @@ export function createExecutor({
     if (replay?.result) {
       return replay.result;
     }
+    const claimed = await idempotency.claim(serverActor.userId, command.idempotencyKey, {
+      pending: true,
+      commandId: command.commandId,
+    });
+    if (!claimed.claimed) {
+      if (claimed.receipt?.result) return claimed.receipt.result;
+      const waited = await waitForReceipt(idempotency, serverActor.userId, command.idempotencyKey);
+      if (waited?.result) return waited.result;
+      return makeResult({
+        status: "error",
+        capabilityId: capability.id,
+        operationId: command.commandId,
+        explanation: "The same command is already running.",
+        errorCode: "IDEMPOTENCY_IN_FLIGHT",
+      });
+    }
 
     const quote = await credits.quote({ capability, rows: command.args?.rows });
     if (capability.requiresConfirmation) {
@@ -197,13 +223,15 @@ export function createExecutor({
         },
       });
       if (!consumed.ok) {
-        return makeResult({
+        const result = makeResult({
           status: "needs_confirmation",
           capabilityId: capability.id,
           operationId: command.commandId,
           explanation: consumed.message,
           errorCode: consumed.code,
         });
+        await idempotency.remember(serverActor.userId, command.idempotencyKey, { result });
+        return result;
       }
     }
 
@@ -216,7 +244,7 @@ export function createExecutor({
       estimatedCredits: quote.estimatedCredits,
     });
     if (!reserved.ok) {
-      return makeResult({
+      const result = makeResult({
         status: "budget_exhausted",
         capabilityId: capability.id,
         operationId: command.commandId,
@@ -224,6 +252,8 @@ export function createExecutor({
         errorCode: reserved.code,
         cost: { estimatedCredits: quote.estimatedCredits },
       });
+      await idempotency.remember(serverActor.userId, command.idempotencyKey, { result });
+      return result;
     }
 
     await events.emit({
@@ -269,13 +299,15 @@ export function createExecutor({
       const latest = await store.getRun(run.runId);
       if (latest?.cancelRequested || latest?.status === "canceled" || latest?.generation !== run.generation) {
         await credits.release({ actor: serverActor, operationId: command.commandId, reason: "late_canceled" });
-        return makeResult({
+        const dropped = makeResult({
           status: "error",
           capabilityId: capability.id,
           operationId: command.commandId,
           explanation: "A late result from a canceled or superseded run was dropped.",
           errorCode: "LATE_RESULT_DROPPED",
         });
+        await idempotency.remember(serverActor.userId, command.idempotencyKey, { result: dropped });
+        return dropped;
       }
     }
 

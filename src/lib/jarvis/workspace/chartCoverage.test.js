@@ -4,7 +4,7 @@ import { chartOptions, getChartType } from "@/lib/chartDesign";
 import { textFormatKey } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
 import { listChartCommandControls, listChartTextControls, listChartTypes } from "./chartCatalog.js";
 import { optionSpec } from "./chartCatalog.js";
-import { latestRevision, run, seedWorkspace } from "./testHelpers.js";
+import { fixtureActor, latestRevision, run, seedWorkspace } from "./testHelpers.js";
 
 function sampleValue(type, key) {
   if (key === "sourceCaption") return "Source: fixture";
@@ -364,6 +364,136 @@ test("grouped annotation accepts the plotted group name and keeps each series id
     { projectId, expectedRevision: await latestRevision(store, projectId) },
   );
   assert.equal(columnOnly.status, "error");
+});
+
+test("adding one annotation keeps the annotation already on the chart", async () => {
+  const { store, projectId, sheetId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "line", sheetId, title: "Annotation add" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  const chartId = created.data.chartId;
+  const peak = await run(
+    store,
+    "charts.update_config",
+    { chartId, field: "annotations", value: [{ x: "2026-01-02", series: "Close", label: "Peak" }] },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(peak.status, "success", peak.explanation);
+  const between = await run(
+    store,
+    "charts.update_config",
+    { chartId, field: "annotations", value: [{ x: "2026-01-06", series: "Close", label: "Between" }] },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(between.status, "success", between.explanation);
+  const items = between.data.chartDesign.options.annotations;
+  assert.equal(items.length, 2);
+  assert.equal(items[0].label, "Peak");
+  assert.equal(items[0].x, "2026-01-02");
+  assert.equal(items[1].label, "Between");
+  assert.equal(items[1].x, "2026-01-06");
+});
+
+test("split series by a column is a mapping change, not a color patch", async () => {
+  const { store, projectId, sheetId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "line", sheetId, title: "Split series" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  const chartId = created.data.chartId;
+  const split = await run(
+    store,
+    "charts.update_mapping",
+    { chartId, field: "series", value: "group" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(split.status, "success", split.explanation);
+  assert.equal(split.data.chartDesign.mapping.group, 14);
+  assert.equal(split.data.chartDesign.options.color, undefined);
+  const recolor = await run(
+    store,
+    "charts.update_mapping",
+    { chartId, field: "color", value: "#2563eb" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(recolor.status, "success", recolor.explanation);
+  assert.equal(recolor.data.chartDesign.options.color, "#2563eb");
+  assert.equal(recolor.data.chartDesign.mapping.group, 14);
+});
+
+test("splitting series rebinds a row annotation and reports one that matches no row", async () => {
+  const { store, projectId, sheetId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "line", sheetId, title: "Split binding" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  const chartId = created.data.chartId;
+  const peak = await run(
+    store,
+    "charts.update_config",
+    { chartId, field: "annotations", value: [{ x: "2026-01-02", series: "Close", label: "Peak" }] },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(peak.status, "success", peak.explanation);
+  const between = await run(
+    store,
+    "charts.update_config",
+    { chartId, field: "annotations", value: [{ x: "2026-01-06", series: "Close", label: "Between" }] },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(between.status, "success", between.explanation);
+  assert.equal(between.data.chartDesign.options.annotations.length, 2);
+  const split = await run(
+    store,
+    "charts.update_mapping",
+    { chartId, field: "series", columnId: "group", mapping: { series: "group" } },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(split.status, "success", split.explanation);
+  assert.equal(split.data.chartDesign.mapping.group, 14);
+  const items = split.data.chartDesign.options.annotations;
+  assert.equal(items.length, 2);
+  const rebound = items.find((item) => item.label === "Peak");
+  const unmatched = items.find((item) => item.label === "Between");
+  assert.match(rebound.seriesId, /^y-\d+-g-/);
+  assert.equal(unmatched.seriesId, between.data.chartDesign.options.annotations.find((item) => item.label === "Between").seriesId);
+  assert.match(split.explanation, /Rebound Peak/);
+  assert.match(split.explanation, /Between at 2026-01-06/);
+});
+
+test("a chart save without a live client acknowledgment is partial", async () => {
+  const { store, projectId, sheetId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "line", sheetId, title: "Ack" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  const chartId = created.data.chartId;
+  const disconnected = await run(
+    store,
+    "charts.update_text",
+    { chartId, role: "title", text: "After disconnect" },
+    {
+      projectId,
+      expectedRevision: await latestRevision(store, projectId),
+      actor: fixtureActor({ clientId: "cli-disconnected" }),
+    },
+  );
+  assert.equal(disconnected.status, "partial", disconnected.explanation);
+  assert.equal(disconnected.data.clientApplied, false);
+  const saved = Object.values((await store.get(projectId)).document.blocks).flat().find((block) => block.id === chartId);
+  assert.equal(saved.chartDesign.options.title, "After disconnect");
 });
 
 test("spoken annotation JSON binds the plotted series and timestamp", async () => {

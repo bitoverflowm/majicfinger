@@ -23,6 +23,19 @@ const runtime = createJarvisRuntime({
 });
 const worker = runtime.makeWorker(workerId);
 const { tickDurableWatches } = await import("../src/lib/jarvis/platform/watchEngine.js");
+const { refreshLive } = await import("../src/lib/jarvis/data/live.js");
+
+async function refreshWatchFeed(watch) {
+  const result = await refreshLive({
+    actor: { userId: watch.userId },
+    args: { datasetId: watch.datasetId },
+    capabilityId: "datasets.refresh",
+    commandId: `watch-refresh-${watch.watchId}`,
+  });
+  if (result.status !== "success" && result.status !== "no_data") {
+    throw new Error(result.explanation || "watch_refresh_failed");
+  }
+}
 
 console.log(JSON.stringify({ msg: "jarvis_worker_start", ...worker.health(), store: store.kind }));
 
@@ -40,7 +53,7 @@ const intervalMs = Number(process.env.JARVIS_WORKER_POLL_MS) || 500;
 while (!stopped) {
   await worker.tick();
   if (isJarvisFullPlatformEnabled()) {
-    await tickDurableWatches({ workerId });
+    await tickDurableWatches({ workerId, refreshFeed: refreshWatchFeed });
   }
   await new Promise((resolve) => setTimeout(resolve, intervalMs));
 }

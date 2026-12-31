@@ -65,6 +65,7 @@ export default async function handler(req, res) {
       operationId,
       idempotencyKey: String(req.headers["x-jarvis-idempotency-key"] || operationId),
       credits: runtime.credits,
+      store: runtime.store,
     });
     if (!reserved.ok) {
       return res.status(reserved.status || 402).json({ error: reserved.error, code: reserved.code, textFallback: true });
@@ -78,7 +79,8 @@ export default async function handler(req, res) {
       mimeType: req.headers["content-type"] || "audio/webm",
     });
     if (!result.ok) {
-      await settleVoiceUsage({ actor: auth.actor, operationId, canceled: true, credits: runtime.credits });
+      await settleVoiceUsage({ actor: auth.actor, operationId, canceled: true, credits: runtime.credits,
+      store: runtime.store });
       return res.status(503).json({ ...result, textFallback: true, receipt: reserved.receipt });
     }
     const settled = await settleVoiceUsage({
@@ -86,6 +88,7 @@ export default async function handler(req, res) {
       operationId,
       actualCredits: reserved.receipt.estimatedCredits,
       credits: runtime.credits,
+      store: runtime.store,
     });
     return res.status(200).json({ ...result, operationId, receipt: settled.receipt });
   } catch (error) {
