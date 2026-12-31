@@ -3,7 +3,22 @@ import assert from "node:assert/strict";
 import { evaluateColumnFormula } from "@/lib/columnFormula";
 import { sanitizeWorkspaceDashboard } from "@/lib/workspaceDashboardDocument";
 import { filterDataset, sortDataset, deriveDataset } from "./query.js";
+import { queryIntegration } from "./integrationQuery.js";
+import { rankMarkets } from "./marketList.js";
+import { getSharedDatasetStore } from "./datasetStore.js";
 import { latestRevision, run, seedWorkspace } from "../workspace/testHelpers.js";
+
+/** Same persistence shape as integrationBuildWorkspace withFunctionColumn. */
+function manualFunctionColumn(columns, rows, formula, columnId, title) {
+  const evaluated = evaluateColumnFormula(formula, columns, rows);
+  return {
+    error: evaluated.error,
+    columns: [...columns, { id: columnId, title, type: evaluated.type === "text" ? "text" : "number" }],
+    rows: rows.map((row, index) => ({ ...row, [columnId]: evaluated.values[index] })),
+    values: evaluated.values,
+    formula,
+  };
+}
 
 function memoryDatasetStore(seed) {
   const records = new Map();
@@ -290,5 +305,93 @@ test("scalar missing values stay missing on multiply and add", async () => {
   assert.equal(read.data.records[1].notional ?? null, null);
   assert.equal(read.data.records[2].notional ?? null, null);
   assert.equal(read.data.enrichment.detail.formula, "Price * Size");
+});
+
+test("live Kalshi trades persist dollar notional and match the manual function column", async () => {
+  const actor = { userId: "fixture-user-1" };
+  const ranked = await rankMarkets({
+    actor,
+    capabilityId: "research.rank_markets",
+    commandId: "live-kalshi-rank",
+    args: { venue: "kalshi", windowHours: 24, limit: 5 },
+  });
+  assert.ok(ranked.status === "success" || ranked.status === "partial", ranked.explanation);
+  const candidates = (ranked.data.exact || []).flatMap((venue) => venue.rows || []);
+  assert.ok(candidates.length > 0, ranked.explanation);
+  let pulled = null;
+  for (const market of candidates) {
+    const attempt = await queryIntegration({
+      actor,
+      capabilityId: "data.integration_query",
+      commandId: "live-kalshi-trades",
+      args: { integrationId: "kalshiLive", operation: "trades", ticker: market.marketId, limit: 5 },
+    });
+    if (attempt.status === "success" || attempt.status === "partial") {
+      pulled = { market, attempt };
+      break;
+    }
+  }
+  assert.ok(pulled, "No ranked Kalshi market returned live trades.");
+  const storeRows = getSharedDatasetStore();
+  const owned = await storeRows.requireOwned(actor, pulled.attempt.data.datasetId);
+  assert.equal(owned.ok, true);
+  assert.equal(typeof owned.record.query, "string");
+  assert.match(owned.record.query, new RegExp(pulled.market.marketId));
+  const rows = await storeRows.readRows(pulled.attempt.data.datasetId);
+  assert.ok(rows.length > 0);
+  const sample = rows[0];
+  assert.equal(typeof sample.yes_price_dollars === "string" || typeof sample.yes_price_dollars === "number", true);
+  assert.equal(typeof sample.count_fp === "string" || typeof sample.count_fp === "number", true);
+  const price = Number(sample.yes_price_dollars);
+  const size = Number(sample.count_fp);
+  assert.equal(Number.isFinite(price) && price >= 0 && price <= 1, true);
+  assert.equal(Number.isFinite(size) && size > 0, true);
+
+  const { store, projectId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "sheets.create",
+    { title: "Kalshi trades", datasetId: pulled.attempt.data.datasetId },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  const source = await run(store, "sheets.read", { sheetId: created.data.sheetId }, { projectId });
+  assert.ok(source.data.columns.some((column) => column.id === "yes_price_dollars" || column.title === "yes_price_dollars"));
+  assert.ok(source.data.columns.some((column) => column.id === "count_fp" || column.title === "count_fp"));
+  const formula = "yes_price_dollars * count_fp";
+  const manual = manualFunctionColumn(source.data.columns, source.data.records, formula, "notional", "Dollar notional");
+  assert.equal(manual.error, "");
+  assert.equal(manual.values[0], price * size);
+
+  const derived = await run(
+    store,
+    "sheets.derive",
+    {
+      sheetId: created.data.sheetId,
+      formula,
+      columnId: "notional",
+      title: "Dollar notional",
+      placement: "sheet",
+      sheetTitle: "Kalshi dollar notional",
+    },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(derived.status, "success", derived.explanation);
+  assert.deepEqual(derived.data.values, manual.values);
+  const read = await run(store, "sheets.read", { sheetId: derived.data.sheetId }, { projectId });
+  assert.equal(read.data.enrichment.operation, "function");
+  assert.equal(read.data.enrichment.detail.formula, formula);
+  assert.equal(read.data.records[0].notional, manual.rows[0].notional);
+  assert.deepEqual(
+    read.data.records.map((row) => row.notional ?? null),
+    manual.rows.map((row) => row.notional ?? null),
+  );
+  const saved = sanitizeWorkspaceDashboard((await store.get(projectId)).document);
+  const persisted = Object.values(saved.blocks).flat().find((block) => block.id === derived.data.sheetId);
+  assert.equal(persisted.enrichment.detail.formula, manual.formula);
+  assert.equal(persisted.enrichment.detail.columnId, "notional");
+  assert.equal(persisted.records[0].notional, price * size);
+  assert.equal(pulled.attempt.data.integrationId, "kalshiLive");
+  assert.ok(pulled.market.marketId);
 });
 

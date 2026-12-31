@@ -10,6 +10,16 @@ import { schemaFromRows } from "./missing.js";
 export const ROW_CHUNK_SIZE = 500;
 const CURSOR_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+function storedQuery(value) {
+  if (value == null || value === "") return "";
+  if (typeof value === "string") return value.slice(0, 4000);
+  try {
+    return JSON.stringify(value).slice(0, 4000);
+  } catch {
+    return "";
+  }
+}
+
 function publicRef(doc) {
   if (!doc) return null;
   const record = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
@@ -116,7 +126,7 @@ function buildStore() {
         schema,
         rowCount,
         hash,
-        query: record.query || existing?.query || "",
+        query: storedQuery(record.query || existing?.query || ""),
         range: record.range ?? existing?.range ?? null,
         complete: Boolean(record.complete),
         incomplete: Boolean(record.incomplete),
