@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { JarvisNavSearch } from "@/components/nav/jarvis-nav-search";
+import { JarvisEntryButton } from "@/components/jarvis/JarvisEntryButton";
 import { DashboardDemoSectionLazy } from "@/components/sections/dashboard-demo-section-lazy";
 import {
   KalshiPolymarketCompareDemo,
@@ -26,6 +27,7 @@ import { useWarRoomResearchDemo } from "./useWarRoomResearchDemo";
 import { useWarRoomTheme } from "./useWarRoomTheme";
 import { WarRoomView, type WarRoomNavigateRequest } from "./WarRoomView";
 import { useProjectLaunchReady } from "@/components/projects/projectLaunchLoading";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 
 const TABS = [
   { id: "war-room", label: "War Room" },
@@ -244,6 +246,15 @@ export function WarRoomTerminal() {
         : "browse";
   const { dark } = useWarRoomTheme();
 
+  useRegisterTerminalHost("war-room", {
+    clientId: "browser",
+    route: "/war-room",
+    read: () => ({ tab, compareSeed }),
+    write: (next) => {
+      if (next.tab && next.tab !== tab) onSelectTab(next.tab);
+    },
+  });
+
   return (
     <div
       className={cn(
@@ -287,6 +298,7 @@ export function WarRoomTerminal() {
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          <JarvisEntryButton compact />
           <div className="min-w-0 w-[min(16rem,42vw)] lg:hidden">
             <JarvisNavSearch className="max-w-none" />
           </div>

@@ -440,3 +440,17 @@ Placeholder values live in `src/lib/mcp/config.js` for private testing; tune aft
 Implement Phase 1 skeleton on branch `cursor/mcp-678e`, then Phase 2 vertical slice.
 Do not expand to full tool coverage until the vertical slice answers a real research
 question end-to-end with credits, confirm, and dashboard sync.
+
+## Historical market data
+
+`pull_historical_data` accepts a market name, venue URL, Polymarket `condition_id`, or Kalshi `ticker`.
+It searches open and closed markets on both venues unless `venue` is specified.
+
+- `data_type`: `trades` (default), `prices`, or `both`.
+- `start_utc`, `end_utc`: optional inclusive time range.
+- By default, rows are saved as sheets and charts in a Lychee project. Set `save_to_project=false` to return the rows directly.
+- When `next_cursor` is returned, call the tool again with `cursor` to continue in the same project.
+
+Archived markets use the Lychee Athena archive when configured, with the venues' historical APIs as fallback.
+Kalshi markets that span the archive cutoff combine live and historical trades.
+`prepare_full_pull` uses the same implementation after its existing confirmation step.

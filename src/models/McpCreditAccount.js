@@ -16,6 +16,7 @@ const McpCreditAccountSchema = new Schema(
     period_key: { type: String, default: "" },
     period_granted: { type: Number, default: 0 },
     updated_from_tier_at: { type: Date, default: null },
+    jarvis_reserved: { type: Number, default: 0 },
   },
   { timestamps: true },
 );

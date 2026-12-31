@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { Compass, Loader2 } from "lucide-react";
 import { PolymarketLiveSearch } from "@/components/connectData/polymarketLive/PolymarketLiveSearch";
 import { polymarketGet } from "@/components/dashboardComposer/recipes/polymarketTradeHistorySource";
@@ -162,7 +163,7 @@ function EventMarketsDialog({ event, onClose, onConfirm }) {
             <p className="flex items-center gap-2 px-3 py-6 text-[13px] text-muted-foreground">
               {seriesError || (
                 <>
-                  <Loader2 className="size-4 animate-spin" aria-hidden /> Loading the series' markets…
+                  <Loader2 className="size-4 animate-spin" aria-hidden /> Loading the series&apos; markets…
                 </>
               )}
             </p>
@@ -228,6 +229,16 @@ export function HolderTerminalSearch({
   const options = scopes?.length ? SCOPES.filter((option) => scopes.includes(option.id)) : SCOPES;
   const [scope, setScope] = useState(options[0]?.id || "markets");
   const [event, setEvent] = useState(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchSurface = scope === "traders" ? "holders" : "markets";
+  useRegisterTerminalHost(searchSurface, {
+    clientId: "browser",
+    read: () => ({ searchQuery, relatedPickerOpen: !!event }),
+    write: (next) => {
+      if (typeof next.searchQuery === "string") setSearchQuery(next.searchQuery);
+      if (next.relatedPickerOpen === false) setEvent(null);
+    },
+  });
 
   const select = (suggestion) => {
     if (suggestion?.entity === "profile") {
@@ -298,6 +309,8 @@ export function HolderTerminalSearch({
             key={scope}
             collectMode
             dismissAfterSelect
+            queryValue={searchQuery}
+            onQueryChange={setSearchQuery}
             onSelect={select}
             entities={traders ? ["profile"] : ["market", "event"]}
             searchProfiles={traders}

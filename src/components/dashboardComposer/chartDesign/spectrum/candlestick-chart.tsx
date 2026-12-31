@@ -121,7 +121,6 @@ function CandleLayer({
         const bodyTop = Math.min(yOpen, yClose);
         const bodyH = Math.max(1, Math.abs(yClose - yOpen));
         const dimmed = activeIndex != null && activeIndex !== index;
-        // eslint-disable-next-line react-hooks/purity -- one-shot intro is anchored to mount time
         const elapsed = Date.now() - introStartedAt;
         const startMs = index * BAR_STAGGER * 1000;
         const durationMs = BAR_GROW * 1000;

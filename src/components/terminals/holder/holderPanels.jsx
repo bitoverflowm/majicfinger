@@ -20,7 +20,8 @@ import {
   MarketSupplyPanel,
   MarketTradesPanel,
 } from "./holderMarketView";
-import { HolderSessionProvider, useHolderSession } from "./holderSession";
+import { HolderSessionProvider, revealHolderPanel, useHolderSession } from "./holderSession";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import { HolderTerminalSearch } from "./holderTerminalSearch";
 import {
   TraderCategoryChartPanel,
@@ -244,6 +245,27 @@ export function HolderHost({ tab, customized = false, onTop, selectTab, children
       },
     };
   }, []);
+
+  const selectionHost = {
+    clientId: "browser",
+    read: () => ({
+      selectedConditionId: subject?.kind === "market" ? subject.conditionId : "",
+      selectedWallet: subject?.kind === "trader" ? subject.address : "",
+    }),
+    write: (next) => {
+      if (next.selectedWallet && next.selectedWallet !== subject?.address) {
+        actions.pickTrader({ address: next.selectedWallet, title: next.selectedWallet });
+      } else if (next.selectedConditionId && next.selectedConditionId !== subject?.conditionId) {
+        actions.pickMarket({ kind: "market", conditionId: next.selectedConditionId, title: next.selectedConditionId });
+      } else if (next.explore && subject) {
+        actions.explore();
+      }
+      if (next.panel) revealHolderPanel(next.panel);
+    },
+  };
+  // Markets and Holders share this terminal, so either surface can select the open contract.
+  useRegisterTerminalHost("markets", selectionHost);
+  useRegisterTerminalHost("holders", selectionHost);
 
   const openTab = (id) => {
     setViewTip(null);

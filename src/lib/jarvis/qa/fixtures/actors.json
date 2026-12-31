@@ -1,0 +1,48 @@
+{
+  "owner": {
+    "schemaVersion": "1.0.0",
+    "userId": "fixture-owner-1",
+    "authKind": "preview_fixture",
+    "sessionId": "fixture-session-owner",
+    "runId": "fixture-run-owner",
+    "clientId": "fixture-client-owner",
+    "isOwner": true,
+    "hasMembership": true,
+    "membershipTier": "owner",
+    "scopes": ["workspace.read", "workspace.write", "data.export", "publish.preview"],
+    "locale": "en-US",
+    "timezone": "America/New_York",
+    "authorizedProjectIds": ["fixture-project-owner"]
+  },
+  "tenantA": {
+    "schemaVersion": "1.0.0",
+    "userId": "fixture-user-a",
+    "authKind": "preview_fixture",
+    "sessionId": "fixture-session-a",
+    "runId": "fixture-run-a",
+    "clientId": "fixture-client-a",
+    "isOwner": false,
+    "hasMembership": true,
+    "membershipTier": "lite",
+    "scopes": ["workspace.read", "workspace.write", "data.export"],
+    "locale": "en-US",
+    "timezone": "America/New_York",
+    "authorizedProjectIds": ["fixture-project-a"]
+  },
+  "tenantB": {
+    "schemaVersion": "1.0.0",
+    "userId": "fixture-user-b",
+    "authKind": "preview_fixture",
+    "sessionId": "fixture-session-b",
+    "runId": "fixture-run-b",
+    "clientId": "fixture-client-b",
+    "isOwner": false,
+    "hasMembership": true,
+    "membershipTier": "lite",
+    "scopes": ["workspace.read", "workspace.write", "data.export"],
+    "locale": "en-US",
+    "timezone": "America/New_York",
+    "authorizedProjectIds": ["fixture-project-b"]
+  },
+  "signedOut": null
+}

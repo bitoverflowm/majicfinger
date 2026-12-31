@@ -334,7 +334,7 @@ const BentoCard = ({
             <div className="mx-auto w-full">
                 <DrawerHeader>
                     <DrawerTitle>Pick a {option} from our library</DrawerTitle>
-                    {option === 'SexyBackground' && <DrawerDescription>These are elements that add a little more "je ne sais quoi" to your bento</DrawerDescription>}
+                    {option === 'SexyBackground' && <DrawerDescription>These are elements that add a little more &quot;je ne sais quoi&quot; to your bento</DrawerDescription>}
                 </DrawerHeader>
                 
                 { option === 'BackgroundColor' && <KatsuColors updateBgColor={updateCellData}/> }

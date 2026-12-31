@@ -398,8 +398,12 @@ export function separateOverlaps(blocks) {
   for (const block of ordered) {
     let x = block.x ?? x0;
     let y = block.y ?? originY;
-    const w = block.w || widthForSpan(12);
+    let w = block.w || widthForSpan(12);
     const h = block.h || heightForRows(CLIP.minRows);
+    const rowW = Math.max(1, rightEdge - x0);
+    // A panel wider than this canvas cannot fit by dropping to the next line.
+    // Leaving it wide made the edge check fail on every pass and pushed terminal panels off screen.
+    if (w > rowW) w = rowW;
     let guard = 0;
     while (guard < 80) {
       const hit = placed.find((other) => boxesOverlap(x, y, w, h, other));
@@ -417,11 +421,11 @@ export function separateOverlaps(blocks) {
         }
       } else {
         x = x0;
-        y += h + gap;
+        if (x + w > rightEdge + 1) w = rowW;
       }
       guard += 1;
     }
-    placed.push({ ...block, x: Math.round(x), y: Math.round(y), w, h });
+    placed.push({ ...block, x: Math.round(x), y: Math.round(y), w: Math.round(w), h });
   }
   const byId = new Map(placed.map((block) => [block.id, block]));
   return (blocks || []).map((block) => byId.get(block.id) || block);

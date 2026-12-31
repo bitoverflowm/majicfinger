@@ -141,27 +141,100 @@ function legacySeriesHits(seriesId, list) {
   return list.filter((item) => item.group != null && legacyChartSeriesId(item.y, item.group) === seriesId);
 }
 
+function annotationRowIndexes(annotation) {
+  const rows = [];
+  if (Array.isArray(annotation?.rows)) {
+    for (const row of annotation.rows) if (index(row)) rows.push(row);
+  }
+  if (Array.isArray(annotation?.cells)) {
+    for (const cell of annotation.cells) if (index(cell?.row)) rows.push(cell.row);
+  }
+  return [...new Set(rows)];
+}
+
+/** Group named by the annotation's sheet rows, when every referenced row agrees. */
+function groupFromAnnotationRows(annotation, model) {
+  const groupIndex = model?.mapping?.group;
+  if (!index(groupIndex) && groupIndex !== 0) return null;
+  const indexes = annotationRowIndexes(annotation);
+  if (!indexes.length) return null;
+  const groups = new Set();
+  for (const rowIndex of indexes) {
+    const row = (model.rows || []).find((item) => item?.index === rowIndex) || model.rows?.[rowIndex];
+    if (!row) continue;
+    groups.add(String(row.cells?.[groupIndex] ?? ""));
+  }
+  if (groups.size !== 1) return null;
+  return [...groups][0];
+}
+
 /**
  * Resolve an annotation onto a series.
  * A saved series id must match. A legacy annotation binds to the primary series only when that is the only series.
  * A pre-escape grouped id binds only when exactly one plotted series could have produced it.
+ * When a current id is also another series' pre-escape id, the annotation's sheet row picks the group.
+ * With no row, the current id stays bound so a newly chosen series is not dropped.
  */
-export function resolveAnnotationSeries(annotation, series) {
+export function resolveAnnotationSeries(annotation, series, model) {
   const list = Array.isArray(series) ? series : [];
   const seriesId = text(annotation?.seriesId, 120);
   if (seriesId) {
     const exact = list.find((item) => item.id === seriesId) || null;
     const legacyHits = legacySeriesHits(seriesId, list).filter((item) => item.id !== seriesId);
     if (exact && legacyHits.length) {
-      return { status: "ambiguous", series: null, seriesId };
+      const group = groupFromAnnotationRows(annotation, model);
+      if (group != null) {
+        const candidates = [exact, ...legacyHits];
+        const hits = candidates.filter((item) => String(item.group ?? "") === group);
+        if (hits.length === 1) {
+          return {
+            status: "bound",
+            series: hits[0],
+            ...(hits[0].id !== seriesId ? { migratedFrom: seriesId } : {}),
+          };
+        }
+      }
+      return { status: "bound", series: exact };
     }
     if (exact) return { status: "bound", series: exact };
     if (legacyHits.length === 1) return { status: "bound", series: legacyHits[0], migratedFrom: seriesId };
-    return { status: legacyHits.length > 1 ? "ambiguous" : "missing", series: null, seriesId };
+    if (legacyHits.length > 1) {
+      const group = groupFromAnnotationRows(annotation, model);
+      const hits = group == null ? [] : legacyHits.filter((item) => String(item.group ?? "") === group);
+      if (hits.length === 1) return { status: "bound", series: hits[0], migratedFrom: seriesId };
+      return { status: "ambiguous", series: null, seriesId };
+    }
+    return { status: "missing", series: null, seriesId };
   }
   const primary = unambiguousPrimarySeries(list);
   if (primary) return { status: "legacy", series: primary };
   return { status: list.length ? "needs-selection" : "missing", series: null };
+}
+
+/** True when the chart splits line, area, or bar rows into one series per group. */
+export function chartPlotsGroupedSeries(model) {
+  const ys = yIndexes(model);
+  return (index(model?.mapping?.group) || model?.mapping?.group === 0)
+    && ["area", "bar", "line"].includes(model?.def?.id)
+    && ys.length > 0;
+}
+
+/**
+ * X labels the chart plots, in plot order.
+ * A grouped line, area, or bar chart draws one slot per distinct x label.
+ * Other charts draw one slot per row.
+ */
+export function chartPlotLabels(model, rows = model?.rows || []) {
+  const labels = (rows || []).map((row, i) => rowLabel(model, row, i));
+  if (!chartPlotsGroupedSeries(model)) return labels;
+  const seen = new Set();
+  const unique = [];
+  for (const label of labels) {
+    if (seen.has(label)) continue;
+    seen.add(label);
+    unique.push(label);
+  }
+  return unique;
 }
 
 function rowLabel(model, row, i) {
@@ -285,20 +358,20 @@ export function annotationPlotPosition(annotation, model, chartXs) {
   return { matched: false, fraction: 0.5, status: "out-of-range", interpolated: false };
 }
 
-function drawableSpan(model, series, leftIndex, rightIndex) {
-  const rows = model.rows || [];
+function drawableSpan(model, series, labels, leftIndex, rightIndex) {
   const connect = model.options?.connectNulls === true;
   if (!connect) {
-    return seriesValue(model, series, rows[leftIndex]) != null && seriesValue(model, series, rows[rightIndex]) != null;
+    return seriesValueAt(model, series, labels[leftIndex]) != null
+      && seriesValueAt(model, series, labels[rightIndex]) != null;
   }
   let before = null;
   let after = null;
   for (let i = leftIndex; i >= 0; i -= 1) {
-    const value = seriesValue(model, series, rows[i]);
+    const value = seriesValueAt(model, series, labels[i]);
     if (value != null) { before = value; break; }
   }
-  for (let i = rightIndex; i < rows.length; i += 1) {
-    const value = seriesValue(model, series, rows[i]);
+  for (let i = rightIndex; i < labels.length; i += 1) {
+    const value = seriesValueAt(model, series, labels[i]);
     if (value != null) { after = value; break; }
   }
   return before != null && after != null;
@@ -311,8 +384,8 @@ function drawableSpan(model, series, leftIndex, rightIndex) {
  */
 export function annotationAnchor(annotation, model, chartXs) {
   const series = listChartSeries(model);
-  const resolved = resolveAnnotationSeries(annotation, series);
-  const labels = chartXs || (model?.rows || []).map((row, i) => rowLabel(model, row, i));
+  const resolved = resolveAnnotationSeries(annotation, series, model);
+  const labels = chartXs || chartPlotLabels(model);
   const placed = annotationPlotPosition(annotation, model, labels);
   if (!resolved.series) {
     return { ...annotation, ...placed, matched: false, status: resolved.status, seriesId: annotation?.seriesId || "", series: null, value: null };
@@ -335,10 +408,9 @@ export function annotationAnchor(annotation, model, chartXs) {
       matched: true,
     };
   }
-  if (!drawableSpan(model, resolved.series, placed.leftIndex, placed.rightIndex)) {
+  if (!drawableSpan(model, resolved.series, labels, placed.leftIndex, placed.rightIndex)) {
     return { ...annotation, ...placed, matched: false, status: "gap", seriesId: resolved.series.id, series: resolved.series, value: null };
   }
-  const rows = model.rows || [];
   return {
     ...annotation,
     ...placed,
@@ -349,8 +421,8 @@ export function annotationAnchor(annotation, model, chartXs) {
     matched: true,
     span: {
       t: placed.t,
-      from: seriesValue(model, resolved.series, rows[placed.leftIndex]),
-      to: seriesValue(model, resolved.series, rows[placed.rightIndex]),
+      from: seriesValueAt(model, resolved.series, labels[placed.leftIndex]),
+      to: seriesValueAt(model, resolved.series, labels[placed.rightIndex]),
       curve: model.options?.curve || "monotone",
     },
   };
@@ -367,7 +439,7 @@ export function annotationSpanValue(span) {
 }
 
 /** Write the primary series onto legacy annotations only when the chart has one series. */
-export function migrateLegacyAnnotationSeries(annotations, series) {
+export function migrateLegacyAnnotationSeries(annotations, series, model) {
   const primary = unambiguousPrimarySeries(series);
   let changed = false;
   const next = (annotations || []).map((item) => {
@@ -377,7 +449,7 @@ export function migrateLegacyAnnotationSeries(annotations, series) {
       changed = true;
       return { ...item, seriesId: primary.id };
     }
-    const resolved = resolveAnnotationSeries(item, series);
+    const resolved = resolveAnnotationSeries(item, series, model);
     if (resolved.series && resolved.series.id !== seriesId) {
       changed = true;
       return { ...item, seriesId: resolved.series.id };

@@ -95,7 +95,7 @@ export default async function handler(req, res) {
   const handle = String(member?.user?.user_name || "").trim();
   const canPassword = userCanPasswordProtect(member?.user);
 
-  const project = await WorkspaceDashboard.findOne({ _id: id, user_id: userId }).select("name tabs blocks tables active_tab_id").lean();
+  const project = await WorkspaceDashboard.findOne({ _id: id, user_id: userId }).select("name tabs blocks tables active_tab_id document_revision").lean();
   if (!project) return res.status(404).json({ success: false, message: "Project not found" });
 
   const fields = "+og_image +og_auto +header_image";
@@ -171,8 +171,8 @@ export default async function handler(req, res) {
     password_on: passwordOn,
     ...(passwordHash ? { password_hash: passwordHash } : {}),
     ...(passwordOn ? {} : { password_hash: "" }),
-    snapshot: mode === "snapshot" ? publishedContent(project, tabs) : null,
-    snapshot_at: mode === "snapshot" ? now : null,
+    snapshot: publishedContent(project, tabs),
+    snapshot_at: now,
   };
   for (const [key, item] of Object.entries(images)) {
     if (item.keep) continue;

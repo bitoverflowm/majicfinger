@@ -1,0 +1,11 @@
+{
+  "workspace": { "kind": "workspace", "projectId": "fixture-project-1", "revision": 3 },
+  "dataset": { "kind": "dataset", "datasetId": "ds-fixture-1", "revision": 2, "catalogId": "polymarket.trades" },
+  "market": {
+    "kind": "market",
+    "venue": "polymarket",
+    "marketId": "0xfixturecondition",
+    "outcomeId": "yes"
+  },
+  "terminal": { "kind": "terminal", "surface": "war-room" }
+}

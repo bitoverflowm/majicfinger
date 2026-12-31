@@ -106,4 +106,20 @@ const untouched = separateOverlaps(quad);
 assert.equal(untouched[1].x, quad[1].x);
 assert.equal(untouched[1].y, quad[1].y);
 
+// Jarvis narrows the canvas after terminal panels were placed a few pixels wider than the row.
+setCanvasGridWidth(1025);
+const narrow = canvasGridMetrics();
+const widePanels = [
+  { id: "intro", x: 24, y: 84, w: 992, h: 167 },
+  { id: "search", x: 24, y: 272, w: 992, h: 96 },
+  { id: "browse", x: 24, y: 376, w: 992, h: 900 },
+];
+const fitted = separateOverlaps(widePanels);
+for (const panel of fitted) {
+  const before = widePanels.find((item) => item.id === panel.id);
+  assert.equal(panel.y, before.y);
+  assert.ok(panel.x + panel.w <= narrow.x0 + widthForSpan(24) + 1);
+}
+setCanvasGridWidth(1142);
+
 console.log("clipLayout.test.js ok");

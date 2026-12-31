@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "1.0.0",
+  "commandId": "cmd-fixture-0001",
+  "idempotencyKey": "idem-fixture-0001",
+  "capabilityId": "tool.discover",
+  "actor": {
+    "schemaVersion": "1.0.0",
+    "userId": "fixture-user-1",
+    "authKind": "preview_fixture",
+    "sessionId": "fixture-session-1",
+    "runId": "fixture-run-1",
+    "clientId": "fixture-client-1",
+    "isOwner": false,
+    "hasMembership": true,
+    "membershipTier": "lite",
+    "scopes": ["workspace.read", "workspace.write"],
+    "locale": "en-US",
+    "timezone": "America/New_York",
+    "authorizedProjectIds": ["fixture-project-1"]
+  },
+  "target": {
+    "kind": "workspace",
+    "projectId": "fixture-project-1",
+    "revision": 3
+  },
+  "expectedRevision": 3,
+  "args": { "family": "charts" },
+  "sideEffect": "none"
+}

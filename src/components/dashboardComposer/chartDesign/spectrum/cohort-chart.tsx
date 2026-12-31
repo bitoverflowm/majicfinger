@@ -101,11 +101,13 @@ export function CohortChart({
   const totalUsers = data.reduce((sum, c) => sum + c.size, 0);
 
   const cellX = (col: number) => LABEL_W + SIZE_W + col * colW;
+  const hoveredRetention =
+    hovered == null ? null : (data[hovered.row]?.retention[hovered.col] ?? null);
 
-  useSpectrumHover(hovered && data[hovered.row]?.retention[hovered.col] != null ? {
+  useSpectrumHover(hovered && hoveredRetention != null ? {
     title: `${data[hovered.row].label} · ${period} ${hovered.col}`,
     items: [
-      { label: 'Retention', value: data[hovered.row].retention[hovered.col], formatted: formatPct(data[hovered.row].retention[hovered.col]) },
+      { label: 'Retention', value: hoveredRetention, formatted: formatPct(hoveredRetention) },
       { label: 'Cohort size', value: data[hovered.row].size },
     ],
     sources: (data[hovered.row] as any).sources || [],
@@ -312,9 +314,9 @@ export function CohortChart({
         style={{ opacity: hovered ? 1 : 0 }}
         aria-live="polite"
       >
-        {hovered && data[hovered.row]?.retention[hovered.col] != null
+        {hovered && hoveredRetention != null
           ? `${data[hovered.row].label} · ${period} ${hovered.col} · ${formatPct(
-              data[hovered.row].retention[hovered.col],
+              hoveredRetention,
             )} of ${formatCount(data[hovered.row].size)} retained`
           : ' '}
       </p>

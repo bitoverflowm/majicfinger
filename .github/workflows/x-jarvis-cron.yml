@@ -1,21 +1,23 @@
-# External tick for @lychee_data Jarvis (works even when Vercel Hobby limits cron frequency).
-# Required repo secrets:
+# Paused: @lychee_data public auto-replies are off.
+# The previous schedule POSTed /api/x-jarvis/cron every 5 minutes with live=1.
+# Re-enable later only after X_JARVIS_AUTO_REPLIES=1 is set on the app, then
+# restore `schedule` / `workflow_dispatch` below and the Vercel cron in vercel.json.
+#
+# Required repo secrets (when re-enabled):
 #   X_JARVIS_CRON_SECRET — same value as Vercel X_JARVIS_CRON_SECRET / CRON_SECRET
 # Optional:
 #   X_JARVIS_CRON_URL — default https://lycheedata.com/api/x-jarvis/cron
 name: X Jarvis cron tick
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       live:
-        description: "Request live replies (still needs X_JARVIS_LIVE=1 on the app)"
+        description: "Ignored while auto-replies are paused"
         required: false
-        default: "1"
+        default: "0"
       max:
-        description: "Max mentions to process"
+        description: "Ignored while auto-replies are paused"
         required: false
         default: "10"
 
@@ -24,23 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Hit /api/x-jarvis/cron
-        env:
-          SECRET: ${{ secrets.X_JARVIS_CRON_SECRET }}
-          BASE: ${{ secrets.X_JARVIS_CRON_URL }}
-          LIVE: ${{ github.event.inputs.live || '1' }}
-          MAX: ${{ github.event.inputs.max || '10' }}
+      - name: Auto-replies paused
         run: |
-          set -euo pipefail
-          if [ -z "${SECRET:-}" ]; then
-            echo "Missing repo secret X_JARVIS_CRON_SECRET — skipping tick"
-            exit 0
-          fi
-          URL="${BASE:-https://lycheedata.com/api/x-jarvis/cron}"
-          echo "POST $URL live=$LIVE max=$MAX"
-          curl -fsS -X POST "$URL?live=${LIVE}&max=${MAX}" \
-            -H "Authorization: Bearer ${SECRET}" \
-            -H "Content-Type: application/json" \
-            -d "{\"live\":${LIVE},\"max\":${MAX}}" \
-            | tee /tmp/x-jarvis-cron.json
-          node -e "const j=require('/tmp/x-jarvis-cron.json'); if(j.success===false) process.exit(1)"
+          echo "X Jarvis auto-replies are paused. This workflow does not call /api/x-jarvis/cron."
+          echo "Re-enable: restore the schedule, restore vercel.json cron, set X_JARVIS_AUTO_REPLIES=1."

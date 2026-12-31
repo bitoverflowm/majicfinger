@@ -37,6 +37,8 @@ import {
 } from "@/lib/warRoom/pickMarket";
 import { useWarRoomData } from "./useWarRoomData";
 import { useWarRoomTheme } from "./useWarRoomTheme";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
+import { defaultWarRoomState } from "@/lib/jarvis/terminals/defaults";
 
 /** DC fallback when a pick has no geometry yet — politics / Trump / impeach land here. */
 const PICK_FALLBACK_COORDS: [number, number] = [-77.0365, 38.8977];
@@ -244,6 +246,13 @@ export function WarRoomView({
     polymarket: true,
   });
   const [mapResetNonce, setMapResetNonce] = useState(0);
+  const [projection, setProjection] = useState<"globe" | "mercator">("globe");
+  const [mapCenter, setMapCenter] = useState<[number, number]>([-40, 28]);
+  const [mapZoom, setMapZoom] = useState(1.35);
+  const [mapPitch, setMapPitch] = useState(0);
+  const [tradeFeed, setTradeFeed] = useState(true);
+  const [chartWindow, setChartWindow] = useState("All");
+  const [chartFullscreen, setChartFullscreen] = useState(false);
   const [sessionTrades, setSessionTrades] = useState(0);
   const [sessionTraders, setSessionTraders] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -342,8 +351,46 @@ export function WarRoomView({
 
   const resetMapView = useCallback(() => {
     setFocusTarget(null);
+    setMapCenter([-40, 28]);
+    setMapZoom(1.35);
+    setMapPitch(0);
     setMapResetNonce((n) => n + 1);
   }, []);
+
+  const warRoomSnapRef = useRef({
+    ...defaultWarRoomState(),
+    activityId: null as string | null,
+    detailKind: null as string | null,
+    visibleMarketTitle: "",
+    visibleMarketId: "",
+    visibleMarketCount: 0,
+  });
+  warRoomSnapRef.current = {
+    ...defaultWarRoomState(),
+    tab: "war-room",
+    categoryId,
+    exploreFeedId,
+    venueToggles,
+    selectedMarketId: market,
+    activityId,
+    detailOpen,
+    detailKind: detail?.kind || null,
+    projection,
+    center: mapCenter,
+    zoom: mapZoom,
+    pitch: mapPitch,
+    overlays: {},
+    tradeFeed,
+    mobileView,
+    chartWindow,
+    chartFullscreen,
+    selectOnly,
+    newsQuery: newsPickRow?.title || "",
+    mapResetNonce,
+    visibleMarketTitle: warRoomSnapRef.current.visibleMarketTitle,
+    visibleMarketId: warRoomSnapRef.current.visibleMarketId,
+    visibleMarketCount: warRoomSnapRef.current.visibleMarketCount,
+  };
 
   const emptyCollection = useMemo(
     () => ({ type: "FeatureCollection" as const, features: [] as never[] }),
@@ -485,6 +532,12 @@ export function WarRoomView({
     const source = allMapMarkets.length ? allMapMarkets : allMarkets;
     return source.filter((row) => venueMatches(venueToggles, row.venue));
   }, [allMarkets, allMapMarkets, venueToggles, selectOnly, pickRow, market]);
+  warRoomSnapRef.current = {
+    ...warRoomSnapRef.current,
+    visibleMarketTitle: markets[0]?.title || "",
+    visibleMarketId: markets[0]?.id || "",
+    visibleMarketCount: markets.length,
+  };
   const mapMarkets = useMemo(() => {
     if (selectOnly) return markets;
     return showsBothVenues(venueToggles)
@@ -914,6 +967,57 @@ export function WarRoomView({
     [allActivity],
   );
 
+  useRegisterTerminalHost("war-room", {
+    clientId: "browser",
+    route: "/war-room",
+    read: () => warRoomSnapRef.current,
+    write: (next) => {
+      warRoomSnapRef.current = next;
+      if (next.categoryId !== categoryId) pickCategory(next.categoryId || "");
+      else if ((next.exploreFeedId || "tradable") !== (exploreFeedId || "tradable") && !next.categoryId) {
+        pickExploreFeed(next.exploreFeedId || "tradable");
+      }
+      setVenueToggles(next.venueToggles || { kalshi: true, polymarket: true });
+      if (next.selectedMarketId && next.selectedMarketId !== market) {
+        applySelectOnlyPick({ marketId: next.selectedMarketId, selectOnly: next.selectOnly !== false });
+      } else if (!next.selectedMarketId && market) {
+        setMarket(null);
+      }
+      if (next.activityId && next.activityId !== activityId) {
+        const row = activity.find((item) => item.id === next.activityId);
+        if (row) selectActivity(row);
+        else setActivityId(next.activityId);
+      }
+      if (next.detailOpen) setDetailOpen(true);
+      else if (detailOpen) {
+        setDetailOpen(false);
+        setDetail(null);
+        setActivityId(null);
+      }
+      setMobileView(next.mobileView || "globe");
+      setProjection(next.projection === "mercator" ? "mercator" : "globe");
+      if ((Number(next.mapResetNonce) || 0) !== mapResetNonce) {
+        resetMapView();
+      } else {
+        setMapCenter(next.center || [-40, 28]);
+        setMapZoom(Number.isFinite(next.zoom) ? next.zoom : 1.35);
+        setMapPitch(Number.isFinite(next.pitch) ? next.pitch : 0);
+        if (next.center && (next.center[0] !== mapCenter[0] || next.center[1] !== mapCenter[1] || next.zoom !== mapZoom)) {
+          setFocusTarget({
+            center: next.center,
+            zoom: next.zoom,
+            pitch: next.projection === "mercator" ? 0 : next.pitch,
+            key: `jarvis:${next.center[0]},${next.center[1]}:${next.zoom}`,
+          });
+        }
+      }
+      setTradeFeed(next.tradeFeed !== false);
+      setChartWindow(next.chartWindow || "All");
+      setChartFullscreen(!!next.chartFullscreen);
+      if (next.newsQuery) applyNewsPick(next.newsQuery, next.newsQuery, true);
+    },
+  });
+
   // Jarvis news → same as right-rail headline click (not /news-archive).
   useEffect(() => {
     const onNews = (event: Event) => {
@@ -1240,6 +1344,7 @@ export function WarRoomView({
         selectedMarketId={selectedId}
         focusTarget={focusTarget}
         resetNonce={mapResetNonce}
+        projection={projection}
         keepGlobe={embedded}
         interactive
         onSelect={onSelectGlobe}
@@ -1315,14 +1420,14 @@ export function WarRoomView({
           </div>
           {coldStart ? (
             <WarRoomRailSkeleton rows={7} />
-          ) : (
+          ) : tradeFeed ? (
             <ActivityPane
               rows={activity}
               selectedId={activityId}
               onSelect={selectActivity}
               namedTrades={embedded}
             />
-          )}
+          ) : null}
         </div>
       </div>
     </aside>

@@ -1,5 +1,5 @@
 import { listFormulaReferences } from "@/lib/columnFormula";
-import { deriveSheetFormulaAlias } from "@/lib/calculationSheet";
+import { deriveSheetFormulaAlias, evaluateCalculationCell } from "@/lib/calculationSheet";
 
 export const CHART_CREATION_SOURCE = "chart-creation";
 
@@ -46,6 +46,29 @@ function text(value) {
   return String(value);
 }
 
+/**
+ * Chart rows use the formula result the sheet shows.
+ * The saved cell stays the formula. A result that is still a formula, or an error, stays unplotted text.
+ */
+function chartCellValue(value, sheet, columns) {
+  const raw = text(value);
+  if (!raw.trim().startsWith("=")) return raw;
+  try {
+    const evaluated = evaluateCalculationCell(raw, {
+      sheetId: sheet?.id,
+      columns,
+      cells: sheet?.cells,
+      rows: Array.isArray(sheet?.records) ? sheet.records : undefined,
+    });
+    if (evaluated?.error || evaluated?.value == null || evaluated.value === "") return raw;
+    if (typeof evaluated.value === "string" && evaluated.value.trim().startsWith("=")) return raw;
+    // Chart source grids paint text cells. A numeric result stays a numeric string so mapping can still plot it.
+    return text(evaluated.value);
+  } catch {
+    return raw;
+  }
+}
+
 const PREVIEW_ROWS = 50;
 
 /** A read-only view of a sheet: its name, columns, and first rows. */
@@ -67,7 +90,7 @@ export function chartSheetSummary(sheet, tab = null, table = null, limit = PREVI
     cellRows = Math.max(cellRows, row + 1);
     if (row < limit) {
       if (!byRow.has(row)) byRow.set(row, []);
-      byRow.get(row)[col] = text(value);
+      byRow.get(row)[col] = chartCellValue(value, sheet, columns);
     }
   }
   const count = records.length ? Math.min(records.length, limit) : Math.min(cellRows, limit);
@@ -77,11 +100,11 @@ export function chartSheetSummary(sheet, tab = null, table = null, limit = PREVI
       columns.map((column, col) => {
         if (!records.length) return byRow.get(row)?.[col] ?? "";
         const record = records[row];
-        if (Array.isArray(record)) return text(record[col]);
+        if (Array.isArray(record)) return chartCellValue(record[col], sheet, columns);
         if (!record || typeof record !== "object") return "";
         const key = column?.id || column?.name;
-        if (key && record[key] != null) return text(record[key]);
-        if (column?.title && record[column.title] != null) return text(record[column.title]);
+        if (key && record[key] != null) return chartCellValue(record[key], sheet, columns);
+        if (column?.title && record[column.title] != null) return chartCellValue(record[column.title], sheet, columns);
         return "";
       }),
     );

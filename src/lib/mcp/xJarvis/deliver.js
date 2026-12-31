@@ -1,10 +1,16 @@
 import { getUserClient, xJarvisEnvStatus } from "./xClient.js";
+import { xJarvisAutoRepliesPaused } from "./replyPause.js";
 
 /**
  * Post a public reply as @lychee_data.
  * @param {{ in_reply_to_tweet_id: string, text: string }} args
  */
 export async function postPublicReply({ in_reply_to_tweet_id, text }) {
+  if (xJarvisAutoRepliesPaused()) {
+    const err = new Error("X Jarvis auto-replies are paused");
+    err.code = "X_JARVIS_REPLIES_PAUSED";
+    throw err;
+  }
   const status = xJarvisEnvStatus();
   if (!status.can_post_replies) {
     const err = new Error("Cannot post — JARVIS_TWITTER_* OAuth is not configured");

@@ -1,0 +1,152 @@
+/**
+ * Typed active-client context. IDs, revision, and selection only.
+ * Raw sheet rows and chart series values never enter this snapshot.
+ */
+
+export const JARVIS_CLIENT_CONTEXT_VERSION = 1;
+
+const ID_KEYS = [
+  "clientId",
+  "route",
+  "projectId",
+  "tabId",
+  "blockId",
+  "chartId",
+  "sheetId",
+  "datasetId",
+  "selectedSeries",
+  "selectedLabel",
+  "selectedField",
+  "surface",
+];
+
+function clip(value, max = 160) {
+  return String(value || "").trim().slice(0, max);
+}
+
+function clipId(value) {
+  return clip(value, 120);
+}
+
+function finiteRevision(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+function finiteTitleSize(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 && n <= 200 ? n : null;
+}
+
+function terminalSelection(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const surface = clipId(input.surface);
+  if (!surface) return null;
+  const out = { surface };
+  for (const key of ["marketId", "wallet", "categoryId", "projection", "selectedId", "feed", "tab"]) {
+    if (input[key] != null && input[key] !== "") out[key] = clip(input[key], 160);
+  }
+  if (input.zoom != null && Number.isFinite(Number(input.zoom))) out.zoom = Number(input.zoom);
+  if (Array.isArray(input.center) && input.center.length === 2) {
+    const lng = Number(input.center[0]);
+    const lat = Number(input.center[1]);
+    if (Number.isFinite(lng) && Number.isFinite(lat)) out.center = [lng, lat];
+  }
+  return out;
+}
+
+export function emptyClientContext(clientId = "") {
+  return {
+    version: JARVIS_CLIENT_CONTEXT_VERSION,
+    clientId: clipId(clientId),
+    route: "",
+    projectId: "",
+    tabId: "",
+    blockId: "",
+    chartId: "",
+    sheetId: "",
+    datasetId: "",
+    revision: null,
+    dirty: false,
+    selectedSeries: "",
+    selectedLabel: "",
+    selectedField: "",
+    titleFontSize: null,
+    surface: "",
+    terminal: null,
+    capturedAt: "",
+  };
+}
+
+export function sanitizeClientContext(input = {}, { clientId } = {}) {
+  const source = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+  const next = emptyClientContext(clientId || source.clientId);
+  for (const key of ID_KEYS) {
+    if (key === "clientId") continue;
+    next[key] = key === "route" ? clip(source[key], 240) : clipId(source[key]);
+  }
+  next.revision = finiteRevision(source.revision);
+  next.titleFontSize = finiteTitleSize(source.titleFontSize);
+  next.dirty = source.dirty === true;
+  next.terminal = terminalSelection(source.terminal);
+  next.capturedAt = clip(source.capturedAt, 40);
+  if (next.blockId && !next.chartId && source.blockType === "chart") next.chartId = next.blockId;
+  if (next.blockId && !next.sheetId && source.blockType === "sheet") next.sheetId = next.blockId;
+  return next;
+}
+
+export function contextHasTarget(context) {
+  const row = sanitizeClientContext(context);
+  return Boolean(row.projectId || row.chartId || row.sheetId || row.surface || row.terminal);
+}
+
+export function publicContextChips(context) {
+  const row = sanitizeClientContext(context);
+  const chips = [];
+  if (row.projectId) chips.push({ id: "project", label: `Project ${row.projectId}` });
+  if (row.tabId) chips.push({ id: "tab", label: `Tab ${row.tabId}` });
+  if (row.chartId) chips.push({ id: "chart", label: `Chart ${row.chartId}` });
+  if (row.sheetId) chips.push({ id: "sheet", label: `Sheet ${row.sheetId}` });
+  if (row.datasetId) chips.push({ id: "dataset", label: `Dataset ${row.datasetId}` });
+  if (row.surface) chips.push({ id: "surface", label: row.surface });
+  if (row.dirty) chips.push({ id: "dirty", label: "Unsaved edits" });
+  return chips;
+}
+
+const CONTEXT_EVENT = "lychee-jarvis-client-context";
+
+let browserSnapshot = emptyClientContext();
+const browserListeners = new Set();
+
+export function readBrowserClientContext() {
+  return sanitizeClientContext(browserSnapshot);
+}
+
+export function publishBrowserClientContext(partial = {}) {
+  browserSnapshot = sanitizeClientContext({
+    ...browserSnapshot,
+    ...partial,
+    clientId: partial.clientId || browserSnapshot.clientId,
+    capturedAt: new Date().toISOString(),
+  });
+  for (const listener of browserListeners) listener(browserSnapshot);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(CONTEXT_EVENT, { detail: browserSnapshot }));
+  }
+  return browserSnapshot;
+}
+
+export function subscribeBrowserClientContext(listener) {
+  browserListeners.add(listener);
+  return () => browserListeners.delete(listener);
+}
+
+export function jarvisClientId() {
+  if (typeof window === "undefined") return "server";
+  const key = "lychee.jarvis.client";
+  const existing = window.sessionStorage.getItem(key);
+  if (existing) return existing;
+  const created = `cli-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+  window.sessionStorage.setItem(key, created);
+  return created;
+}

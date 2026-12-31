@@ -10,8 +10,9 @@ import { Toaster as Sonner } from '@/components/ui/sonner'
 import { VisitorJourneyInit } from '@/components/analytics/VisitorJourneyInit'
 import { NewsletterPopup } from '@/components/newsletter/newsletter-popup'
 import { DesktopOnlyDialog } from '@/components/desktop-only/desktop-only-dialog'
-import { BlackFridayBanner } from '@/components/promo/BlackFridayBanner'
 import { ProjectLaunchOverlay } from '@/components/projects/projectLaunchLoading'
+import { JarvisRoot } from '@/components/jarvis/JarvisRoot'
+import { isJarvisUiEnabled } from '@/lib/jarvis/ui/flag'
 
 export { metadata } from './metadata'
 
@@ -43,8 +44,9 @@ export default function RootLayout({ children }) {
           disableTransitionOnChange
         >
           <VisitorJourneyInit />
-          <BlackFridayBanner />
-          {children}
+          <JarvisRoot enabled={isJarvisUiEnabled()}>
+            {children}
+          </JarvisRoot>
           <ProjectLaunchOverlay />
           <NewsletterPopup />
           <DesktopOnlyDialog />

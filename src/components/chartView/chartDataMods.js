@@ -464,11 +464,11 @@ const ChartDataMods = ({seriesConfigs, setSeriesConfigs, chartTypes, setChartThe
                 </legend>
                 <div className="flex w-full place-items-center gap-2">
                     <div className="flex w-full text-xs border border-slate-200 rounded-md p-2 cursor-pointer" onClick={()=>setColorVisible(true)}>
-                        <div className="w-3/4">Select one of world's most beautiful pallates</div>
+                        <div className="w-3/4">Select one of world&apos;s most beautiful pallates</div>
                         <div className="flex border border-slate-200 rounded-md w-1/4">
                             {
                                 selectedPalette && selectedPalette.map((color)=>
-                                    <div className="p-2" style={{ backgroundColor: color}}> </div>
+                                    <div key={color} className="p-2" style={{ backgroundColor: color}}> </div>
                                 )
                             }
                         </div>

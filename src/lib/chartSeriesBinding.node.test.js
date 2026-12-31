@@ -6,6 +6,7 @@ import { withChartOverlays } from "./chartOverlays.js";
 import {
   annotationAnchor,
   chartOverlaySeriesId,
+  chartPlotLabels,
   chartSeriesId,
   listChartSeries,
   migrateLegacyAnnotationSeries,
@@ -146,9 +147,66 @@ const groupedBoth = model([
   ["2026-12-30T10:00:00.000Z", "0.40", "A B"],
   ["2026-12-30T12:00:00.000Z", "0.60", "A_20B"],
 ], { x: 0, y: [1], group: 2 });
-const ambiguousGrouped = resolveAnnotationSeries({ id: "g", seriesId: "y-1-g-A_20B" }, listChartSeries(groupedBoth));
-assert.equal(ambiguousGrouped.status, "ambiguous");
-assert.equal(ambiguousGrouped.series, null);
+const currentGrouped = resolveAnnotationSeries({ id: "g", seriesId: "y-1-g-A_20B" }, listChartSeries(groupedBoth));
+assert.equal(currentGrouped.status, "bound");
+assert.equal(currentGrouped.series.id, "y-1-g-A_20B");
+assert.equal(currentGrouped.series.group, "A B");
+const rowGrouped = resolveAnnotationSeries(
+  { id: "g", seriesId: "y-1-g-A_20B", rows: [1] },
+  listChartSeries(groupedBoth),
+  groupedBoth,
+);
+assert.equal(rowGrouped.status, "bound");
+assert.equal(rowGrouped.series.id, "y-1-g-A_5f20B");
+assert.equal(rowGrouped.series.group, "A_20B");
+const migratedRow = migrateLegacyAnnotationSeries(
+  [{ id: "g", seriesId: "y-1-g-A_20B", rows: [1], x: "2026-12-30T12:00:00.000Z" }],
+  listChartSeries(groupedBoth),
+  groupedBoth,
+);
+assert.equal(migratedRow.annotations[0].seriesId, "y-1-g-A_5f20B");
+
+const groupedPlot = model([
+  ["2026-01-01", "10", "A B"],
+  ["2026-01-03", "24", "A B"],
+  ["2026-01-10", "16", "A B"],
+  ["2026-01-01", "12", "A_20B"],
+  ["2026-01-03", "18", "A_20B"],
+  ["2026-01-10", "16", "A_20B"],
+], { x: 0, y: [1], group: 2 });
+assert.deepEqual(chartPlotLabels(groupedPlot), ["2026-01-01", "2026-01-03", "2026-01-10"]);
+const groupedPeak = annotationAnchor({
+  id: "peak",
+  seriesId: "y-1-g-A_5f20B",
+  sourceId: "s",
+  x: "2026-01-03",
+  rows: [4],
+}, groupedPlot);
+assert.equal(groupedPeak.matched, true);
+assert.equal(groupedPeak.seriesId, "y-1-g-A_5f20B");
+assert.equal(groupedPeak.fraction, 0.5);
+assert.equal(groupedPeak.value, 18);
+const groupedSpace = annotationAnchor({
+  id: "space",
+  seriesId: "y-1-g-A_20B",
+  sourceId: "s",
+  x: "2026-01-03",
+  rows: [1],
+}, groupedPlot);
+assert.equal(groupedSpace.matched, true);
+assert.equal(groupedSpace.seriesId, "y-1-g-A_20B");
+assert.equal(groupedSpace.series.group, "A B");
+assert.equal(groupedSpace.fraction, 0.5);
+assert.equal(groupedSpace.value, 24);
+const groupedBetween = annotationAnchor({
+  id: "between",
+  seriesId: "y-1-g-A_20B",
+  sourceId: "s",
+  x: "2026-01-06",
+}, groupedPlot);
+assert.equal(groupedBetween.matched, true);
+assert.equal(groupedBetween.seriesId, "y-1-g-A_20B");
+assert.ok(groupedBetween.fraction > 0.5 && groupedBetween.fraction < 1);
 
 const gapModel = model([
   ["2026-12-30T10:00:00.000Z", "0.40", "0.60"],

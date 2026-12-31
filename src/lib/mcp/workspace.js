@@ -15,6 +15,7 @@ import { getSiteUrl } from "@/lib/site";
 import { layoutRunSheets, recordsFromRows } from "@/components/dashboardComposer/integrationRunSheets";
 import { chartSpecsForSheet } from "@/lib/visualizations/sheetCharts";
 import { snapshotForSheet } from "@/lib/mcp/chartSnapshots";
+import { publishedContent } from "@/lib/server/workspacePublication";
 
 /** Must match WORKSPACE_PROJECT_PARAM in workspaceProjectContext (`workspace`, not `project`). */
 function dashboardPathForProject(id) {
@@ -170,11 +171,46 @@ export async function addSheetWithChart(
     chartView = "",
     integrationId = "polymarket",
     table = "mcp",
+    preserveAllRows = false,
+    appendToSheetId = "",
   } = {},
 ) {
   await dbConnect();
   const doc = await WorkspaceDashboard.findOne({ _id: projectId, user_id: String(userId) });
   if (!doc) throw new Error("Project not found");
+
+  if (appendToSheetId && Array.isArray(rows) && rows.length) {
+    for (const [key, tabBlocks] of Object.entries(doc.blocks || {})) {
+      if (!Array.isArray(tabBlocks)) continue;
+      const index = tabBlocks.findIndex((b) => b?.type === "sheet" && b.id === appendToSheetId);
+      if (index < 0) continue;
+      const sheet = tabBlocks[index];
+      const previous = Array.isArray(sheet.records) ? sheet.records : [];
+      // Don't append to a sheet whose saved records are only a preview.
+      if (Number(sheet.rowCount || 0) > previous.length) break;
+      if (previous.length + rows.length > 5000) break;
+      const combined = [...previous, ...recordsFromRows(sheet.columns, rows)];
+      const updated = [...tabBlocks];
+      updated[index] = { ...sheet, records: combined, rowCount: combined.length, pulledAt: Date.now() };
+      doc.blocks = { ...doc.blocks, [key]: updated };
+      doc.markModified("blocks");
+      doc.last_opened_at = new Date();
+      await doc.save();
+      const view = sheet.pull?.chartView || chartView || "trade-price";
+      const chart_snapshot = snapshotForSheet({ title: sheet.title, rows: combined, chartView: view });
+      return {
+        project_id: String(doc._id),
+        tab_id: key,
+        sheet_id: sheet.id,
+        chart_ids: tabBlocks.filter((b) => b?.type === "chart" && b.sourceSheetId === sheet.id).map((b) => b.id),
+        chart_views: [view],
+        chart_snapshot,
+        chart_images: chart_snapshot ? [chart_snapshot] : [],
+        row_count: combined.length,
+        dashboard_url: absoluteDashboardUrl(doc._id),
+      };
+    }
+  }
 
   const tabId = doc.active_tab_id || (Array.isArray(doc.tabs) && doc.tabs[0]?.id) || "research";
   const blocks = doc.blocks && typeof doc.blocks === "object" ? { ...doc.blocks } : {};
@@ -191,7 +227,7 @@ export async function addSheetWithChart(
     title: String(title || "Sheet").slice(0, 120),
     columns,
     rows: listRows,
-    keepAllRows: listRows.length <= 2000,
+    keepAllRows: preserveAllRows || listRows.length <= 2000,
     rowCount: listRows.length,
     integrationId,
     table,
@@ -589,8 +625,8 @@ export async function publishProject(userId, projectId, { slug, title, descripti
     category: "Trader research",
     password_on: false,
     password_hash: "",
-    snapshot: null,
-    snapshot_at: null,
+    snapshot: publishedContent(project, tabs),
+    snapshot_at: now,
   };
 
   await WorkspacePublication.updateOne(

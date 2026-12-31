@@ -778,7 +778,7 @@ export function HolderLandingExperience({ pageKey, initial }) {
               <div className="mx-auto flex max-w-2xl flex-col gap-5">
                 <div className="flex flex-col items-center gap-2 text-center">
                   <h2 className="text-balance text-[1.75rem] font-normal leading-tight tracking-[-0.02em] text-primary sm:text-[2rem]">Start with any market or trader</h2>
-                  <p className="text-[15px] text-muted-foreground">Search Polymarket, pick from what's trading now, or browse everything. The walkthrough below follows your pick.</p>
+                  <p className="text-[15px] text-muted-foreground">Search Polymarket, pick from what&apos;s trading now, or browse everything. The walkthrough below follows your pick.</p>
                 </div>
                 <HeroTools page={page} suggestions={initial.suggestions} market={market} subject={heroSubject} onPick={pick} ctas={false} />
               </div>

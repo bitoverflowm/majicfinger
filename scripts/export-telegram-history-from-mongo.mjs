@@ -17,7 +17,7 @@ import { loadRepoEnvForAws } from "./loadRepoEnvForAws.js";
 import {
   mongoDatabaseTarget,
   resolveAppMongoUri,
-  useProductionDatabase,
+  productionDatabaseEnabled,
 } from "@/lib/resolveMongoUri";
 import {
   buildAuthSessionChainTelegramMessage,

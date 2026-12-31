@@ -26,6 +26,7 @@ import {
 } from "@/components/socialSignals/SocialSignalCard";
 import { type SocialRelatedMarket } from "@/components/socialSignals/RelatedMarketCards";
 import { SocialSignalPopup } from "@/components/socialSignals/SocialSignalPopup";
+import { useRegisterTerminalHost } from "@/lib/jarvis/terminals/useRegisterTerminalHost";
 import {
   Command,
   CommandEmpty,
@@ -433,6 +434,63 @@ export function SocialSignalsDemo({
   const keepVisibleOnReload = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  useRegisterTerminalHost("social-signals", {
+    clientId: "browser",
+    read: () => {
+      const feed = stateRef.current;
+      const items = feed.status === "ready" ? feed.items : [];
+      const first = items[0];
+      const trader = first?.trader?.name || first?.source?.identity?.displayName || first?.source?.identity?.handle || "";
+      const text = String(first?.source?.text || "").replace(/\s+/g, " ").trim().slice(0, 180);
+      return {
+        selectedClasses,
+        selectedAssetIds: selectedAssets.map((asset) => asset.id),
+        selectedSignalId: popupItem ? String((popupItem as { id?: string }).id || "") : "",
+        popupOpen: !!popupItem,
+        feedCursor,
+        nextFeedCursor,
+        feedStatus: feed.status,
+        feedLoaded: feed.status === "ready" || feed.status === "empty",
+        missingSource: feed.status === "error" ? feed.message || "Social Signals feed failed to load." : "",
+        visibleSignal: first
+          ? {
+              id: String(first.id || ""),
+              trader,
+              text,
+            }
+          : null,
+      };
+    },
+    write: (next: {
+      selectedClasses?: string[];
+      selectedAssetIds?: number[];
+      reload?: boolean;
+      selectedSignalId?: string;
+      popupOpen?: boolean;
+      feedCursor?: string | null;
+      loadMore?: boolean;
+    }) => {
+      if (Array.isArray(next.selectedClasses)) setSelectedClasses(next.selectedClasses);
+      if (Array.isArray(next.selectedAssetIds)) {
+        setSelectedAssets(next.selectedAssetIds.map((id) => ({ id: Number(id) } as ListedAsset)));
+        setFeedCursor(null);
+        setNextFeedCursor(null);
+      }
+      if (next.reload) {
+        keepVisibleOnReload.current = true;
+        setReloadKey((n) => n + 1);
+      }
+      if (next.feedCursor) setFeedCursor(String(next.feedCursor));
+      else if (next.loadMore && nextFeedCursor) setFeedCursor(nextFeedCursor);
+      if (next.popupOpen === false) setPopupItem(null);
+      const current = stateRef.current;
+      if (next.selectedSignalId && current.status === "ready") {
+        const hit = current.items.find((item) => String((item as { id?: string }).id || "") === next.selectedSignalId);
+        if (hit) setPopupItem(hit);
+      }
+    },
+  });
 
   const selectedClassKey = selectedClasses.join(",");
   const pickerAssetClass = selectedClasses.length === 1 ? selectedClasses[0] : null;

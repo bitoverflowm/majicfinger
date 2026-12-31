@@ -10,6 +10,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ProductsNavDropdown } from "@/components/nav/products-nav-dropdown";
 import { NewsNavDropdown } from "@/components/nav/news-nav-dropdown";
 import { JarvisNavSearch } from "@/components/nav/jarvis-nav-search";
+import { JarvisEntryButton } from "@/components/jarvis/JarvisEntryButton";
 import { NavMoreMenu, NavMoreMenuInline } from "@/components/nav/nav-more-menu";
 import type { ProductsNavData } from "@/lib/nav/products-nav";
 import { useUser } from "@/lib/hooks";
@@ -89,6 +90,7 @@ export function Navbar({ productsNav }: { productsNav: ProductsNavData }) {
             <span className="text-border" aria-hidden>
               |
             </span>
+            <JarvisEntryButton />
             {!user ? (
               <Link href="/login" className="text-sm font-medium text-primary/70 hover:text-primary">
                 Login
@@ -100,6 +102,7 @@ export function Navbar({ productsNav }: { productsNav: ProductsNavData }) {
             )}
             <NavMoreMenu />
           </div>
+          <JarvisEntryButton compact className="lg:hidden" />
           <button
             className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border lg:hidden"
             onClick={() => setIsDrawerOpen((v) => !v)}
@@ -145,6 +148,9 @@ export function Navbar({ productsNav }: { productsNav: ProductsNavData }) {
                 <ProductsNavDropdown data={productsNav} variant="mobile" />
                 <li className="list-none">
                   <NewsNavDropdown variant="mobile" onNavigate={closeDrawer} />
+                </li>
+                <li className="border-b border-border p-3">
+                  <JarvisEntryButton />
                 </li>
                 <li className="border-b border-border p-3">
                   <Link href="/jarvis" onClick={closeDrawer} className="inline-flex items-center gap-2 text-sm font-medium">
