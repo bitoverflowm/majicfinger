@@ -14,7 +14,7 @@ import {
   resolveMapping,
   resolveOptions,
 } from "@/lib/chartDesign";
-import { chartSeriesId } from "@/lib/chartSeriesBinding";
+import { chartSeriesId, listChartSeries } from "@/lib/chartSeriesBinding";
 import { cleanSavedChartDesign } from "@/lib/cleanChartDesign";
 import {
   LABEL_FONT_SIZES,
@@ -304,26 +304,62 @@ function plottedYIndexes(design, sheet) {
   return Number.isInteger(y) ? [y] : [];
 }
 
+function annotationSeriesModel(design, sheet) {
+  const columns = describeColumns(sheet);
+  const mapping = resolveMapping(design, columns);
+  const rows = (Array.isArray(sheet?.rows) ? sheet.rows : []).map((cells, index) => ({
+    cells: Array.isArray(cells) ? cells : [],
+    index,
+  }));
+  return {
+    def: { id: design?.type },
+    mapping,
+    rows,
+    titleOf: (column) => columns[column]?.title || sheet?.columns?.[column]?.title || `Column ${column + 1}`,
+  };
+}
+
 function resolveAnnotationSeriesId(design, sheet, hint) {
   const ys = plottedYIndexes(design, sheet);
   const columns = Array.isArray(sheet?.columns) ? sheet.columns : [];
+  const series = listChartSeries(annotationSeriesModel(design, sheet));
   const raw = String(hint || "").trim();
   if (!raw) {
-    if (ys.length === 1) return chartSeriesId(ys[0]);
+    if (series.length === 1) return series[0].id;
     throw fail("Annotation needs the plotted series", {
-      followUp: "Send the series column title, column letter, or series id.",
+      followUp: "Send the series column title, column letter, group name, or series id.",
     });
   }
-  if (ys.some((y) => chartSeriesId(y) === raw)) return raw;
+  const exact = series.find((item) => item.id === raw);
+  if (exact) return exact.id;
   const needle = raw.toLowerCase();
+  const named = series.filter((item) => (
+    String(item.label || "").toLowerCase() === needle
+    || (item.group != null && String(item.group).toLowerCase() === needle)
+  ));
+  if (named.length === 1) return named[0].id;
+  if (named.length > 1) {
+    throw fail(`Annotation series ${raw} matches more than one plotted series`, {
+      followUp: "Send the plotted series id.",
+    });
+  }
+  if (ys.some((y) => chartSeriesId(y) === raw) && series.some((item) => item.id === raw)) return raw;
   const columnIndex = columns.findIndex((column, index) => (
     String(column?.title || "").toLowerCase() === needle
     || String(column?.id || "").toLowerCase() === needle
     || columnLetter(index).toLowerCase() === needle
   ));
-  if (columnIndex >= 0 && ys.includes(columnIndex)) return chartSeriesId(columnIndex);
+  if (columnIndex >= 0 && ys.includes(columnIndex)) {
+    const matches = series.filter((item) => item.y === columnIndex && item.overlayId == null);
+    if (matches.length === 1) return matches[0].id;
+    if (matches.length > 1) {
+      throw fail(`Annotation series ${raw} matches more than one plotted series`, {
+        followUp: "Send the group name or the plotted series id.",
+      });
+    }
+  }
   throw fail(`Annotation series ${raw} is not a plotted series`, {
-    followUp: "Use the chart's plotted series id or its sheet column.",
+    followUp: "Use the chart's plotted series id, its sheet column, or its group name.",
   });
 }
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  annotationAnchor, annotationSpanValue, chartSeriesClass, listChartSeries, migrateLegacyAnnotationSeries,
+  annotationAnchor, annotationSpanValue, chartPlotLabels, chartSeriesClass, listChartSeries, migrateLegacyAnnotationSeries,
 } from "@/lib/chartSeriesBinding";
 import {
   annotationMarkText, annotationOverlay, annotationValues, readChartOverlays, withChartOverlays,
@@ -27,16 +27,16 @@ function plotBox(root) {
   };
 }
 
-function visibleRows(model, host) {
-  const rows = model?.rows || [];
+function visiblePlotLabels(model, host) {
+  const labels = chartPlotLabels(model);
   const chart = host?.querySelector("[data-chart-visible-start]");
   const startRaw = chart?.getAttribute("data-chart-visible-start");
   const endRaw = chart?.getAttribute("data-chart-visible-end");
-  if (startRaw == null || startRaw === "" || endRaw == null || endRaw === "") return rows;
+  if (startRaw == null || startRaw === "" || endRaw == null || endRaw === "") return labels;
   const start = Number(startRaw);
   const end = Number(endRaw);
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) return rows;
-  return rows.slice(start, end + 1);
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) return labels;
+  return labels.slice(start, end + 1);
 }
 
 function seriesCurves(host, seriesId) {
@@ -130,15 +130,14 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
   const overlay = annotationOverlay(design);
   const annotations = overlay?.items || [];
   const series = listChartSeries(model);
-  const hostRows = model?.rows || [];
-  const chartXs = hostRows.map((row, index) => model.labelOf(row, index));
+  const chartXs = chartPlotLabels(model);
   const placed = annotations.length && chartXs.length
     ? annotations.map((item) => annotationAnchor(item, model, chartXs)).filter((item) => item.matched && item.seriesId)
     : [];
 
   useEffect(() => {
     if (!onDesignChange || !annotations.length) return;
-    const migrated = migrateLegacyAnnotationSeries(annotations, series);
+    const migrated = migrateLegacyAnnotationSeries(annotations, series, model);
     if (!migrated.changed) return;
     const overlays = readChartOverlays(design).map((entry) => (
       entry.kind === "annotation" ? { ...entry, items: migrated.annotations } : entry
@@ -164,12 +163,11 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
         setAnchors((current) => (Object.keys(current).length ? {} : current));
         return;
       }
-      const rows = visibleRows(model, host);
-      const labels = rows.map((row, index) => model.labelOf(row, index));
+      const labels = visiblePlotLabels(model, host);
       const overlayRect = root.getBoundingClientRect();
       const next = {};
       for (const item of annotations) {
-        const anchor = annotationAnchor(item, { ...model, rows }, labels);
+        const anchor = annotationAnchor(item, model, labels);
         if (!anchor.matched || !anchor.seriesId) continue;
         const left = nextBox.left + anchor.fraction * nextBox.width;
         const clientX = overlayRect.left + left;
@@ -215,11 +213,10 @@ export default function ChartAnnotationLayer({ design, model, onDesignChange }) 
     if (!onDesignChange || !box || !rootRef.current || !model?.rows?.length) return;
     const rect = rootRef.current.getBoundingClientRect();
     const fraction = Math.min(1, Math.max(0, (clientX - rect.left - box.left) / box.width));
-    const rows = visibleRows(model, rootRef.current.parentElement);
-    const index = Math.round(fraction * Math.max(0, rows.length - 1));
-    const row = rows[index];
-    if (!row) return;
-    const x = String(model.labelOf(row, index));
+    const labels = visiblePlotLabels(model, rootRef.current.parentElement);
+    const index = Math.round(fraction * Math.max(0, labels.length - 1));
+    const x = String(labels[index] ?? "");
+    if (!x) return;
     const overlays = readChartOverlays(design).map((entry) => {
       if (entry.kind !== "annotation") return entry;
       return {

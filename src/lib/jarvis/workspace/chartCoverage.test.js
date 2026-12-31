@@ -313,6 +313,59 @@ test("line chart mapping color recolors the series and keeps the annotation boun
   assert.deepEqual(mapped.data.chartDesign.mapping.y, [5]);
 });
 
+test("grouped annotation accepts the plotted group name and keeps each series id", async () => {
+  const { store, projectId, sheetId } = await seedWorkspace();
+  const created = await run(
+    store,
+    "charts.create",
+    { type: "line", sheetId, title: "Grouped annotations" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(created.status, "success", created.explanation);
+  const chartId = created.data.chartId;
+  const mappedY = await run(
+    store,
+    "charts.update_mapping",
+    { chartId, field: "y", value: "close" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(mappedY.status, "success", mappedY.explanation);
+  const mappedGroup = await run(
+    store,
+    "charts.update_mapping",
+    { chartId, field: "group", value: "group" },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(mappedGroup.status, "success", mappedGroup.explanation);
+  const annotated = await run(
+    store,
+    "charts.update_config",
+    {
+      chartId,
+      field: "annotations",
+      value: [
+        { x: "2026-01-01", series: "A", label: "Group A" },
+        { x: "2026-01-02", series: "B", label: "Group B" },
+      ],
+    },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(annotated.status, "success", annotated.explanation);
+  const items = annotated.data.chartDesign.options.annotations;
+  assert.equal(items.length, 2);
+  assert.equal(items[0].seriesId, "y-5-g-A");
+  assert.equal(items[0].x, "2026-01-01");
+  assert.equal(items[1].seriesId, "y-5-g-B");
+  assert.equal(items[1].x, "2026-01-02");
+  const columnOnly = await run(
+    store,
+    "charts.update_config",
+    { chartId, field: "annotations", value: [{ x: "2026-01-01", series: "Close", label: "Column" }] },
+    { projectId, expectedRevision: await latestRevision(store, projectId) },
+  );
+  assert.equal(columnOnly.status, "error");
+});
+
 test("spoken annotation JSON binds the plotted series and timestamp", async () => {
   const { store, projectId, sheetId } = await seedWorkspace();
   const created = await run(
