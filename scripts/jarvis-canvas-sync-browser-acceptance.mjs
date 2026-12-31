@@ -161,6 +161,12 @@ async function prepareAcceptUser(userId) {
   } catch {
     /* */
   }
+  try {
+    const ChartDashboard = (await import("../src/models/ChartDashboards.js")).default;
+    await ChartDashboard.deleteMany({ user_id: String(userId) });
+  } catch {
+    /* */
+  }
 }
 
 async function seedCredits(userId) {
@@ -343,7 +349,7 @@ const report = {
   at: new Date().toISOString(),
   base: BASE,
   mongoTarget: mongoDatabaseTarget(),
-  commits: { branch: "cursor/project-combined" },
+  commits: { branch: "cursor/project-combined", head: "" },
   steps: [],
   screenshots: [],
   pass: false,
@@ -355,6 +361,11 @@ let page;
 
 try {
   fs.mkdirSync(MEDIA, { recursive: true });
+  try {
+    report.commits.head = execSync("git rev-parse HEAD", { cwd: ROOT }).toString().trim();
+  } catch {
+    /* */
+  }
   const stack = await startStack();
   report.mongoUriHost = stack.disposable ? "memory-server" : "MONGODB_URI_DEV";
   report.disposableMongo = stack.disposable;
