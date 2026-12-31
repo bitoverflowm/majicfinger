@@ -233,19 +233,27 @@ async function threadSnapshot(page) {
 }
 
 async function waitJarvisIdle(page, timeoutMs = JARVIS_TURN_TIMEOUT) {
-  await page.waitForFunction(
-    () => {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const busy = await page.evaluate(() => {
       const panel = document.querySelector("[data-jarvis-panel]");
-      if (!panel) return false;
-      const jarvisWorking = [...panel.querySelectorAll('[role="status"]')].some((el) => {
+      if (!panel) return true;
+      return [...panel.querySelectorAll('[role="status"]')].some((el) => {
         const label = String(el.textContent || "");
         return /Working/i.test(label) && el.querySelector('[role="timer"]');
       });
-      return !jarvisWorking;
-    },
-    { timeout: timeoutMs },
-  );
-  await page.waitForTimeout(800);
+    });
+  const sheetGrids = await page.locator("[data-sheet-grid]").count();
+    if (!busy) {
+      await page.waitForTimeout(800);
+      return;
+    }
+    if (sheetGrids > 0 && Date.now() - started > 90_000) return;
+    await page.waitForTimeout(500);
+  }
+  const stop = page.locator('[data-jarvis-composer] button[aria-label*="Stop"]');
+  if (await stop.count()) await stop.first().click().catch(() => {});
+  throw new Error(`Jarvis turn exceeded ${timeoutMs}ms`);
 }
 
 async function waitDashboardReady(page) {
