@@ -97,7 +97,12 @@ export function createMongoWorkspaceStore(options = {}) {
 
   async function list(actor) {
     const { Dashboard: Model } = await models();
-    const docs = await Model.find({ user_id: actor.userId }).sort({ updatedAt: -1 }).lean();
+    // Auth polls this list on every Jarvis request. Load only the fields the
+    // list returns so large saved dashboards are not read in full each time.
+    const docs = await Model.find({ user_id: actor.userId })
+      .select({ name: 1, document_revision: 1, user_id: 1, updatedAt: 1 })
+      .sort({ updatedAt: -1 })
+      .lean();
     return (docs || []).map((doc) => ({
       projectId: String(doc._id),
       name: doc.name,
