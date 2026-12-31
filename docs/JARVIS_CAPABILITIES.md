@@ -13,8 +13,8 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | Metric | Count |
 |---|---|
 | productControls | 1836 |
-| registeredCapabilities | 87 |
-| registeredExecutors | 87 |
+| registeredCapabilities | 89 |
+| registeredExecutors | 89 |
 | productBindings | 1836 |
 | unboundProductControls | 0 |
 | unavailable | 32 |
@@ -1548,7 +1548,7 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `mcp.explain_lychee_platform` | mcp | product_present | implemented | tool.discover | `src/lib/mcp/createServer.js` |
 | `mcp.get_lookalike_markets` | mcp | product_present | implemented | research.search_markets | `src/lib/mcp/createServer.js` |
 | `mcp.get_lychee_skill_score` | mcp | product_present | implemented | research.search_wallets | `src/lib/mcp/createServer.js` |
-| `mcp.get_most_active_markets` | mcp | product_present | implemented | research.search_markets | `src/lib/mcp/createServer.js` |
+| `mcp.get_most_active_markets` | mcp | product_present | implemented | research.rank_markets | `src/lib/mcp/createServer.js` |
 | `mcp.get_range` | mcp | product_present | implemented | sheets.read | `src/lib/mcp/createServer.js` |
 | `mcp.get_realtime_snapshot` | mcp | product_present | implemented | datasets.refresh | `src/lib/mcp/createServer.js` |
 | `mcp.get_usage` | mcp | product_present | implemented | catalog.list | `src/lib/mcp/createServer.js` |
@@ -1905,7 +1905,9 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `capability.catalog.describe` | jarvis_wired | src/lib/jarvis/platform/execute.js | jarvis.discover | orient/dev_schedule | 18 |
 | `capability.research.resolve_entity` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | orient/dev_schedule | 2 |
 | `capability.research.search_events` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | orient/dev_schedule | 3 |
-| `capability.research.search_markets` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | orient/dev_schedule | 10 |
+| `capability.research.search_markets` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | orient/dev_schedule | 9 |
+| `capability.research.list_markets` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | orient/dev_schedule | 0 |
+| `capability.research.rank_markets` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | orient/dev_schedule | 1 |
 | `capability.research.search_wallets` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | orient/dev_schedule | 8 |
 | `capability.data.estimate_query` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | materialize/dev_schedule | 1 |
 | `capability.data.query` | jarvis_wired | src/lib/jarvis/platform/execute.js | data.read | sample/dev_schedule | 34 |

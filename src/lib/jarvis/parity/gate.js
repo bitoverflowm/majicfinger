@@ -209,6 +209,39 @@ export function evaluateParityGate({
     }
   }
 
+  const search = registryById.get("research.search_markets");
+  const rank = registryById.get("research.rank_markets");
+  const list = registryById.get("research.list_markets");
+  for (const key of ["query", "venue", "status", "eventId", "limit"]) {
+    if (!search?.inputSchema?.properties?.[key]) {
+      failures.push(issue("missing_parameter", `research.search_markets does not expose ${key}`, { capabilityId: "research.search_markets" }));
+    }
+  }
+  for (const key of ["venue", "windowHours", "metric", "limit"]) {
+    if (!rank?.inputSchema?.properties?.[key]) {
+      failures.push(issue("missing_parameter", `research.rank_markets does not expose ${key}`, { capabilityId: "research.rank_markets" }));
+    }
+  }
+  if (!list?.inputSchema?.properties?.order || !list?.inputSchema?.properties?.status) {
+    failures.push(issue("missing_parameter", "research.list_markets does not expose integration list parameters", { capabilityId: "research.list_markets" }));
+  }
+  const identitySource = readCommitted("src/lib/jarvis/data/identity.js") || "";
+  if (!identitySource.includes("command.args?.venue") || !identitySource.includes("activeOnly")) {
+    failures.push(issue("parameter_not_honored", "research.search_markets executor does not apply declared venue or status filters"));
+  }
+  const rankSource = readCommitted("src/lib/jarvis/data/marketList.js") || "";
+  if (!rankSource.includes("volume_window_unsupported") || rankSource.includes("order=volume24hr") && !rankSource.includes("not volume over the requested")) {
+    failures.push(issue("parameter_not_honored", "research.rank_markets does not refuse an unsupported volume window"));
+  }
+  const bindingSource = readCommitted("src/lib/jarvis/platform/bindings.js") || "";
+  if (!bindingSource.includes('get_most_active_markets: "research.rank_markets"')) {
+    failures.push(issue("semantic_collapse", "get_most_active_markets is not bound to research.rank_markets"));
+  }
+  const executorSource = readCommitted("src/lib/jarvis/core/executor.js") || "";
+  if (!executorSource.includes('resultStatus === "needs_clarification"')) {
+    failures.push(issue("credit_policy", "needs_clarification is still billable"));
+  }
+
   const count = (code) => failures.filter((item) => item.code === code).length;
   const summary = {
     ok: failures.length === 0,

@@ -38,8 +38,8 @@
   "honesty": "Inventory is generated from product schemas and the Jarvis capability registry. Unimplemented capabilities are not marked done. Unavailable and permission-gated product features stay explicit.",
   "counts": {
     "productControls": 1836,
-    "registeredCapabilities": 87,
-    "registeredExecutors": 87,
+    "registeredCapabilities": 89,
+    "registeredExecutors": 89,
     "productBindings": 1836,
     "unboundProductControls": 0,
     "unavailable": 32,
@@ -39650,7 +39650,7 @@
       },
       "jarvisStatus": "implemented",
       "binding": {
-        "capabilityId": "research.search_markets",
+        "capabilityId": "research.rank_markets",
         "fingerprint": "708c9885920b5171",
         "availability": "jarvis_wired",
         "executor": "src/lib/jarvis/platform/execute.js"
@@ -46817,7 +46817,7 @@
       "id": "capability.research.search_markets",
       "family": "research",
       "kind": "registered_capability",
-      "humanAction": "Search markets by query, venue, event, and status.",
+      "humanAction": "Keyword search for markets. Requires query. Use list_markets or rank_markets when there is no keyword.",
       "source": "src/lib/jarvis/contract/registry.js",
       "productStatus": "jarvis_wired",
       "jarvisStatus": "implemented",
@@ -46867,11 +46867,6 @@
           "fingerprint": "0ba2524449c46bfa"
         },
         {
-          "controlId": "mcp.get_most_active_markets",
-          "source": "src/lib/mcp/createServer.js",
-          "fingerprint": "708c9885920b5171"
-        },
-        {
           "controlId": "mcp.jarvis_research",
           "source": "src/lib/mcp/createServer.js",
           "fingerprint": "523b11530c7194df"
@@ -46885,6 +46880,60 @@
           "controlId": "mcp.search_markets",
           "source": "src/lib/mcp/createServer.js",
           "fingerprint": "6e80d235a294db02"
+        }
+      ]
+    },
+    {
+      "id": "capability.research.list_markets",
+      "family": "research",
+      "kind": "registered_capability",
+      "humanAction": "List markets with the same filters as Polymarket listMarkets and Kalshi markets discovery. Venue is required. Date filters are market schedule bounds, not traded volume.",
+      "source": "src/lib/jarvis/contract/registry.js",
+      "productStatus": "jarvis_wired",
+      "jarvisStatus": "implemented",
+      "availability": "jarvis_wired",
+      "executor": "src/lib/jarvis/platform/execute.js",
+      "scopes": [
+        "data.read"
+      ],
+      "usageCategory": "orient",
+      "metering": {
+        "usageCategory": "orient",
+        "billable": true,
+        "quote": "dev_schedule"
+      },
+      "tests": [
+        "src/lib/jarvis/platform/bindings.test.js"
+      ],
+      "productBindings": []
+    },
+    {
+      "id": "capability.research.rank_markets",
+      "family": "research",
+      "kind": "registered_capability",
+      "humanAction": "Rank markets by a supported volume field. windowHours must match a real field. Unsupported windows return a limitation and a labeled alternative, never a substituted metric.",
+      "source": "src/lib/jarvis/contract/registry.js",
+      "productStatus": "jarvis_wired",
+      "jarvisStatus": "implemented",
+      "availability": "jarvis_wired",
+      "executor": "src/lib/jarvis/platform/execute.js",
+      "scopes": [
+        "data.read"
+      ],
+      "usageCategory": "orient",
+      "metering": {
+        "usageCategory": "orient",
+        "billable": true,
+        "quote": "dev_schedule"
+      },
+      "tests": [
+        "src/lib/jarvis/platform/bindings.test.js"
+      ],
+      "productBindings": [
+        {
+          "controlId": "mcp.get_most_active_markets",
+          "source": "src/lib/mcp/createServer.js",
+          "fingerprint": "708c9885920b5171"
         }
       ]
     },

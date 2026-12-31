@@ -15,7 +15,7 @@ const MCP_TOOL_CAPABILITIES = Object.freeze({
   explain_lychee_platform: "tool.discover",
   get_lookalike_markets: "research.search_markets",
   get_lychee_skill_score: "research.search_wallets",
-  get_most_active_markets: "research.search_markets",
+  get_most_active_markets: "research.rank_markets",
   get_range: "sheets.read",
   get_realtime_snapshot: "datasets.refresh",
   get_usage: "catalog.list",

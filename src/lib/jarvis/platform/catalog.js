@@ -14,6 +14,8 @@ const READ_IDS = new Set([
   "research.resolve_entity",
   "research.search_events",
   "research.search_markets",
+  "research.list_markets",
+  "research.rank_markets",
   "research.search_wallets",
   "data.estimate_query",
   "data.query",

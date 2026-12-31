@@ -132,6 +132,16 @@ export async function searchEvents(command, deps = {}) {
       explanation: "Provide an event or series query.",
     });
   }
+  if (command.args?.category || command.args?.start_utc || command.args?.end_utc) {
+    return dataResult({
+      status: "unavailable",
+      capabilityId: command.capabilityId || "research.search_events",
+      operationId: operationId(command, "search-events"),
+      explanation:
+        "Event search currently applies query, venue, and limit. Category and date-window filters are declared but not applied by the search service, so they are not silently ignored.",
+      errorCode: "filter_not_applied",
+    });
+  }
   const blocked = rejectArbitraryUrl(query);
   if (blocked) {
     return errorResult({
@@ -145,7 +155,11 @@ export async function searchEvents(command, deps = {}) {
   const searchKalshiEv = deps.searchKalshiEvents || searchKalshiEvents;
   const events = [];
   const warnings = [];
+  const venue = String(command.args?.venue || "both");
+  const wantPoly = venue !== "kalshi";
+  const wantKalshi = venue !== "polymarket";
   try {
+    if (!wantPoly) throw Object.assign(new Error("skip"), { skip: true });
     const poly = await searchPoly(query, { limit: command.args?.limit || 8 });
     const polyRows = Array.isArray(poly) ? poly : poly?.rows || poly?.markets || [];
     for (const row of polyRows) {
@@ -157,9 +171,10 @@ export async function searchEvents(command, deps = {}) {
       });
     }
   } catch (err) {
-    warnings.push(`polymarket: ${err.message}`);
+    if (!err.skip) warnings.push(`polymarket: ${err.message}`);
   }
   try {
+    if (!wantKalshi) throw Object.assign(new Error("skip"), { skip: true });
     const kalshi = await searchKalshiEv(query, { limit: command.args?.limit || 6 });
     const kalshiRows = Array.isArray(kalshi) ? kalshi : kalshi?.rows || kalshi?.events || [];
     for (const row of kalshiRows) {
@@ -171,11 +186,11 @@ export async function searchEvents(command, deps = {}) {
       });
     }
   } catch (err) {
-    warnings.push(`kalshi: ${err.message}`);
+    if (!err.skip) warnings.push(`kalshi: ${err.message}`);
   }
   if (!events.length) {
     return dataResult({
-      status: warnings.length === 2 ? "error" : "no_data",
+      status: warnings.length && warnings.length === Number(wantPoly) + Number(wantKalshi) ? "error" : "no_data",
       capabilityId: command.capabilityId || "research.search_events",
       operationId: operationId(command, "search-events"),
       explanation: `No events matched "${query}".`,
@@ -206,42 +221,60 @@ export async function searchMarkets(command, deps = {}) {
   const searchKalshiFn = deps.searchKalshi || searchKalshi;
   const markets = [];
   const warnings = [];
+  const venue = String(command.args?.venue || "both");
+  const status = String(command.args?.status || "").trim().toLowerCase();
+  const limit = Number.isFinite(Number(command.args?.limit)) ? Math.min(40, Math.max(1, Number(command.args.limit))) : 12;
+  const eventId = String(command.args?.eventId || "").trim();
+  const wantPoly = venue !== "kalshi";
+  const wantKalshi = venue !== "polymarket";
+  const activeOnly = status === "open" || status === "active";
   try {
-    const poly = await searchPoly(query, { limit: command.args?.limit || 12 });
+    if (!wantPoly) throw Object.assign(new Error("skip"), { skip: true });
+    const poly = await searchPoly(query, { limit, activeOnly });
     const polyRows = Array.isArray(poly) ? poly : poly?.rows || [];
     for (const row of polyRows) {
+      if (status === "closed" && row.closed !== true) continue;
+      if (eventId && String(row.event_slug || row.eventId || "") !== eventId) continue;
       markets.push({
         venue: "polymarket",
         marketId: row.condition_id || row.id,
         title: row.title,
         eventId: row.event_slug || null,
         closed: row.closed ?? null,
+        volume: row.volume ?? null,
+        volume24hr: row.volume_24h ?? null,
       });
     }
   } catch (err) {
-    warnings.push(`polymarket: ${err.message}`);
+    if (!err.skip) warnings.push(`polymarket: ${err.message}`);
   }
   try {
-    const kalshi = await searchKalshiFn(query, { limit: command.args?.limit || 12 });
+    if (!wantKalshi) throw Object.assign(new Error("skip"), { skip: true });
+    const kalshi = await searchKalshiFn(query, { limit });
     const kalshiRows = Array.isArray(kalshi) ? kalshi : kalshi?.rows || [];
     for (const row of kalshiRows) {
+      if (eventId && String(row.event_ticker || "") !== eventId) continue;
+      if (status && row.status && String(row.status).toLowerCase() !== status) continue;
       markets.push({
         venue: "kalshi",
         marketId: row.ticker || row.id,
         title: row.title,
         eventId: row.event_ticker || null,
+        status: row.status || null,
+        volume24hr: row.volume_24h ?? null,
       });
     }
   } catch (err) {
-    warnings.push(`kalshi: ${err.message}`);
+    if (!err.skip) warnings.push(`kalshi: ${err.message}`);
   }
   if (!markets.length) {
+    const attempted = Number(wantPoly) + Number(wantKalshi);
     return dataResult({
-      status: warnings.length === 2 ? "error" : "no_data",
+      status: warnings.length && warnings.length === attempted ? "error" : "no_data",
       capabilityId: command.capabilityId || "research.search_markets",
       operationId: operationId(command, "search-markets"),
       explanation: `No markets matched "${query}".`,
-      data: { query, warnings },
+      data: { query, venue, status: status || null, warnings },
     });
   }
   return dataResult({
