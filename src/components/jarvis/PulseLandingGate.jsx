@@ -116,6 +116,10 @@ export function PulseLandingGate({ children }) {
               window.dispatchEvent(new Event("lychee:pulse-presented"));
             }
             markJarvisAction(30000);
+            for (let attempt = 0; attempt < 8 && !cancelled; attempt += 1) {
+              window.dispatchEvent(new Event("lychee:pulse-presented"));
+              await new Promise((resolve) => setTimeout(resolve, 1500));
+            }
             break;
           }
         }

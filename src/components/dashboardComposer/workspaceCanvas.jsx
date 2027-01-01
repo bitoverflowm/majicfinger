@@ -1632,8 +1632,11 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
 
   const mergeMissingServerBlocks = useCallback(async (tabId) => {
     if (!tabId || !projectIdRef.current) return;
-    const latest = await loadCurrentWorkspaceDashboard(tabId, { blocksOnly: true, project: projectIdRef.current });
+    const latest = await loadCurrentWorkspaceDashboard(tabId, { blocksOnly: false, project: projectIdRef.current });
     if (!latest.ok || !latest.data) return;
+    if (Array.isArray(latest.data.tabs) && latest.data.tabs.length) {
+      setTabs(latest.data.tabs);
+    }
     const loadedPages = blocksByPageFromDoc(latest.data);
     const page = pageIdForTab(tabId);
     const serverList = loadedPages[page] || latest.data.blocks?.[tabId] || [];
@@ -1746,8 +1749,15 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
 
   useEffect(() => {
     const onPresented = () => {
-      const tabId = tabIdFromPage(pageIdRef.current);
-      if (tabId) void mergeMissingServerBlocks(tabId);
+      void (async () => {
+        const latest = await loadCurrentWorkspaceDashboard("", { project: projectIdRef.current });
+        const tabId = String(latest?.data?.active_tab_id || tabIdFromPage(pageIdRef.current) || "");
+        if (Array.isArray(latest?.data?.tabs) && latest.data.tabs.length) setTabs(latest.data.tabs);
+        if (tabId) {
+          ctx?.setActiveWorkspaceStartTabId?.(tabId);
+          await mergeMissingServerBlocks(tabId);
+        }
+      })();
     };
     window.addEventListener("lychee:pulse-presented", onPresented);
     return () => window.removeEventListener("lychee:pulse-presented", onPresented);

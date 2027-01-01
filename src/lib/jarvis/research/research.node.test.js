@@ -9,7 +9,7 @@ import { describeCatalogSource } from "../data/catalog.js";
 import { executeDataCapability } from "../data/execute.js";
 import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { presentPulseDocument } from "../pulse/presentation.js";
-import { placementVisibility, receiptsHaveVisibleSheet } from "../core/dashboardCompletion.js";
+import { missingDashboardOutputs, placementVisibility, receiptsHaveVisibleSheet } from "../core/dashboardCompletion.js";
 import { rejectInvalidCandidate } from "../pulse/candidates.js";
 
 test("research playbooks have the required founder schema", () => {
@@ -185,6 +185,17 @@ test("Pulse presentation pinned to one tab leaves older briefings intact", () =>
   });
   assert.equal(presented.document.blocks["tab-old"].find((block) => block.id === "s1").body, "Manual edit stays.");
   assert.equal(presented.document.blocks["tab-old"].find((block) => block.id === "h1").body, "Old window");
+});
+
+test("an open dashboard investigation places a sheet unless the user asked for chat only", () => {
+  const missing = missingDashboardOutputs({
+    userText: "Investigate the latest news headlines and how they related to market prices around publication.",
+    context: { projectId: "proj-1", tabId: "welcome" },
+    receipts: [{ capabilityId: "data.query", status: "success", data: { datasetId: "ds-news" } }],
+    datasets: [{ datasetId: "ds-news" }],
+  });
+  assert.equal(missing.datasetId, "ds-news");
+  assert.equal(missing.needSheet, true);
 });
 
 test("saved sheets without client confirmation are not visible success", () => {

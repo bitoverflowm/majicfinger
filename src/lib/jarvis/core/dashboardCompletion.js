@@ -26,14 +26,15 @@ export function bindOpenDashboardArgs(capabilityId, args, context) {
   return next;
 }
 
-export function dashboardOutputRequest(userText) {
+export function dashboardOutputRequest(userText, context = null) {
   const text = String(userText || "");
   if (requestIsChatOnly(text)) return { sheet: false, chart: false, chatOnly: true };
   const dashboard = /\b(dashboard|sheet|chart|plot|populate|place|build)\b/i.test(text);
   const wantsDashboard = /\b(dashboard|build it|on this dashboard)\b/i.test(text);
+  const investigation = Boolean(context?.projectId) && /\b(investigate|investigation|research|headline|headlines|anomaly|compare)\b/i.test(text);
   return {
-    sheet: dashboard && (WANTS_SHEET.test(text) || WANTS_CHART.test(text) || wantsDashboard),
-    chart: dashboard && (WANTS_CHART.test(text) || wantsDashboard || WANTS_SHEET.test(text)),
+    sheet: (dashboard && (WANTS_SHEET.test(text) || WANTS_CHART.test(text) || wantsDashboard)) || investigation,
+    chart: (dashboard && (WANTS_CHART.test(text) || wantsDashboard || WANTS_SHEET.test(text))) || investigation,
     chatOnly: false,
   };
 }
@@ -110,7 +111,7 @@ export function firstReferencedMarket(userText, receipts = []) {
 }
 
 export function missingDashboardOutputs({ userText, context, receipts, datasets } = {}) {
-  const request = dashboardOutputRequest(userText);
+  const request = dashboardOutputRequest(userText, context);
   if (request.chatOnly) return null;
   if (!request.sheet && !request.chart) return null;
   const projectId = String(context?.projectId || "").trim();
