@@ -228,7 +228,7 @@ export function JarvisRoot({ enabled = false, children }) {
       setDockHeight(0);
       return undefined;
     }
-    const measure = () => setDockHeight(Math.ceil(node.getBoundingClientRect().height) + 12);
+    const measure = () => setDockHeight(Math.ceil(node.getBoundingClientRect().height) + 20);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
@@ -889,7 +889,7 @@ export function JarvisRoot({ enabled = false, children }) {
           ) : null}
           <div
             ref={dockRef}
-            className="pointer-events-auto relative flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-lg"
+            className="pointer-events-auto relative flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-md"
             style={{
               width: layout.panelWidth,
               maxWidth: "100%",
@@ -899,7 +899,7 @@ export function JarvisRoot({ enabled = false, children }) {
           >
             <div
               data-jarvis-toolbar-slot=""
-              className="flex shrink-0 justify-center border-b border-border px-2 py-1.5 empty:hidden"
+              className="flex shrink-0 items-center border-b border-border bg-background px-2 py-1 empty:hidden"
             />
             <JarvisPanel
               layout={{ ...layout, expanded: panel.expanded || panel.full || layout.mode === "drawer" }}

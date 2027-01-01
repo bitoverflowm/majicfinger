@@ -477,6 +477,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
         rowCount: row.rowCount,
         metric: row.finding.metric,
         snapshotLabel: row.finding.snapshotLabel || "",
+        reason: row.finding.reason || "",
       })),
       completedAt: new Date(),
       greeting: findings.length

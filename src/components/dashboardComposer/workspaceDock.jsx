@@ -186,7 +186,12 @@ export function WorkspaceDock() {
         <div
           role="toolbar"
           aria-label="Dashboard tools"
-          className="flex items-center gap-0.5 rounded-[14px] bg-white p-1 text-neutral-800 shadow-[0_0_0.5px_rgba(0,0,0,0.18),0_1px_3px_rgba(0,0,0,0.08),0_12px_32px_rgba(0,0,0,0.12)] dark:bg-[#2c2c2c] dark:text-neutral-100"
+          className={cn(
+            "flex items-center gap-0.5 text-neutral-800 dark:text-neutral-100",
+            attached
+              ? "w-full justify-center bg-transparent p-0"
+              : "rounded-[14px] bg-white p-1 shadow-[0_0_0.5px_rgba(0,0,0,0.18),0_1px_3px_rgba(0,0,0,0.08),0_12px_32px_rgba(0,0,0,0.12)] dark:bg-[#2c2c2c]",
+          )}
         >
           {TOOLS.map((item) => {
             const Icon = item.icon;

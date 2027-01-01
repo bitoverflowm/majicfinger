@@ -33,10 +33,19 @@ export function humanSourceName(name) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function compactCoverageDetail(detail) {
+  const text = String(detail || "").trim();
+  if (/GET \/markets|no server volume sort/i.test(text)) {
+    return "featured discovery pool, not an exchange-wide ranking; 24h snapshot, not this window";
+  }
+  if (text.length > 140) return `${text.slice(0, 137).trim()}…`;
+  return text;
+}
+
 export function formatCoverageLine(name, info) {
   if (!info) return "";
   const label = humanSourceName(name);
-  const detail = String(info.label || "").trim();
+  const detail = compactCoverageDetail(info.label);
   if (info.ok) {
     if (detail) return `${label}: ${detail}`;
     if (name === "news") return `${label}: headlines available`;
@@ -44,6 +53,63 @@ export function formatCoverageLine(name, info) {
   }
   const reason = detail || (info.error && !/^[a-z0-9_./]+$/i.test(String(info.error)) ? String(info.error) : "");
   return reason ? `${label}: unavailable — ${reason}` : `${label}: unavailable`;
+}
+
+function shortMarketName(title) {
+  let text = String(title || "").replace(/\s+large execution$/i, "").trim();
+  const split = text.split(" — ");
+  if (split.length > 1 && split[0].length >= 12) text = split[0].trim();
+  if (text.length > 78) text = `${text.slice(0, 75).trim()}…`;
+  return text || "this market";
+}
+
+function findingVenue(finding) {
+  const venue = String(finding?.venue || "").toLowerCase();
+  if (venue === "polymarket") return "Polymarket";
+  if (venue === "kalshi") return "Kalshi";
+  if (venue === "news") return "News";
+  return venue ? humanSourceName(venue) : "";
+}
+
+export function shortFindingLine(finding) {
+  const name = shortMarketName(finding?.title);
+  const venue = findingVenue(finding);
+  const metric = String(finding?.metric || "");
+  const kind = String(finding?.id || finding?.kind || "");
+  let line;
+  if (metric === "volume_24h_snapshot" || kind.startsWith("volume_snapshot")) {
+    line = `${name} leads the 24h volume snapshot.`;
+  } else if (kind.startsWith("large_execution") || /large execution/i.test(String(finding?.title || ""))) {
+    line = `A large print showed up on ${name}.`;
+  } else if (kind.startsWith("unusual_activity") || metric === "interval_trade_aggregate") {
+    line = `${name} had unusual trading in this window.`;
+  } else if (kind.startsWith("price_reversal") || /price/i.test(metric)) {
+    line = `${name} moved in price.`;
+  } else if (kind.startsWith("news") || metric === "headline") {
+    line = `Headline nearby: ${name}.`;
+  } else if (finding?.reason) {
+    const reason = String(finding.reason).replace(/\s+/g, " ").trim();
+    line = reason.length > 110 ? `${name}: ${reason.slice(0, 107).trim()}…` : `${name}: ${reason}`;
+  } else {
+    line = `${name} is one of the developments in this window.`;
+  }
+  return venue && !line.startsWith(venue) ? `${venue}: ${line}` : line;
+}
+
+export function shortFindingsText(findings) {
+  const lines = (Array.isArray(findings) ? findings : []).map((finding) => shortFindingLine(finding)).filter(Boolean);
+  return lines.join("\n");
+}
+
+function synthesisNeedsRewrite(body, findings) {
+  const text = String(body || "");
+  if (!Array.isArray(findings) || !findings.length) return false;
+  if (!text.trim()) return true;
+  return findings.some((finding) => {
+    const title = String(finding?.title || "").trim();
+    if (title.length < 24) return false;
+    return text.split(title).length > 2 || (text.includes(`${title}: ${title}`) || text.includes(`${title}:${title}`));
+  }) || findings.filter((finding) => finding?.title && text.includes(finding.title)).length >= 2 && text.length > 280;
 }
 
 export function formatCoverageLines(coverage) {
@@ -86,6 +152,10 @@ export function rewriteRawCoverageText(text, coverage) {
     next = next.replaceAll(name, label);
   }
   next = next.replaceAll("lychee.newsPulse", "News");
+  next = next.replace(
+    /Kalshi GET \/markets has no server volume sort\.[^\n]*/g,
+    "featured discovery pool, not an exchange-wide ranking; 24h snapshot, not this window",
+  );
   return next;
 }
 
@@ -237,8 +307,9 @@ function rewritePulseText(block, { coverage, window, timezone, findings }) {
   } else if (title === PULSE_TEXT_TITLES.synthesis) {
     const coverageText = formatCoverageLines(coverage).join("\n");
     const current = String(block.body || "").trim();
-    const recovered = Array.isArray(findings) && findings.length && current === coverageText
-      ? findings.map((finding) => `${finding.title}: ${finding.reason || finding.snapshotLabel || finding.title}`).join("\n")
+    const short = shortFindingsText(findings);
+    const recovered = short && (current === coverageText || synthesisNeedsRewrite(current, findings) || current !== short)
+      ? short
       : current;
     next.body = humanizePulseTimestamps(rewriteRawCoverageText(recovered, coverage), timezone);
     next.textVariant = "paragraph";

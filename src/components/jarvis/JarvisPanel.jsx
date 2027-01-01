@@ -16,6 +16,7 @@ import { wakeWordLabel } from "@/lib/jarvis/ui/wakeWordGate";
 import { ApprovalCard } from "./ApprovalCard";
 import { PromptComposer } from "./PromptComposer";
 import { ReceiptCard } from "./ReceiptCard";
+import { publicSourceLabel, publicStepLabel, stepStatusLabel } from "@/lib/jarvis/ui/publicLabels";
 
 function conversationSuggestions(selected, running) {
   if (running) return [];
@@ -36,7 +37,8 @@ function checkpointLabel(receipt) {
   if (capability.startsWith("charts.")) return "Chart change";
   if (capability.startsWith("text.")) return "Text block";
   if (capability === "sheets.derive" || capability === "sheets.formula") return "Calculation";
-  return capability || "Dashboard change";
+  if (capability.startsWith("data.")) return "Loaded market data";
+  return "Dashboard change";
 }
 
 export function JarvisPanel({
@@ -228,10 +230,10 @@ export function JarvisPanel({
                     <li key={source.sourceId || source.label}>
                       {source.url ? (
                         <a href={source.url} target="_blank" rel="noreferrer" className="underline">
-                          {source.label || source.sourceId}
+                          {publicSourceLabel(source)}
                         </a>
                       ) : (
-                        source.label || source.sourceId
+                        publicSourceLabel(source)
                       )}
                     </li>
                   ))}
@@ -241,39 +243,34 @@ export function JarvisPanel({
           ))}
           {selected?.streamingText ? <div className="text-[13px] whitespace-pre-wrap">{selected.streamingText}</div> : null}
           {running ? <SpectrumLoadingState label="Working" /> : null}
-          {(selected?.steps || []).length ? (
+          {(selected?.steps || []).length || (selected?.receipts || []).length || checkpoints.length ? (
             <Collapsible defaultOpen={running}>
               <CollapsibleTrigger className="text-[12px] text-muted-foreground hover:text-foreground">
-                Progress · {(selected.steps || []).length} step{(selected.steps || []).length === 1 ? "" : "s"}
+                Progress
+                {(selected.steps || []).length
+                  ? ` · ${(selected.steps || []).length} step${(selected.steps || []).length === 1 ? "" : "s"}`
+                  : ""}
               </CollapsibleTrigger>
-              <CollapsibleContent className="mt-1 space-y-1">
+              <CollapsibleContent className="mt-1 space-y-2">
                 {(selected.steps || []).map((step) => (
                   <p key={step.id} className="text-[12px] text-muted-foreground">
-                    {step.label} · {step.status}
+                    {publicStepLabel(step.label)} · {stepStatusLabel(step.status)}
                   </p>
                 ))}
-              </CollapsibleContent>
-            </Collapsible>
-          ) : null}
-          <ApprovalCard approval={selected?.pendingApproval} onDecide={onDecide} />
-          {checkpoints.length ? (
-            <Collapsible>
-              <CollapsibleTrigger className="text-[12px] text-muted-foreground hover:text-foreground">
-                Canvas checkpoints
-              </CollapsibleTrigger>
-              <CollapsibleContent className="mt-1 space-y-1">
+                {(selected?.receipts || []).map((receipt) => (
+                  <ReceiptCard key={receipt.id} receipt={receipt} onFocusRef={onFocusRef} />
+                ))}
                 {checkpoints.map((receipt) => {
                   const blockId = receipt.refs?.find((ref) => ref.blockId)?.blockId;
                   const confirmed = receipt.data?.clientApplied !== false && receipt.status === "success";
                   return (
                     <button
-                      key={receipt.id}
+                      key={`checkpoint-${receipt.id}`}
                       type="button"
                       className="block w-full rounded-md border border-border px-2 py-1 text-left text-[12px] hover:bg-muted"
                       onClick={() => blockId && onFocusRef?.(receipt.refs.find((ref) => ref.blockId))}
                     >
                       {checkpointLabel(receipt)}
-                      {receipt.revision != null ? ` · revision ${receipt.revision}` : ""}
                       {confirmed ? " · visible" : " · saved, waiting for the open dashboard"}
                     </button>
                   );
@@ -281,9 +278,7 @@ export function JarvisPanel({
               </CollapsibleContent>
             </Collapsible>
           ) : null}
-          {(selected?.receipts || []).map((receipt) => (
-            <ReceiptCard key={receipt.id} receipt={receipt} onFocusRef={onFocusRef} />
-          ))}
+          <ApprovalCard approval={selected?.pendingApproval} onDecide={onDecide} />
         </div>
       ) : null}
 

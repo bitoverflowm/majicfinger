@@ -1,5 +1,7 @@
 "use client";
 
+import { capabilityLabel, publicRefLabel, publicSourceLabel, stepStatusLabel } from "@/lib/jarvis/ui/publicLabels";
+
 export function ReceiptCard({ receipt, onFocusRef }) {
   if (!receipt) return null;
   const confirmed = receipt.data?.clientApplied;
@@ -9,8 +11,8 @@ export function ReceiptCard({ receipt, onFocusRef }) {
       className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[12.5px]"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="font-medium">{receipt.capabilityId}</span>
-        <span className="text-muted-foreground">{receipt.status}</span>
+        <span className="font-medium">{capabilityLabel(receipt.capabilityId)}</span>
+        <span className="text-muted-foreground">{stepStatusLabel(receipt.status)}</span>
       </div>
       <p className="mt-1 text-foreground">{receipt.explanation}</p>
       {confirmed === false ? (
@@ -19,21 +21,16 @@ export function ReceiptCard({ receipt, onFocusRef }) {
       {receipt.followUp ? (
         <p className="mt-1 text-muted-foreground">{receipt.followUp}</p>
       ) : null}
-      {receipt.cost?.chargedCredits != null ? (
-        <p className="mt-1 text-muted-foreground">
-          Charged {receipt.cost.chargedCredits} credits
-        </p>
-      ) : null}
       {Array.isArray(receipt.sources) && receipt.sources.length ? (
         <ul className="mt-1 space-y-0.5 text-muted-foreground">
           {receipt.sources.map((source) => (
-            <li key={source.sourceId}>
+            <li key={source.sourceId || source.label}>
               {source.url ? (
                 <a href={source.url} target="_blank" rel="noreferrer" className="underline">
-                  {source.label || source.sourceId}
+                  {publicSourceLabel(source)}
                 </a>
               ) : (
-                source.label || source.sourceId
+                publicSourceLabel(source)
               )}
               {source.coverage ? ` · ${source.coverage}` : ""}
             </li>
@@ -49,8 +46,7 @@ export function ReceiptCard({ receipt, onFocusRef }) {
                 className="text-left text-[12px] underline"
                 onClick={() => onFocusRef?.(ref)}
               >
-                {ref.blockType || ref.kind || "reference"}
-                {ref.revision != null ? ` · revision ${ref.revision}` : ""}
+                {publicRefLabel(ref)}
               </button>
             </li>
           ))}

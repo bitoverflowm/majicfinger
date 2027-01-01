@@ -611,6 +611,67 @@ test("narrow Pulse finding text is taller than the old clipped height", () => {
   );
 });
 
+test("Pulse opening findings stay short and coverage drops the raw Kalshi sentence", () => {
+  const presented = presentPulseDocument(
+    {
+      blocks: {
+        tab1: [
+          { id: "h", type: "text", title: "Jarvis Pulse", body: "Since last visit", x: 0, y: 0, w: 400, h: 40 },
+          {
+            id: "s",
+            type: "text",
+            title: "What stands out",
+            body: "US x Iran effective ceasefire continues through December 31, 2026?: 24h volume snapshot\nTemperature in New York City on Jan 1, 2027 at 8am EST? — Will the temp in New York City be above 28.99° on Jan 1, 2027 at 8am EST?: Temperature in New York City on Jan 1, 2027 at 8am EST? — Will the temp in New York City be above 28.99° on Jan 1, 2027 at 8am EST?",
+            x: 0,
+            y: 40,
+            w: 400,
+            h: 80,
+          },
+          {
+            id: "c",
+            type: "text",
+            title: "Source coverage",
+            body: "Kalshi volume: Kalshi GET /markets has no server volume sort.",
+            x: 0,
+            y: 120,
+            w: 400,
+            h: 80,
+          },
+        ],
+      },
+    },
+    {
+      coverage: {
+        kalshi_volume: {
+          ok: true,
+          label: "Kalshi GET /markets has no server volume sort. This ranking uses Lychee's existing discovery featured pool, which probes open markets and is not an exchange-wide ranking.; 24h volume snapshot, not interval volume for the requested window",
+        },
+      },
+      findings: [
+        {
+          id: "volume_snapshot:polymarket:iran",
+          title: "US x Iran effective ceasefire continues through December 31, 2026?",
+          venue: "polymarket",
+          metric: "volume_24h_snapshot",
+        },
+        {
+          id: "unusual_activity:kalshi:temp",
+          title: "Temperature in New York City on Jan 1, 2027 at 8am EST? — Will the temp in New York City be above 28.99° on Jan 1, 2027 at 8am EST?",
+          venue: "kalshi",
+          metric: "interval_trade_aggregate",
+        },
+      ],
+    },
+  );
+  const synthesis = presented.document.blocks.tab1.find((block) => block.id === "s").body;
+  const coverage = presented.document.blocks.tab1.find((block) => block.id === "c").body;
+  assert.match(synthesis, /leads the 24h volume snapshot/);
+  assert.match(synthesis, /unusual trading/);
+  assert.equal(synthesis.includes("Temperature in New York City on Jan 1, 2027 at 8am EST?: Temperature"), false);
+  assert.equal(/GET \/markets/.test(coverage), false);
+  assert.match(coverage, /featured discovery pool/);
+});
+
 test("Pulse finding timestamps are shown as local times", () => {
   const text = humanizePulseTimestamps("printed 930 contracts at 2027-01-01T11:35:35.429Z.", "UTC");
   assert.equal(text.includes("2027-01-01T11:35:35.429Z"), false);

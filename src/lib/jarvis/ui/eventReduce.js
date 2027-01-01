@@ -1,6 +1,7 @@
 import { parseJarvisEvent } from "../contract/event.js";
 import { capabilityResultSchema } from "../contract/result.js";
 import { createJarvisId, nowIso } from "./ids.js";
+import { capabilityLabel } from "./publicLabels.js";
 
 function asResult(payload) {
   if (!payload || typeof payload !== "object") return null;
@@ -102,7 +103,7 @@ export function reduceJarvisEvents(conversation, events = []) {
       next.steps.push({
         id: event.commandId || event.eventId,
         label: payload.capabilityId
-          ? String(payload.capabilityId)
+          ? capabilityLabel(payload.capabilityId)
           : "Command accepted",
         status: "running",
       });

@@ -147,11 +147,14 @@ export function PulseLandingGate({ children }) {
 
   const briefing = status?.briefing && typeof status.briefing === "object" ? status.briefing : status;
   const showBanner = Boolean(session?.projectId && searchParams.get(WORKSPACE_PROJECT_PARAM) === session.projectId);
-  const bannerDetail = briefing?.greeting && String(briefing.greeting).length < 80
-    ? briefing.greeting
-    : briefing?.status === "complete" || briefing?.status === "partial"
-      ? "Briefing is on the canvas."
-      : session?.window?.label || briefing?.window?.label || "Checking supported markets.";
+  const briefingDone = briefing?.status === "complete" || briefing?.status === "partial" || briefing?.status === "empty";
+  const briefingWindow = briefing?.window?.label || session?.window?.label || "";
+  const bannerTitle = briefingDone
+    ? (briefing?.greeting || "Briefing is on the canvas.")
+    : (session?.greeting || "Checking what changed.");
+  const bannerDetail = briefingDone
+    ? (briefingWindow || "Briefing is on the canvas.")
+    : (briefingWindow || "Checking supported markets.");
   return (
     <div className="flex h-svh w-full flex-col overflow-hidden" data-pulse-chrome={showBanner ? "1" : undefined}>
       <style>{`[data-pulse-chrome] .pulse-header-spacer{display:none}`}</style>
@@ -160,7 +163,7 @@ export function PulseLandingGate({ children }) {
         <div className="border-b border-border bg-card px-4 py-2 text-sm text-foreground">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="truncate font-medium">{session.greeting}</div>
+              <div className="truncate font-medium">{bannerTitle}</div>
               <div className="truncate text-muted-foreground">
                 {bannerDetail}
                 {session.window?.bounded ? " Bounded lookback is labeled on the canvas." : ""}
