@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { FeatureTip, useFeatureTipDismissal } from "@/components/ui/feature-tip";
 import { tabIdFromPage } from "@/lib/workspaceDashboardDocument";
 
-/** Clears the tab strip that floats over the top of the canvas. */
-const SCROLL_PAD = 76;
+/** Clears the dashboard header chrome at the top of the canvas. */
+const SCROLL_PAD = 56;
 const SETTLE_MS = 520;
 /** Extra settle after a tab switch so the new page's blocks mount before the tip opens. */
 const TAB_SWITCH_SETTLE_MS = 800;

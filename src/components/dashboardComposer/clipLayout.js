@@ -13,18 +13,18 @@ export const CLIP = {
   cols: 24,
   minSpan: 1,
   minRows: 2,
-  originY: 88,
+  originY: 44,
 };
 
 const DEFAULT_CANVAS_WIDTH = 1142;
-/** The tab bar sits over the top of the canvas; a tab's top margin starts below it. */
+/** Workspace tabs sit in the dashboard header, so the canvas grid starts at the tab's top margin. */
 export const TAB_BAR_CLEARANCE = CLIP.originY - DEFAULT_TAB_MARGINS.top;
 /** Side margins give way so the grid keeps at least this much width. */
 const MIN_GRID_WIDTH = 320;
 
 let canvasWidth = DEFAULT_CANVAS_WIDTH;
 let tabMargins = { ...DEFAULT_TAB_MARGINS };
-/** Extra top offset under WorkspaceTabsLayer. Homepage Markets/Holders have no tab bar — set to 0. */
+/** Extra top offset under the header chrome. Homepage Markets/Holders can set this to 0. */
 let tabBarClearance = TAB_BAR_CLEARANCE;
 
 const guideListeners = new Set();
@@ -57,7 +57,7 @@ export function setCanvasGridMargins(margins) {
   tabMargins = sanitizeTabMargins(margins) || { ...DEFAULT_TAB_MARGINS };
 }
 
-/** Pixels reserved above the top margin for the workspace tab bar (0 when that chrome is hidden). */
+/** Pixels reserved above the top margin for overlay chrome (0 when workspace tabs live in the header). */
 export function setCanvasTabBarClearance(px) {
   const next = Math.round(Number(px));
   tabBarClearance = Number.isFinite(next) ? Math.max(0, next) : TAB_BAR_CLEARANCE;

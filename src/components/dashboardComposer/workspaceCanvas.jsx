@@ -1684,10 +1684,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       setBlocksByPage((prev) => {
         const existing = prev[targetId] || [];
         const layoutKept = existing.filter((block) => !sheetLooksLikeFunctionOrCalculation(block));
-        const originY = layoutKept.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), 88);
+        const originY = layoutKept.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), CLIP.originY);
         const placed = assignUniqueIds(
           layoutRunSheets(incoming, {
-            originY: layoutKept.length ? originY : 88,
+            originY: layoutKept.length ? originY : CLIP.originY,
             ownerScope: user?.userId || signedInRef.current || "local",
           }),
           layoutKept,
@@ -1748,10 +1748,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       // Function sheets may already be on the page (Duplicate → Rerun early remap).
       // Do not seed originY from them — that left a giant empty top gap and put Function first.
       const layoutKept = kept.filter((block) => !sheetLooksLikeFunctionOrCalculation(block));
-      const originY = layoutKept.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), 88);
+      const originY = layoutKept.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), CLIP.originY);
       const layout = options.layout && typeof options.layout === "object" ? options.layout : {};
       const placed = layoutRunSheets(incoming, {
-        originY: layoutKept.length ? originY : 88,
+        originY: layoutKept.length ? originY : CLIP.originY,
         ownerScope: user?.userId || signedInRef.current || "local",
         ...(Number.isFinite(layout.halfW) ? { halfW: layout.halfW } : {}),
         ...(Number.isFinite(layout.halfH) ? { halfH: layout.halfH } : {}),
@@ -2815,7 +2815,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           const list = prev[page] || [];
           const current = list.find((block) => block.id === id);
           if (!current && extra?.columns?.length) {
-            const originY = list.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), 88);
+            const originY = list.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + 24), CLIP.originY);
             const placed = layoutRunSheets(
               [{
                 id,
@@ -5107,7 +5107,7 @@ export function WorkspaceCanvas() {
       const width = Math.floor(scroller.clientWidth);
       if (!Number.isFinite(width) || width < 320) return;
       const before = canvasGridMetrics();
-      // Homepage Markets/Holders: no workspace tab bar — drop its clearance and tighten top on mobile.
+      // Homepage Markets/Holders: no dashboard header tabs — drop extra clearance and tighten top on mobile.
       const tightMobileExplore = exploreHolderCanvas && !!compactQuery?.matches;
       setCanvasTabBarClearance(tightMobileExplore ? 0 : TAB_BAR_CLEARANCE);
       let margins = resolveTabMargins(pageTabRef.current, width);

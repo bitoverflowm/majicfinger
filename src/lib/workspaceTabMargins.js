@@ -1,6 +1,6 @@
 /**
  * A dashboard tab's margins: the space between the canvas edges and its blocks, in pixels.
- * `top` is measured below the tab bar. A tab without saved margins uses its defaults, which for
+ * `top` is measured from the top of the canvas. A tab without saved margins uses its defaults, which for
  * a terminal follow the canvas width.
  */
 export const TAB_MARGIN_SIDES = ["left", "right", "top", "bottom"];

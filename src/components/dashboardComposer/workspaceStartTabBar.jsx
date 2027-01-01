@@ -339,7 +339,7 @@ export function hideLandingExploreTabChrome(context, tabs = context?.workspaceSt
   return false;
 }
 
-export function WorkspaceStartTabs({ tabsActive, onOpenTabs }) {
+export function WorkspaceStartTabs({ tabsActive, onOpenTabs, placement = "canvas" }) {
   const context = useMyStateV2();
   const canvas = useWorkspaceCanvas();
   const sessionUser = useUser();
@@ -469,7 +469,12 @@ export function WorkspaceStartTabs({ tabsActive, onOpenTabs }) {
       <div
         role="tablist"
         aria-label="Workspace"
-        className="pointer-events-none relative z-30 flex h-11 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-4"
+        className={cn(
+          "pointer-events-none relative flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto",
+          placement === "header"
+            ? "z-40 h-10 min-w-0 w-full px-0.5"
+            : "z-30 h-11 px-4",
+        )}
       >
         {tabs.map((tab) => (
           <StartTabChip

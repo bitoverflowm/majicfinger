@@ -17,8 +17,6 @@ import { cn } from "@/lib/utils";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
 import { openKalshiVsPolymarketFastTrackOnBlankCanvas } from "@/components/dashboardComposer/kalshiVsPolymarketFastTrack";
-import { WorkspaceStartTabs } from "@/components/dashboardComposer/workspaceStartTabBar";
-
 const TEXT_COMING_SOON_TIP = "Coming soon";
 
 /** Same size/pill chrome as terminal shortcuts; black-and-white (filled = dark primary). */
@@ -210,10 +208,11 @@ export function BlankDashboardEmpty() {
 }
 
 /**
- * Tab bar over the canvas. A saved dashboard stays visible while it loads.
+ * Canvas overlay for a blank dashboard tab. Workspace tabs live in the header.
+ * A saved dashboard stays visible while it loads.
  * The empty card appears only after we know this tab has no blocks.
  */
-export function WorkspaceTabsLayer({ viewing, navChromeExpanded, connectHome }) {
+export function WorkspaceTabsLayer({ viewing, connectHome }) {
   const canvas = useWorkspaceCanvas();
   const connect = useIntegrationConnect();
   const ctx = useMyStateV2();
@@ -241,7 +240,6 @@ export function WorkspaceTabsLayer({ viewing, navChromeExpanded, connectHome }) 
     !(canvas?.blocks || []).length &&
     !canvas?.runFeed;
   const cover = !canvasTab;
-  const openTabs = () => ctx?.setViewing?.("welcome");
 
   // Markets / Holders: self-contained terminal on the canvas — no WorkspaceTabsLayer chrome.
   if (exploreDemo && (surface === "markets" || surface === "holders")) return null;
@@ -255,18 +253,11 @@ export function WorkspaceTabsLayer({ viewing, navChromeExpanded, connectHome }) 
         cover
           ? cn(
               "bg-background",
-              landingDemo ? "flex-1" : navChromeExpanded ? "h-svh" : "h-[calc(100svh-3.5rem)]",
+              landingDemo ? "flex-1" : "h-[calc(100svh-3.5rem)]",
             )
           : "pointer-events-none absolute inset-0 z-30",
       )}
     >
-      {landingConnect ? null : (
-        // The tab row spans the canvas. Keep this wrapper clear so scrolled blocks
-        // underneath, including a chart menu, still receive the pointer.
-        <div className={cover ? undefined : "pointer-events-none"}>
-          <WorkspaceStartTabs tabsActive={viewing === "welcome"} onOpenTabs={openTabs} />
-        </div>
-      )}
       {canvasTab ? showEmpty ? <BlankDashboardEmpty /> : null : connectHome}
     </div>
   );

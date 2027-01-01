@@ -28,6 +28,9 @@ import { exitLandingDemoToSection } from "@/lib/landingDemoSession";
 import { LandingDemoMembersOnlyPortal } from "@/components/dashboardComposer/landingDemoMembersOnly";
 import { DemoSaveTip } from "@/components/dashboardComposer/demoSaveTip";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
+import { WorkspaceStartTabs, hideLandingExploreTabChrome } from "@/components/dashboardComposer/workspaceStartTabBar";
+import { useIntegrationConnect } from "@/components/dashboardComposer/integrationConnectDialog";
+import { isLandingExploreSurface } from "@/lib/landingDemoExplore";
 import { canvasGridMetrics } from "@/components/dashboardComposer/clipLayout";
 import { pageIdForTab } from "@/lib/workspaceDashboardDocument";
 import { TAB_MARGIN_SIDES, resolveTabMargins } from "@/lib/workspaceTabMargins";
@@ -966,9 +969,11 @@ function LeftChromeHeader({ dashboardName, expanded, onToggle, onRename, logoMen
         </span>
       )}
       {onRename ? (
-        <DashboardNameField name={dashboardName} onCommit={onRename} />
+        <span className="hidden min-w-0 flex-1 sm:contents">
+          <DashboardNameField name={dashboardName} onCommit={onRename} />
+        </span>
       ) : (
-        <span className="min-w-0 flex-1 truncate px-1 py-0.5 text-[13px] font-medium tracking-[-0.01em]">{dashboardName}</span>
+        <span className="hidden min-w-0 flex-1 truncate px-1 py-0.5 text-[13px] font-medium tracking-[-0.01em] sm:block">{dashboardName}</span>
       )}
       <button
         type="button"
@@ -980,6 +985,33 @@ function LeftChromeHeader({ dashboardName, expanded, onToggle, onRename, logoMen
         <SidebarToggleIcon />
       </button>
     </div>
+  );
+}
+
+/** Workspace tabs sit on the header row, matching the previous canvas overlay rules. */
+function HeaderWorkspaceTabs() {
+  const ctx = useMyStateV2();
+  const connect = useIntegrationConnect();
+  const viewing = ctx?.viewing;
+  const landingDemo = !!ctx?.landingDemo;
+  const surface = ctx?.landingDemoSurface;
+  const exploreDemo = landingDemo && isLandingExploreSurface(surface);
+  const tabs = Array.isArray(ctx?.workspaceStartTabs) ? ctx.workspaceStartTabs : [];
+  const landingCanvas = landingDemo && viewing === "connectDataHome";
+  const landingConnect = landingCanvas && !!connect?.inlineOpen;
+
+  if (viewing !== "welcome" && viewing !== "connectDataHome") return null;
+  if (landingConnect) return null;
+  if (exploreDemo && (surface === "markets" || surface === "holders")) return null;
+  if (exploreDemo && (surface === "historical" || surface === "present") && tabs.length <= 1) return null;
+  if (hideLandingExploreTabChrome(ctx, tabs)) return null;
+
+  return (
+    <WorkspaceStartTabs
+      placement="header"
+      tabsActive={viewing === "welcome"}
+      onOpenTabs={() => ctx?.setViewing?.("welcome")}
+    />
   );
 }
 
@@ -999,6 +1031,30 @@ export default function FigmaNavChrome({ onLogout, dashboardName: fixedName }) {
     setExpanded?.(true);
   };
 
+  const leftHeader = (
+    <LeftChromeHeader
+      dashboardName={dashboardName}
+      expanded={expanded}
+      onToggle={toggle}
+      onRename={fixedName ? undefined : (next) => canvas?.renameDashboard?.(next)}
+      logoMenu={!fixedName && !!project}
+    />
+  );
+  const rightHeader = (
+    <div
+      className={cn(
+        "flex shrink-0 items-center px-1.5",
+        expanded ? "min-h-10 py-1 border-b border-black/[0.06] dark:border-white/10" : "h-10",
+      )}
+    >
+      <RightChromeControls
+        onLogout={onLogout}
+        expanded={expanded}
+        onOpenRealtimeFeeds={openRealtimeFeeds}
+      />
+    </div>
+  );
+
   return (
     <>
       {expanded ? (
@@ -1010,44 +1066,55 @@ export default function FigmaNavChrome({ onLogout, dashboardName: fixedName }) {
         />
       ) : null}
 
-      <aside
-        className={cn(
-          "fixed left-2 z-40 flex flex-col rounded-[13px]",
-          CHROME_SURFACE,
-          expanded ? "bottom-2 top-2 w-[260px]" : "top-2 h-10 w-auto max-w-[min(280px,calc(100vw-18rem))]",
-        )}
-      >
-        <LeftChromeHeader
-          dashboardName={dashboardName}
-          expanded={expanded}
-          onToggle={toggle}
-          onRename={fixedName ? undefined : (next) => canvas?.renameDashboard?.(next)}
-          logoMenu={!fixedName && !!project}
-        />
-        {expanded ? <DashboardLayerTree /> : null}
-      </aside>
-
-      <aside
-        className={cn(
-          "fixed right-2 z-40 flex flex-col rounded-[13px]",
-          CHROME_SURFACE,
-          expanded ? "bottom-2 top-2 w-[260px]" : "top-2 h-10 w-auto",
-        )}
-      >
-        <div
-          className={cn(
-            "flex shrink-0 items-center px-1.5",
-            expanded ? "min-h-10 py-1 border-b border-black/[0.06] dark:border-white/10" : "h-10",
-          )}
-        >
-          <RightChromeControls
-            onLogout={onLogout}
-            expanded={expanded}
-            onOpenRealtimeFeeds={openRealtimeFeeds}
-          />
+      {expanded ? (
+        <>
+          <aside
+            className={cn(
+              "fixed left-2 top-2 bottom-2 z-40 flex w-[260px] flex-col rounded-[13px]",
+              CHROME_SURFACE,
+            )}
+          >
+            {leftHeader}
+            <DashboardLayerTree />
+          </aside>
+          <div className="pointer-events-none fixed left-[276px] right-[276px] top-2 z-40 flex h-10 min-w-0 items-center overflow-hidden">
+            <div className="pointer-events-auto min-w-0 w-full overflow-hidden">
+              <HeaderWorkspaceTabs />
+            </div>
+          </div>
+          <aside
+            className={cn(
+              "fixed right-2 top-2 bottom-2 z-40 flex w-[260px] flex-col rounded-[13px]",
+              CHROME_SURFACE,
+            )}
+          >
+            {rightHeader}
+            <RightSidePanel panel={rightPanel} onPanelChange={setRightPanel} />
+          </aside>
+        </>
+      ) : (
+        <div className="fixed left-2 right-2 top-2 z-40 flex h-10 items-center gap-2 overflow-hidden">
+          <aside
+            className={cn(
+              "flex h-10 w-auto min-w-0 max-w-[min(220px,32vw)] shrink-0 flex-col rounded-[13px] max-sm:max-w-none",
+              CHROME_SURFACE,
+            )}
+          >
+            {leftHeader}
+          </aside>
+          <div className="min-w-[5.5rem] flex-1 overflow-hidden">
+            <HeaderWorkspaceTabs />
+          </div>
+          <aside
+            className={cn(
+              "relative z-10 ml-auto flex h-10 w-auto max-w-[min(100%,52vw)] shrink-0 flex-col overflow-x-auto rounded-[13px] sm:max-w-none sm:overflow-visible",
+              CHROME_SURFACE,
+            )}
+          >
+            {rightHeader}
+          </aside>
         </div>
-        {expanded ? <RightSidePanel panel={rightPanel} onPanelChange={setRightPanel} /> : null}
-      </aside>
+      )}
     </>
   );
 }

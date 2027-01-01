@@ -20,7 +20,6 @@ import { forgetOwnerSheetRecords } from "@/components/dashboardComposer/sheetRec
 import { WorkspaceComposerDockProvider } from "@/components/dashboardComposer/workspaceComposerDock";
 import { WorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
 import { WorkspaceTabsLayer } from "@/components/dashboardComposer/blankDashboardEmpty";
-import { hideLandingExploreTabChrome } from "@/components/dashboardComposer/workspaceStartTabBar";
 import { IntegrationConnectLandingDemo } from "@/components/dashboardComposer/integrationConnectDialog";
 import { LandingExploreConnectBack } from "@/components/dashboardComposer/landingExploreConnectBack";
 import FigmaNavChrome from "./components/figmaNavChrome";
@@ -578,9 +577,7 @@ const DashBody = ({ user }) => {
             <Nav />
             <ProjectThumbnailKeeper />
             <TerminalPlacementHost />
-            {!navChromeExpanded && (
-              <div className="h-14 shrink-0" aria-hidden />
-            )}
+            <div className="h-14 shrink-0" aria-hidden />
           </>
         )}
         {/* Homepage explore surfaces stay in `#demo` — no dashboard Sign Up/Save/Share chrome. */}
@@ -604,9 +601,7 @@ const DashBody = ({ user }) => {
             contextStateV2?.landingDemo && isLandingExploreSurface(contextStateV2?.landingDemoSurface)
               ? "min-h-[max(32rem,min(88svh,58rem))] h-auto w-full"
               : "min-h-0 flex-1",
-            hideLandingExploreTabChrome(contextStateV2)
-              ? "[--dashboard-tab-clearance:0px]"
-              : "[--dashboard-tab-clearance:2.75rem]",
+            "[--dashboard-tab-clearance:0px]",
           )}
         >
                 <div
@@ -622,7 +617,6 @@ const DashBody = ({ user }) => {
                 {(viewing === "welcome" || viewing === "connectDataHome") && (
                   <WorkspaceTabsLayer
                     viewing={viewing}
-                    navChromeExpanded={navChromeExpanded}
                     connectHome={
                       contextStateV2?.landingDemo ? null : (
                       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
