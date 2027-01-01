@@ -4,7 +4,7 @@ import { compareEquivalentWindows, equivalentBaselineWindow, largePrintVersusTap
 import { validateResearchPlan } from "./plan.js";
 import { listResearchPlaybooks, researchKnowledgePromptText } from "../contract/researchKnowledge.js";
 import { listOperationContracts } from "../contract/operations.js";
-import { investigateNewsToMarket, investigateLatestNewsToMarket, investigateMarketAnomaly, runChatResearchPlaybooks, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent, newsChartAnnotations, marketsAboutHeadline, newsInspectionNote } from "./methods.js";
+import { investigateNewsToMarket, investigateLatestNewsToMarket, investigatePulseNewsItem, investigateMarketAnomaly, runChatResearchPlaybooks, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent, newsChartAnnotations, marketsAboutHeadline, headlineAboutMarket, newsInspectionNote } from "./methods.js";
 import { validatePlannerToolPlan } from "./plan.js";
 import { shortFindingLine } from "../pulse/presentation.js";
 import { draftSheetFromDataset } from "../../visualizations/nativePlacement.js";
@@ -368,7 +368,82 @@ test("latest news investigation skips a headline whose feed market is not about 
   assert.match(live.findings[0].title, /Fed officials/);
 });
 
+test("the same Iran and Israel headline keeps the same ceasefire match", async () => {
+  const headline = "Trump and Israel’s Eisenkot Discuss Iran by Phone Before U.S. Meeting";
+  const ceasefire = {
+    venue: "polymarket",
+    title: "Israel x Iran ceasefire continues through January 31, 2027?",
+    condition_id: "0xiran",
+  };
+  const nomination = {
+    venue: "polymarket",
+    title: "Will J.D. Vance win the 2028 Republican presidential nomination?",
+    condition_id: "0xvance",
+  };
+  assert.equal(headlineAboutMarket(headline, ceasefire.title), true);
+  assert.equal(headlineAboutMarket("J.D. Vance Shares Family Photo From Thursday Night’s Bengals Game", nomination.title), false);
+  assert.equal(headlineAboutMarket("Fed officials signal a pause", "Fed decision in June?"), true);
+  const disagree = {
+    pickNewsMarkets: async () => [],
+  };
+  const first = await marketsAboutHeadline(headline, [ceasefire], disagree);
+  const second = await marketsAboutHeadline(headline, [ceasefire], { pickNewsMarkets: async () => [ceasefire] });
+  assert.deepEqual(first.map((row) => row.condition_id), ["0xiran"]);
+  assert.deepEqual(second.map((row) => row.condition_id), ["0xiran"]);
+  const named = await marketsAboutHeadline(
+    "J.D. Vance Shares Family Photo From Thursday Night’s Bengals Game",
+    [nomination],
+    { pickNewsMarkets: async () => [nomination] },
+  );
+  assert.deepEqual(named, []);
+});
+
+test("Pulse investigates a matched headline when the chosen headline has no market", async () => {
+  const result = await investigatePulseNewsItem({
+    actor: { userId: "u-news" },
+    window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" },
+    item: {
+      headline: "J.D. Vance Shares Family Photo From Thursday Night’s Bengals Game",
+      source: "The Spun",
+      t: Date.parse("2026-06-01T14:00:00.000Z"),
+      markets: [{ venue: "polymarket", title: "Will J.D. Vance win the 2028 Republican presidential nomination?", condition_id: "0xvance", price_change: 0.037 }],
+    },
+    deps: {
+      place: false,
+      skipHolders: true,
+      pickNewsMarkets: async () => [],
+      getNewsPulseFeed: async () => ({
+        demo: false,
+        items: [
+          {
+            headline: "J.D. Vance Shares Family Photo From Thursday Night’s Bengals Game",
+            source: "The Spun",
+            t: Date.parse("2026-06-01T14:00:00.000Z"),
+            markets: [{ venue: "polymarket", title: "Will J.D. Vance win the 2028 Republican presidential nomination?", condition_id: "0xvance", price_change: 0.037 }],
+          },
+          {
+            headline: "Trump and Israel’s Eisenkot Discuss Iran by Phone Before U.S. Meeting",
+            source: "ClashReport",
+            t: Date.parse("2026-06-01T13:00:00.000Z"),
+            markets: [{ venue: "polymarket", title: "Israel x Iran ceasefire continues through January 31, 2027?", condition_id: "0xiran", price_change: 0.01, price_change_window: "since_article" }],
+          },
+        ],
+      }),
+      store: {
+        async put(record) {
+          return { ...record, datasetId: record.datasetId || "ds-pulse-news" };
+        },
+      },
+      fetchHistoricalData: async () => ({ datasets: [{ rows: [{ timestamp: "2026-06-01T13:10:00.000Z", price: 0.22, size: 12 }] }] }),
+    },
+  });
+  assert.equal(result.findings[0].marketId, "0xiran");
+  assert.match(result.findings[0].title, /Eisenkot/);
+  assert.equal(/market match is unavailable/i.test(result.findings[0].reason), false);
+});
+
 test("anomaly chat states the measured window comparison even when the ratio is not unusual", async () => {
+  const puts = [];
   const result = await investigateMarketAnomaly({
     actor: { userId: "u-anomaly" },
     window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" },
@@ -377,6 +452,7 @@ test("anomaly chat states the measured window comparison even when the ratio is 
       place: false,
       store: {
         async put(record) {
+          puts.push(record);
           return { ...record, datasetId: record.datasetId || "ds-anomaly" };
         },
       },
@@ -402,6 +478,10 @@ test("anomaly chat states the measured window comparison even when the ratio is 
   assert.equal(result.comparison.unusual, false);
   assert.match(result.findings[0].reason, /traded 320\.00 in the requested window versus 260\.00 in the preceding equivalent window/);
   assert.equal(/specify the time window|ask for a window/i.test(result.findings[0].reason), false);
+  assert.equal(result.findings[0].rows[0].ratio, 1.23);
+  const sheetRows = puts.find((record) => record.rows?.some((row) => row.ratio != null))?.rows || [];
+  assert.ok(sheetRows.length > 1);
+  assert.equal(sheetRows.every((row) => row.ratio === 1.23), true);
 });
 
 test("anomaly chat uses the matched news market already on the open tab", async () => {

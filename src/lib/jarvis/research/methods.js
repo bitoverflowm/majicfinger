@@ -8,6 +8,7 @@ import { persistOwnedRows, inspectBoundedTrades, compareMatchedVenues, polymarke
 import { equivalentBaselineWindow, compareEquivalentWindows, largePrintVersusTape } from "./anomaly.js";
 import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { humanizePulseTimestamps } from "../pulse/presentation.js";
+import { contentTokens } from "@/lib/mcp/research/relevance.js";
 
 function finite(value) {
   const n = Number(value);
@@ -17,6 +18,11 @@ function finite(value) {
 function labeledNumber(value) {
   if (value == null || value === "") return null;
   return finite(value);
+}
+
+function roundedRatio(value) {
+  const n = finite(value);
+  return n == null ? null : Number(n.toFixed(2));
 }
 
 function formatProbability(value) {
@@ -157,36 +163,91 @@ export function newsInspectionNote({ source, publishedAt, matched, changeWindow 
   return `${source || "News"} at ${when}. ${windowLine} Price movement near a headline is not proof the article caused the move.`;
 }
 
+const MONTH_TOKEN = /^(january|february|march|april|may|june|july|august|september|october|november|december)$/;
+const RACE_TITLE = /\b(nomination|nominee|election|presidential|primary|senate|governor)\b/i;
+const RACE_STORY = /\b(nomination|nominee|election|presidential|primary|campaign|candidacy|candidate|polls?|ballot|running)\b/i;
+const EVENT_STORY = /\b(pause|cut|cuts|hike|hikes|rate|rates|decision|officials|meeting|policy|inflation|ceasefire|strike|strikes|attack|war|alert|sanctions?|talks|deal|treaty|invasion|missile)\b/i;
+const GENERIC_MARKET_TOKEN = new Set([
+  "will", "win", "wins", "continue", "continues", "through", "decision", "before", "after",
+  "republican", "democratic", "presidential", "nomination", "nominee", "election", "primary",
+]);
+
+function distinctiveMarketTokens(title) {
+  return [...new Set(contentTokens(title))].filter((token) => (
+    !GENERIC_MARKET_TOKEN.has(token) && !MONTH_TOKEN.test(token) && !/^\d+$/.test(token)
+  ));
+}
+
+function tokenHit(token, headlineTokens) {
+  if (headlineTokens.has(token)) return true;
+  if (token.length < 5) return false;
+  for (const word of headlineTokens) {
+    if (word.length < 5) continue;
+    if (token.startsWith(word.slice(0, 5)) || word.startsWith(token.slice(0, 5))) return true;
+  }
+  return false;
+}
+
 /**
- * Keep only markets the existing news-impact matcher judges to be about the headline.
- * A shared name is not a match. If the matcher is unavailable, do not fall back to the feed link.
+ * Stable headline-to-market check on the existing relevance tokens.
+ * A shared name is not a match. Two shared event tokens, or a race story, are.
+ */
+export function headlineAboutMarket(headline, title) {
+  const marketTitle = String(title || "");
+  const story = String(headline || "");
+  if (!marketTitle.trim() || !story.trim()) return false;
+  const headlineTokens = new Set(contentTokens(story));
+  const shared = distinctiveMarketTokens(marketTitle).filter((token) => tokenHit(token, headlineTokens));
+  if (RACE_TITLE.test(marketTitle)) return shared.length >= 1 && RACE_STORY.test(story);
+  const marketTokens = distinctiveMarketTokens(marketTitle);
+  if (marketTokens.length >= 2) return shared.length >= 2;
+  return shared.length >= 1 && EVENT_STORY.test(story);
+}
+
+function marketTitleOf(market = {}) {
+  return market.title || market.question || "";
+}
+
+/**
+ * Ask the existing news-impact matcher, then keep a market only when the stable
+ * headline rule says the headline is about that market. The same headline and
+ * market always get the same result, including when the model disagrees.
  */
 export async function marketsAboutHeadline(headline, markets, deps = {}) {
-  const candidates = (Array.isArray(markets) ? markets : []).filter((market) => market && (market.title || market.question || market.ticker || market.condition_id || market.conditionId));
+  const candidates = (Array.isArray(markets) ? markets : []).filter((market) => market && (marketTitleOf(market) || market.ticker || market.condition_id || market.conditionId));
   if (!candidates.length || !String(headline || "").trim()) return [];
   if (typeof deps.pickNewsMarkets === "function") {
-    const picked = await deps.pickNewsMarkets({ headline, markets: candidates });
-    return Array.isArray(picked) ? picked.filter(Boolean) : [];
+    await deps.pickNewsMarkets({ headline, markets: candidates });
+  } else {
+    try {
+      const { llmAvailable } = await import("@/lib/mcp/research/llm.js");
+      if (llmAvailable()) {
+        const { pickMarkets } = await import("@/lib/mcp/research/pick.js");
+        await pickMarkets({
+          understanding: { mode: "news_impact", subject: headline },
+          request: headline,
+          candidates: candidates.map((market) => ({
+            venue: market.venue,
+            title: marketTitleOf(market),
+            yes_price: market.price ?? market.yes_price ?? null,
+            volume_24h: market.volume_24h,
+          })),
+        });
+      }
+    } catch {
+      // The stable headline rule still decides when the model call fails.
+    }
   }
-  try {
-    const { llmAvailable } = await import("@/lib/mcp/research/llm.js");
-    if (!llmAvailable()) return [];
-    const { pickMarkets } = await import("@/lib/mcp/research/pick.js");
-    const judged = await pickMarkets({
-      understanding: { mode: "news_impact", subject: headline },
-      request: headline,
-      candidates: candidates.map((market) => ({
-        venue: market.venue,
-        title: market.title || market.question || "",
-        yes_price: market.price ?? market.yes_price ?? null,
-        volume_24h: market.volume_24h,
-      })),
-    });
-    const matchedIds = new Set((judged.picks || []).filter((pick) => pick.verdict === "match").map((pick) => pick.id));
-    return candidates.filter((_, index) => matchedIds.has(index));
-  } catch {
-    return [];
+  return candidates.filter((market) => headlineAboutMarket(headline, marketTitleOf(market)));
+}
+
+export async function firstMatchedNewsItem(items, deps = {}) {
+  for (const row of Array.isArray(items) ? items : []) {
+    if (!row || row.demo || !row.headline) continue;
+    const about = await marketsAboutHeadline(row.headline, Array.isArray(row.markets) ? row.markets : [], deps);
+    if (about.length) return { ...row, markets: about };
   }
+  return null;
 }
 
 export function marketIdentityFromNews(market = {}) {
@@ -229,16 +290,38 @@ export async function investigateLatestNewsToMarket({
       placed: [],
     };
   }
-  let item = items.find((row) => Array.isArray(row.markets) && row.markets.length) || items[0] || null;
-  for (const row of items.slice(0, 8)) {
-    if (!Array.isArray(row.markets) || !row.markets.length) continue;
-    const about = await marketsAboutHeadline(row.headline, row.markets, deps);
-    if (about.length) {
-      item = { ...row, markets: about };
-      break;
-    }
-  }
+  const matched = await firstMatchedNewsItem(items, deps);
+  const item = matched || items.find((row) => Array.isArray(row.markets) && row.markets.length) || items[0] || null;
   return investigateNewsToMarket({ actor, window, item, projectId, tabId, deps });
+}
+
+export async function investigatePulseNewsItem({
+  actor,
+  window,
+  item,
+  projectId,
+  tabId,
+  deps = {},
+} = {}) {
+  const getNewsPulseFeed = deps.getNewsPulseFeed || (await import("@/lib/newsPulse")).getNewsPulseFeed;
+  const feed = await getNewsPulseFeed({ force: false }).catch(() => ({ items: [] }));
+  const seen = new Set();
+  const items = [];
+  for (const row of [item, ...(Array.isArray(feed?.items) ? feed.items : [])]) {
+    const key = String(row?.headline || "").trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    items.push(row);
+  }
+  const matched = await firstMatchedNewsItem(items, deps);
+  return investigateNewsToMarket({
+    actor,
+    window,
+    item: matched || item,
+    projectId,
+    tabId,
+    deps,
+  });
 }
 
 export async function investigateNewsToMarket({
@@ -555,7 +638,7 @@ export async function investigateMarketAnomaly({
       windowEnd: window?.requestedEnd || asOf,
       currentValue: comparison.current,
       baselineValue: comparison.baseline,
-      ratio: comparison.ratio,
+      ratio: roundedRatio(comparison.ratio),
       currentTrades: comparison.currentSamples,
       baselineTrades: comparison.baselineSamples,
       unusual: comparison.unusual,
@@ -575,7 +658,7 @@ export async function investigateMarketAnomaly({
     trade_id: row.trade_id || `anomaly-${index}-${row.timestamp || ""}-${row.price ?? ""}-${row.size ?? row.contracts ?? ""}`,
     currentValue: comparison.current,
     baselineValue: comparison.baseline,
-    ratio: comparison.ratio,
+    ratio: roundedRatio(comparison.ratio),
     unusual: comparison.unusual,
     reason: comparison.reason,
   })), {

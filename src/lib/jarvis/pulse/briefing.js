@@ -13,7 +13,7 @@ import {
   choosePulseInvestigations,
   investigateCrossVenue,
   investigateMarketAnomaly,
-  investigateNewsToMarket,
+  investigatePulseNewsItem,
   newsChartAnnotations,
 } from "../research/methods.js";
 import { describePreferences, preferencesArePersonalized } from "./preferences.js";
@@ -405,7 +405,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
             price_as_of: row.price_as_of || "",
           })),
         };
-        result = await investigateNewsToMarket({
+        result = await investigatePulseNewsItem({
           actor,
           window,
           item,
