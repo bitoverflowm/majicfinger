@@ -115,6 +115,7 @@ test("news investigation labels temporal association and keeps market identity",
   assert.equal(result.playbookId, "news-to-market-impact");
   assert.equal(result.findings[0].marketId, "0xabc");
   assert.match(result.findings[0].reason, /not causation/);
+  assert.match(result.findings[0].reason, /Matched market: Fed decision in June\?/);
   assert.match(result.findings[0].reason, /Matched price change 0\.030/);
   assert.equal(result.findings[0].rows[0].causation, false);
   assert.equal(result.findings[0].rows.length, 1);
@@ -152,6 +153,7 @@ test("news investigation measures a trade-tape change when the feed has no label
       }),
     },
   });
+  assert.match(result.findings[0].reason, /Matched market: Fed decision in June\?/);
   assert.match(result.findings[0].reason, /trade tape moved from 0\.400 to 0\.440/);
   assert.match(result.findings[0].reason, /Change window: around publication/);
   assert.equal(result.findings[0].rows[0].price_change_window, "around publication");

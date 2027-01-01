@@ -13,8 +13,8 @@ import {
   choosePulseInvestigations,
   investigateCrossVenue,
   investigateMarketAnomaly,
+  ensureNewsChartMarker,
   investigatePulseNewsItem,
-  newsChartAnnotations,
 } from "../research/methods.js";
 import { describePreferences, preferencesArePersonalized } from "./preferences.js";
 import { formatBriefingWindow, resolveBriefingWindow } from "./window.js";
@@ -595,28 +595,16 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
     }
     for (const finding of findings) {
       if (finding?.metric !== "headline" && finding?.kind !== "breaking_news") continue;
-      const latest = await store.get(projectId);
-      const blocks = ((latest?.document?.blocks || {})[targetTabId] || []);
-      const chart = blocks.find((block) => block?.type === "chart" && /trades chart/i.test(String(block.title || "")));
-      const marked = (chart?.chartDesign?.options?.annotations || []).some((item) => item?.label === "Headline");
-      if (!chart || marked || !finding.timestamp) continue;
-      const tradeSheet = blocks.find((block) => block?.type === "sheet" && block.id === chart.sourceSheetId);
-      await executePulseWorkspaceCommand(
-        store,
+      if (!finding.timestamp) continue;
+      await ensureNewsChartMarker({
         actor,
-        "charts.update_config",
-        {
-          tabId: targetTabId,
-          chartId: chart.id,
-          field: "annotations",
-          value: newsChartAnnotations({
-            publishedAt: finding.timestamp,
-            trades: { findings: [] },
-            tradeRows: tradeSheet?.records || [],
-          }),
-        },
-        { projectId, expectedRevision: latest?.revision, idempotencyKey: pulseCommandKey(commandBase, `ann:${chart.id}`) },
-      );
+        projectId,
+        tabId: targetTabId,
+        tradeDatasetId: (finding.datasetRefs || [])[1] || "",
+        publishedAt: finding.timestamp,
+        trades: { findings: [] },
+        deps: { workspaceStore: store },
+      });
     }
     if (actor?.clientId) {
       const presented = await store.get(projectId);
@@ -628,6 +616,18 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
           { tabId: targetTabId, blockIds, activeTabId: targetTabId },
         ).catch(() => null);
       }
+    }
+    for (const finding of findings) {
+      if ((finding?.metric !== "headline" && finding?.kind !== "breaking_news") || !finding.timestamp) continue;
+      await ensureNewsChartMarker({
+        actor,
+        projectId,
+        tabId: targetTabId,
+        tradeDatasetId: (finding.datasetRefs || [])[1] || "",
+        publishedAt: finding.timestamp,
+        trades: { findings: [] },
+        deps: { workspaceStore: store },
+      });
     }
   }
 
@@ -644,6 +644,19 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
       const readIds = new Set((sync.readback?.blocks || []).map((row) => String(row.blockId || row.id || "")));
       canvasConfirmed = Boolean(sync.ok) && sheetIds.every((id) => readIds.has(String(id)));
     }
+  }
+
+  for (const finding of findings) {
+    if ((finding?.metric !== "headline" && finding?.kind !== "breaking_news") || !finding.timestamp) continue;
+    await ensureNewsChartMarker({
+      actor,
+      projectId,
+      tabId: targetTabId,
+      tradeDatasetId: (finding.datasetRefs || [])[1] || "",
+      publishedAt: finding.timestamp,
+      trades: { findings: [] },
+      deps: { workspaceStore: store },
+    });
   }
 
   const unconfirmed = Boolean(actor?.clientId) && !canvasConfirmed && placed.some((row) => row.sheetId);
