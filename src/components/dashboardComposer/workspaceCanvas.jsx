@@ -1310,7 +1310,25 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
                       localIds.add(block.id);
                     }
                     if (!dirty) next[page] = Array.isArray(list) && list.length >= local.length ? list : local;
-                    else next[page] = local;
+                    else {
+                      next[page] = local.map((block) => {
+                        const server = (list || []).find((row) => row?.id === block.id);
+                        if (!server) return block;
+                        return {
+                          ...block,
+                          x: server.x,
+                          y: server.y,
+                          w: server.w,
+                          h: server.h,
+                          body: server.body ?? block.body,
+                          title: server.title ?? block.title,
+                          textVariant: server.textVariant ?? block.textVariant,
+                          textTheme: server.textTheme ?? block.textTheme,
+                          ...(server.type === "sheet" ? { columns: server.columns } : {}),
+                          ...(server.type === "chart" ? { chartDesign: server.chartDesign, chartView: server.chartView } : {}),
+                        };
+                      });
+                    }
                   }
                   return next;
                 });
@@ -1652,10 +1670,33 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         changed = true;
         continue;
       }
-      if (dirty) continue;
       const index = local.findIndex((item) => item.id === block.id);
       if (index < 0) continue;
       const current = local[index];
+      if (dirty && current.type === "sheet") {
+        const columnsChanged = JSON.stringify(current.columns || null) !== JSON.stringify(block.columns || null);
+        if (columnsChanged) {
+          local[index] = { ...current, columns: block.columns, w: block.w, h: block.h };
+          changed = true;
+        }
+        continue;
+      }
+      if (dirty && current.type === "text") {
+        local[index] = {
+          ...current,
+          x: block.x,
+          y: block.y,
+          w: block.w,
+          h: block.h,
+          body: block.body,
+          title: block.title,
+          textVariant: block.textVariant,
+          textTheme: block.textTheme,
+        };
+        changed = true;
+        continue;
+      }
+      if (dirty) continue;
       const presentationChanged =
         current.x !== block.x ||
         current.y !== block.y ||
@@ -1761,6 +1802,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         if (tabId) {
           ctx?.setActiveWorkspaceStartTabId?.(tabId);
           if (typeof requestTab === "function") requestTab(tabId);
+          dirtyRef.current = false;
           await mergeMissingServerBlocks(tabId);
         }
       })();

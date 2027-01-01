@@ -301,7 +301,8 @@ function sheetColumnWidth(id, width) {
   const key = String(id || "");
   const current = Number(width);
   if (Number.isFinite(current) && current > 128) return current;
-  if (key === "headline" || key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason") return 360;
+  if (key === "headline") return 520;
+  if (key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason") return 360;
   if (key === "source" || key === "venue" || key === "side" || key === "outcome") return 140;
   if (key === "publishedAt" || key === "price_as_of" || key === "timestamp") return 180;
   if (key === "price_change_window" || key === "price_change") return 180;

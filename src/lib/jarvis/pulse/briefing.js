@@ -590,6 +590,17 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
         if (attempt === 1) break;
       }
     }
+    if (actor?.clientId) {
+      const presented = await store.get(projectId);
+      const blockIds = ((presented?.document?.blocks || {})[targetTabId] || []).map((block) => block.id).filter(Boolean);
+      if (presented?.document && blockIds.length) {
+        await deliverWorkspaceMutation(
+          { actor, commandId: `pulse-present-${generation}-${Date.now()}` },
+          presented,
+          { tabId: targetTabId, blockIds, activeTabId: targetTabId },
+        ).catch(() => null);
+      }
+    }
   }
 
   if (actor?.clientId && !canvasConfirmed && placed.some((row) => row.sheetId)) {
