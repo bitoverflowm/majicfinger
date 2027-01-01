@@ -7,6 +7,7 @@ import { getResearchPlaybook } from "../contract/researchKnowledge.js";
 import { persistOwnedRows, inspectBoundedTrades, compareMatchedVenues, polymarketTradeNotional, kalshiTradeNotional } from "../pulse/research.js";
 import { equivalentBaselineWindow, compareEquivalentWindows, largePrintVersusTape } from "./anomaly.js";
 import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
+import { humanizePulseTimestamps } from "../pulse/presentation.js";
 
 function finite(value) {
   const n = Number(value);
@@ -380,7 +381,7 @@ export async function investigateNewsToMarket({
     }
     const note = await executeWorkspace(actor, "text.create", {
       title: String(item.headline || "News").slice(0, 80),
-      body: `${item.source || "News"} at ${publishedAt || "an unknown time"}. ${matched.length ? "Matched markets were inspected around publication." : "No market identity was available."} Price movement near a headline is not proof the article caused the move.`,
+      body: `${item.source || "News"} at ${humanizePulseTimestamps(publishedAt || "") || "an unknown time"}. ${matched.length ? "Matched markets were inspected around publication." : "No market identity was available."} Price movement near a headline is not proof the article caused the move.`,
     }, { projectId, tabId, store: deps.workspaceStore, idempotencyKey: `research-news-text-${datasetId}` });
     placed.push(note);
   }

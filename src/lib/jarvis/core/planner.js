@@ -991,9 +991,9 @@ export function createPlanner({
       for (const result of played) {
         for (const placed of result.placed || []) receipts.push(placed);
         if (result.findings?.[0]?.reason) {
-          assistantText = [assistantText, result.findings[0].reason, result.findings[0].uncertainty].filter(Boolean).join(" ");
+          assistantText = [result.findings[0].reason, result.findings[0].uncertainty, assistantText].filter(Boolean).join(" ");
         } else if (result.coverage?.label) {
-          assistantText = [assistantText, result.coverage.label].filter(Boolean).join(" ");
+          assistantText = [result.coverage.label, assistantText].filter(Boolean).join(" ");
         }
       }
     }
