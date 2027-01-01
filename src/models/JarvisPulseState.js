@@ -23,6 +23,7 @@ const PulseBriefingSchema = new Schema(
     findings: { type: Schema.Types.Mixed, default: () => [] },
     preferenceVersion: { type: Number, default: 1 },
     greeting: { type: String, default: "" },
+    tabId: { type: String, default: "" },
     claimedAt: { type: Date, default: null },
     heartbeatAt: { type: Date, default: null },
     completedAt: { type: Date, default: null },

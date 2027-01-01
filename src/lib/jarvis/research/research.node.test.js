@@ -1,0 +1,154 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { compareEquivalentWindows, equivalentBaselineWindow, largePrintVersusTape } from "./anomaly.js";
+import { validateResearchPlan } from "./plan.js";
+import { listResearchPlaybooks, researchKnowledgePromptText } from "../contract/researchKnowledge.js";
+import { listOperationContracts } from "../contract/operations.js";
+import { investigateNewsToMarket, deterministicPulseChoice } from "./methods.js";
+import { presentPulseDocument } from "../pulse/presentation.js";
+import { placementVisibility, receiptsHaveVisibleSheet } from "../core/dashboardCompletion.js";
+import { rejectInvalidCandidate } from "../pulse/candidates.js";
+
+test("research playbooks have the required founder schema", () => {
+  const playbooks = listResearchPlaybooks();
+  assert.equal(playbooks.length, 3);
+  for (const playbook of playbooks) {
+    for (const key of ["id", "version", "purpose", "exampleQuestions", "requiredEvidence", "optionalEnrichment", "capabilities", "prerequisites", "methods", "qualityChecks", "limitations", "fallbacks", "visuals", "followUps"]) {
+      assert.ok(playbook[key], `${playbook.id} missing ${key}`);
+    }
+  }
+  assert.match(researchKnowledgePromptText(), /news-to-market-impact/);
+  assert.ok(listOperationContracts().some((row) => row.id === "data.materialize" && row.parameters.length));
+});
+
+test("plan validation rejects unknown capabilities and missing dependencies", () => {
+  const bad = validateResearchPlan({
+    steps: [{ id: "a", capabilityId: "research.invent_data", args: {}, dependsOn: ["missing"] }],
+  });
+  assert.equal(bad.ok, false);
+  const good = validateResearchPlan({
+    playbookId: "news-to-market-impact",
+    steps: [
+      { id: "news", capabilityId: "catalog.describe", args: { sourceId: "news.archive" } },
+      { id: "trades", capabilityId: "data.materialize", args: { venue: "polymarket" }, dependsOn: ["news"] },
+    ],
+  });
+  assert.equal(good.ok, true);
+});
+
+test("anomaly comparison uses equivalent windows and rejects a missing baseline", () => {
+  const window = equivalentBaselineWindow({
+    requestedStart: "2026-06-01T12:00:00.000Z",
+    requestedEnd: "2026-06-01T15:00:00.000Z",
+  });
+  assert.equal(window.requestedStart, "2026-06-01T09:00:00.000Z");
+  assert.equal(window.requestedEnd, "2026-06-01T12:00:00.000Z");
+  const thin = compareEquivalentWindows({ currentValue: 9000, baselineValue: 100, baselineSamples: 1 });
+  assert.equal(thin.unusual, false);
+  assert.equal(thin.reason, "insufficient_baseline");
+  const unusual = compareEquivalentWindows({ currentValue: 9000, baselineValue: 1000, baselineSamples: 8, currentSamples: 10 });
+  assert.equal(unusual.unusual, true);
+  const print = largePrintVersusTape({ printValue: 800, tapeValues: [20, 25, 30, 40] });
+  assert.equal(print.unusual, true);
+  assert.equal(rejectInvalidCandidate({
+    id: "unusual_activity:x",
+    kind: "unusual_activity",
+    measuredValue: 12000,
+    metric: "volume_24h_snapshot",
+    baseline: 1000,
+    baselineSamples: 8,
+  }), "snapshot_not_interval");
+});
+
+test("news investigation labels temporal association and keeps market identity", async () => {
+  const puts = [];
+  const result = await investigateNewsToMarket({
+    actor: { userId: "u-news" },
+    window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" },
+    item: {
+      headline: "Fed officials signal a pause",
+      source: "Reuters",
+      t: Date.parse("2026-06-01T13:00:00.000Z"),
+      demo: false,
+      markets: [{
+        venue: "polymarket",
+        title: "Fed decision in June?",
+        condition_id: "0xabc",
+        price: 0.42,
+        price_change: 0.03,
+        price_change_window: "since_article",
+      }],
+    },
+    deps: {
+      place: false,
+      skipHolders: true,
+      store: {
+        async put(record) {
+          puts.push(record);
+          return { ...record, datasetId: record.datasetId || "ds-news" };
+        },
+        async requireOwned() {
+          return { ok: false };
+        },
+      },
+      fetchHistoricalData: async () => ({
+        datasets: [{
+          rows: [
+            { timestamp: "2026-06-01T12:50:00.000Z", price: 0.4, size: 10 },
+            { timestamp: "2026-06-01T13:10:00.000Z", price: 0.43, size: 12 },
+            { timestamp: "2026-06-01T13:20:00.000Z", price: 0.44, size: 11 },
+            { timestamp: "2026-06-01T13:30:00.000Z", price: 0.45, size: 9 },
+          ],
+        }],
+      }),
+    },
+  });
+  assert.equal(result.playbookId, "news-to-market-impact");
+  assert.equal(result.findings[0].marketId, "0xabc");
+  assert.match(result.findings[0].reason, /not causation/);
+  assert.equal(result.findings[0].rows[0].causation, false);
+});
+
+test("Pulse shortlist prefers news when headlines exist", () => {
+  const choices = deterministicPulseChoice({
+    coverage: { news: { ok: true } },
+    shortlist: [
+      { id: "n1", kind: "breaking_news", title: "Headline" },
+      { id: "v1", kind: "volume_snapshot", title: "Volume leader" },
+    ],
+  });
+  assert.equal(choices[0].playbookId, "news-to-market-impact");
+});
+
+test("Pulse presentation pinned to one tab leaves older briefings intact", () => {
+  const presented = presentPulseDocument({
+    active_tab_id: "tab-new",
+    blocks: {
+      "tab-old": [
+        { id: "h1", type: "text", title: "Jarvis Pulse", body: "Old window", textVariant: "heading", x: 0, y: 0, w: 100, h: 40 },
+        { id: "s1", type: "text", title: "What stands out", body: "Manual edit stays.", x: 0, y: 50, w: 100, h: 40 },
+      ],
+      "tab-new": [
+        { id: "h2", type: "text", title: "Jarvis Pulse", body: "New window", textVariant: "heading", x: 0, y: 0, w: 100, h: 40 },
+        { id: "s2", type: "text", title: "What stands out", body: "polymarket_volume: 24h volume snapshot", x: 0, y: 50, w: 100, h: 40 },
+      ],
+    },
+  }, {
+    tabId: "tab-new",
+    coverage: { polymarket_volume: { ok: true, label: "24h volume snapshot" } },
+    window: { kind: "first_visit", lookbackHours: 24, requestedStart: "2026-05-31T15:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" },
+    findings: [{ id: "f", title: "Fed", metric: "headline", kind: "breaking_news" }],
+  });
+  assert.equal(presented.document.blocks["tab-old"].find((block) => block.id === "s1").body, "Manual edit stays.");
+  assert.equal(presented.document.blocks["tab-old"].find((block) => block.id === "h1").body, "Old window");
+});
+
+test("saved sheets without client confirmation are not visible success", () => {
+  const receipts = [{
+    capabilityId: "sheets.create",
+    status: "partial",
+    data: { rowCount: 4, clientApplied: false, sheetId: "s1" },
+  }];
+  assert.equal(receiptsHaveVisibleSheet(receipts), false);
+  assert.deepEqual(placementVisibility(receipts), { researched: true, persisted: true, visible: false });
+});

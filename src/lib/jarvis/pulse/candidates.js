@@ -101,7 +101,7 @@ export function newsCandidate(item, { asOf }) {
     category: "news",
     venue: market.venue || "",
     eventId: "",
-    marketId: String(market.id || market.title || ""),
+    marketId: String(market.condition_id || market.conditionId || market.ticker || market.id || market.title || ""),
     title,
     timestamp: item.t ? new Date(item.t).toISOString() : asOf,
     metric: "headline",
@@ -125,9 +125,12 @@ export function newsCandidate(item, { asOf }) {
         url: item.url || "",
         market: market.title || "",
         venue: market.venue || "",
+        condition_id: market.condition_id || market.conditionId || "",
+        ticker: market.ticker || "",
         price: market.price ?? "",
         price_change: market.price_change ?? "",
         price_change_window: market.price_change_window || "",
+        price_as_of: market.price_as_of || "",
       },
     ],
     articleNewerThanTape: Boolean(item.t && market.price_as_of && item.t > market.price_as_of),
@@ -138,10 +141,12 @@ export function rejectInvalidCandidate(candidate) {
   if (!candidate?.id || !candidate.kind) return "missing_identity";
   if (candidate.measuredValue == null && candidate.kind !== "breaking_news") return "missing_value";
   if (candidate.kind === "unusual_activity") {
-    const abs = Math.abs(Number(candidate.measuredValue) || 0);
-    const min = candidate.units === "usd_volume" ? PULSE_ACTIVITY_THRESHOLDS.minAbsoluteUsd : PULSE_ACTIVITY_THRESHOLDS.minAbsoluteContracts;
-    if (abs < min) return "below_activity_threshold";
+    if (candidate.baseline == null) return "missing_baseline";
     if ((candidate.baselineSamples || 0) < PULSE_ACTIVITY_THRESHOLDS.minBaselineSamples) return "insufficient_baseline";
+    if (/volume_24h|snapshot/i.test(String(candidate.metric || ""))) return "snapshot_not_interval";
+  }
+  if (candidate.kind === "large_execution") {
+    if (candidate.baseline == null) return "missing_tape_baseline";
   }
   if (candidate.metric && /volume_6h|volume_3h/.test(candidate.metric) && candidate.completeness !== "trade_aggregate") {
     return "unsupported_interval_volume";

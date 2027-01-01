@@ -1,4 +1,5 @@
 import { PULSE_ACTIVITY_THRESHOLDS, PULSE_CAPS } from "./config.js";
+import { compareEquivalentWindows, equivalentBaselineWindow, largePrintVersusTape } from "../research/anomaly.js";
 import { candidateId } from "./candidates.js";
 import { candidatePassesPreferences } from "./preferences.js";
 import { WAR_ROOM_TO_KALSHI_SERIES_CATEGORIES } from "@/lib/markets/exploreCategories";
@@ -200,13 +201,14 @@ function inWindow(iso, start, end) {
   return true;
 }
 
-export function largeExecutionCandidate(row, { asOf, window }) {
+export function largeExecutionCandidate(row, { asOf, window, tapeValues } = {}) {
   const usd = finite(row.usdNotional);
   const contracts = finite(row.contracts);
   const venue = row.venue;
   const measured = venue === "kalshi" ? contracts : usd;
-  const min = venue === "kalshi" ? PULSE_ACTIVITY_THRESHOLDS.largeTradeContracts : PULSE_ACTIVITY_THRESHOLDS.largeTradeUsd;
-  if (measured == null || measured < min) return null;
+  if (measured == null) return null;
+  const vsTape = largePrintVersusTape({ printValue: measured, tapeValues });
+  if (!vsTape.unusual) return null;
   const title = String(row.marketTitle || row.ticker || row.conditionId || "Market");
   return {
     id: candidateId({ kind: "large_execution", venue, marketId: row.marketId, metric: "trade_size", windowStart: row.timestamp || asOf }),
@@ -221,7 +223,7 @@ export function largeExecutionCandidate(row, { asOf, window }) {
     windowEnd: window?.requestedEnd || asOf,
     metric: venue === "kalshi" ? "contracts" : "usd_notional",
     measuredValue: measured,
-    baseline: finite(row.baseline),
+    baseline: finite(row.baseline ?? vsTape.median),
     units: venue === "kalshi" ? "kalshi_fixed_point_contracts" : "usd_volume",
     sourceIds: [row.source || (venue === "kalshi" ? "kalshi.trades" : "polymarket.historical.trades")],
     datasetRefs: row.datasetId ? [row.datasetId] : [],
@@ -229,8 +231,8 @@ export function largeExecutionCandidate(row, { asOf, window }) {
     completeness: "trade_sample",
     retrievedAt: asOf,
     freshness: "trade_timestamp",
-    uncertainty: "This is a sampled tape on a bounded set of markets, not an exchange-wide scan. Wallet identity and insider status are not inferred.",
-    reason: `${title} printed ${measured} ${venue === "kalshi" ? "contracts" : "USD notional"} on ${venue}${row.side ? ` (${row.side})` : ""}${row.outcome ? ` ${row.outcome}` : ""} at ${row.timestamp || asOf}.`,
+    uncertainty: "This is a sampled tape on a bounded set of markets, not an exchange-wide scan. Wallet identity and insider status are not inferred. A large print is compared with the median of the same tape.",
+    reason: `${title} printed ${measured} ${venue === "kalshi" ? "contracts" : "USD notional"} on ${venue}${row.side ? ` (${row.side})` : ""}${row.outcome ? ` ${row.outcome}` : ""} at ${row.timestamp || asOf}, versus a tape median of ${vsTape.median}.`,
     tags: [venue, title, row.outcome, row.side].filter(Boolean),
     rows: [row],
   };
@@ -241,6 +243,13 @@ export function intervalActivityCandidate(summary, { asOf, window }) {
   const venue = summary.venue;
   const measured = venue === "kalshi" ? summary.contracts : summary.usdNotional;
   if (measured == null) return null;
+  const comparison = compareEquivalentWindows({
+    currentValue: measured,
+    baselineValue: summary.baseline,
+    baselineSamples: summary.baselineSamples,
+    currentSamples: summary.tradeCount,
+  });
+  if (!comparison.unusual) return null;
   const baseline = finite(summary.baseline);
   return {
     id: candidateId({ kind: "unusual_activity", venue, marketId: summary.marketId, metric: "interval_notional", windowStart: window?.requestedStart }),
@@ -256,7 +265,7 @@ export function intervalActivityCandidate(summary, { asOf, window }) {
     metric: "interval_trade_aggregate",
     measuredValue: measured,
     baseline,
-    baselineSamples: summary.tradeCount,
+    baselineSamples: summary.baselineSamples || 0,
     units: venue === "kalshi" ? "kalshi_fixed_point_contracts" : "usd_volume",
     sourceIds: [summary.source],
     datasetRefs: summary.datasetId ? [summary.datasetId] : [],
@@ -264,8 +273,8 @@ export function intervalActivityCandidate(summary, { asOf, window }) {
     completeness: "trade_aggregate",
     retrievedAt: asOf,
     freshness: "requested_window",
-    uncertainty: "Interval totals come from a bounded trade sample on selected markets. They are not a 24h snapshot relabeled as a shorter window.",
-    reason: `${summary.title} traded ${summary.tradeCount} sampled prints totaling ${measured} ${venue === "kalshi" ? "contracts" : "USD"} in the requested window${baseline != null ? `, against a labeled baseline of ${baseline}` : ""}.`,
+    uncertainty: "Interval totals come from a bounded trade sample on selected markets. The baseline is the preceding window of equal length, not a 24h snapshot.",
+    reason: `${summary.title} traded ${summary.tradeCount} sampled prints totaling ${measured} ${venue === "kalshi" ? "contracts" : "USD"} in the requested window versus ${baseline} in the preceding equivalent window.`,
     tags: [venue, summary.title],
     rows: summary.rows || [],
   };
@@ -320,7 +329,7 @@ export async function inspectBoundedTrades({ markets, window, actor, asOf, deps 
         const timestamp = tradeTimestamp(item);
         if (!inWindow(timestamp, start, end)) continue;
         const notion = venue === "kalshi" ? kalshiTradeNotional(item) : polymarketTradeNotional(item);
-        const row = {
+        rows.push({
           venue,
           marketId: market.marketId || market.ticker || market.conditionId,
           marketTitle: market.title || market.question || "",
@@ -333,9 +342,12 @@ export async function inspectBoundedTrades({ markets, window, actor, asOf, deps 
           usdNotional: notion.usd,
           price: finite(item.price ?? item.yes_price_dollars),
           source,
-        };
-        rows.push(row);
-        const candidate = largeExecutionCandidate(row, { asOf, window });
+        });
+      }
+      const tapeValues = rows.map((row) => (venue === "kalshi" ? row.contracts : row.usdNotional));
+      for (const row of rows) {
+        const others = tapeValues.filter((value, index) => rows[index] !== row);
+        const candidate = largeExecutionCandidate(row, { asOf, window, tapeValues: others });
         if (candidate) findings.push(candidate);
       }
 
@@ -357,6 +369,28 @@ export async function inspectBoundedTrades({ markets, window, actor, asOf, deps 
           candidate.rows = rows.filter((row) => row.marketId === candidate.marketId);
         }
       }
+
+      let baselineValue = null;
+      let baselineSamples = 0;
+      const baselineWindow = equivalentBaselineWindow(window);
+      if (baselineWindow && deps.skipBaseline !== true) {
+        try {
+          const prior = await inspectBoundedTrades({
+            markets: [market],
+            window: baselineWindow,
+            actor,
+            asOf: baselineWindow.requestedEnd,
+            deps: { ...deps, skipBaseline: true },
+          });
+          const priorSummary = prior.summaries[0];
+          baselineSamples = priorSummary?.tradeCount || 0;
+          baselineValue = venue === "kalshi" ? priorSummary?.contracts : priorSummary?.usdNotional;
+        } catch {
+          baselineValue = null;
+          baselineSamples = 0;
+        }
+      }
+
       const summary = {
         venue,
         marketId: market.marketId || market.ticker || market.conditionId,
@@ -364,7 +398,8 @@ export async function inspectBoundedTrades({ markets, window, actor, asOf, deps 
         tradeCount: rows.length,
         contracts,
         usdNotional,
-        baseline: snapshotVolume(market, venue),
+        baseline: baselineValue,
+        baselineSamples,
         source,
         datasetId,
         rows,

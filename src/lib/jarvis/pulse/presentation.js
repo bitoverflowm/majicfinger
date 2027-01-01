@@ -441,7 +441,9 @@ function samePresentation(before, after) {
 export function presentPulseDocument(document, options = {}) {
   const next = cloneDocument(document || {});
   let changed = false;
+  const pinnedTabId = String(options.tabId || "").trim();
   for (const tabId of Object.keys(next.blocks || {})) {
+    if (pinnedTabId && tabId !== pinnedTabId) continue;
     const list = next.blocks[tabId];
     if (!Array.isArray(list)) continue;
     if (!looksLikePulseTab(list)) {
@@ -461,12 +463,12 @@ export function presentPulseDocument(document, options = {}) {
   return { document: next, changed };
 }
 
-export async function presentPulseWorkspace({ store, actor, projectId, coverage, window, timezone, findings } = {}) {
+export async function presentPulseWorkspace({ store, actor, projectId, tabId, coverage, window, timezone, findings } = {}) {
   if (!store || !projectId) return { changed: false };
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const row = await store.get(projectId);
     if (!row || (actor?.userId && String(row.userId) !== String(actor.userId))) return { changed: false };
-    const presented = presentPulseDocument(row.document, { coverage, window, timezone, findings });
+    const presented = presentPulseDocument(row.document, { tabId, coverage, window, timezone, findings });
     if (!presented.changed) return { changed: false, revision: row.revision };
     try {
       const saved = await store.replace(projectId, row.revision, presented.document, {

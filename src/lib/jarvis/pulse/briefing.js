@@ -8,6 +8,12 @@ import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { PULSE_CAPS } from "./config.js";
 import { acquirePulseObservations } from "./acquire.js";
 import { selectFindings } from "./candidates.js";
+import {
+  choosePulseInvestigations,
+  investigateCrossVenue,
+  investigateMarketAnomaly,
+  investigateNewsToMarket,
+} from "../research/methods.js";
 import { describePreferences, preferencesArePersonalized } from "./preferences.js";
 import { formatBriefingWindow, resolveBriefingWindow } from "./window.js";
 import { synthesizePulseFindings } from "./synthesize.js";
@@ -185,6 +191,7 @@ export async function resolvePulseLanding({ actor, searchParams = {}, deps = {} 
       store,
       actor,
       projectId: project.projectId,
+      tabId: activePreview.tabId || "",
       coverage: activePreview.coverage,
       window: activePreview.window,
       findings: activePreview.findings,
@@ -312,7 +319,9 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
   await heartbeat();
   await assertClaimCurrent();
   let revision = owned?.revision || (await store.get(projectId))?.revision || 1;
-  const existingBlocks = Object.values((await store.get(projectId))?.document?.blocks || {}).flat();
+  const latestDoc = (await store.get(projectId))?.document;
+  const existingBlocks = Object.values(latestDoc?.blocks || {}).flat();
+  let targetTabId = String(latestDoc?.active_tab_id || "");
   if (existingBlocks.length) {
     const tab = await executePulseWorkspaceCommand(
       store,
@@ -325,12 +334,20 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
       throw new Error(tab?.explanation || "Pulse briefing tab was not saved.");
     }
     revision = tab.revision || revision;
+    targetTabId = String(tab?.data?.tab?.id || targetTabId);
+  }
+  if (!targetTabId) {
+    targetTabId = String((await store.get(projectId))?.document?.active_tab_id || "");
+  }
+  if (!deps.skipPersist && claim.briefing?._id) {
+    await updatePulseBriefing(claim.briefing._id, { tabId: targetTabId }).catch(() => {});
   }
   const heading = await executePulseWorkspaceCommand(
     store,
     actor,
     "text.create",
     {
+      tabId: targetTabId,
       title: "Jarvis Pulse",
       body: formatBriefingWindow(window, actor?.timezone || "UTC"),
       textVariant: "heading",
@@ -347,10 +364,86 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
   const observations = await acquirePulseObservations({ window, prefs, actor, deps });
   await assertClaimCurrent();
   await heartbeat();
-  const findings = selectFindings(observations.candidates, {
+  const shortlist = selectFindings(observations.candidates, {
     prefs,
     personalized: preferencesArePersonalized(prefs),
+    max: Math.max(PULSE_CAPS.maxFindings, 8),
   });
+  let findings = shortlist;
+  const investigated = [];
+  if (!Array.isArray(deps.fixtureCandidates) && deps.skipResearch !== true) {
+    const choices = await choosePulseInvestigations({
+      shortlist,
+      coverage: observations.coverage,
+      window,
+      prefs,
+      deps: { ...deps, skipSynthesis: deps.skipSynthesis === true },
+    });
+    for (const choice of choices) {
+      const candidate = shortlist.find((row) => row.id === choice.candidateId) || observations.candidates.find((row) => row.id === choice.candidateId);
+      if (!candidate) continue;
+      await heartbeat();
+      await assertClaimCurrent();
+      let result = null;
+      if (choice.playbookId === "news-to-market-impact") {
+        const item = {
+          headline: candidate.title,
+          source: candidate.rows?.[0]?.source || "News",
+          t: candidate.timestamp,
+          url: candidate.rows?.[0]?.url || "",
+          demo: false,
+          markets: (candidate.rows || []).map((row) => ({
+            venue: row.venue || candidate.venue,
+            title: row.market || candidate.title,
+            condition_id: row.condition_id || row.conditionId || candidate.marketId,
+            ticker: row.ticker || (candidate.venue === "kalshi" ? candidate.marketId : ""),
+            price: row.price ?? candidate.measuredValue,
+            price_change: row.price_change ?? candidate.baseline,
+            price_change_window: row.price_change_window || "",
+          })),
+        };
+        result = await investigateNewsToMarket({
+          actor,
+          window,
+          item,
+          projectId,
+          tabId: targetTabId,
+          deps: { ...deps, workspaceStore: store, place: true },
+        });
+      } else if (choice.playbookId === "market-anomaly-investigation") {
+        result = await investigateMarketAnomaly({
+          actor,
+          window,
+          market: {
+            venue: candidate.venue,
+            marketId: candidate.marketId,
+            ticker: candidate.venue === "kalshi" ? candidate.marketId : "",
+            conditionId: candidate.venue === "polymarket" ? candidate.marketId : "",
+            title: candidate.title,
+          },
+          projectId,
+          tabId: targetTabId,
+          deps: { ...deps, workspaceStore: store, place: true },
+        });
+      } else if (choice.playbookId === "cross-venue-investigation") {
+        result = await investigateCrossVenue({
+          actor,
+          kalshiRows: (observations.rankedRows || []).filter((row) => row.venue === "kalshi" || row.ticker),
+          polyRows: (observations.rankedRows || []).filter((row) => row.venue === "polymarket" || row.conditionId),
+          projectId,
+          tabId: targetTabId,
+          deps: { ...deps, workspaceStore: store, place: true },
+        });
+      }
+      if (result?.findings?.length) {
+        investigated.push(...result.findings);
+        if (result.coverage) observations.coverage[choice.playbookId] = result.coverage;
+      }
+    }
+    if (investigated.length) findings = investigated.slice(0, PULSE_CAPS.maxFindings);
+    else findings = shortlist.filter((row) => row.kind !== "volume_snapshot").slice(0, PULSE_CAPS.maxFindings);
+    if (!findings.length) findings = shortlist.slice(0, PULSE_CAPS.maxFindings);
+  }
   const synthesis = await synthesizePulseFindings({
     findings,
     coverage: observations.coverage,
@@ -363,6 +456,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
     actor,
     "text.create",
     {
+      tabId: targetTabId,
       title: "What stands out",
       body: synthesis.text,
       textVariant: "paragraph",
@@ -377,7 +471,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
       store,
       actor,
       "text.create",
-      { title: "Source coverage", body: coverageLines.join("\n"), textTheme: pulseBodyTheme() },
+      { tabId: targetTabId, title: "Source coverage", body: coverageLines.join("\n"), textTheme: pulseBodyTheme() },
       { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, "coverage") },
     );
     if (workspaceSaved(coverageNote)) revision = coverageNote.revision || revision;
@@ -388,6 +482,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
       actor,
       "text.create",
       {
+        tabId: targetTabId,
         title: "No relevant changes",
         body: "No relevant changes in this window.",
       },
@@ -402,12 +497,13 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
   const placed = [];
   const placedDatasets = new Map();
   for (const finding of findings) {
-    const datasetId = deps.skipPersist && !deps.persistDatasets ? "" : await persistFindingDataset(actor, finding);
+    const datasetId = deps.skipPersist && !deps.persistDatasets ? "" : (finding.datasetRefs?.[0] || await persistFindingDataset(actor, finding));
     const explain = await executePulseWorkspaceCommand(
       store,
       actor,
       "text.create",
       {
+        tabId: targetTabId,
         title: finding.title,
         body: `${finding.reason}${finding.snapshotLabel ? ` ${finding.snapshotLabel}.` : ""}${finding.uncertainty ? ` ${finding.uncertainty}` : ""}`,
         textTheme: pulseBodyTheme(),
@@ -427,11 +523,12 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
         actor,
         "sheets.create",
         {
+          tabId: targetTabId,
           title: finding.snapshotLabel
             ? `${venueLabel(finding.venue)} ${finding.snapshotLabel}`.trim()
             : `${venueLabel(finding.venue)} ${finding.title}`.trim(),
           datasetId,
-          chartsFirst: true,
+          chartsFirst: finding.kind !== "volume_snapshot",
         },
         { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, `sheet:${datasetId}`) },
       );
@@ -457,7 +554,8 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
   }
 
   const incomplete = placed.some((row) => row.incomplete);
-  const status = !findings.length ? "empty" : incomplete ? "partial" : "complete";
+  const unconfirmed = Boolean(actor?.clientId) && placed.some((row) => row.sheetId && row.clientApplied !== true);
+  const status = !findings.length ? "empty" : incomplete || unconfirmed ? "partial" : "complete";
   const successfulSources = Object.values(observations.coverage || {}).filter((info) => info?.ok).length;
   const charges = reserved.skipped ? 0 : successfulSources > 0 && findings.length ? Math.min(PULSE_CAPS.automaticCreditAllowance, 1 + successfulSources) : 0;
   if (!reserved.skipped) {
@@ -468,6 +566,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
   if (!deps.skipPersist) {
     await updatePulseBriefing(claim.briefing._id, {
       status,
+      tabId: targetTabId,
       coverage: observations.coverage,
       findings: placed.map((row) => ({
         id: row.finding.id,
@@ -484,7 +583,9 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
       })),
       completedAt: new Date(),
       greeting: findings.length
-        ? `Found ${findings.length} supported development${findings.length === 1 ? "" : "s"}.`
+        ? unconfirmed
+          ? `Found ${findings.length} supported development${findings.length === 1 ? "" : "s"}. Canvas placement is not confirmed yet.`
+          : `Found ${findings.length} supported development${findings.length === 1 ? "" : "s"}.`
         : "No relevant changes in this window.",
     });
     await savePulseVisit(actor.userId, {
@@ -501,6 +602,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
       store,
       actor,
       projectId,
+      tabId: targetTabId,
       coverage: observations.coverage,
       window,
       findings,

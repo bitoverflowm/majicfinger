@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { registerWorkspaceClientHost } from "@/lib/jarvis/ui/applyBrowserIntent";
 import { readTextFormat } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
-import { jarvisClientId, markJarvisAction, publishBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
+import { jarvisActionActive, jarvisClientId, markJarvisAction, publishBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
 import { pageIdForTab, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
 
 function blockById(canvas, id) {
@@ -223,6 +223,7 @@ export function WorkspaceJarvisHost({ canvas }) {
     };
     void catchUp();
     const timer = window.setInterval(() => {
+      if (!jarvisActionActive()) return;
       void catchUp();
     }, 2000);
     return () => {

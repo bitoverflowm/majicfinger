@@ -211,19 +211,18 @@ export function JarvisClientBridge({
         wasInteractive = false;
         drainUntil = Date.now() + INTENT_DRAIN_MS;
       }
-      return (
-        active ||
-        jarvisActionActive() ||
-        Date.now() < drainUntil ||
-        (panelOpenRef.current && window.location.pathname.startsWith("/dashboard"))
-      );
+      return active || jarvisActionActive() || Date.now() < drainUntil;
     };
 
     const pollIntents = async () => {
       if (stopped || authStopped) return;
       const hidden = document.visibilityState !== "visible";
       const active = interactiveNow();
-      if ((!active && !panelOpenRef.current) || (hidden && !interactiveRef.current && !panelOpenRef.current)) {
+      if (!active) {
+        intentTimer = 0;
+        return;
+      }
+      if (hidden && !interactiveRef.current && !jarvisActionActive()) {
         intentTimer = window.setTimeout(() => {
           void pollIntents();
         }, 1000);
@@ -269,12 +268,12 @@ export function JarvisClientBridge({
     });
     void postContext();
     scheduleHeartbeat();
-    void pollIntents();
     wakePollRef.current = () => {
       if (stopped || authStopped || intentInFlight) return;
       window.clearTimeout(intentTimer);
       void pollIntents();
     };
+    if (interactiveNow()) wakePollRef.current();
 
     const unsubscribe = subscribeBrowserClientContext(() => {
       scheduleContext();
@@ -302,7 +301,7 @@ export function JarvisClientBridge({
       wakePollRef.current = null;
       stopAll();
     };
-  }, [enabled, signedIn, panelOpen]);
+  }, [enabled, signedIn]);
 
   return null;
 }

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { WORKSPACE_PROJECT_PARAM, dashboardUrlForProject } from "@/components/projects/workspaceProjectContext";
 import { useJarvis } from "@/components/jarvis/JarvisContext";
-import { jarvisClientId } from "@/lib/jarvis/ui/clientContext";
+import { jarvisClientId, markJarvisAction } from "@/lib/jarvis/ui/clientContext";
 import { Button } from "@/components/ui/button";
 
 function hasExplicitDestination(searchParams) {
@@ -77,6 +77,7 @@ export function PulseLandingGate({ children }) {
     const started = Date.now();
     (async () => {
       const clientId = jarvisClientId();
+      markJarvisAction(120000);
       const canvasDeadline = Date.now() + 60000;
       while (
         !cancelled &&
@@ -117,6 +118,7 @@ export function PulseLandingGate({ children }) {
             break;
           }
         }
+        markJarvisAction(20000);
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
     })();

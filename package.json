@@ -44,7 +44,7 @@
     "jarvis:parity-gate": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-parity-gate.mjs",
     "jarvis:presentation-handbook": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-presentation-handbook.mjs",
     "jarvis:operation-handbook": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-operation-handbook.mjs",
-    "test:jarvis-pulse": "node --import ./scripts/register-alias.mjs --test --test-force-exit src/lib/visualizations/nativePlacement.node.test.js src/lib/jarvis/pulse/pulse.node.test.js src/lib/jarvis/workspace/ownerBypass.node.test.js",
+    "test:jarvis-pulse": "node --import ./scripts/register-alias.mjs --test --test-force-exit src/lib/visualizations/nativePlacement.node.test.js src/lib/jarvis/pulse/pulse.node.test.js src/lib/jarvis/workspace/ownerBypass.node.test.js src/lib/jarvis/research/research.node.test.js",
     "x-news:dry-run": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs ./scripts/x-news-dry-run.mjs"
   },
   "dependencies": {

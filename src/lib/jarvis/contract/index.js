@@ -31,6 +31,12 @@ export { capabilityResultSchema, sourceDescriptorSchema } from "./result.js";
 export { meteringReservationSchema, METERING_POLICY } from "./metering.js";
 export { JARVIS_CAPABILITY_FAMILIES, familyCapabilityIds } from "./families.js";
 export {
+  JARVIS_RESEARCH_KNOWLEDGE_VERSION,
+  listResearchPlaybooks,
+  getResearchPlaybook,
+  researchKnowledgePromptText,
+} from "./researchKnowledge.js";
+export {
   capabilityRecordSchema,
   capabilityMeteringSchema,
   productBindingSchema,

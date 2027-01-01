@@ -8,6 +8,8 @@ import { sanitizeClientContext } from "../ui/clientContext.js";
 import { getClientContext, getRunClientContext, putRunClientContext } from "../ui/clientContextStore.js";
 import { handbookPromptText } from "../contract/handbook.js";
 import { compactFamilyCatalogText } from "../contract/operations.js";
+import { researchKnowledgePromptText } from "../contract/researchKnowledge.js";
+import { placementVisibility } from "./dashboardCompletion.js";
 import { selectPlannerTools, expandFamiliesFromDiscover } from "./toolRouting.js";
 import { harvestDatasetRefs } from "./datasetHarvest.js";
 import { bindOpenDashboardArgs, dashboardOutputRequest, firstReferencedMarket, missingDashboardOutputs, requestIsChatOnly } from "./dashboardCompletion.js";
@@ -184,7 +186,7 @@ function activeClientContextMessage(context) {
 }
 
 /** Bump when planner behavior changes so the dev UI runtime reloads. */
-export const JARVIS_PLANNER_REVISION = "pulse-follow-up-5";
+export const JARVIS_PLANNER_REVISION = "research-knowledge-1";
 
 /**
  * Bounded planner. Model output is a proposal, never permission.
@@ -284,6 +286,7 @@ export function createPlanner({
       { role: "system", content: SYSTEM_PROMPT },
       { role: "system", content: `Capability families: ${compactFamilyCatalogText()} Open families this step: ${routing.families.join(", ")}. Call tool.discover with a family name to expand another family.` },
       { role: "system", content: handbookPromptText({ families: routing.families }) },
+      { role: "system", content: researchKnowledgePromptText() },
     ];
     if (conversation?.workingContext) {
       messages.push({
@@ -798,6 +801,14 @@ export function createPlanner({
           receipts,
         };
       }
+      const latestFinding = [...receipts].reverse().find((row) => row?.status === "success" || row?.status === "partial");
+      if (latestFinding && (latestFinding.data?.datasetId || latestFinding.data?.previewRows || latestFinding.counts)) {
+        messages.push({
+          role: "system",
+          content:
+            "Inspect the latest tool result. If it reveals a price move, large print, matched venue gap, or missing coverage, refine the plan with validated capabilities. Do not invent values. Continue until the requested evidence, sheet, and confirmed canvas placement exist, or a genuine blocker is known.",
+        });
+      }
       if (receipts.some((row) => row.status === "needs_clarification" || row.status === "error")) {
         const failed = [...receipts].reverse().find((row) => row.status === "needs_clarification" || row.status === "error");
         outstandingQuestion = failed?.status === "needs_clarification" ? failed.explanation : outstandingQuestion;
@@ -850,14 +861,31 @@ export function createPlanner({
       );
       receipts.push(placed);
       toolCallsUsed += 1;
-      if (placed.status === "success" || placed.status === "partial") {
+      if (placed.status === "success" && placed.data?.clientApplied === true) {
         assistantText = [
           assistantText,
           placed.explanation || "Placed the populated sheet and native chart on the open dashboard.",
         ]
           .filter(Boolean)
           .join(" ");
+      } else if (placed.status === "success" || placed.status === "partial") {
+        assistantText = [
+          assistantText,
+          placed.explanation || "The sheet is saved, but canvas placement is not confirmed yet.",
+        ]
+          .filter(Boolean)
+          .join(" ");
       }
+    }
+
+    const visibility = placementVisibility(receipts);
+    if (visibility.persisted && !visibility.visible && !requestIsChatOnly(requestText)) {
+      assistantText = [
+        assistantText,
+        "Research results are saved. Canvas visibility is not confirmed yet.",
+      ]
+        .filter(Boolean)
+        .join(" ");
     }
 
     if (outstandingQuestion && mode !== "direct" && !assistantText) {

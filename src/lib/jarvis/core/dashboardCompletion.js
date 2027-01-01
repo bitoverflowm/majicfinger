@@ -47,11 +47,42 @@ export function receiptsHavePopulatedSheet(receipts = []) {
   );
 }
 
+export function receiptsHaveVisibleSheet(receipts = []) {
+  return (receipts || []).some(
+    (row) =>
+      row?.capabilityId === "sheets.create" &&
+      row.status === "success" &&
+      Number(row?.data?.rowCount || 0) > 0 &&
+      row?.data?.clientApplied === true,
+  );
+}
+
 export function receiptsHaveChart(receipts = []) {
   return (receipts || []).some((row) => {
-    if (row?.capabilityId === "charts.create" && (row.status === "success" || row.status === "partial")) return true;
+    if (row?.capabilityId === "charts.create" && row.status === "success") return true;
     return row?.capabilityId === "sheets.create" && Array.isArray(row?.data?.chartIds) && row.data.chartIds.length > 0;
   });
+}
+
+export function receiptsHaveVisibleChart(receipts = []) {
+  return (receipts || []).some((row) => {
+    if (row?.capabilityId === "charts.create" && row.status === "success" && row?.data?.clientApplied === true) return true;
+    return (
+      row?.capabilityId === "sheets.create" &&
+      row.status === "success" &&
+      row?.data?.clientApplied === true &&
+      Array.isArray(row?.data?.chartIds) &&
+      row.data.chartIds.length > 0
+    );
+  });
+}
+
+export function placementVisibility(receipts = []) {
+  const sheets = (receipts || []).filter((row) => row?.capabilityId === "sheets.create");
+  if (!sheets.length) return { researched: receipts.length > 0, persisted: false, visible: false };
+  const persisted = sheets.some((row) => (row.status === "success" || row.status === "partial") && Number(row?.data?.rowCount || 0) > 0);
+  const visible = sheets.some((row) => row.status === "success" && row?.data?.clientApplied === true && Number(row?.data?.rowCount || 0) > 0);
+  return { researched: true, persisted, visible };
 }
 
 export function firstReferencedMarket(userText, receipts = []) {
@@ -88,6 +119,7 @@ export function missingDashboardOutputs({ userText, context, receipts, datasets 
   if (!datasetId) return null;
   const needSheet = request.sheet && !receiptsHavePopulatedSheet(receipts);
   const needChart = request.chart && !receiptsHaveChart(receipts);
+  const visibility = placementVisibility(receipts);
   if (!needSheet && !needChart) return null;
   return {
     projectId,
@@ -100,8 +132,12 @@ export function missingDashboardOutputs({ userText, context, receipts, datasets 
       needSheet ? `Create a populated sheet on project ${projectId} with sheets.create, datasetId ${datasetId}, and placeCharts true.` : "",
       needChart && !needSheet ? "Create a native chart from that populated sheet." : "",
       "Do not ask permission to place the requested dashboard output. Do not ask for a row count when a default ranking limit already exists. A successful rank with an empty canvas is not completion.",
+      visibility.persisted && !visibility.visible
+        ? "A sheet may already be saved. Do not create a duplicate. Report that placement is not confirmed visible."
+        : "",
     ]
       .filter(Boolean)
       .join(" "),
+    visibility,
   };
 }

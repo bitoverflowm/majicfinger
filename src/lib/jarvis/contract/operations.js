@@ -149,6 +149,14 @@ export function buildOperationContract(id) {
       ? "Use native descriptors, presets, charts, Liveline, stats, and War Room views. Do not invent a second chart mapping."
       : "",
     compositionExamples: COMPOSITION[id] || schema.examples || [],
+    outputSchema: schema.outputSchema || { type: "object", additionalProperties: true },
+    parameterMeanings: parameterList(schema.inputSchema).map((param) => ({
+      name: param.name,
+      meaning: param.required ? `${param.name} is required.` : `${param.name} is optional.`,
+    })),
+    supportedWindows: id === "research.rank_markets"
+      ? { polymarket: POLY_VOLUME_WINDOWS, kalshi: KALSHI_VOLUME_WINDOWS }
+      : {},
   };
 }
 

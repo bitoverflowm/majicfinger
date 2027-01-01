@@ -5,7 +5,7 @@ import { priceStreamFeeds, priceStreamPairs, PRICE_STREAM_SOCKET_URL } from "@/l
 import { JARVIS_CONTRACT_VERSION } from "./version.js";
 import { KALSHI_VOLUME_WINDOWS, POLY_VOLUME_WINDOWS } from "../data/marketList.js";
 
-export const JARVIS_HANDBOOK_VERSION = "1.3.0";
+export const JARVIS_HANDBOOK_VERSION = "1.4.0";
 
 function endpointSummary(query) {
   const endpoint = ENDPOINTS.find((row) => row.query === query);
@@ -277,6 +277,7 @@ export function handbookPromptText({ families } = {}) {
     "Numerical claims must come from tool results, including the measurement field, unit, UTC window, and coverage.",
     "A successful tool call or an empty sheet is not completion. Continue until the requested populated sheet, chart, or a genuine blocker exists.",
     "Follow-ups such as plot that operate on the preceding owned datasetId. Do not invent sample rows.",
+    "Use research playbooks as optional methods. Compose validated capabilities when no playbook fits. A large number alone is not an anomaly. Compare equivalent windows. Temporal news association is not causation. Cross-venue last-price gaps are not executable arbitrage.",
     "Do not ask for a search keyword when the objective is a listing, ranking, or filter.",
     "Call tool.discover with a family name to expand another family. Expanding one family does not remove the others.",
   ].filter(Boolean).join(" ");

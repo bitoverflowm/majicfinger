@@ -308,9 +308,25 @@ test("Kalshi large execution uses contract count and dollar notional from source
       usdNotional: 336,
       side: "yes",
     },
-    { asOf: "2026-06-01T15:00:00.000Z", window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" } },
+    {
+      asOf: "2026-06-01T15:00:00.000Z",
+      window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" },
+      tapeValues: [20, 30, 40, 50],
+    },
   );
   assert.equal(candidate.kind, "large_execution");
+  const lone = largeExecutionCandidate(
+    {
+      venue: "kalshi",
+      marketId: "KXTEST",
+      marketTitle: "Fixture",
+      timestamp: "2026-06-01T14:00:00.000Z",
+      contracts: 800,
+      usdNotional: 336,
+    },
+    { asOf: "2026-06-01T15:00:00.000Z", window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" } },
+  );
+  assert.equal(lone, null);
   assert.match(candidate.uncertainty, /not an exchange-wide scan/);
 });
 

@@ -1870,3 +1870,157 @@ Composition:
 
 - Make this caption larger
 
+# Jarvis research knowledge
+
+Knowledge version: 1.0.0.
+
+Capability contracts live in `src/lib/jarvis/contract/operations.js` and the operational handbook.
+Playbooks live in `src/lib/jarvis/contract/researchKnowledge.js`.
+Edit those files, then regenerate with `npm run jarvis:operation-handbook`.
+
+## Presentation
+
+- Highlight: #0d99ff
+- Use the existing native presentation registry. Do not invent a second chart mapping.
+- Mark headline timestamps and noteworthy transactions on the bound native chart. Highlights use sky blue #0d99ff.
+- Research completion, persistence, and canvas visibility are distinct. Do not report canvas success until placement is confirmed.
+
+## Playbooks
+
+### news-to-market-impact
+
+Version: 1.0.0
+
+Investigate whether markets moved around Lychee News headlines, using existing headline-to-market matching, price history, and trades. Temporal association is not causation.
+
+Example questions:
+
+- What happened around the latest Fed headline?
+- Did any matched market move after this morning's news?
+- Show trades and price history around the headline you just mentioned.
+- Investigate the news on this dashboard since I last looked.
+
+Required evidence:
+
+- Headline text, source, and publication timestamp
+- Matched market identity on Polymarket and/or Kalshi when a match exists
+- Price or trade observations around the publication time, with units
+
+Capabilities: catalog.describe, research.resolve_entity, research.search_markets, data.materialize, data.integration_query, data.filter, data.aggregate, data.derive, sheets.create, charts.create, charts.update_config, text.create
+
+Quality checks:
+
+- Do not treat demo headlines as live coverage.
+- Label missing market identity instead of inventing a match.
+- Report source timestamps. Do not claim the article caused the move.
+
+Limitations:
+
+- News matching is lexical and bounded to the existing Lychee News path.
+- A 24h volume snapshot is not interval volume around a headline.
+- Holder history is optional and may be unavailable.
+
+Fallbacks:
+
+- If no market matches, present the headlines and say market impact was not measured.
+- If trades are unavailable, keep the labeled news price window and say the tape was not retrieved.
+
+Visuals: news sheet, price or trade chart with annotations, short finding text
+
+Follow-ups:
+
+- Inspect the trade tape around that headline.
+- Compare the matched Kalshi and Polymarket contracts.
+- Check whether the same market looks unusual versus its prior equivalent window.
+
+### market-anomaly-investigation
+
+Version: 1.0.0
+
+Decide whether volume, price, or executions are unusual versus a comparable historical baseline. A large number alone is not an anomaly.
+
+Example questions:
+
+- Is trading on this market unusual compared with the previous window of the same length?
+- Which recent prints stand out versus the rest of the tape?
+- Investigate the price move on the first market you highlighted.
+- What looks abnormal since my last visit?
+
+Required evidence:
+
+- Measured value in the requested window
+- Equivalent prior window of the same length
+- Enough baseline samples to compare
+- Units and coverage
+
+Capabilities: research.resolve_entity, research.rank_markets, data.materialize, data.integration_query, data.aggregate, data.sort, sheets.create, charts.create, text.create
+
+Quality checks:
+
+- Reject sampled trading totals compared with a 24h volume snapshot.
+- A 24h snapshot may be shown only when labeled as a snapshot.
+- Unsupported hour windows stay unsupported.
+
+Limitations:
+
+- Trade inspection is bounded to selected markets, not an exchange-wide tape.
+- Wallet identity and insider status are not inferred.
+
+Fallbacks:
+
+- If the baseline is too thin, report the measured window and say the comparison is incomplete.
+- If trades cannot be pulled, do not relabel a 24h snapshot as unusual interval activity.
+
+Visuals: native market summary, price or trade chart, underlying trade sheet, finding text
+
+Follow-ups:
+
+- Show the largest prints on that tape.
+- Check holders or liquidity if those sources are available.
+- See whether a headline landed in the same window.
+
+### cross-venue-investigation
+
+Version: 1.0.0
+
+Compare genuinely matched Kalshi and Polymarket contracts. Distinguish an indicative price gap from executable arbitrage.
+
+Example questions:
+
+- Are Kalshi and Polymarket pricing the same event differently?
+- Compare the matched contracts for this market.
+- Is that gap executable after bids, asks, and fees?
+- Show both venues for the highlighted development.
+
+Required evidence:
+
+- Existing Lychee match with exact or close tier
+- Venue-specific prices and units
+- Match identity on both venues
+
+Capabilities: research.resolve_entity, research.search_markets, data.integration_query, data.materialize, sheets.create, charts.create, terminal.open, text.create
+
+Quality checks:
+
+- Do not match unrelated titles.
+- Do not convert Kalshi contract volume into Polymarket USD volume.
+- Do not label a last-price gap as arbitrage.
+
+Limitations:
+
+- Featured Kalshi markets are not an exchange-wide universe.
+- Resolution-rule differences can make similar titles incomparable.
+
+Fallbacks:
+
+- If no close match exists, say so and keep venue findings separate.
+- If bids or asks are missing, keep the comparison indicative.
+
+Visuals: paired comparison sheet, native market cards or price views, finding text
+
+Follow-ups:
+
+- Pull both order books.
+- Compare resolution rules on the matched pair.
+- Inspect trades on each venue in the same window.
+

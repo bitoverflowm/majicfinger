@@ -14,7 +14,7 @@ export const PULSE_CAPS = Object.freeze({
   modelToolCalls: 0,
   modelSynthesis: 1,
   concurrency: 4,
-  runtimeMs: 45000,
+  runtimeMs: 90000,
   automaticCreditAllowance: 8,
   briefingRetention: 8,
   tradeMarketsPerVenue: 3,
