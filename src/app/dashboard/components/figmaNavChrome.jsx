@@ -21,7 +21,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
-import { JarvisEntryButton } from "@/components/jarvis/JarvisEntryButton";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useUser } from "@/lib/hooks";
 import { useMyStateV2 } from "@/context/stateContextV2";
@@ -841,7 +840,6 @@ function RightChromeControls({ onLogout, expanded, onOpenRealtimeFeeds }) {
       </ChromeTip>
       <ReplayTabButton onLocked={lockedAs("Replaying queries")} />
       <RealtimeModeButton onLocked={lockedAs("Realtime data")} onOpenFeeds={onOpenRealtimeFeeds} />
-      <JarvisEntryButton compact className="size-7" />
       <ChromeTip label="Switch between light and dark">
         <AnimatedThemeToggler className="inline-flex size-7 items-center justify-center rounded-md text-neutral-700 hover:bg-black/[0.05] dark:text-neutral-200 dark:hover:bg-white/10 [&_svg]:size-4" />
       </ChromeTip>
