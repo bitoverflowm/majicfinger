@@ -32,6 +32,12 @@ import {
 } from "@/lib/jarvis/ui/voiceShortcut";
 
 const MARKETING_PATHS = new Set(["/", "/jarvis", "/charts", "/help", "/privacy", "/terms", "/university"]);
+const AUTH_PATHS = new Set(["/login", "/signup", "/register", "/forgot-password"]);
+
+function isAuthPath(pathname) {
+  const path = String(pathname || "");
+  return AUTH_PATHS.has(path) || path.startsWith("/login/");
+}
 
 function speakBrowser(text) {
   return new Promise((resolve) => {
@@ -132,7 +138,8 @@ export function JarvisRoot({ enabled = false, children }) {
   useEffect(() => {
     const storedPanel = readPanelState(window.localStorage);
     const storedConversations = store.load();
-    setPanel(storedPanel);
+    const loginSurface = isAuthPath(window.location.pathname);
+    setPanel(loginSurface ? { ...storedPanel, open: false, full: false, expanded: false } : storedPanel);
     setConversations(storedConversations);
     setViewportWidth(window.innerWidth);
     setVoiceShortcut(readVoiceShortcut(window.localStorage));
@@ -153,11 +160,18 @@ export function JarvisRoot({ enabled = false, children }) {
 
   useEffect(() => {
     if (!hydrated) return;
+    if (isAuthPath(pathname)) return;
     writePanelState(window.localStorage, {
       ...panel,
       conversationId: conversations.selectedId,
     });
-  }, [panel, conversations.selectedId, hydrated]);
+  }, [panel, conversations.selectedId, hydrated, pathname]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!isAuthPath(pathname)) return;
+    setPanel((prev) => (prev.open || prev.full || prev.expanded ? { ...prev, open: false, full: false, expanded: false } : prev));
+  }, [hydrated, pathname]);
 
   useEffect(() => {
     const onResize = () => setViewportWidth(window.innerWidth);
@@ -197,7 +211,9 @@ export function JarvisRoot({ enabled = false, children }) {
         })
       ) {
         event.preventDefault();
-        setPanel((prev) => ({ ...prev, open: true }));
+        if (userRef.current && !isAuthPath(window.location.pathname)) {
+          setPanel((prev) => ({ ...prev, open: true }));
+        }
         const action = shortcutMicAction(micStateRef.current);
         if (action === "suppress") return;
         if (action === "finalize" || action === "interrupt" || action === "start") {
@@ -218,13 +234,16 @@ export function JarvisRoot({ enabled = false, children }) {
     width: panel.width,
   });
   const marketingSurface = Boolean(pathname && MARKETING_PATHS.has(pathname));
+  const authSurface = isAuthPath(pathname);
+  const dockAllowed = Boolean(userId) && !authSurface;
+  const dockOpen = dockAllowed && panel.open;
   const dockRef = useRef(null);
   const [dockHeight, setDockHeight] = useState(0);
-  const insetPx = marketingSurface || !panel.open ? 0 : Math.max(layout.insetPx || 0, dockHeight);
+  const insetPx = marketingSurface || authSurface || !dockOpen ? 0 : Math.max(layout.insetPx || 0, dockHeight);
 
   useEffect(() => {
     const node = dockRef.current;
-    if (!panel.open || !node || typeof ResizeObserver === "undefined") {
+    if (!dockOpen || !node || typeof ResizeObserver === "undefined") {
       setDockHeight(0);
       return undefined;
     }
@@ -233,19 +252,19 @@ export function JarvisRoot({ enabled = false, children }) {
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [panel.open, panel.expanded, panel.full, layout.mode]);
+  }, [dockOpen, panel.expanded, panel.full, layout.mode]);
 
   useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty("--jarvis-dock-width", "0px");
     root.style.setProperty("--jarvis-dock-height", `${insetPx}px`);
-    root.dataset.jarvisDock = panel.open ? "open" : "closed";
+    root.dataset.jarvisDock = dockOpen ? "open" : "closed";
     return () => {
       root.style.removeProperty("--jarvis-dock-width");
       root.style.removeProperty("--jarvis-dock-height");
       delete root.dataset.jarvisDock;
     };
-  }, [insetPx, panel.open]);
+  }, [insetPx, dockOpen]);
 
   const selected = store.selected(conversations);
   selectedRef.current = selected;
@@ -830,14 +849,20 @@ export function JarvisRoot({ enabled = false, children }) {
 
   const showFloatingEntry =
     enabled &&
-    !panel.open &&
+    dockAllowed &&
+    !dockOpen &&
     pathname &&
     (!MARKETING_PATHS.has(pathname) || viewportWidth < 768);
 
   const togglePanel = useCallback(() => {
+    if (!userRef.current || isAuthPath(window.location.pathname)) {
+      setPanel((prev) => ({ ...prev, open: false, full: false, expanded: false }));
+      return;
+    }
     setPanel((prev) => ({ ...prev, open: !prev.open }));
   }, []);
   const openPanel = useCallback(() => {
+    if (!userRef.current || isAuthPath(window.location.pathname)) return;
     setPanel((prev) => ({ ...prev, open: true, collapsed: false }));
   }, []);
   useEffect(() => {
@@ -848,13 +873,13 @@ export function JarvisRoot({ enabled = false, children }) {
   const value = useMemo(
     () => ({
       enabled,
-      open: panel.open,
+      open: dockOpen,
       wakeState: wake.state,
       wakeLabel: wake.label,
       toggle: togglePanel,
       openPanel,
     }),
-    [enabled, panel.open, wake.state, wake.label, togglePanel, openPanel],
+    [enabled, dockOpen, wake.state, wake.label, togglePanel, openPanel],
   );
   const interactive =
     micState === "listening" ||
@@ -874,7 +899,7 @@ export function JarvisRoot({ enabled = false, children }) {
         enabled={enabled}
         signedIn={Boolean(user)}
         interactive={interactive}
-        panelOpen={panel.open}
+        panelOpen={dockOpen}
       />
       <div
         className="min-h-svh"
@@ -883,7 +908,7 @@ export function JarvisRoot({ enabled = false, children }) {
       >
         {children}
       </div>
-      {enabled && panel.open ? (
+      {enabled && dockOpen ? (
         <div
           className={`pointer-events-none fixed inset-x-0 bottom-0 z-[90] flex justify-center px-4 pb-3 ${
             layout.mode === "drawer" ? "top-0 items-end bg-black/20 pointer-events-auto" : ""

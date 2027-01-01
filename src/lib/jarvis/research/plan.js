@@ -35,6 +35,17 @@ export function validateResearchPlan(plan, { registryIds } = {}) {
   return { ok: errors.length === 0, errors, stepCount: steps.length };
 }
 
+export function validatePlannerToolPlan(calls = []) {
+  const steps = (Array.isArray(calls) ? calls : []).map((call, index) => ({
+    id: String(call?.id || `step-${index + 1}`),
+    capabilityId: String(call?.capabilityId || ""),
+    args: call?.args,
+    dependsOn: Array.isArray(call?.dependsOn) ? call.dependsOn : [],
+  }));
+  if (!steps.length) return { ok: true, errors: [], stepCount: 0 };
+  return validateResearchPlan({ steps });
+}
+
 export function independentReadBatches(steps = [], { maxParallel = 3 } = {}) {
   const remaining = [...steps];
   const done = new Set();

@@ -37,21 +37,38 @@ function TradeLineAnnotations({ series, annotations }) {
   const min = Math.min(...times);
   const max = Math.max(...times);
   if (!(max > min)) return null;
+  const placed = [];
+  for (const mark of marks) {
+    const at = Date.parse(mark.x);
+    if (!Number.isFinite(at) || at < min || at > max) continue;
+    const left = ((at - min) / (max - min)) * 100;
+    const label = String(mark.label || "Mark");
+    if (placed.some((row) => row.label === label && Math.abs(row.left - left) < 4)) continue;
+    const lane = placed.filter((row) => Math.abs(row.left - left) < 12).length;
+    placed.push({ mark, left, label, lane });
+  }
+  if (!placed.length) return null;
   return (
     <div className="pointer-events-none absolute inset-0 z-10" data-trade-line-annotations="">
-      {marks.map((mark) => {
-        const at = Date.parse(mark.x);
-        if (!Number.isFinite(at) || at < min || at > max) return null;
-        const left = ((at - min) / (max - min)) * 100;
+      {placed.map(({ mark, left, label, lane }) => {
+        const alignRight = left > 72;
         return (
           <div
-            key={mark.id || `${mark.label}-${mark.x}`}
+            key={mark.id || `${label}-${mark.x}`}
             className="absolute top-2 bottom-6 w-px"
             style={{ left: `${left}%`, background: "#0d99ff" }}
-            title={mark.label || mark.x}
+            title={label}
           >
-            <span className="absolute top-0 left-1 whitespace-nowrap text-[10px] font-medium" style={{ color: "#0d99ff" }}>
-              {mark.label || "Mark"}
+            <span
+              className="absolute whitespace-nowrap text-[10px] font-medium"
+              style={{
+                color: "#0d99ff",
+                top: `${lane * 14}px`,
+                left: alignRight ? "auto" : 4,
+                right: alignRight ? 4 : "auto",
+              }}
+            >
+              {label}
             </span>
           </div>
         );

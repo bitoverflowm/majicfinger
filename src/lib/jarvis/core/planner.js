@@ -18,6 +18,7 @@ import { latestCompletedPulseBriefing } from "../pulse/store.js";
 import { tabIdFromPage } from "../../workspaceDashboardDocument.js";
 import { receiptsHavePopulatedSheet } from "./dashboardCompletion.js";
 import { isNewsSourceId } from "../data/newsSources.js";
+import { validatePlannerToolPlan } from "../research/plan.js";
 
 const SYSTEM_PROMPT = `You are Jarvis, Lychee's conversational research assistant.
 Jarvis reasons and orchestrates. Lychee executes. Use only the provided Lychee capability tools. Never request web search, arbitrary HTTP, shell, eval, SQL, or exchange APIs.
@@ -717,6 +718,27 @@ export function createPlanner({
         prepared.push({ call, capabilityId, capability });
       }
 
+      const livePlan = validatePlannerToolPlan(
+        prepared
+          .filter((item) => !item.rejected)
+          .map((item) => ({
+            id: item.call.id,
+            capabilityId: item.capabilityId,
+            args: item.call.args,
+            dependsOn: item.call.dependsOn,
+          })),
+      );
+      if (!livePlan.ok) {
+        for (const item of prepared) {
+          if (item.rejected) continue;
+          item.rejected = {
+            status: "error",
+            explanation: `The structured plan failed registry validation: ${livePlan.errors.join(" ")}`,
+            errorCode: "PLAN_INVALID",
+          };
+        }
+      }
+
       const resultsById = new Map();
       const runOne = async (item) => {
         if (item.rejected) {
@@ -863,28 +885,30 @@ export function createPlanner({
       const sourceId = receipt?.data?.sourceId || receipt?.data?.catalogId || receipt?.sources?.[0]?.sourceId || "";
       return receipt?.capabilityId === "data.query" && (receipt.status === "success" || receipt.status === "partial" || receipt.status === "no_data") && (isNewsSourceId(sourceId) || /lychee\.newsPulse|news\.archive/i.test(String(receipt.explanation || "")));
     });
-    const newsRequest = /\b(news|headline|headlines)\b/i.test(requestText);
+    const { chatResearchIntent, runChatResearchPlaybooks } = await import("../research/methods.js");
+    const chatIntent = chatResearchIntent(requestText);
     if (
-      (queriedNews || newsRequest) &&
+      (queriedNews || chatIntent.news || chatIntent.anomaly || chatIntent.crossVenue) &&
       placementContext?.projectId &&
       !requestIsChatOnly(requestText) &&
-      !receipts.some((receipt) => receipt?.capabilityId === "sheets.create" && /news|headline/i.test(String(receipt?.explanation || ""))) &&
       toolCallsUsed < limits.maxToolCallsPerTurn
     ) {
-      const { investigateLatestNewsToMarket } = await import("../research/methods.js");
-      const news = await investigateLatestNewsToMarket({
+      const played = await runChatResearchPlaybooks({
         actor,
-        window: {
-          requestedStart: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-          requestedEnd: new Date().toISOString(),
-        },
+        requestText,
         projectId: placementContext.projectId,
         tabId: tabIdFromPage(placementContext.tabId || ""),
+        referencedMarket,
+        forceNews: queriedNews,
         deps: { workspaceStore: undefined },
       });
-      for (const placed of news.placed || []) receipts.push(placed);
-      if (news.findings?.[0]?.reason) {
-        assistantText = [assistantText, news.findings[0].reason, news.findings[0].uncertainty].filter(Boolean).join(" ");
+      for (const result of played) {
+        for (const placed of result.placed || []) receipts.push(placed);
+        if (result.findings?.[0]?.reason) {
+          assistantText = [assistantText, result.findings[0].reason, result.findings[0].uncertainty].filter(Boolean).join(" ");
+        } else if (result.coverage?.label) {
+          assistantText = [assistantText, result.coverage.label].filter(Boolean).join(" ");
+        }
       }
     }
     const missingPlacement = missingDashboardOutputs({

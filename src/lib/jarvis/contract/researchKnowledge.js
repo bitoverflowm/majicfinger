@@ -7,7 +7,7 @@
 import { JARVIS_CONTRACT_VERSION } from "./version.js";
 import { listOperationContracts } from "./operations.js";
 
-export const JARVIS_RESEARCH_KNOWLEDGE_VERSION = "1.1.0";
+export const JARVIS_RESEARCH_KNOWLEDGE_VERSION = "1.1.1";
 
 export const RESEARCH_PRESENTATION_RULES = Object.freeze({
   highlight: "#0d99ff",
@@ -23,7 +23,7 @@ export const RESEARCH_PRESENTATION_RULES = Object.freeze({
 export const RESEARCH_PLAYBOOKS = Object.freeze([
   {
     id: "news-to-market-impact",
-    version: "1.0.0",
+    version: "1.0.1",
     purpose: "Investigate whether markets moved around Lychee News headlines, using existing headline-to-market matching, price history, and trades. Temporal association is not causation.",
     exampleQuestions: [
       "What happened around the latest Fed headline?",
@@ -64,7 +64,7 @@ export const RESEARCH_PLAYBOOKS = Object.freeze([
     methods: [
       {
         id: "headline-window",
-        definition: "Take headlines inside the requested window. Use the existing news-to-market match. Pull trades from a pad before publication through the window end. Measure price change with the news feed's documented since-article or trailing window. Annotate the publication timestamp.",
+        definition: "Take headlines inside the requested window. Use the existing news-to-market match. Pull trades from a pad before publication through the window end. Measure price change with the news feed's documented since-article or trailing window when that field is present. If the feed has no labeled change, measure the matched trade tape from the last print at or before publication to the last print after publication, and label that measurement as a trade-tape change. Annotate the publication timestamp.",
       },
     ],
     qualityChecks: [

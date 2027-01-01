@@ -1873,7 +1873,7 @@ Composition:
 
 # Jarvis research knowledge
 
-Knowledge version: 1.1.0.
+Knowledge version: 1.1.1.
 
 Capability contracts live in `src/lib/jarvis/contract/operations.js` and the operational handbook.
 Playbooks live in `src/lib/jarvis/contract/researchKnowledge.js`.
@@ -1890,7 +1890,7 @@ Edit those files, then regenerate with `npm run jarvis:operation-handbook`.
 
 ### news-to-market-impact
 
-Version: 1.0.0
+Version: 1.0.1
 
 Investigate whether markets moved around Lychee News headlines, using existing headline-to-market matching, price history, and trades. Temporal association is not causation.
 

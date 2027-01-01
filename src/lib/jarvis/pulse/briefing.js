@@ -398,8 +398,9 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
             condition_id: row.condition_id || row.conditionId || candidate.marketId,
             ticker: row.ticker || (candidate.venue === "kalshi" ? candidate.marketId : ""),
             price: row.price ?? candidate.measuredValue,
-            price_change: row.price_change ?? candidate.baseline,
+            price_change: row.price_change == null || row.price_change === "" || !Number.isFinite(Number(row.price_change)) ? "" : row.price_change,
             price_change_window: row.price_change_window || "",
+            price_as_of: row.price_as_of || "",
           })),
         };
         result = await investigateNewsToMarket({
@@ -441,8 +442,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
       }
     }
     if (investigated.length) findings = investigated.slice(0, PULSE_CAPS.maxFindings);
-    else findings = shortlist.filter((row) => row.kind !== "volume_snapshot").slice(0, PULSE_CAPS.maxFindings);
-    if (!findings.length) findings = shortlist.slice(0, PULSE_CAPS.maxFindings);
+    else findings = shortlist.filter((row) => row.kind !== "volume_snapshot" && row.metric !== "volume_24h_snapshot").slice(0, PULSE_CAPS.maxFindings);
   }
   const synthesis = await synthesizePulseFindings({
     findings,

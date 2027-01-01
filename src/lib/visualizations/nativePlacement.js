@@ -159,11 +159,12 @@ export function identityFromDatasetRecord(record) {
   return { integrationId: "", table: "", pull: null };
 }
 
-const RAW_SHEET_COLUMN = /^(condition_id|conditionId|token_id|transaction_hash|proxy_wallet|timestamp_unix|marketId|slug|gammaId)$/i;
+const RAW_SHEET_COLUMN = /^(condition_id|conditionId|token_id|transaction_hash|proxy_wallet|timestamp_unix|marketId|slug|gammaId|association|causation|trade_id)$/i;
 const SHEET_COLUMN_TITLES = Object.freeze({
   timestamp: "Time",
   market_title: "Market",
   marketTitle: "Market",
+  market: "Market",
   title: "Market",
   question: "Market",
   venue: "Venue",
@@ -178,7 +179,27 @@ const SHEET_COLUMN_TITLES = Object.freeze({
   oneDayPriceChange: "1-day price change",
   headline: "Headline",
   source: "Source",
+  publishedAt: "Published",
+  price_change: "Price change",
+  price_change_window: "Change window",
+  price_as_of: "Price as of",
+  currentValue: "This window",
+  baselineValue: "Prior window",
+  ratio: "Ratio",
+  unusual: "Unusual",
+  reason: "Reason",
 });
+
+function sheetColumnWidth(id, width) {
+  const key = String(id || "");
+  const current = Number(width);
+  if (Number.isFinite(current) && current > 40 && current !== 128) return current;
+  if (key === "headline" || key === "market" || key === "title" || key === "question" || key === "market_title" || key === "reason") return 360;
+  if (key === "source" || key === "venue" || key === "side" || key === "outcome") return 140;
+  if (key === "publishedAt" || key === "price_as_of" || key === "timestamp") return 180;
+  if (key === "price_change_window" || key === "price_change") return 180;
+  return Number.isFinite(current) && current > 40 ? current : 128;
+}
 
 function presentColumn(column) {
   const id = String(column?.id || "");
@@ -187,7 +208,7 @@ function presentColumn(column) {
   return {
     id,
     title,
-    width: Number(column?.width) > 40 ? Number(column.width) : 128,
+    width: sheetColumnWidth(id, column?.width),
     type: column?.type || "text",
     ...(RAW_SHEET_COLUMN.test(id) || column?.hidden ? { hidden: true } : {}),
   };

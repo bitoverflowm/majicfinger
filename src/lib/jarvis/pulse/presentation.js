@@ -83,25 +83,54 @@ function findingVenue(finding) {
   return venue ? humanSourceName(venue) : "";
 }
 
+export function roundFindingText(text) {
+  return String(text || "").replace(/-?\d+\.\d{3,}/g, (raw) => {
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return raw;
+    return Math.abs(value) >= 100 ? value.toFixed(2) : value.toFixed(3);
+  });
+}
+
+function readableFindingReason(finding) {
+  const reason = roundFindingText(String(finding?.reason || "").replace(/\s+/g, " ").trim());
+  return reason;
+}
+
 export function shortFindingLine(finding) {
   const name = shortMarketName(finding?.title);
   const venue = findingVenue(finding);
   const metric = String(finding?.metric || "");
-  const kind = String(finding?.id || finding?.kind || "");
+  const kind = String(finding?.kind || "");
+  const id = String(finding?.id || "");
   let line;
-  if (metric === "volume_24h_snapshot" || kind.startsWith("volume_snapshot")) {
+  if (metric === "volume_24h_snapshot" || kind.startsWith("volume_snapshot") || id.startsWith("volume_snapshot")) {
     line = `${name} leads the 24h volume snapshot.`;
-  } else if (kind.startsWith("large_execution") || /large execution/i.test(String(finding?.title || ""))) {
+  } else if (kind.startsWith("large_execution") || id.startsWith("large_execution") || /large execution/i.test(String(finding?.title || ""))) {
     line = `A large print showed up on ${name}.`;
-  } else if (kind.startsWith("unusual_activity") || metric === "interval_trade_aggregate") {
-    line = `${name} had unusual trading in this window.`;
+  } else if (
+    metric === "equivalent_window_activity" ||
+    kind === "unusual_activity" ||
+    id.startsWith("anomaly:") ||
+    kind.startsWith("unusual_activity") ||
+    metric === "interval_trade_aggregate"
+  ) {
+    const current = Number(finding?.measuredValue);
+    const baseline = Number(finding?.baseline);
+    if (Number.isFinite(current) && Number.isFinite(baseline)) {
+      line = `${name} traded ${current.toFixed(2)} in this window versus ${baseline.toFixed(2)} in the preceding equivalent window.`;
+    } else if (finding?.reason) {
+      line = readableFindingReason(finding);
+    } else {
+      line = `${name} had unusual trading in this window.`;
+    }
   } else if (kind.startsWith("price_reversal") || /price/i.test(metric)) {
     line = `${name} moved in price.`;
-  } else if (kind.startsWith("news") || metric === "headline") {
-    line = `Headline nearby: ${name}.`;
+  } else if (kind.startsWith("news") || kind === "breaking_news" || id.startsWith("news-to-market") || metric === "headline") {
+    line = finding?.reason ? readableFindingReason(finding) : `Headline nearby: ${name}.`;
+  } else if (kind.startsWith("cross_venue") || id.startsWith("cross") || metric === "observed_price_gap") {
+    line = finding?.reason ? readableFindingReason(finding) : `${name} has a matched Kalshi and Polymarket comparison.`;
   } else if (finding?.reason) {
-    const reason = String(finding.reason).replace(/\s+/g, " ").trim();
-    line = reason.length > 110 ? `${name}: ${reason.slice(0, 107).trim()}…` : `${name}: ${reason}`;
+    line = readableFindingReason(finding);
   } else {
     line = `${name} is one of the developments in this window.`;
   }
@@ -215,11 +244,12 @@ export function canvasHasOverlap(list) {
   return false;
 }
 
-const HIDDEN_COLUMN = /^(id|slug|url|marketid|conditionid|condition_id|gammaid|clobtokenids|event_id|series_ticker|publishedat|timestamp_unix|proxy_wallet|token_id|transaction_hash|ticker|volume|volume1wk|volume1mo|volume1yr|rankedfield|onehourpricechange|oneweekpricechange|startdate|enddate|question)$/i;
+const HIDDEN_COLUMN = /^(id|slug|url|marketid|conditionid|condition_id|gammaid|clobtokenids|event_id|series_ticker|timestamp_unix|proxy_wallet|token_id|transaction_hash|ticker|volume|volume1wk|volume1mo|volume1yr|rankedfield|onehourpricechange|oneweekpricechange|startdate|enddate|question|association|causation|trade_id)$/i;
 const COLUMN_TITLES = Object.freeze({
   timestamp: "Time",
   market_title: "Market",
   marketTitle: "Market",
+  market: "Market",
   title: "Market",
   question: "Market",
   venue: "Venue",
@@ -234,6 +264,15 @@ const COLUMN_TITLES = Object.freeze({
   oneDayPriceChange: "1-day price change",
   headline: "Headline",
   source: "Source",
+  publishedAt: "Published",
+  price_change: "Price change",
+  price_change_window: "Change window",
+  price_as_of: "Price as of",
+  currentValue: "This window",
+  baselineValue: "Prior window",
+  ratio: "Ratio",
+  unusual: "Unusual",
+  reason: "Reason",
 });
 const PREFERRED_COLUMNS = [
   "rank",
@@ -248,8 +287,22 @@ const PREFERRED_COLUMNS = [
   "price",
   "oneDayPriceChange",
   "price_change",
+  "price_change_window",
+  "price_as_of",
+  "publishedAt",
   "source",
 ];
+
+function sheetColumnWidth(id, width) {
+  const key = String(id || "");
+  const current = Number(width);
+  if (Number.isFinite(current) && current > 40 && current !== 128) return current;
+  if (key === "headline" || key === "market" || key === "title" || key === "question" || key === "market_title" || key === "reason") return 360;
+  if (key === "source" || key === "venue" || key === "side" || key === "outcome") return 140;
+  if (key === "publishedAt" || key === "price_as_of" || key === "timestamp") return 180;
+  if (key === "price_change_window" || key === "price_change") return 180;
+  return Number.isFinite(current) && current > 40 ? current : 128;
+}
 
 function presentSheet(block) {
   if (block?.type !== "sheet") return block;
@@ -268,7 +321,7 @@ function presentSheet(block) {
   const byId = new Map(existing.map((column) => [String(column.id || ""), column]));
   for (const row of records) {
     for (const key of Object.keys(row || {})) {
-      if (!byId.has(key)) byId.set(key, { id: key, title: key, width: 128, type: typeof row[key] === "number" ? "number" : "text" });
+      if (!byId.has(key)) byId.set(key, { id: key, title: key, width: sheetColumnWidth(key, 128), type: typeof row[key] === "number" ? "number" : "text" });
     }
   }
   const hasTitle = [...byId.keys()].includes("title") || [...byId.keys()].includes("yes_sub_title") || [...byId.keys()].includes("headline");
@@ -279,6 +332,7 @@ function presentSheet(block) {
     .map((column) => ({
       ...column,
       title: !column.title || column.title === column.id ? COLUMN_TITLES[column.id] || column.id : column.title,
+      width: sheetColumnWidth(column.id, column.width),
       ...(
         (snapshot && !snapshotVisible.has(String(column.id)))
         || (HIDDEN_COLUMN.test(String(column.id)) && !(column.id === "question" && !hasTitle))

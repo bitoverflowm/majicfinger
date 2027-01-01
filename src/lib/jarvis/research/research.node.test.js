@@ -4,7 +4,10 @@ import { compareEquivalentWindows, equivalentBaselineWindow, largePrintVersusTap
 import { validateResearchPlan } from "./plan.js";
 import { listResearchPlaybooks, researchKnowledgePromptText } from "../contract/researchKnowledge.js";
 import { listOperationContracts } from "../contract/operations.js";
-import { investigateNewsToMarket, investigateLatestNewsToMarket, deterministicPulseChoice } from "./methods.js";
+import { investigateNewsToMarket, investigateLatestNewsToMarket, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent } from "./methods.js";
+import { validatePlannerToolPlan } from "./plan.js";
+import { shortFindingLine } from "../pulse/presentation.js";
+import { draftSheetFromDataset } from "../../visualizations/nativePlacement.js";
 import { describeCatalogSource } from "../data/catalog.js";
 import { executeDataCapability } from "../data/execute.js";
 import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
@@ -110,8 +113,99 @@ test("news investigation labels temporal association and keeps market identity",
   assert.equal(result.playbookId, "news-to-market-impact");
   assert.equal(result.findings[0].marketId, "0xabc");
   assert.match(result.findings[0].reason, /not causation/);
+  assert.match(result.findings[0].reason, /Matched price change 0\.030/);
   assert.equal(result.findings[0].rows[0].causation, false);
   assert.ok(result.tradeDatasetId);
+});
+
+test("news investigation measures a trade-tape change when the feed has no labeled price change", async () => {
+  const result = await investigateNewsToMarket({
+    actor: { userId: "u-news" },
+    window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" },
+    item: {
+      headline: "Fed officials signal a pause",
+      source: "Reuters",
+      t: Date.parse("2026-06-01T13:00:00.000Z"),
+      demo: false,
+      markets: [{ venue: "polymarket", title: "Fed decision in June?", condition_id: "0xabc", price: 0.42, price_change: null }],
+    },
+    deps: {
+      place: false,
+      skipHolders: true,
+      store: {
+        async put(record) {
+          return { ...record, datasetId: record.datasetId || "ds-news" };
+        },
+      },
+      fetchHistoricalData: async () => ({
+        datasets: [{
+          rows: [
+            { timestamp: "2026-06-01T12:50:00.000Z", price: 0.4, size: 10 },
+            { timestamp: "2026-06-01T13:10:00.000Z", price: 0.43, size: 12 },
+            { timestamp: "2026-06-01T13:20:00.000Z", price: 0.44, size: 11 },
+          ],
+        }],
+      }),
+    },
+  });
+  assert.match(result.findings[0].reason, /trade tape moved from 0\.400 to 0\.440/);
+  assert.equal(result.findings[0].reason.includes("No labeled price change was available."), false);
+  assert.equal(tradeTapePriceChange([
+    { timestamp: "2026-06-01T12:50:00.000Z", price: 0.4 },
+    { timestamp: "2026-06-01T13:20:00.000Z", price: 0.44 },
+  ], "2026-06-01T13:00:00.000Z").change.toFixed(3), "0.040");
+});
+
+test("Pulse findings stay readable and round long fractions", () => {
+  const line = shortFindingLine({
+    id: "anomaly:polymarket:0xabc",
+    kind: "unusual_activity",
+    metric: "equivalent_window_activity",
+    title: "US x Iran effective ceasefire continues through December 31, 2026?",
+    venue: "polymarket",
+    measuredValue: 106341.75913125002,
+    baseline: 81234.12991,
+    reason: "US x Iran effective ceasefire continues through December 31, 2026? traded 106341.75913125002 in the requested window versus 81234.12991 in the preceding equivalent window.",
+  });
+  assert.match(line, /106341\.76/);
+  assert.match(line, /81234\.13/);
+  assert.equal(line.includes("106341.75913125002"), false);
+  assert.equal(line.includes("…"), false);
+});
+
+test("news sheets use human column names and a wide headline column", () => {
+  const draft = draftSheetFromDataset({
+    record: {
+      catalogId: "lychee.newsPulse",
+      schema: [
+        { id: "headline", title: "headline", type: "text" },
+        { id: "price_change", title: "price_change", type: "number" },
+        { id: "price_change_window", title: "price_change_window", type: "text" },
+        { id: "price_as_of", title: "price_as_of", type: "text" },
+      ],
+    },
+    rows: [{ headline: "Israel's military action against Iran hinges on US decision: Report", price_change: 0.013, price_change_window: "trade tape around publication", price_as_of: "2027-01-01T18:00:00.000Z" }],
+    title: "News",
+    datasetId: "ds-news-sheet",
+  });
+  assert.equal(draft.columns.find((column) => column.id === "headline").title, "Headline");
+  assert.equal(draft.columns.find((column) => column.id === "headline").width, 360);
+  assert.equal(draft.columns.find((column) => column.id === "price_change").title, "Price change");
+  assert.equal(draft.columns.find((column) => column.id === "price_change_window").title, "Change window");
+  assert.equal(draft.columns.find((column) => column.id === "price_as_of").title, "Price as of");
+});
+
+test("ordinary chat can request the three research playbooks", () => {
+  assert.equal(chatResearchIntent("Investigate the latest news headlines").news, true);
+  assert.equal(chatResearchIntent("Is trading on this market unusual compared with the previous window of the same length?").anomaly, true);
+  assert.equal(chatResearchIntent("Are Kalshi and Polymarket pricing the same event differently?").crossVenue, true);
+});
+
+test("live planner tool plans are checked against the capability registry", () => {
+  const bad = validatePlannerToolPlan([{ id: "a", capabilityId: "research.invent_data", args: {} }]);
+  assert.equal(bad.ok, false);
+  const good = validatePlannerToolPlan([{ id: "a", capabilityId: "data.query", args: { sourceId: "lychee.newsPulse" } }]);
+  assert.equal(good.ok, true);
 });
 
 test("latest news investigation uses a live headline and skips demo coverage", async () => {

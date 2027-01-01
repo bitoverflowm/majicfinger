@@ -13,6 +13,46 @@ function finite(value) {
   return Number.isFinite(n) ? n : null;
 }
 
+function labeledNumber(value) {
+  if (value == null || value === "") return null;
+  return finite(value);
+}
+
+function formatProbability(value) {
+  const n = finite(value);
+  return n == null ? "" : n.toFixed(3);
+}
+
+export function tradeTapePriceChange(rows, publishedAt) {
+  const points = (Array.isArray(rows) ? rows : [])
+    .map((row) => ({
+      t: Date.parse(row?.timestamp || row?.created_time || ""),
+      p: Number(row?.price),
+    }))
+    .filter((row) => Number.isFinite(row.t) && Number.isFinite(row.p))
+    .sort((a, b) => a.t - b.t);
+  if (points.length < 2) return null;
+  const at = Date.parse(publishedAt || "");
+  const before = Number.isFinite(at) ? [...points].reverse().find((row) => row.t <= at) : points[0];
+  const after = Number.isFinite(at) ? [...points].reverse().find((row) => row.t >= at) : points[points.length - 1];
+  if (!before || !after || before.t === after.t) {
+    const first = points[0];
+    const last = points[points.length - 1];
+    if (first.t === last.t) return null;
+    return { before: first.p, after: last.p, change: last.p - first.p, kind: "window", asOf: new Date(last.t).toISOString() };
+  }
+  return { before: before.p, after: after.p, change: after.p - before.p, kind: "around_publication", asOf: new Date(after.t).toISOString() };
+}
+
+export function chatResearchIntent(text) {
+  const source = String(text || "");
+  return {
+    news: /\b(news|headlines?)\b/i.test(source),
+    anomaly: /\b(unusual|anomal(?:y|ies|ous)|abnormal|equivalent window|window of the same length|prints stand out)\b/i.test(source),
+    crossVenue: /\bcross[- ]venue\b|\bboth venues\b|\bkalshi\b[\s\S]{0,80}\bpolymarket\b|\bpolymarket\b[\s\S]{0,80}\bkalshi\b/i.test(source),
+  };
+}
+
 function isoFromNewsTime(value) {
   if (value == null || value === "") return "";
   if (typeof value === "number" || /^\d+$/.test(String(value))) {
@@ -203,6 +243,26 @@ export async function investigateNewsToMarket({
     })))),
     ...(holders.rows || []).map((row) => ({ ...row, enrichment: "holders" })),
   ];
+  const tradeMarketId = matched[0]?.marketId || "";
+  const primarySummary = (trades.summaries || []).find((summary) => {
+    const id = String(summary.marketId || summary.conditionId || summary.ticker || "");
+    return !tradeMarketId || id === tradeMarketId || String(summary.conditionId || "") === String(matched[0]?.condition_id || "");
+  }) || (trades.summaries || [])[0];
+  const tradeRows = primarySummary?.rows || [];
+  const feedChange = labeledNumber(markets[0]?.price_change);
+  const tapeChange = feedChange == null ? tradeTapePriceChange(tradeRows, publishedAt) : null;
+  const labeledChange = feedChange != null ? feedChange : tapeChange?.change ?? null;
+  const changeWindow = feedChange != null
+    ? (markets[0]?.price_change_window || "the news window")
+    : tapeChange
+      ? (tapeChange.kind === "around_publication" ? "trade tape around publication" : "trade tape in the investigation window")
+      : "";
+  const priceAsOf = isoFromNewsTime(markets[0]?.price_as_of) || tapeChange?.asOf || "";
+  if (rows[0]) {
+    rows[0].price_change = labeledChange == null ? "" : Number(labeledChange.toFixed(3));
+    rows[0].price_change_window = changeWindow;
+    rows[0].price_as_of = priceAsOf;
+  }
   const datasetId = await persistOwnedRows(actor, rows, {
     catalogId: "lychee.newsPulse",
     venue: matched[0]?.venue || "",
@@ -213,13 +273,6 @@ export async function investigateNewsToMarket({
     label: "Headline with matched-market observations. Temporal association is not causation.",
     complete: Boolean(matched.length),
   }, deps);
-
-  const tradeMarketId = matched[0]?.marketId || "";
-  const primarySummary = (trades.summaries || []).find((summary) => {
-    const id = String(summary.marketId || summary.conditionId || summary.ticker || "");
-    return !tradeMarketId || id === tradeMarketId || String(summary.conditionId || "") === String(matched[0]?.condition_id || "");
-  }) || (trades.summaries || [])[0];
-  const tradeRows = primarySummary?.rows || [];
   const tradeDatasetId = tradeRows.length
     ? await persistOwnedRows(actor, tradeRows.map((row, index) => ({
         timestamp: row.timestamp,
@@ -267,8 +320,17 @@ export async function investigateNewsToMarket({
     const chartId = chartSheet?.data?.chartIds?.[0] || sheet?.data?.chartIds?.[0];
     if (chartId && publishedAt) {
       const annotations = [{ x: publishedAt, label: "Headline", color: "#0d99ff" }];
-      for (const print of (trades.findings || []).filter((row) => row.kind === "large_execution").slice(0, 4)) {
-        if (print.timestamp) annotations.push({ x: print.timestamp, label: "Print", color: "#0d99ff" });
+      const prints = (trades.findings || []).filter((row) => row.kind === "large_execution" && row.timestamp);
+      const spaced = [];
+      for (const print of prints) {
+        const at = Date.parse(print.timestamp);
+        if (!Number.isFinite(at)) continue;
+        if (spaced.some((row) => Math.abs(Date.parse(row.timestamp) - at) < 8 * 60 * 1000)) continue;
+        spaced.push(print);
+        if (spaced.length >= 2) break;
+      }
+      for (const print of spaced) {
+        annotations.push({ x: print.timestamp, label: "Print", color: "#0d99ff" });
       }
       const annotated = await executeWorkspace(actor, "charts.update_config", {
         chartId,
@@ -293,9 +355,15 @@ export async function investigateNewsToMarket({
     title: item.headline || "News",
     timestamp: publishedAt || asOf,
     metric: "headline",
-    measuredValue: markets[0]?.price_change ?? markets[0]?.price ?? null,
-    units: markets[0]?.price_change != null ? "probability_change" : "headline",
-    reason: `${item.source || "News"}: ${item.headline || "Headline"}. ${Number.isFinite(Number(markets[0]?.price_change)) && markets[0]?.price_change !== "" && markets[0]?.price_change != null ? `Matched price change ${markets[0].price_change} over ${markets[0].price_change_window || "the news window"}.` : "No labeled price change was available."} Temporal association is not causation.`,
+    measuredValue: labeledChange ?? markets[0]?.price ?? null,
+    units: labeledChange != null ? "probability_change" : "headline",
+    reason: `${item.source || "News"}: ${item.headline || "Headline"}. ${
+      feedChange != null
+        ? `Matched price change ${formatProbability(feedChange)} over ${changeWindow}.`
+        : tapeChange
+          ? `The news feed had no labeled price change. The matched trade tape moved from ${formatProbability(tapeChange.before)} to ${formatProbability(tapeChange.after)} (${tapeChange.change >= 0 ? "+" : ""}${tapeChange.change.toFixed(3)}) ${tapeChange.kind === "around_publication" ? "around publication" : "across the investigation window"}.`
+          : "No labeled price change was available, and the trade tape did not support a before-and-after price."
+    } Temporal association is not causation.`,
     uncertainty: "Price change near a headline is not proof the article caused the move.",
     sourceIds: ["lychee.newsPulse"],
     datasetRefs: [datasetId, tradeDatasetId].filter(Boolean),
@@ -536,6 +604,82 @@ export async function investigateCrossVenue({
     placed,
     followUps: playbook.followUps,
   };
+}
+
+export async function runChatResearchPlaybooks({
+  actor,
+  requestText,
+  projectId,
+  tabId,
+  referencedMarket = null,
+  forceNews = false,
+  deps = {},
+} = {}) {
+  const intent = chatResearchIntent(requestText);
+  if (forceNews) intent.news = true;
+  const window = {
+    requestedStart: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    requestedEnd: new Date().toISOString(),
+  };
+  const results = [];
+  if (intent.news) {
+    results.push(await investigateLatestNewsToMarket({ actor, window, projectId, tabId, deps }));
+  }
+  if (intent.anomaly) {
+    let market = referencedMarket;
+    if (!market?.marketId) {
+      const { latestCompletedPulseBriefing } = await import("../pulse/store.js");
+      const briefing = await latestCompletedPulseBriefing(actor?.userId).catch(() => null);
+      const finding = Array.isArray(briefing?.findings) ? briefing.findings.find((row) => row?.marketId) : null;
+      if (finding?.marketId) {
+        market = {
+          venue: finding.venue || "",
+          marketId: finding.marketId,
+          title: finding.title || "",
+        };
+      }
+    }
+    if (market?.marketId) {
+      const venue = String(market.venue || "").toLowerCase();
+      results.push(await investigateMarketAnomaly({
+        actor,
+        window,
+        market: {
+          venue: venue || "polymarket",
+          marketId: market.marketId,
+          title: market.title || "",
+          ticker: market.ticker || (venue === "kalshi" ? market.marketId : ""),
+          conditionId: market.conditionId || market.condition_id || (venue === "kalshi" ? "" : market.marketId),
+        },
+        projectId,
+        tabId,
+        deps,
+      }));
+    } else {
+      results.push({
+        playbookId: "market-anomaly-investigation",
+        status: "unavailable",
+        findings: [],
+        placed: [],
+        coverage: { ok: false, label: "Name a market before an equivalent-window comparison." },
+      });
+    }
+  }
+  if (intent.crossVenue) {
+    const { acquirePulseObservations } = await import("../pulse/acquire.js");
+    const { loadPulsePreferences } = await import("../pulse/store.js");
+    const prefs = deps.preferences || (await loadPulsePreferences(actor.userId));
+    const observations = deps.observations || (await acquirePulseObservations({ window, prefs, actor, deps }));
+    results.push(await investigateCrossVenue({
+      actor,
+      kalshiRows: (observations.rankedRows || []).filter((row) => row.venue === "kalshi" || row.ticker),
+      polyRows: (observations.rankedRows || []).filter((row) => row.venue === "polymarket" || row.conditionId),
+      projectId,
+      tabId,
+      deps,
+    }));
+  }
+  return results;
 }
 
 export async function choosePulseInvestigations({ shortlist, coverage, window, prefs, deps = {} } = {}) {
