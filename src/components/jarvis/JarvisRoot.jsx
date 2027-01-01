@@ -86,7 +86,6 @@ export function JarvisRoot({ enabled = false, children }) {
   const [viewportWidth, setViewportWidth] = useState(1280);
   const [panel, setPanel] = useState({
     open: false,
-    collapsed: false,
     full: false,
     width: 400,
     conversationId: null,
@@ -245,7 +244,7 @@ export function JarvisRoot({ enabled = false, children }) {
         })
       ) {
         event.preventDefault();
-        setPanel((prev) => ({ ...prev, open: true, collapsed: false }));
+        setPanel((prev) => ({ ...prev, open: true }));
         const action = shortcutMicAction(micStateRef.current);
         if (action === "suppress") return;
         if (action === "finalize" || action === "interrupt" || action === "start") {
@@ -261,7 +260,6 @@ export function JarvisRoot({ enabled = false, children }) {
   const layout = computePanelLayout({
     viewportWidth,
     open: panel.open,
-    collapsed: panel.collapsed,
     full: panel.full,
     width: panel.width,
   });
@@ -526,7 +524,7 @@ export function JarvisRoot({ enabled = false, children }) {
       createListener: ({ stream }) => createBrowserWakeListener({ stream }),
       onState: (next) => setWake(next),
       onActivate: async ({ stream }) => {
-        setPanel((prev) => ({ ...prev, open: true, collapsed: false }));
+        setPanel((prev) => ({ ...prev, open: true }));
         const voice = voiceRef.current;
         if (!voice) return;
         markJarvisAction();
@@ -613,7 +611,7 @@ export function JarvisRoot({ enabled = false, children }) {
     (!MARKETING_PATHS.has(pathname) || viewportWidth < 768);
 
   const togglePanel = useCallback(() => {
-    setPanel((prev) => ({ ...prev, open: !prev.open, collapsed: false }));
+    setPanel((prev) => ({ ...prev, open: !prev.open }));
   }, []);
   const value = useMemo(
     () => ({
@@ -723,10 +721,7 @@ export function JarvisRoot({ enabled = false, children }) {
               }}
               onClose={() => setPanel((prev) => ({ ...prev, open: false, full: false }))}
               onToggleFull={() =>
-                setPanel((prev) => ({ ...prev, full: !prev.full, collapsed: false }))
-              }
-              onToggleCollapsed={() =>
-                setPanel((prev) => ({ ...prev, collapsed: !prev.collapsed, full: false }))
+                setPanel((prev) => ({ ...prev, full: !prev.full }))
               }
               onResizeStart={(event) => {
                 event.preventDefault();

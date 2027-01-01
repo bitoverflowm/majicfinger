@@ -26,7 +26,6 @@ export function isMobileViewport(viewportWidth) {
 export function computePanelLayout({
   viewportWidth = 1280,
   open = false,
-  collapsed = false,
   full = false,
   width = JARVIS_PANEL_DEFAULT_WIDTH,
 } = {}) {
@@ -69,18 +68,6 @@ export function computePanelLayout({
     };
   }
 
-  if (collapsed) {
-    return {
-      mode: "collapsed",
-      mobile: false,
-      overlay: false,
-      dockWidth: 44,
-      panelWidth: 44,
-      reflowPx: 44,
-      coversKeyControls: false,
-    };
-  }
-
   return {
     mode: "dock",
     mobile: false,
@@ -95,7 +82,6 @@ export function computePanelLayout({
 export function readPanelState(storage) {
   const fallback = {
     open: false,
-    collapsed: false,
     full: false,
     width: JARVIS_PANEL_DEFAULT_WIDTH,
     conversationId: null,
@@ -107,7 +93,6 @@ export function readPanelState(storage) {
     const parsed = JSON.parse(raw);
     return {
       open: Boolean(parsed.open),
-      collapsed: Boolean(parsed.collapsed),
       full: Boolean(parsed.full),
       width: clampPanelWidth(parsed.width),
       conversationId:
@@ -122,7 +107,6 @@ export function writePanelState(storage, state) {
   if (!storage || typeof storage.setItem !== "function") return;
   const payload = {
     open: Boolean(state?.open),
-    collapsed: Boolean(state?.collapsed),
     full: Boolean(state?.full),
     width: clampPanelWidth(state?.width),
     conversationId:

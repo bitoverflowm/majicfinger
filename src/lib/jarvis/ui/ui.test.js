@@ -168,13 +168,13 @@ test("panel layout docks on desktop and uses a full-width drawer on mobile", () 
   const tablet = computePanelLayout({ viewportWidth: 768, open: true });
   assert.equal(tablet.mode, "dock");
 
-  const collapsed = computePanelLayout({
+  const leftoverCollapsed = computePanelLayout({
     viewportWidth: 1280,
     open: true,
     collapsed: true,
   });
-  assert.equal(collapsed.mode, "collapsed");
-  assert.equal(collapsed.reflowPx, 44);
+  assert.equal(leftoverCollapsed.mode, "dock");
+  assert.equal(leftoverCollapsed.reflowPx, leftoverCollapsed.panelWidth);
 
   const storage = memoryStorage();
   writePanelState(storage, { open: true, width: 410, conversationId: "conv-1" });
@@ -182,7 +182,22 @@ test("panel layout docks on desktop and uses a full-width drawer on mobile", () 
   assert.equal(restored.open, true);
   assert.equal(restored.width, 410);
   assert.equal(restored.conversationId, "conv-1");
+  assert.equal("collapsed" in restored, false);
+  assert.equal(JSON.parse(storage.getItem(JARVIS_PANEL_STORAGE_KEY)).collapsed, undefined);
   assert.ok(storage.getItem(JARVIS_PANEL_STORAGE_KEY));
+
+  const legacy = memoryStorage({
+    [JARVIS_PANEL_STORAGE_KEY]: JSON.stringify({
+      open: true,
+      collapsed: true,
+      full: false,
+      width: 400,
+    }),
+  });
+  const restoredLegacy = readPanelState(legacy);
+  assert.equal(restoredLegacy.open, true);
+  assert.equal("collapsed" in restoredLegacy, false);
+  assert.equal(computePanelLayout({ viewportWidth: 1280, open: restoredLegacy.open }).mode, "dock");
 });
 
 test("UI flag stays on by default and public secret names are rejected", () => {
