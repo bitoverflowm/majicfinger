@@ -44,14 +44,14 @@ function TradeLineAnnotations({ series, annotations }) {
     const left = ((at - min) / (max - min)) * 100;
     const label = String(mark.label || "Mark");
     if (placed.some((row) => row.label === label && Math.abs(row.left - left) < 4)) continue;
-    const lane = placed.filter((row) => Math.abs(row.left - left) < 18).length;
+    const lane = placed.filter((row) => Math.abs(row.left - left) < 24).length;
     placed.push({ mark, left, label, lane });
   }
   if (!placed.length) return null;
   return (
-    <div className="pointer-events-none absolute inset-0 z-10" data-trade-line-annotations="">
+    <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" data-trade-line-annotations="">
       {placed.map(({ mark, left, label, lane }) => {
-        const alignRight = left > 72;
+        const alignRight = left > 58;
         return (
           <div
             key={mark.id || `${label}-${mark.x}`}
@@ -60,13 +60,12 @@ function TradeLineAnnotations({ series, annotations }) {
             title={label}
           >
             <span
-              className="absolute whitespace-nowrap text-[10px] font-medium"
+              className="absolute whitespace-nowrap rounded-sm bg-white/90 px-1 text-[10px] font-medium"
               style={{
                 color: "#0d99ff",
-                top: `${lane * 16}px`,
-                left: alignRight ? "auto" : 6,
-                right: alignRight ? 6 : "auto",
-                transform: alignRight ? "translateX(-2px)" : undefined,
+                top: `${lane * 18}px`,
+                left: alignRight ? "auto" : 8,
+                right: alignRight ? 8 : "auto",
               }}
             >
               {label}

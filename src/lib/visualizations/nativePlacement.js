@@ -193,12 +193,16 @@ const SHEET_COLUMN_TITLES = Object.freeze({
 function sheetColumnWidth(id, width) {
   const key = String(id || "");
   const current = Number(width);
+  const floor =
+    key === "headline" ? 720
+      : key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason" ? 360
+        : key === "source" || key === "venue" || key === "side" || key === "outcome" ? 140
+          : key === "publishedAt" || key === "price_as_of" || key === "timestamp" ? 190
+            : key === "price_change_window" ? 220
+              : key === "price_change" ? 140
+                : 0;
+  if (floor) return Number.isFinite(current) && current > floor ? current : floor;
   if (Number.isFinite(current) && current > 128) return current;
-  if (key === "headline") return 520;
-  if (key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason") return 360;
-  if (key === "source" || key === "venue" || key === "side" || key === "outcome") return 140;
-  if (key === "publishedAt" || key === "price_as_of" || key === "timestamp") return 180;
-  if (key === "price_change_window" || key === "price_change") return 180;
   return Number.isFinite(current) && current > 40 ? current : 128;
 }
 

@@ -300,12 +300,16 @@ const PREFERRED_COLUMNS = [
 function sheetColumnWidth(id, width) {
   const key = String(id || "");
   const current = Number(width);
+  const floor =
+    key === "headline" ? 720
+      : key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason" ? 360
+        : key === "source" || key === "venue" || key === "side" || key === "outcome" ? 140
+          : key === "publishedAt" || key === "price_as_of" || key === "timestamp" ? 190
+            : key === "price_change_window" ? 220
+              : key === "price_change" ? 140
+                : 0;
+  if (floor) return Number.isFinite(current) && current > floor ? current : floor;
   if (Number.isFinite(current) && current > 128) return current;
-  if (key === "headline") return 520;
-  if (key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason") return 360;
-  if (key === "source" || key === "venue" || key === "side" || key === "outcome") return 140;
-  if (key === "publishedAt" || key === "price_as_of" || key === "timestamp") return 180;
-  if (key === "price_change_window" || key === "price_change") return 180;
   return Number.isFinite(current) && current > 40 ? current : 128;
 }
 
@@ -413,8 +417,8 @@ export function layoutPulseBlocks(list, options = {}) {
   const gap = 16;
   const originX = 28;
   const fullW = 1040;
-  const textW = 360;
-  const dataW = 640;
+  const textW = fullW;
+  const dataW = fullW;
   let y = 48;
   const placed = [];
   const metaOrder = [PULSE_TEXT_TITLES.heading, PULSE_TEXT_TITLES.synthesis, PULSE_TEXT_TITLES.coverage, PULSE_TEXT_TITLES.empty];
@@ -450,15 +454,15 @@ export function layoutPulseBlocks(list, options = {}) {
         group.push(rest[cursor].block);
         cursor += 1;
       }
-      let dataY = y;
+      let dataY = y + text.h + gap;
       for (const item of group) {
-        const next = presentSheet({ ...item, x: originX + textW + gap, y: dataY, w: dataW });
-        if (next.type === "sheet") next.h = Math.max(next.h || 0, 280);
-        if (next.type === "chart") next.h = Math.max(next.h || 0, 280);
+        const next = presentSheet({ ...item, x: originX, y: dataY, w: dataW });
+        if (next.type === "sheet") next.h = Math.max(next.h || 0, 320);
+        if (next.type === "chart") next.h = Math.max(next.h || 0, 320);
         placed.push(next);
-        dataY += (next.h || 280) + gap;
+        dataY += (next.h || 320) + gap;
       }
-      y = Math.max(y + text.h, dataY - (group.length ? gap : 0)) + gap;
+      y = group.length ? dataY : y + text.h + gap;
       continue;
     }
     const next = presentSheet({
