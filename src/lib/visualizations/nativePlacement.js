@@ -198,7 +198,7 @@ function sheetColumnWidth(id, width) {
       : key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason" ? 360
         : key === "source" || key === "venue" || key === "side" || key === "outcome" ? 140
           : key === "publishedAt" || key === "price_as_of" || key === "timestamp" ? 220
-            : key === "price_change_window" ? 220
+            : key === "price_change_window" ? 200
               : key === "price_change" ? 140
                 : 0;
   if (floor) return Number.isFinite(current) && current > floor ? current : floor;

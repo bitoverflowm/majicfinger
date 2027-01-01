@@ -286,12 +286,14 @@ export async function investigateNewsToMarket({
   const tapeChange = feedChange == null ? tradeTapePriceChange(tradeRows, publishedAt) : null;
   const labeledChange = feedChange != null ? feedChange : tapeChange?.change ?? null;
   const changeWindow = feedChange != null
-    ? (markets[0]?.price_change_window || "the news window")
+    ? (markets[0]?.price_change_window || "news window")
     : tapeChange
-      ? (tapeChange.kind === "around_publication" ? "trade tape around publication" : "trade tape in the investigation window")
+      ? (tapeChange.kind === "around_publication" ? "around publication" : "investigation window")
       : "";
   const priceAsOf = isoFromNewsTime(markets[0]?.price_as_of) || tapeChange?.asOf || "";
   if (rows[0]) {
+    if (tapeChange?.after != null) rows[0].price = Number(tapeChange.after.toFixed(3));
+    if (tapeChange?.outcome) rows[0].outcome = tapeChange.outcome;
     rows[0].price_change = labeledChange == null ? "" : Number(labeledChange.toFixed(3));
     rows[0].price_change_window = changeWindow;
     rows[0].price_as_of = priceAsOf;
