@@ -4,8 +4,8 @@ export const JARVIS_PANEL_DEFAULT_WIDTH = 400;
 export const JARVIS_PANEL_MAX_WIDTH = 560;
 export const JARVIS_MOBILE_MAX_WIDTH = 767;
 export const JARVIS_DOCK_MAX_WIDTH = 720;
-export const JARVIS_DOCK_COLLAPSED_HEIGHT = 148;
-export const JARVIS_DOCK_EXPANDED_HEIGHT = 420;
+export const JARVIS_DOCK_COLLAPSED_HEIGHT = 248;
+export const JARVIS_DOCK_EXPANDED_HEIGHT = 460;
 
 export function clampPanelWidth(width, viewportWidth = 1280) {
   const viewport = Number.isFinite(viewportWidth) ? viewportWidth : 1280;

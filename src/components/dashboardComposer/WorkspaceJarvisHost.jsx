@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { registerWorkspaceClientHost } from "@/lib/jarvis/ui/applyBrowserIntent";
 import { readTextFormat } from "@/components/dashboardComposer/chartDesign/chartLabelFormat";
 import { jarvisClientId, markJarvisAction, publishBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
-import { pageIdForTab } from "@/lib/workspaceDashboardDocument";
+import { pageIdForTab, tabIdFromPage } from "@/lib/workspaceDashboardDocument";
 
 function blockById(canvas, id) {
   if (!id) return null;
@@ -210,6 +210,26 @@ export function WorkspaceJarvisHost({ canvas }) {
   useEffect(() => {
     publishRef.current?.();
   }, [canvas?.selectedId, canvas?.pageId, canvas?.revision, canvas?.blocks]);
+
+  useEffect(() => {
+    if (!canvas?.ready || typeof canvas.mergeMissingServerBlocks !== "function") return undefined;
+    let stopped = false;
+    const catchUp = async () => {
+      const current = canvasRef.current;
+      if (stopped || typeof current?.mergeMissingServerBlocks !== "function") return;
+      const tabId = tabIdFromPage(current.pageId || current.getPageId?.() || "welcome");
+      if (!tabId) return;
+      await current.mergeMissingServerBlocks(tabId);
+    };
+    void catchUp();
+    const timer = window.setInterval(() => {
+      void catchUp();
+    }, 2000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [canvas?.ready, canvas?.chartProjectId, canvas?.pageId]);
 
   return null;
 }

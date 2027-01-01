@@ -974,9 +974,10 @@ async function handleText(store, command) {
       title: safePlainText(args.title || "", 200),
       body: safePlainText(args.body || args.text || "", 4000),
       textVariant: variant,
-      textTheme: sanitizeTextTheme(args.textTheme || args.format, variant),
+      textTheme: sanitizeTextTheme(args.textTheme || args.format || (variant === "heading" ? { fontSize: "xl" } : null), variant),
       ...textBlockPlacement(list, `${args.title || ""}\n${args.body || args.text || ""}`),
     };
+    if (variant === "heading") block.h = Math.max(block.h, 112);
     list.push(block);
     const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;

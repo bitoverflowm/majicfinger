@@ -101,9 +101,9 @@ export function JarvisPanel({
           type="button"
           onClick={onToggleExpand}
           aria-label={expanded ? "Collapse Jarvis conversation" : "Expand Jarvis conversation"}
-          className="mx-auto flex h-6 w-16 items-center justify-center rounded-full hover:bg-muted"
+          className="flex h-6 w-10 shrink-0 items-center justify-center rounded-full hover:bg-muted"
         >
-          <span className="h-1.5 w-10 rounded-full bg-muted-foreground/40" />
+          <span className="h-1.5 w-8 rounded-full bg-muted-foreground/40" />
         </button>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-semibold">Jarvis</p>
@@ -113,7 +113,7 @@ export function JarvisPanel({
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button type="button" aria-label="Conversations" className="rounded-md px-2 py-1 text-[12px] hover:bg-muted">
+            <button type="button" aria-label="Conversations" className="max-w-[7.5rem] truncate rounded-md px-2 py-1 text-[12px] hover:bg-muted">
               {selected?.title || "Chat"}
             </button>
           </DropdownMenuTrigger>

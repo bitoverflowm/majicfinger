@@ -21,21 +21,22 @@ export function resolveBriefingWindow({
   const prior = lastInteractiveAt || lastBriefingAt;
   if (!prior) {
     const start = new Date(end.getTime() - firstVisitLookbackHours * 3600 * 1000);
-    return {
+    const window = {
       kind: "first_visit",
       requestedStart: start.toISOString(),
       requestedEnd: endIso,
       disclosedStart: start.toISOString(),
       bounded: false,
       lookbackHours: firstVisitLookbackHours,
-      label: `Previous ${firstVisitLookbackHours} hours ending ${endIso}`,
     };
+    window.label = formatBriefingWindow(window);
+    return window;
   }
   const priorDate = new Date(prior);
   const elapsedHours = (end.getTime() - priorDate.getTime()) / 3600000;
   if (elapsedHours > maxReturningLookbackHours) {
     const start = new Date(end.getTime() - maxReturningLookbackHours * 3600 * 1000);
-    return {
+    const window = {
       kind: "returning_bounded",
       requestedStart: start.toISOString(),
       requestedEnd: endIso,
@@ -43,18 +44,20 @@ export function resolveBriefingWindow({
       omittedBefore: priorDate.toISOString(),
       bounded: true,
       lookbackHours: maxReturningLookbackHours,
-      label: `Last ${maxReturningLookbackHours} hours ending ${endIso}. Earlier time since ${priorDate.toISOString()} is outside this bounded lookback.`,
     };
+    window.label = formatBriefingWindow(window);
+    return window;
   }
-  return {
+  const window = {
     kind: "returning",
     requestedStart: priorDate.toISOString(),
     requestedEnd: endIso,
     disclosedStart: priorDate.toISOString(),
     bounded: false,
     lookbackHours: Math.max(0, elapsedHours),
-    label: `${priorDate.toISOString()} – ${endIso}`,
   };
+  window.label = formatBriefingWindow(window);
+  return window;
 }
 
 export function coverageDoesNotAdvanceOnFailure(previous, next) {

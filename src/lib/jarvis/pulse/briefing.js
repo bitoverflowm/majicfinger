@@ -198,7 +198,7 @@ export async function resolvePulseLanding({ actor, searchParams = {}, deps = {} 
     resume: Boolean(resume),
     greeting: visit.lastInteractiveAt
       ? `Welcome back. Checking what changed in ${window.label}.`
-      : `Hello. Checking what happened in the previous 24 hours, ending ${window.requestedEnd}.`,
+      : `Hello. Checking what happened in ${window.label}.`,
     personalized: preferencesArePersonalized(prefs),
     preferenceSummary: describePreferences(prefs),
   };

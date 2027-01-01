@@ -218,7 +218,22 @@ export function JarvisRoot({ enabled = false, children }) {
     width: panel.width,
   });
   const marketingSurface = Boolean(pathname && MARKETING_PATHS.has(pathname));
-  const insetPx = marketingSurface || !panel.open ? 0 : layout.insetPx || 0;
+  const dockRef = useRef(null);
+  const [dockHeight, setDockHeight] = useState(0);
+  const insetPx = marketingSurface || !panel.open ? 0 : Math.max(layout.insetPx || 0, dockHeight);
+
+  useEffect(() => {
+    const node = dockRef.current;
+    if (!panel.open || !node || typeof ResizeObserver === "undefined") {
+      setDockHeight(0);
+      return undefined;
+    }
+    const measure = () => setDockHeight(Math.ceil(node.getBoundingClientRect().height) + 12);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [panel.open, panel.expanded, panel.full, layout.mode]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -873,6 +888,7 @@ export function JarvisRoot({ enabled = false, children }) {
             />
           ) : null}
           <div
+            ref={dockRef}
             className="pointer-events-auto relative flex w-full flex-col"
             style={{
               width: layout.panelWidth,
