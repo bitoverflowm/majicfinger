@@ -16,6 +16,8 @@ import { bindOpenDashboardArgs, dashboardOutputRequest, firstReferencedMarket, m
 import { pulseBriefingContextText, resolvePulseReferencedMarket } from "../pulse/reference.js";
 import { latestCompletedPulseBriefing } from "../pulse/store.js";
 import { tabIdFromPage } from "../../workspaceDashboardDocument.js";
+import { receiptsHavePopulatedSheet } from "./dashboardCompletion.js";
+import { isNewsSourceId } from "../data/newsSources.js";
 
 const SYSTEM_PROMPT = `You are Jarvis, Lychee's conversational research assistant.
 Jarvis reasons and orchestrates. Lychee executes. Use only the provided Lychee capability tools. Never request web search, arbitrary HTTP, shell, eval, SQL, or exchange APIs.
@@ -634,11 +636,17 @@ export function createPlanner({
       assistantText = sanitizeModelText(completion.text || assistantText);
       const calls = completion.toolCalls || [];
       if (!calls.length) {
+        const runDatasetsNow = [];
+        for (const receipt of receipts) {
+          for (const ref of harvestDatasetRefs(receipt)) {
+            if (!runDatasetsNow.some((row) => row.datasetId === ref.datasetId)) runDatasetsNow.push(ref);
+          }
+        }
         const missing = missingDashboardOutputs({
           userText: requestText,
           context: getClientContext(actor.userId, actor.clientId) || liveContext,
           receipts,
-          datasets,
+          datasets: runDatasetsNow.length ? runDatasetsNow : datasets,
         });
         if (missing && completionContinues < 2 && toolCallsUsed < limits.maxToolCallsPerTurn) {
           completionContinues += 1;
@@ -833,11 +841,48 @@ export function createPlanner({
     if (canceled) return { status: "canceled", text: assistantText, receipts };
 
     const placementContext = getClientContext(actor.userId, actor.clientId) || liveContext;
+    const runDatasets = [];
+    for (const receipt of receipts) {
+      for (const ref of harvestDatasetRefs(receipt)) {
+        if (!runDatasets.some((row) => row.datasetId === ref.datasetId)) runDatasets.push(ref);
+      }
+      if (receipt?.data?.datasetId && !runDatasets.some((row) => row.datasetId === receipt.data.datasetId)) {
+        runDatasets.push({ datasetId: receipt.data.datasetId });
+      }
+    }
+    const queriedNews = receipts.some((receipt) => {
+      const sourceId = receipt?.data?.sourceId || receipt?.data?.catalogId || receipt?.sources?.[0]?.sourceId || "";
+      return receipt?.capabilityId === "data.query" && (receipt.status === "success" || receipt.status === "partial" || receipt.status === "no_data") && (isNewsSourceId(sourceId) || /lychee\.newsPulse|news\.archive/i.test(String(receipt.explanation || "")));
+    });
+    const newsRequest = /\b(news|headline|headlines)\b/i.test(requestText);
+    if (
+      (queriedNews || newsRequest) &&
+      placementContext?.projectId &&
+      !requestIsChatOnly(requestText) &&
+      !receiptsHavePopulatedSheet(receipts) &&
+      toolCallsUsed < limits.maxToolCallsPerTurn
+    ) {
+      const { investigateLatestNewsToMarket } = await import("../research/methods.js");
+      const news = await investigateLatestNewsToMarket({
+        actor,
+        window: {
+          requestedStart: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+          requestedEnd: new Date().toISOString(),
+        },
+        projectId: placementContext.projectId,
+        tabId: tabIdFromPage(placementContext.tabId || ""),
+        deps: { workspaceStore: undefined },
+      });
+      for (const placed of news.placed || []) receipts.push(placed);
+      if (news.findings?.[0]?.reason) {
+        assistantText = [assistantText, news.findings[0].reason, news.findings[0].uncertainty].filter(Boolean).join(" ");
+      }
+    }
     const missingPlacement = missingDashboardOutputs({
       userText: requestText,
       context: placementContext,
       receipts,
-      datasets,
+      datasets: runDatasets.length ? runDatasets : datasets,
     });
     if (missingPlacement && !requestIsChatOnly(requestText) && toolCallsUsed < limits.maxToolCallsPerTurn) {
       const commandId = newId("cmd");

@@ -72,6 +72,38 @@ export function marketIdentityFromNews(market = {}) {
   };
 }
 
+export async function investigateLatestNewsToMarket({
+  actor,
+  window,
+  projectId,
+  tabId,
+  deps = {},
+} = {}) {
+  const getNewsPulseFeed = deps.getNewsPulseFeed || (await import("@/lib/newsPulse")).getNewsPulseFeed;
+  const feed = await getNewsPulseFeed({ force: false });
+  if (feed?.demo) {
+    return {
+      playbookId: "news-to-market-impact",
+      status: "unavailable",
+      coverage: { ok: false, label: "Demo headlines are not live news coverage." },
+      findings: [],
+      placed: [],
+    };
+  }
+  const items = Array.isArray(feed?.items) ? feed.items.filter((item) => item && !item.demo) : [];
+  const item = items.find((row) => Array.isArray(row.markets) && row.markets.length) || items[0] || null;
+  if (!item) {
+    return {
+      playbookId: "news-to-market-impact",
+      status: "unavailable",
+      coverage: { ok: false, label: "No live Lychee News headlines were available." },
+      findings: [],
+      placed: [],
+    };
+  }
+  return investigateNewsToMarket({ actor, window, item, projectId, tabId, deps });
+}
+
 export async function investigateNewsToMarket({
   actor,
   window,

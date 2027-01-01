@@ -122,7 +122,7 @@ export function JarvisClientBridge({
 
     const applyIntentBatch = async (items) => {
       if (!Array.isArray(items) || !items.length) return;
-      markJarvisAction(45000);
+      markJarvisAction(20000);
       for (const intent of items) {
         let result = await applyBrowserIntent(intent, { clientId });
         const retryable = new Set([

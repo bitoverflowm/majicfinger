@@ -12,6 +12,12 @@ export function requestIsChatOnly(userText) {
 }
 
 const DASHBOARD_FAMILIES = new Set(["workspace", "tabs", "sheets", "charts", "text", "blocks", "layout"]);
+const OPEN_TAB_FAMILIES = new Set(["sheets", "charts", "text", "blocks"]);
+
+function storedOpenTabId(tabId) {
+  const raw = String(tabId || "").trim();
+  return raw.startsWith("welcome:") ? raw.slice("welcome:".length) : raw;
+}
 
 export function bindOpenDashboardArgs(capabilityId, args, context) {
   const next = { ...(args || {}) };
@@ -20,7 +26,9 @@ export function bindOpenDashboardArgs(capabilityId, args, context) {
     return next;
   }
   if (!next.projectId && context?.projectId) next.projectId = context.projectId;
-  if (!next.tabId && context?.tabId) next.tabId = context.tabId;
+  const openTab = storedOpenTabId(context?.tabId);
+  if (openTab && OPEN_TAB_FAMILIES.has(family)) next.tabId = openTab;
+  else if (!next.tabId && openTab) next.tabId = openTab;
   if (!next.chartId && context?.chartId && String(capabilityId || "").startsWith("charts.")) next.chartId = context.chartId;
   if (!next.sheetId && context?.sheetId && String(capabilityId || "").startsWith("sheets.")) next.sheetId = context.sheetId;
   return next;
@@ -124,7 +132,7 @@ export function missingDashboardOutputs({ userText, context, receipts, datasets 
   if (!needSheet && !needChart) return null;
   return {
     projectId,
-    tabId: String(context?.tabId || "").trim(),
+    tabId: storedOpenTabId(context?.tabId),
     datasetId,
     needSheet,
     needChart,

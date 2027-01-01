@@ -131,7 +131,7 @@ export async function queryDataset(command, deps = {}) {
       explanation: `Queried ${sourceId} through the existing dataset resolver.`,
       refs: [datasetRef(record)],
       counts: { rows: rows.length, returned: Math.min(MODEL_PREVIEW_ROWS, rows.length) },
-      data: { datasetId: record.datasetId, preview: rows.slice(0, MODEL_PREVIEW_ROWS), title: pulled.title },
+      data: { datasetId: record.datasetId, preview: rows.slice(0, MODEL_PREVIEW_ROWS), title: pulled.title, sourceId },
     });
   } catch (err) {
     const message = err.message || "Query failed.";

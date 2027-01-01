@@ -1,4 +1,4 @@
-import { deliverClientIntent, nextClientOperationId } from "../ui/clientIntentBus.js";
+import { deliverClientIntent, expireClientIntent, nextClientOperationId } from "../ui/clientIntentBus.js";
 import { findBlock, storedTabId } from "./document.js";
 import { pageIdForTab } from "@/lib/workspaceDashboardDocument";
 
@@ -108,6 +108,9 @@ export async function deliverWorkspaceMutation(command, savedRow, details = {}) 
       { ...intentPayload, operationId: `${operationId}-r3` },
       { ...deliverOpts, timeoutMs: 20000 },
     );
+  }
+  if (!delivered.ok) {
+    for (const id of [operationId, `${operationId}-r2`, `${operationId}-r3`]) expireClientIntent(id);
   }
   const readback = delivered.readback || delivered.intent?.ack?.readback || null;
   const confirmed = readbackConfirmsWorkspaceMutation(readback, details);

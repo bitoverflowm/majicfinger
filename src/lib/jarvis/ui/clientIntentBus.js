@@ -61,6 +61,18 @@ export function enqueueClientIntent(intent) {
   return clone(row);
 }
 
+export function expireClientIntent(operationId) {
+  const row = intents().get(String(operationId || ""));
+  if (!row || row.status !== "queued") return row ? clone(row) : null;
+  row.status = "expired";
+  const waiter = waiters().get(row.operationId);
+  if (waiter) {
+    waiters().delete(row.operationId);
+    waiter(clone(row));
+  }
+  return clone(row);
+}
+
 export function listPendingClientIntents({ userId, clientId }) {
   noteLiveClient({ userId, clientId });
   return [...intents().values()]

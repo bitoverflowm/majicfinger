@@ -4,12 +4,12 @@ import { compareEquivalentWindows, equivalentBaselineWindow, largePrintVersusTap
 import { validateResearchPlan } from "./plan.js";
 import { listResearchPlaybooks, researchKnowledgePromptText } from "../contract/researchKnowledge.js";
 import { listOperationContracts } from "../contract/operations.js";
-import { investigateNewsToMarket, deterministicPulseChoice } from "./methods.js";
+import { investigateNewsToMarket, investigateLatestNewsToMarket, deterministicPulseChoice } from "./methods.js";
 import { describeCatalogSource } from "../data/catalog.js";
 import { executeDataCapability } from "../data/execute.js";
 import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { presentPulseDocument } from "../pulse/presentation.js";
-import { missingDashboardOutputs, placementVisibility, receiptsHaveVisibleSheet } from "../core/dashboardCompletion.js";
+import { bindOpenDashboardArgs, missingDashboardOutputs, placementVisibility, receiptsHaveVisibleSheet } from "../core/dashboardCompletion.js";
 import { rejectInvalidCandidate } from "../pulse/candidates.js";
 
 test("research playbooks have the required founder schema", () => {
@@ -113,6 +113,38 @@ test("news investigation labels temporal association and keeps market identity",
   assert.ok(result.tradeDatasetId);
 });
 
+test("latest news investigation uses a live headline and skips demo coverage", async () => {
+  const demo = await investigateLatestNewsToMarket({
+    actor: { userId: "u-news" },
+    deps: { place: false, getNewsPulseFeed: async () => ({ demo: true, items: [{ headline: "Demo", demo: true }] }) },
+  });
+  assert.equal(demo.status, "unavailable");
+  const live = await investigateLatestNewsToMarket({
+    actor: { userId: "u-news" },
+    window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" },
+    deps: {
+      place: false,
+      skipHolders: true,
+      getNewsPulseFeed: async () => ({
+        demo: false,
+        items: [{
+          headline: "Fed officials signal a pause",
+          source: "Reuters",
+          t: Date.parse("2026-06-01T13:00:00.000Z"),
+          markets: [{ venue: "polymarket", title: "Fed decision in June?", condition_id: "0xabc", price_change: 0.03, price_change_window: "since_article" }],
+        }],
+      }),
+      store: {
+        async put(record) {
+          return { ...record, datasetId: record.datasetId || "ds-news" };
+        },
+      },
+      fetchHistoricalData: async () => ({ datasets: [{ rows: [{ timestamp: "2026-06-01T13:10:00.000Z", price: 0.43, size: 12 }] }] }),
+    },
+  });
+  assert.equal(live.findings[0].marketId, "0xabc");
+});
+
 test("news catalog ids resolve and data.query can retrieve matched headlines", async () => {
   assert.equal(describeCatalogSource("lychee.newsPulse").found, true);
   assert.equal(describeCatalogSource("lychee_news_headlines").id, "lychee.newsPulse");
@@ -196,6 +228,11 @@ test("an open dashboard investigation places a sheet unless the user asked for c
   });
   assert.equal(missing.datasetId, "ds-news");
   assert.equal(missing.needSheet, true);
+});
+
+test("open dashboard placement uses the live tab, not a page id or an older briefing tab", () => {
+  const bound = bindOpenDashboardArgs("sheets.create", { projectId: "proj-1", tabId: "tab-old", datasetId: "ds-1" }, { projectId: "proj-1", tabId: "welcome:tab-live" });
+  assert.equal(bound.tabId, "tab-live");
 });
 
 test("saved sheets without client confirmation are not visible success", () => {

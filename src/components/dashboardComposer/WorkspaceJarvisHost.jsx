@@ -98,7 +98,7 @@ export function WorkspaceJarvisHost({ canvas }) {
         let applied = current.applyPersistedWorkspaceMutation(mutation, expectedRevision);
         // Autosave can adopt a newer server revision before this intent arrives.
         // Catch up from the canonical document instead of dropping blocks the page already saved.
-        if (!applied?.ok && applied?.error === "stale_revision" && typeof current.mergeMissingServerBlocks === "function") {
+        if (!applied?.ok && typeof current.mergeMissingServerBlocks === "function") {
           const tabIds = [...new Set([
             mutation?.activeTabId,
             ...((mutation?.tabPatches || []).map((patch) => patch?.tabId)),
@@ -171,7 +171,7 @@ export function WorkspaceJarvisHost({ canvas }) {
         clientId,
         route: typeof window !== "undefined" ? window.location.pathname : "",
         projectId: snap.projectId,
-        tabId: snap.tabId,
+        tabId: tabIdFromPage(snap.tabId),
         blockId: snap.blockId,
         blockType: block?.type || "",
         chartId: snap.chartId,

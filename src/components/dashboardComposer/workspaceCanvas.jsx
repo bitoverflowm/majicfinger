@@ -1755,6 +1755,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         if (Array.isArray(latest?.data?.tabs) && latest.data.tabs.length) setTabs(latest.data.tabs);
         if (tabId) {
           ctx?.setActiveWorkspaceStartTabId?.(tabId);
+          if (typeof requestTab === "function") requestTab(tabId);
           await mergeMissingServerBlocks(tabId);
         }
       })();
