@@ -599,7 +599,16 @@ export async function investigateMarketAnomaly({
       placeCharts: true,
     }, { projectId, tabId, store: deps.workspaceStore, idempotencyKey: `research-anomaly-sheet-${datasetId}` }));
   }
-  const finding = comparison.unusual || prints.length
+  const measuredComparison = comparison.current != null && comparison.baseline != null
+    && comparison.reason !== "insufficient_baseline"
+    && comparison.reason !== "missing_current";
+  const comparisonReason = measuredComparison
+    ? `${market?.title || "Market"} traded ${Number(comparison.current).toFixed(2)} in the requested window versus ${Number(comparison.baseline).toFixed(2)} in the preceding equivalent window.`
+    : "";
+  const printReason = prints.length
+    ? `${prints.length} print${prints.length === 1 ? "" : "s"} stood out versus the median of the same tape.`
+    : "";
+  const finding = measuredComparison || prints.length
     ? {
         id: `anomaly:${venue}:${market?.marketId || market?.ticker || market?.conditionId}`,
         kind: "unusual_activity",
@@ -612,9 +621,7 @@ export async function investigateMarketAnomaly({
         measuredValue: comparison.current,
         baseline: comparison.baseline,
         units: venue === "kalshi" ? "kalshi_fixed_point_contracts" : "usd_notional",
-        reason: comparison.unusual
-          ? `${market?.title || "Market"} traded ${Number(comparison.current).toFixed(2)} in the requested window versus ${Number(comparison.baseline).toFixed(2)} in the preceding equivalent window.`
-          : `${prints.length} print${prints.length === 1 ? "" : "s"} stood out versus the median of the same tape.`,
+        reason: [comparisonReason, printReason].filter(Boolean).join(" "),
         uncertainty: "This comparison uses a bounded trade sample. It is not an exchange-wide scan. A 24h snapshot was not used as the baseline.",
         sourceIds: [currentSummary?.source].filter(Boolean),
         datasetRefs: datasetId ? [datasetId] : [],

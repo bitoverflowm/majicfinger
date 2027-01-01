@@ -4,7 +4,7 @@ import { compareEquivalentWindows, equivalentBaselineWindow, largePrintVersusTap
 import { validateResearchPlan } from "./plan.js";
 import { listResearchPlaybooks, researchKnowledgePromptText } from "../contract/researchKnowledge.js";
 import { listOperationContracts } from "../contract/operations.js";
-import { investigateNewsToMarket, investigateLatestNewsToMarket, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent, newsChartAnnotations, marketsAboutHeadline, newsInspectionNote } from "./methods.js";
+import { investigateNewsToMarket, investigateLatestNewsToMarket, investigateMarketAnomaly, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent, newsChartAnnotations, marketsAboutHeadline, newsInspectionNote } from "./methods.js";
 import { validatePlannerToolPlan } from "./plan.js";
 import { shortFindingLine } from "../pulse/presentation.js";
 import { draftSheetFromDataset } from "../../visualizations/nativePlacement.js";
@@ -366,6 +366,42 @@ test("latest news investigation skips a headline whose feed market is not about 
   });
   assert.equal(live.findings[0].marketId, "0xabc");
   assert.match(live.findings[0].title, /Fed officials/);
+});
+
+test("anomaly chat states the measured window comparison even when the ratio is not unusual", async () => {
+  const result = await investigateMarketAnomaly({
+    actor: { userId: "u-anomaly" },
+    window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" },
+    market: { venue: "polymarket", marketId: "0xabc", conditionId: "0xabc", title: "Ceasefire market" },
+    deps: {
+      place: false,
+      store: {
+        async put(record) {
+          return { ...record, datasetId: record.datasetId || "ds-anomaly" };
+        },
+      },
+      fetchHistoricalData: async ({ start_utc }) => {
+        const current = String(start_utc || "").startsWith("2026-06-01T12:00:00");
+        const rows = current
+          ? [
+              { timestamp: "2026-06-01T12:10:00.000Z", price: 0.5, size: 200 },
+              { timestamp: "2026-06-01T13:10:00.000Z", price: 0.5, size: 200 },
+              { timestamp: "2026-06-01T14:10:00.000Z", price: 0.5, size: 200 },
+              { timestamp: "2026-06-01T14:40:00.000Z", price: 0.5, size: 40 },
+            ]
+          : [
+              { timestamp: "2026-06-01T09:10:00.000Z", price: 0.5, size: 160 },
+              { timestamp: "2026-06-01T10:10:00.000Z", price: 0.5, size: 160 },
+              { timestamp: "2026-06-01T11:10:00.000Z", price: 0.5, size: 160 },
+              { timestamp: "2026-06-01T11:40:00.000Z", price: 0.5, size: 40 },
+            ];
+        return { datasets: [{ rows }] };
+      },
+    },
+  });
+  assert.equal(result.comparison.unusual, false);
+  assert.match(result.findings[0].reason, /traded 320\.00 in the requested window versus 260\.00 in the preceding equivalent window/);
+  assert.equal(/specify the time window|ask for a window/i.test(result.findings[0].reason), false);
 });
 
 test("ordinary chat can request the three research playbooks", () => {
