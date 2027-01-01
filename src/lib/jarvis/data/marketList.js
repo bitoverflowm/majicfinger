@@ -61,7 +61,7 @@ async function defaultFetchJson(url, { attempts = 5, baseDelayMs = 800 } = {}) {
   let lastError = null;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      const res = await fetch(url, { headers: { accept: "application/json" } });
+      const res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15000) });
       if (res.status === 429 && attempt < attempts - 1) {
         await new Promise((resolve) => setTimeout(resolve, baseDelayMs * 2 ** attempt));
         continue;

@@ -225,22 +225,30 @@ async function kalshiGet(path, query = {}) {
     qs.set(k, String(v));
   }
   const url = `${kalshiLiveUrl(path)}${qs.toString() ? `?${qs}` : ""}`;
-  const res = await fetch(url, {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    cache: "no-store",
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(
+  let lastError = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const res = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (res.ok) return body;
+    const message =
       typeof body?.message === "string"
         ? body.message
         : typeof body?.error === "string"
           ? body.error
-          : res.statusText || `Kalshi ${path} failed`,
-    );
+          : res.statusText || `Kalshi ${path} failed`;
+    lastError = new Error(message);
+    if ((res.status === 429 || /too many requests/i.test(message)) && attempt < 3) {
+      await new Promise((resolve) => setTimeout(resolve, 800 * 2 ** attempt));
+      continue;
+    }
+    throw lastError;
   }
-  return body;
+  throw lastError || new Error(`Kalshi ${path} failed`);
 }
 
 /**

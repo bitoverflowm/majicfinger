@@ -161,6 +161,11 @@ export async function executeJarvisCapability(command, deps = {}) {
     return executeDataCapability(command, { ...deps, meteredByCore: deps.meteredByCore === true });
   }
 
+  if (String(capabilityId || "").startsWith("pulse.")) {
+    const { executePulseCapability } = await import("../pulse/execute.js");
+    return asCapabilityResult(await executePulseCapability(command), capabilityId);
+  }
+
   return asCapabilityResult(
     {
       status: "unavailable",

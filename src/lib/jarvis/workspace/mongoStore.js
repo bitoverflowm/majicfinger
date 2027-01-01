@@ -83,7 +83,6 @@ export function createMongoWorkspaceStore(options = {}) {
     if (!actor?.userId) return false;
     const row = await get(projectId);
     if (!row) return false;
-    if (actor.isOwner) return true;
     return row.userId === actor.userId;
   }
 

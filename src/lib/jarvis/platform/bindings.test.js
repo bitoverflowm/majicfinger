@@ -110,7 +110,7 @@ test("historical metering on the Jarvis path does not charge a second time", asy
 test("wired capabilities execute through the core executor with authorization, metering, and readback", async () => {
   const workspaceStore = createMemoryWorkspaceStore();
   setPlatformWorkspaceStore(workspaceStore);
-  const seeded = await seedWorkspace(workspaceStore);
+  const seeded = await seedWorkspace(workspaceStore, actor());
   const runtime = await seededRuntime();
   resetTerminalViewStore();
   const warRoom = createMemoryTerminalHost("war-room", { clientId: "client-platform-1" });

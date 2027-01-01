@@ -96,7 +96,7 @@ export function createJobService({ store, now = () => Date.now() }) {
     const jobs = await store.listJobs({ runId });
     const canceled = [];
     for (const job of jobs) {
-      if (job.userId !== actor.userId && !actor.isOwner) continue;
+      if (job.userId !== actor.userId) continue;
       if (job.status === "completed" || job.status === "dead" || job.status === "canceled") continue;
       job.status = "canceled";
       job.leaseOwner = null;

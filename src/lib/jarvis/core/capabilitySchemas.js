@@ -503,6 +503,10 @@ const SCHEMAS = {
       datasetId: STR(80),
       role: STR(40),
       columns: { type: "array", maxItems: 80, items: obj({ id: STR(80), title: STR(120), type: STR(20) }) },
+      integrationId: STR(80),
+      table: STR(80),
+      placeCharts: BOOL(),
+      chartsFirst: BOOL(),
     }),
   },
   "sheets.read": {
@@ -978,6 +982,25 @@ const SCHEMAS = {
       blockId: STR(80),
       body: STR(4000),
       text: STR(4000),
+    }),
+  },
+  "pulse.read_preferences": {
+    description: "Read the signed-in user's Jarvis Pulse preferences and default landing.",
+    examples: ["What are my Pulse preferences?"],
+    inputSchema: obj({}),
+  },
+  "pulse.write_preferences": {
+    description: "Write validated Jarvis Pulse preferences for the signed-in user. Applies to the next briefing generation.",
+    examples: ["Only NYC weather on Polymarket", "Take me straight to my projects"],
+    inputSchema: obj({
+      utterance: STR(400),
+      enabled: BOOL(),
+      defaultLanding: STR(20),
+      exchanges: STR_LIST(8),
+      categories: STR_LIST(20),
+      excludedTopics: STR_LIST(20),
+      insightTypes: STR_LIST(12),
+      locations: STR_LIST(12),
     }),
   },
   "chart_dashboard.text_style": {

@@ -4,9 +4,30 @@ import { pageIdForTab } from "@/lib/workspaceDashboardDocument";
 
 const SYNC_CAPABILITIES = new Set([
   "tabs.create",
+  "tabs.rename",
+  "tabs.reorder",
+  "tabs.remove",
   "sheets.create",
+  "sheets.mutate",
+  "sheets.sort",
+  "sheets.filter",
+  "sheets.bucket",
+  "sheets.derive",
+  "sheets.formula",
   "charts.create",
+  "charts.update_config",
+  "charts.update_style",
+  "charts.update_mapping",
+  "charts.update_text",
+  "charts.change_type",
+  "charts.resize",
+  "charts.move",
   "text.create",
+  "text.update",
+  "text.style",
+  "blocks.move",
+  "blocks.copy",
+  "blocks.resize",
   "blocks.delete",
   "layout.set_margins",
 ]);
@@ -15,13 +36,14 @@ export function workspaceMutationWarrantsClientSync(capabilityId) {
   return SYNC_CAPABILITIES.has(capabilityId);
 }
 
-export function buildWorkspaceMutationPayload(document, { projectId, tabId, blockIds = [], activeTabId, tabs }) {
+export function buildWorkspaceMutationPayload(document, { projectId, tabId, blockIds = [], removeBlockIds = [], activeTabId, tabs }) {
   const storedTab = storedTabId(document, tabId || document.active_tab_id);
   const upsertBlocks = blockIds
     .map((id) => findBlock(document, id, storedTab)?.block)
     .filter(Boolean);
-  let tabPatches = upsertBlocks.length
-    ? [{ tabId: storedTab || document.active_tab_id, upsertBlocks }]
+  const removed = (removeBlockIds || []).map(String).filter(Boolean);
+  let tabPatches = upsertBlocks.length || removed.length
+    ? [{ tabId: storedTab || document.active_tab_id, upsertBlocks, ...(removed.length ? { removeBlockIds: removed } : {}) }]
     : tabs
       ? (tabs || []).map((tab) => ({ tabId: tab.id, upsertBlocks: document.blocks?.[tab.id] || [] }))
       : [];
@@ -51,6 +73,7 @@ export async function deliverWorkspaceMutation(command, savedRow, details = {}) 
     projectId: savedRow.projectId,
     tabId: details.tabId,
     blockIds: details.blockIds || [],
+    removeBlockIds: details.removeBlockIds || [],
     activeTabId: details.activeTabId,
     tabs: details.tabs,
   });
@@ -94,10 +117,14 @@ export async function deliverWorkspaceMutation(command, savedRow, details = {}) 
 function readbackConfirmsWorkspaceMutation(readback, details = {}) {
   if (!readback || typeof readback !== "object") return false;
   const blockIds = Array.isArray(details.blockIds) ? details.blockIds.map(String).filter(Boolean) : [];
+  const removed = Array.isArray(details.removeBlockIds) ? details.removeBlockIds.map(String).filter(Boolean) : [];
   const touched = Array.isArray(readback.blocks) ? readback.blocks : [];
+  const removedReadback = Array.isArray(readback.removed) ? readback.removed.map(String) : [];
+  if (removed.length && !removed.every((id) => removedReadback.includes(id))) return false;
   if (blockIds.length) {
     return blockIds.every((id) => touched.some((row) => String(row.blockId || row.id || "") === id));
   }
+  if (removed.length) return true;
   if (details.tabId && touched.length) return true;
   if (readback.revision != null && (touched.length > 0 || details.activeTabId || details.tabId)) return true;
   return false;

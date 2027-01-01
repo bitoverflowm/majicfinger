@@ -26,5 +26,6 @@ export default async function handler(req, res) {
   });
   noteLiveClient({ userId: auth.actor.userId, clientId });
   const intents = listPendingClientIntents({ userId: auth.actor.userId, clientId });
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
   return res.status(200).json({ ok: true, context, intents });
 }

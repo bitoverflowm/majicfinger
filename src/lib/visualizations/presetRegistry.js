@@ -3,7 +3,7 @@
  * Selection is saved user view, then the dataset preset, then a simpler fallback, then the table.
  */
 
-const PRESETS = {
+export const PRESETS = {
   candles: { view: "candles", curve: "ohlc", label: "Candlesticks" },
   "candles:event": { view: "event-lines", curve: "linear", label: "Event prices", limit: 5 },
   // Same shadcn ChartContainer line as Kalshi↔Polymarket / Related Place (not Spectrum MarketChart).

@@ -77,6 +77,7 @@ import { columnKey, describeSheet } from "@/lib/visualizations/datasetDescriptor
 import { chartDesignForSheet, chartSpecsForSheet, isMarketCardSheet, presentationForRunSheet } from "@/lib/visualizations/sheetCharts";
 import { hasVisualTable, resolveVisualization, visualPresentationLabel } from "@/lib/visualizations/presetRegistry";
 import { layoutRunCharts, layoutRunSheets } from "@/components/dashboardComposer/integrationRunSheets";
+import { nativeChartBlocksForSheet } from "@/lib/visualizations/nativePlacement";
 import {
   CLIP,
   TAB_BAR_CLEARANCE,
@@ -1280,7 +1281,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         return patchWorkspaceDashboard(docIdRef.current, result.patch, {
           keepalive: small,
           expectedRevision: revisionRef.current,
-        }).then((response) => {
+        }).then(async (response) => {
           if (response?.tooLarge || response?.status === 413) {
             // Do not mark saved; do not advance baseline; remember this body so we never resend it.
             return rejectTooLarge(response.bytes || patchBytes, patchSig);
@@ -1291,6 +1292,36 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
             if (response.documentRevision != null && revisionRef.current === serverRevision) {
               saveConflictRef.current = false;
               return { ok: true, cacheOk: true, adopted: true };
+            }
+            const tabId = tabIdFromPage(pageIdRef.current);
+            try {
+              const latest = await loadCurrentWorkspaceDashboard(tabId, { blocksOnly: true, project: projectIdRef.current });
+              if (latest.ok && latest.data) {
+                const loadedPages = blocksByPageFromDoc(latest.data);
+                const dirty = dirtyRef.current;
+                setBlocksByPage((prev) => {
+                  const next = { ...prev };
+                  for (const [page, list] of Object.entries(loadedPages)) {
+                    const local = Array.isArray(next[page]) ? [...next[page]] : [];
+                    const localIds = new Set(local.map((block) => block.id));
+                    for (const block of list || []) {
+                      if (!block?.id || localIds.has(block.id)) continue;
+                      local.push(block);
+                      localIds.add(block.id);
+                    }
+                    if (!dirty) next[page] = Array.isArray(list) && list.length >= local.length ? list : local;
+                    else next[page] = local;
+                  }
+                  return next;
+                });
+                if (response.documentRevision != null) revisionRef.current = serverRevision;
+                else if (latest.data.document_revision != null) revisionRef.current = readDocumentRevision(latest.data);
+                saveConflictRef.current = false;
+                adoptCleanSaveRef.current = !dirty;
+                return { ok: true, cacheOk: true, adopted: true };
+              }
+            } catch {
+              // Fall through to the conflict lock if the newer document cannot be read.
             }
             saveConflictRef.current = true;
             toast.error("This project changed since it was loaded. Reload to keep the newer save.");
@@ -1599,10 +1630,39 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     [],
   );
 
+  const mergeMissingServerBlocks = useCallback(async (tabId) => {
+    if (!tabId || !projectIdRef.current) return;
+    const latest = await loadCurrentWorkspaceDashboard(tabId, { blocksOnly: true, project: projectIdRef.current });
+    if (!latest.ok || !latest.data) return;
+    const loadedPages = blocksByPageFromDoc(latest.data);
+    const page = pageIdForTab(tabId);
+    const serverList = loadedPages[page] || latest.data.blocks?.[tabId] || [];
+    const local = Array.isArray(blocksByPageRef.current?.[page]) ? [...blocksByPageRef.current[page]] : [];
+    const localIds = new Set(local.map((block) => block.id));
+    let changed = false;
+    for (const block of serverList) {
+      if (!block?.id || localIds.has(block.id)) continue;
+      local.push(block);
+      localIds.add(block.id);
+      changed = true;
+    }
+    if (changed) {
+      const next = { ...(blocksByPageRef.current || {}), [page]: local };
+      blocksByPageRef.current = next;
+      liveRef.current = { ...(liveRef.current || {}), blocksByPage: next };
+      setBlocksByPage(next);
+    }
+    if (latest.data.document_revision != null) {
+      const serverRevision = readDocumentRevision(latest.data);
+      if (serverRevision >= Number(revisionRef.current || 0)) revisionRef.current = serverRevision;
+    }
+  }, []);
+
   const applyPersistedWorkspaceMutation = useCallback(
     (mutation, revision) => {
       const page = pageIdRef.current;
       const wasDirty = dirtyRef.current;
+      const previousRevision = Number(revisionRef.current || 0);
       const cleanBefore = liveDocumentMatchesSave(saveBaseRef.current, liveRef.current, removedTabsRef.current);
       const applied = applyPersistedWorkspaceMutationState(
         {
@@ -1612,6 +1672,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           revision: revisionRef.current,
           dirty: wasDirty,
           cleanBefore,
+          dirtyBlockIds: wasDirty
+            ? [selectedId, renameId, formulaSession?.sheetId || formulaSession?.blockId].filter(Boolean)
+            : [],
         },
         mutation,
         revision,
@@ -1623,6 +1686,10 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       if (Array.isArray(applied.state.tabs)) {
         setTabs(applied.state.tabs);
       }
+      if (applied.state.pageId && applied.state.pageId !== page) {
+        const nextTab = tabIdFromPage(applied.state.pageId);
+        if (nextTab) ctx?.setActiveWorkspaceStartTabId?.(nextTab);
+      }
       if (revision != null && revision !== "") {
         revisionRef.current = applied.state.revision;
         saveConflictRef.current = false;
@@ -1633,9 +1700,14 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
           dirtyRef.current = false;
         }
       }
+      const incoming = revision == null || revision === "" ? previousRevision : readDocumentRevision({ document_revision: revision });
+      if (incoming > previousRevision) {
+        const tabId = tabIdFromPage(applied.state.pageId || page);
+        void mergeMissingServerBlocks(tabId);
+      }
       return applied;
     },
-    [tabs],
+    [mergeMissingServerBlocks, tabs],
   );
 
   const reportRun = useCallback((next) => {
@@ -1762,24 +1834,12 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       /** @type {Map<string, object[]>} */
       const chartsBySheet = new Map();
       for (const block of placed) {
-        const specs = chartSpecsForSheet(block);
         chartsBySheet.set(
           block.id,
-          specs.map((spec) => {
-            const chartId = `chart-${block.id}-${spec.chartView || "view"}`;
-            const prior = priorById.get(chartId);
+          nativeChartBlocksForSheet(block, { priorById }).map((chart) => {
+            const prior = priorById.get(chart.id);
             return {
-              ...(prior || {}),
-              id: chartId,
-              type: "chart",
-              source: "sheet-chart",
-              sourceSheetId: block.id,
-              ...(block.datasetId ? { datasetId: block.datasetId } : {}),
-              ...(spec.chartView ? { chartView: spec.chartView } : {}),
-              title: spec.title,
-              w: spec.w || 540,
-              h: spec.h || 360,
-              body: "",
+              ...chart,
               arrive: prior ? prior.arrive : true,
             };
           }),
@@ -3026,6 +3086,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       updateBlock,
       applyPersistedChartPatch,
       applyPersistedWorkspaceMutation,
+      mergeMissingServerBlocks,
       getLiveBlock,
       fitBlock,
       replacePageBlocks,
@@ -3049,7 +3110,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       formulaIntroById,
       dismissFormulaIntro,
     }),
-    [chartCreation, chartLiveChoice, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, applyPersistedChartPatch, applyPersistedWorkspaceMutation, getLiveBlock, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
+    [chartCreation, chartLiveChoice, createChart, openChartCreation, fitBlock, replacePageBlocks, relayoutPage, setTabMargins, addBlock, addTradeAlertsPanel, appendTradeAlerts, acknowledgeTradeAlerts, appendCalculationSheetsFromDuplicateRerun, applyRealtimePlace, armReplay, beginFormulaEdit, blocks, blocksByPage, blocksForTab, clearTab, closeEquationsCatalog, createChartFromBlock, dashboardName, deleteTab, dismissFormulaIntro, dismissRun, duplicateBlock, duplicateTabExact, endFormulaEdit, endTour, equationsCatalogOpen, focusBlock, focusSheetRow, formulaIntroById, formulaSession, generateChartsForSheets, applyPersistedChartPatch, applyPersistedWorkspaceMutation, mergeMissingServerBlocks, getLiveBlock, getPageId, handDown, hasContent, insertFormulaReference, leavePrompt, loadStage, markTabSettled, openEquationsCatalog, pageId, pendingTabs, placeIntegrationSheets, previewActiveId, previewTabs, promptRealtimePlace, readOnly, ready, realtimeById, realtimeModeByPage, registerTables, removeBlock, renameDashboard, renameDashboardIfUntitled, renameId, replayReady, replayRun, replayTab, reportRun, requestTab, resolveLeave, revealBlock, revealNonce, revealRunSheets, runFeed, saveNow, selectedId, sheetRowFocus, spotlightId, setTourStep, startRealtimeMode, startSheetRealtime, startTour, stopRealtimeMode, stopSheetRealtime, tables, tabs, tool, tour, updateBlock, updateFormulaDraft],
   );
 
   return (
@@ -4589,6 +4650,12 @@ function CanvasBlock({ block, selected, spotlight = false, onSelect, onChange, b
       ref={rootRef}
       role="group"
       data-block-id={block.id}
+      data-block-type={block.type || ""}
+      data-block-title={block.title || ""}
+      data-dataset-id={block.datasetId || ""}
+      data-row-count={Array.isArray(block.records) ? block.records.length : Number(block.rowCount) || 0}
+      data-integration-id={block.integrationId || ""}
+      data-table={block.table || ""}
       aria-label={block.title || block.body || block.type}
       aria-hidden={locked || undefined}
       inert={locked ? "" : undefined}

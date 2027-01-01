@@ -37,7 +37,7 @@ export async function getWatch(watchId) {
 export async function requireOwnedWatch(actor, watchId) {
   const record = await getWatch(watchId);
   if (!record) return { ok: false, reason: "missing" };
-  if (String(record.userId) !== String(actor?.userId || "") && !actor?.isOwner) {
+  if (String(record.userId) !== String(actor?.userId || "")) {
     return { ok: false, reason: "denied" };
   }
   return { ok: true, record };

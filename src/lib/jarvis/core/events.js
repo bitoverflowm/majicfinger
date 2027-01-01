@@ -23,13 +23,13 @@ export function createEventLog({ store, now = () => Date.now() }) {
   async function listForActor({ actor, runId, afterCursor }) {
     if (runId) {
       const run = await store.getRun(runId);
-      if (!run || (run.userId !== actor.userId && !actor.isOwner)) {
+      if (!run || run.userId !== actor.userId) {
         const err = new Error("Run events are not available to this actor");
         err.code = "TENANT_DENIED";
         throw err;
       }
     }
-    return store.listEvents({ runId, userId: actor.isOwner ? undefined : actor.userId, afterCursor });
+    return store.listEvents({ runId, userId: actor.userId, afterCursor });
   }
 
   return { emit, listForActor };

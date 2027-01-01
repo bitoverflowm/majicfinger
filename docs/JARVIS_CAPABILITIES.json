@@ -38,8 +38,8 @@
   "honesty": "Inventory is generated from product schemas and the Jarvis capability registry. Unimplemented capabilities are not marked done. Unavailable and permission-gated product features stay explicit.",
   "counts": {
     "productControls": 1836,
-    "registeredCapabilities": 91,
-    "registeredExecutors": 91,
+    "registeredCapabilities": 93,
+    "registeredExecutors": 93,
     "productBindings": 1836,
     "unboundProductControls": 0,
     "unavailable": 32,
@@ -57759,6 +57759,54 @@
       "family": "watch",
       "kind": "registered_capability",
       "humanAction": "Delete a durable watch. Requires explicit confirmation.",
+      "source": "src/lib/jarvis/contract/registry.js",
+      "productStatus": "jarvis_wired",
+      "jarvisStatus": "implemented",
+      "availability": "jarvis_wired",
+      "executor": "src/lib/jarvis/platform/execute.js",
+      "scopes": [
+        "workspace.write"
+      ],
+      "usageCategory": "ui",
+      "metering": {
+        "usageCategory": "ui",
+        "billable": false,
+        "quote": "dev_schedule"
+      },
+      "tests": [
+        "src/lib/jarvis/platform/bindings.test.js"
+      ],
+      "productBindings": []
+    },
+    {
+      "id": "capability.pulse.read_preferences",
+      "family": "pulse",
+      "kind": "registered_capability",
+      "humanAction": "Read the signed-in user's Jarvis Pulse preferences and default landing.",
+      "source": "src/lib/jarvis/contract/registry.js",
+      "productStatus": "jarvis_wired",
+      "jarvisStatus": "implemented",
+      "availability": "jarvis_wired",
+      "executor": "src/lib/jarvis/platform/execute.js",
+      "scopes": [
+        "workspace.read"
+      ],
+      "usageCategory": "ui",
+      "metering": {
+        "usageCategory": "ui",
+        "billable": false,
+        "quote": "dev_schedule"
+      },
+      "tests": [
+        "src/lib/jarvis/platform/bindings.test.js"
+      ],
+      "productBindings": []
+    },
+    {
+      "id": "capability.pulse.write_preferences",
+      "family": "pulse",
+      "kind": "registered_capability",
+      "humanAction": "Write validated Jarvis Pulse preferences for the signed-in user. Applies to the next briefing generation.",
       "source": "src/lib/jarvis/contract/registry.js",
       "productStatus": "jarvis_wired",
       "jarvisStatus": "implemented",

@@ -6,6 +6,7 @@ import {
   flushBrowserClientContext,
   jarvisActionActive,
   jarvisClientId,
+  markJarvisAction,
   publishBrowserClientContext,
   readBrowserClientContext,
   subscribeBrowserClientContext,
@@ -123,7 +124,18 @@ export function JarvisClientBridge({
       if (!Array.isArray(items) || !items.length) return;
       markJarvisAction(45000);
       for (const intent of items) {
-        const result = await applyBrowserIntent(intent, { clientId });
+        let result = await applyBrowserIntent(intent, { clientId });
+        const retryable = new Set([
+          "workspace_editor_unavailable",
+          "chart_editor_unavailable",
+          "project_mismatch",
+          "view_unavailable",
+        ]);
+        const deadline = Date.now() + 20000;
+        while (!result.applied && retryable.has(result.error) && Date.now() < deadline && !stopped) {
+          await new Promise((resolve) => window.setTimeout(resolve, 150));
+          result = await applyBrowserIntent(intent, { clientId });
+        }
         const ack = await postJson(
           "/api/jarvis/ui/intents",
           {
@@ -223,10 +235,13 @@ export function JarvisClientBridge({
       try {
         const response = await fetch(`/api/jarvis/ui/intents?clientId=${encodeURIComponent(clientId)}`, {
           credentials: "same-origin",
+          cache: "no-store",
           signal: abort.signal,
         });
         if (!noteAuth(response.status)) return;
-        if (!response.ok) {
+        if (response.status === 304) {
+          delay = INTENT_POLL_MS;
+        } else if (!response.ok) {
           errorBackoffMs = Math.min(errorBackoffMs ? errorBackoffMs * 2 : 1000, 15000);
           delay = errorBackoffMs;
         } else {
