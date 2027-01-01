@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BarChart3, Database, Eraser, FunctionSquare, MousePointer2, Plus, Table2, Type, Upload } from "lucide-react";
 import {
   AlertDialog,
@@ -101,6 +102,8 @@ export function WorkspaceDock() {
   const [handTipOpen, setHandTipOpen] = useState(false);
   const [clearPromptOpen, setClearPromptOpen] = useState(false);
   const [projectBusyId, setProjectBusyId] = useState("");
+  const [toolbarSlot, setToolbarSlot] = useState(null);
+  const [jarvisOpen, setJarvisOpen] = useState(false);
   useEffect(() => {
     if (!handTipDue) {
       setHandTipOpen(false);
@@ -113,6 +116,25 @@ export function WorkspaceDock() {
     const timer = window.setTimeout(() => setHandTipOpen(true), 600);
     return () => window.clearTimeout(timer);
   }, [handTipDue, tool, dismissHandTip]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    let frame = 0;
+    const sync = () => {
+      const open = document.documentElement.dataset.jarvisDock === "open";
+      const slot = open ? document.querySelector("[data-jarvis-toolbar-slot]") : null;
+      setJarvisOpen(open);
+      setToolbarSlot(slot);
+      if (open && !slot) frame = window.requestAnimationFrame(sync);
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-jarvis-dock"] });
+    return () => {
+      observer.disconnect();
+      window.cancelAnimationFrame(frame);
+    };
+  }, []);
 
   if (ctx?.landingDemo && (!ctx?.landingDemoActive || connect?.inlineOpen)) return null;
   const pageRealtime = !!(canvas?.pageId && canvas?.realtimeModeByPage?.[canvas.pageId]);
@@ -139,14 +161,22 @@ export function WorkspaceDock() {
     });
   };
 
-  return (
+  const attached = Boolean(toolbarSlot);
+  if (jarvisOpen && !attached && !ctx?.landingDemo) return null;
+
+  const dock = (
     <div
       className={cn(
-        "pointer-events-auto left-1/2 z-[500] -translate-x-1/2",
-        "bottom-[calc(var(--jarvis-dock-height,0px)+1.5rem)]",
-        // The landing demo is a frame inside a scrolling page, so the dock sits in that frame.
-        ctx?.landingDemo ? "absolute" : "fixed",
+        attached
+          ? "pointer-events-auto relative"
+          : cn(
+              "pointer-events-auto left-1/2 z-[500] -translate-x-1/2",
+              "bottom-[calc(var(--jarvis-dock-height,0px)+1.5rem)]",
+              // The landing demo is a frame inside a scrolling page, so the dock sits in that frame.
+              ctx?.landingDemo ? "absolute" : "fixed",
+            ),
       )}
+      data-workspace-toolbar={attached ? "jarvis" : "canvas"}
       onMouseDown={(e) => {
         if (e.target instanceof Element && e.target.closest("[aria-haspopup='menu']")) return;
         e.preventDefault();
@@ -254,6 +284,8 @@ export function WorkspaceDock() {
       </AlertDialog>
     </div>
   );
+
+  return attached ? createPortal(dock, toolbarSlot) : dock;
 }
 
 function ProjectShortcutsMenu({ busyId, onOpenShortcut }) {

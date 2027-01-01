@@ -12,6 +12,12 @@ import { describePreferences, preferencesArePersonalized } from "./preferences.j
 import { formatBriefingWindow, resolveBriefingWindow } from "./window.js";
 import { synthesizePulseFindings } from "./synthesize.js";
 import {
+  formatCoverageLines,
+  presentPulseWorkspace,
+  pulseBodyTheme,
+  pulseHeadingTheme,
+} from "./presentation.js";
+import {
   claimPulseBriefing,
   claimPulseProjectId,
   clearPulseRunLive,
@@ -55,6 +61,13 @@ async function executePulseWorkspaceCommand(store, actor, capabilityId, args, ex
 
 function workspaceSaved(result) {
   return result?.status === "success" || result?.status === "partial";
+}
+
+function venueLabel(venue) {
+  const value = String(venue || "").trim().toLowerCase();
+  if (value === "polymarket") return "Polymarket";
+  if (value === "kalshi") return "Kalshi";
+  return String(venue || "").trim();
 }
 
 async function ownedPulseProject(store, actor, projectId) {
@@ -166,6 +179,17 @@ export async function resolvePulseLanding({ actor, searchParams = {}, deps = {} 
 
   const store = deps.workspaceStore || (await getPlatformWorkspaceStore());
   const project = await ensurePulseProject(store, actor, visit);
+  const activePreview = deps.briefing === undefined ? await latestPulseBriefing(actor.userId) : deps.briefing;
+  if (project?.projectId && activePreview?.coverage) {
+    await presentPulseWorkspace({
+      store,
+      actor,
+      projectId: project.projectId,
+      coverage: activePreview.coverage,
+      window: activePreview.window,
+      timezone: actor?.timezone || "UTC",
+    }).catch(() => {});
+  }
   if (workspaceParam && workspaceParam !== String(project.projectId)) {
     return { mode: "deep_link", destination: "dashboard" };
   }
@@ -302,8 +326,9 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
     "text.create",
     {
       title: "Jarvis Pulse",
-      body: `${formatBriefingWindow(window, actor?.timezone || "UTC")}. ${describePreferences(prefs)}`,
+      body: formatBriefingWindow(window, actor?.timezone || "UTC"),
       textVariant: "heading",
+      textTheme: pulseHeadingTheme(),
     },
     { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, "heading") },
   );
@@ -334,22 +359,19 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
     {
       title: "What stands out",
       body: synthesis.text,
-      textVariant: "body",
+      textVariant: "paragraph",
+      textTheme: pulseBodyTheme(),
     },
     { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, "synthesis") },
   );
   if (workspaceSaved(synthesisNote)) revision = synthesisNote.revision || revision;
-  const coverageLines = Object.entries(observations.coverage || {}).map(([name, info]) => {
-    if (!info) return "";
-    if (info.ok) return `${name}: ${info.label || info.source || "ok"}`;
-    return `${name}: unavailable${info.label || info.error ? ` — ${info.label || info.error}` : ""}`;
-  }).filter(Boolean);
+  const coverageLines = formatCoverageLines(observations.coverage);
   if (coverageLines.length) {
     const coverageNote = await executePulseWorkspaceCommand(
       store,
       actor,
       "text.create",
-      { title: "Source coverage", body: coverageLines.join("\n") },
+      { title: "Source coverage", body: coverageLines.join("\n"), textTheme: pulseBodyTheme() },
       { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, "coverage") },
     );
     if (workspaceSaved(coverageNote)) revision = coverageNote.revision || revision;
@@ -382,6 +404,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
       {
         title: finding.title,
         body: `${finding.reason}${finding.snapshotLabel ? ` ${finding.snapshotLabel}.` : ""}${finding.uncertainty ? ` ${finding.uncertainty}` : ""}`,
+        textTheme: pulseBodyTheme(),
       },
       { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, `text:${finding.id}`) },
     );
@@ -399,8 +422,8 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
         "sheets.create",
         {
           title: finding.snapshotLabel
-            ? `${finding.venue || ""} ${finding.snapshotLabel}`.trim()
-            : `${finding.venue || ""} ${finding.title}`.trim(),
+            ? `${venueLabel(finding.venue)} ${finding.snapshotLabel}`.trim()
+            : `${venueLabel(finding.venue)} ${finding.title}`.trim(),
           datasetId,
           chartsFirst: true,
         },
@@ -451,9 +474,9 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
         snapshotLabel: row.finding.snapshotLabel || "",
       })),
       completedAt: new Date(),
-      greeting: synthesis.text || (findings.length
+      greeting: findings.length
         ? `Found ${findings.length} supported development${findings.length === 1 ? "" : "s"}.`
-        : "No relevant changes in this window."),
+        : "No relevant changes in this window.",
     });
     await savePulseVisit(actor.userId, {
       pulseProjectId: projectId,
@@ -462,6 +485,17 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
       lastCompletedBriefingId: String(claim.briefing._id),
     });
     await prunePulseBriefings(actor.userId, PULSE_CAPS.briefingRetention);
+  }
+
+  if (!deps.skipPersist || deps.workspaceStore) {
+    await presentPulseWorkspace({
+      store,
+      actor,
+      projectId,
+      coverage: observations.coverage,
+      window,
+      timezone: actor?.timezone || "UTC",
+    }).catch(() => {});
   }
 
   return {

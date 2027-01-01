@@ -1640,10 +1640,40 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     const local = Array.isArray(blocksByPageRef.current?.[page]) ? [...blocksByPageRef.current[page]] : [];
     const localIds = new Set(local.map((block) => block.id));
     let changed = false;
+    const dirty = dirtyRef.current;
     for (const block of serverList) {
-      if (!block?.id || localIds.has(block.id)) continue;
-      local.push(block);
-      localIds.add(block.id);
+      if (!block?.id) continue;
+      if (!localIds.has(block.id)) {
+        local.push(block);
+        localIds.add(block.id);
+        changed = true;
+        continue;
+      }
+      if (dirty) continue;
+      const index = local.findIndex((item) => item.id === block.id);
+      if (index < 0) continue;
+      const current = local[index];
+      const presentationChanged =
+        current.x !== block.x ||
+        current.y !== block.y ||
+        current.w !== block.w ||
+        current.h !== block.h ||
+        current.body !== block.body ||
+        current.title !== block.title ||
+        current.textVariant !== block.textVariant ||
+        JSON.stringify(current.textTheme || null) !== JSON.stringify(block.textTheme || null);
+      if (!presentationChanged) continue;
+      local[index] = {
+        ...current,
+        x: block.x,
+        y: block.y,
+        w: block.w,
+        h: block.h,
+        body: block.body,
+        title: block.title,
+        textVariant: block.textVariant,
+        textTheme: block.textTheme,
+      };
       changed = true;
     }
     if (changed) {
@@ -3841,13 +3871,15 @@ function BlockBody({ block, onChange, booting, liveSig: _liveSig }) {
       body: block.body,
     };
     return (
-      <EditableText
-        value={block.body}
-        placeholder="Text"
-        onChange={(body) => onChange({ body })}
-        className={cn("min-h-8 px-3 py-2 leading-relaxed text-foreground", getFreeTextRowEditorClasses(formatted))}
-        style={getFreeTextRowEditorStyle(formatted)}
-      />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <EditableText
+          value={block.body}
+          placeholder="Text"
+          onChange={(body) => onChange({ body })}
+          className={cn("min-h-8 px-3 py-2 leading-relaxed text-foreground", getFreeTextRowEditorClasses(formatted))}
+          style={getFreeTextRowEditorStyle(formatted)}
+        />
+      </div>
     );
   }
 

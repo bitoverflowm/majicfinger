@@ -93,7 +93,7 @@ export function JarvisPanel({
       data-jarvis-panel={layout.mode}
       data-jarvis-mobile={layout.mobile ? "true" : "false"}
       data-jarvis-expanded={expanded ? "true" : "false"}
-      className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-lg"
+      className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background text-foreground"
       aria-label="Jarvis"
     >
       <header className="flex h-11 shrink-0 items-center gap-1 border-b border-border px-2">

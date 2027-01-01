@@ -3,9 +3,9 @@ export const JARVIS_PANEL_MIN_WIDTH = 320;
 export const JARVIS_PANEL_DEFAULT_WIDTH = 400;
 export const JARVIS_PANEL_MAX_WIDTH = 560;
 export const JARVIS_MOBILE_MAX_WIDTH = 767;
-export const JARVIS_DOCK_MAX_WIDTH = 720;
-export const JARVIS_DOCK_COLLAPSED_HEIGHT = 248;
-export const JARVIS_DOCK_EXPANDED_HEIGHT = 460;
+export const JARVIS_DOCK_MAX_WIDTH = 960;
+export const JARVIS_DOCK_COLLAPSED_HEIGHT = 220;
+export const JARVIS_DOCK_EXPANDED_HEIGHT = 520;
 
 export function clampPanelWidth(width, viewportWidth = 1280) {
   const viewport = Number.isFinite(viewportWidth) ? viewportWidth : 1280;
@@ -104,7 +104,7 @@ export function readPanelState(storage) {
       open: Boolean(parsed.open),
       full: Boolean(parsed.full),
       expanded: Boolean(parsed.expanded || parsed.full),
-      width: clampPanelWidth(parsed.width || JARVIS_DOCK_MAX_WIDTH),
+      width: clampPanelWidth(parsed.width === 720 ? JARVIS_DOCK_MAX_WIDTH : parsed.width || JARVIS_DOCK_MAX_WIDTH),
       conversationId:
         typeof parsed.conversationId === "string" ? parsed.conversationId : null,
     };

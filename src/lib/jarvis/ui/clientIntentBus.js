@@ -135,6 +135,14 @@ export async function deliverClientIntent(
   { timeoutMs = 4000, requireLive = true, liveStaleMs = 30000 } = {},
 ) {
   const queued = enqueueClientIntent(intent);
+  if (
+    requireLive &&
+    intent.userId &&
+    intent.clientId &&
+    !isLiveClient({ userId: intent.userId, clientId: intent.clientId, staleMs: liveStaleMs })
+  ) {
+    return { ok: false, reason: "client_unavailable", intent: queued };
+  }
   const waited = await waitForClientAck(queued.operationId, { timeoutMs });
   if (!waited.ok) {
     if (

@@ -1,4 +1,5 @@
 import { PULSE_CAPS } from "./config.js";
+import { formatCoverageLine } from "./presentation.js";
 import { formatBriefingWindow } from "./window.js";
 
 function evidencePacket({ findings, coverage, window, prefs }) {
@@ -34,14 +35,14 @@ function evidencePacket({ findings, coverage, window, prefs }) {
 
 export function deterministicPulseSynthesis({ findings, coverage, window }) {
   const lines = [];
-  const label = formatBriefingWindow(window);
-  if (label) lines.push(label);
   const failed = Object.entries(coverage || {}).filter(([, info]) => info && info.ok === false);
   if (failed.length) {
-    lines.push(`Some sources were unavailable: ${failed.map(([name, info]) => `${name} (${info.label || info.error || "failed"})`).join("; ")}.`);
+    lines.push(`Some sources were unavailable: ${failed.map(([name, info]) => formatCoverageLine(name, info)).join("; ")}.`);
   }
   for (const finding of findings || []) {
-    lines.push(`${finding.title}: ${finding.reason}${finding.uncertainty ? ` ${finding.uncertainty}` : ""}`);
+    const reason = String(finding.reason || "").trim();
+    const uncertainty = String(finding.uncertainty || "").trim();
+    lines.push(`${finding.title}: ${reason}${uncertainty ? ` ${uncertainty}` : ""}`.trim());
   }
   if (!(findings || []).length) lines.push("No relevant changes in this window.");
   return {

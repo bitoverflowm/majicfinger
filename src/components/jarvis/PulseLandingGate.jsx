@@ -147,16 +147,21 @@ export function PulseLandingGate({ children }) {
 
   const briefing = status?.briefing || status;
   const showBanner = Boolean(session?.projectId && searchParams.get(WORKSPACE_PROJECT_PARAM) === session.projectId);
+  const bannerDetail = briefing?.greeting && String(briefing.greeting).length < 80
+    ? briefing.greeting
+    : briefing?.status === "complete" || briefing?.status === "partial"
+      ? "Briefing is on the canvas."
+      : session.window?.label || "Checking supported markets.";
   return (
     <>
       {showBanner ? (
         <div className="border-b border-border bg-card px-4 py-2 text-sm text-foreground">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="font-medium">{session.greeting}</div>
-              <div className="text-muted-foreground">
-                {briefing?.greeting || session.window?.label || "Checking supported markets."}
-                {session.window?.bounded ? ` Bounded lookback starts ${session.window.disclosedStart}.` : ""}
+            <div className="min-w-0">
+              <div className="truncate font-medium">{session.greeting}</div>
+              <div className="truncate text-muted-foreground">
+                {bannerDetail}
+                {session.window?.bounded ? " Bounded lookback is labeled on the canvas." : ""}
               </div>
             </div>
             <div className="flex flex-wrap gap-2">

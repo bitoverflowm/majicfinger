@@ -87,7 +87,7 @@ export function JarvisRoot({ enabled = false, children }) {
     open: false,
     full: false,
     expanded: false,
-    width: 720,
+    width: 960,
     conversationId: null,
   });
   const [conversations, setConversations] = useState({
@@ -889,14 +889,18 @@ export function JarvisRoot({ enabled = false, children }) {
           ) : null}
           <div
             ref={dockRef}
-            className="pointer-events-auto relative flex w-full flex-col"
+            className="pointer-events-auto relative flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-lg"
             style={{
               width: layout.panelWidth,
               maxWidth: "100%",
-              height: layout.mode === "full" ? "min(78vh, 720px)" : panel.expanded || layout.mode === "drawer" ? "min(62vh, 520px)" : "auto",
+              height: layout.mode === "full" ? "min(78vh, 720px)" : panel.expanded || layout.mode === "drawer" ? "min(62vh, 560px)" : "auto",
               maxHeight: "78vh",
             }}
           >
+            <div
+              data-jarvis-toolbar-slot=""
+              className="flex shrink-0 justify-center border-b border-border px-2 py-1.5 empty:hidden"
+            />
             <JarvisPanel
               layout={{ ...layout, expanded: panel.expanded || panel.full || layout.mode === "drawer" }}
               conversations={conversations.conversations}

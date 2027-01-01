@@ -9,6 +9,7 @@ import { PULSE_SCORE_WEIGHTS } from "./config.js";
 import { resetPulseMemoryStore, savePulsePreferences, loadPulsePreferences, claimPulseBriefing } from "./store.js";
 import { acquirePulseObservations } from "./acquire.js";
 import { runPulseBriefing } from "./briefing.js";
+import { canvasHasOverlap, formatCoverageLines, presentPulseDocument } from "./presentation.js";
 import { createMemoryWorkspaceStore } from "../workspace/store.js";
 import { createMemoryStore } from "../core/stores/memory.js";
 import { createCreditService } from "../core/credits.js";
@@ -217,6 +218,13 @@ test("fixture briefing places native sheets from labeled snapshots and does not 
   assert.equal(sheet.datasetId, result.findings[0].datasetId);
   assert.ok((sheet.records || []).length >= 1);
   assert.equal(sheet.integrationId, "polymarket");
+  assert.equal(blocks.some((block) => /polymarket_volume|lychee\.newsPulse|kalshi_volume/.test(String(block.body || ""))), false);
+  const activeBlocks = saved.document.blocks[saved.document.active_tab_id] || blocks;
+  assert.equal(canvasHasOverlap(activeBlocks), false);
+  const heading = activeBlocks.find((block) => block.title === "Jarvis Pulse");
+  assert.ok(heading);
+  assert.equal(heading.textTheme?.fontSize, "lg");
+  assert.match(heading.body, /24 hours/);
   assert.ok(sheet.dataset);
 });
 
@@ -448,4 +456,51 @@ test("claim mismatch is rejected for the same generation", async () => {
   });
   assert.equal(mismatch.claimed, false);
   assert.equal(mismatch.mismatch, true);
+});
+
+test("Pulse coverage lines use human source names and a readable layout", () => {
+  const lines = formatCoverageLines({
+    polymarket_volume: { ok: true, label: "24h volume snapshot" },
+    news: { ok: true, source: "lychee.newsPulse" },
+    kalshi_volume: { ok: true, label: "Kalshi featured pool, not exchange-wide" },
+    cross_venue: { ok: false, label: "No matched pair had comparable prices" },
+  });
+  assert.deepEqual(lines, [
+    "Polymarket volume: 24h volume snapshot",
+    "News: headlines available",
+    "Kalshi volume: Kalshi featured pool, not exchange-wide",
+    "Cross-venue: unavailable — No matched pair had comparable prices",
+  ]);
+  assert.equal(lines.join("\n").includes("polymarket_volume"), false);
+  assert.equal(lines.join("\n").includes("lychee.newsPulse"), false);
+
+  const presented = presentPulseDocument({
+    active_tab_id: "tab1",
+    blocks: {
+      tab1: [
+        { id: "h", type: "text", title: "Jarvis Pulse", body: "Previous 24 hours. Pulse is on.", textVariant: "heading", x: 28, y: 88, w: 520, h: 112 },
+        { id: "s", type: "text", title: "What stands out", body: "Some sources were unavailable: polymarket_volume (failed).", x: 568, y: 88, w: 520, h: 168 },
+        { id: "c", type: "text", title: "Source coverage", body: "polymarket_volume: 24h volume snapshot\nnews: lychee.newsPulse", x: 28, y: 220, w: 520, h: 168 },
+        { id: "f", type: "text", title: "Fed meeting", body: "A labeled snapshot moved.", x: 28, y: 400, w: 520, h: 120 },
+        { id: "sheet", type: "sheet", title: "polymarket 24h volume snapshot", x: 28, y: 540, w: 540, h: 320 },
+      ],
+    },
+  }, {
+    coverage: {
+      polymarket_volume: { ok: true, label: "24h volume snapshot" },
+      news: { ok: true, source: "lychee.newsPulse" },
+    },
+    window: {
+      kind: "first_visit",
+      lookbackHours: 24,
+      requestedStart: "2026-05-31T15:00:00.000Z",
+      requestedEnd: "2026-06-01T15:00:00.000Z",
+    },
+  });
+  assert.equal(presented.changed, true);
+  const laid = presented.document.blocks.tab1;
+  assert.equal(canvasHasOverlap(laid), false);
+  assert.equal(laid.some((block) => /polymarket_volume|lychee\.newsPulse/.test(String(block.body || ""))), false);
+  assert.match(laid.find((block) => block.id === "h").body, /Previous 24 hours/);
+  assert.equal(laid.find((block) => block.id === "c").textTheme.fontSize, "sm");
 });

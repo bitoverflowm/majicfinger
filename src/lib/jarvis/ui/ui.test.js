@@ -155,7 +155,7 @@ test("panel layout docks on desktop and uses a full-width drawer on mobile", () 
   });
   assert.equal(wide.panelWidth, clampPanelWidth(900, 1920));
   assert.ok(wide.panelWidth >= 320);
-  assert.ok(wide.panelWidth <= 720);
+  assert.ok(wide.panelWidth <= 960);
 
   const mobile = computePanelLayout({
     viewportWidth: 375,

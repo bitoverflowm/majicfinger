@@ -1,0 +1,263 @@
+/** Human labels and canvas layout for Pulse text. Internal coverage keys stay in the stored coverage object. */
+
+import { sanitizeTextTheme } from "@/lib/textBlockFormat";
+import { cloneDocument } from "../workspace/document.js";
+import { formatBriefingWindow } from "./window.js";
+
+export const PULSE_TEXT_TITLES = Object.freeze({
+  heading: "Jarvis Pulse",
+  synthesis: "What stands out",
+  coverage: "Source coverage",
+  empty: "No relevant changes",
+});
+
+const SOURCE_NAMES = Object.freeze({
+  polymarket_volume: "Polymarket volume",
+  kalshi_volume: "Kalshi volume",
+  news: "News",
+  large_executions: "Large executions",
+  interval_volume: "Interval volume",
+  cross_venue: "Cross-venue",
+  existing_research: "Followed markets",
+  fixture: "Fixture",
+});
+
+const RAW_COVERAGE = /polymarket_volume|kalshi_volume|lychee\.newsPulse|large_executions|interval_volume|cross_venue|existing_research/;
+
+export function humanSourceName(name) {
+  const key = String(name || "").trim();
+  if (SOURCE_NAMES[key]) return SOURCE_NAMES[key];
+  if (!key) return "Source";
+  return key
+    .replace(/[._]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export function formatCoverageLine(name, info) {
+  if (!info) return "";
+  const label = humanSourceName(name);
+  const detail = String(info.label || "").trim();
+  if (info.ok) {
+    if (detail) return `${label}: ${detail}`;
+    if (name === "news") return `${label}: headlines available`;
+    return `${label}: available`;
+  }
+  const reason = detail || (info.error && !/^[a-z0-9_./]+$/i.test(String(info.error)) ? String(info.error) : "");
+  return reason ? `${label}: unavailable — ${reason}` : `${label}: unavailable`;
+}
+
+export function formatCoverageLines(coverage) {
+  return Object.entries(coverage || {})
+    .map(([name, info]) => formatCoverageLine(name, info))
+    .filter(Boolean);
+}
+
+export function rewriteRawCoverageText(text, coverage) {
+  let next = String(text || "");
+  if (coverage && typeof coverage === "object") {
+    for (const [name, info] of Object.entries(coverage)) {
+      const human = formatCoverageLine(name, info);
+      if (!human) continue;
+      next = next.replaceAll(`${name}:`, `${humanSourceName(name)}:`);
+      if (info?.source) next = next.replaceAll(String(info.source), humanSourceName(name));
+    }
+  }
+  for (const [name, label] of Object.entries(SOURCE_NAMES)) {
+    next = next.replaceAll(name, label);
+  }
+  next = next.replaceAll("lychee.newsPulse", "News");
+  return next;
+}
+
+export function pulseHeadingTheme() {
+  return sanitizeTextTheme({ fontSize: "lg", bold: true }, "heading");
+}
+
+export function pulseBodyTheme() {
+  return sanitizeTextTheme({ fontSize: "sm", bold: false }, "paragraph");
+}
+
+export function fittedTextHeight(body, variant = "paragraph") {
+  const text = String(body || "");
+  const chars = variant === "heading" ? 58 : 86;
+  const linePx = variant === "heading" ? 30 : 22;
+  const lines = text.split("\n").reduce((count, line) => count + Math.max(1, Math.ceil(Math.max(line.length, 1) / chars)), 0);
+  const max = variant === "heading" ? 108 : 196;
+  return Math.min(max, Math.max(64, 24 + lines * linePx));
+}
+
+export function blocksOverlap(a, b) {
+  if (!a || !b) return false;
+  return (
+    (a.x || 0) < (b.x || 0) + (b.w || 0) &&
+    (a.x || 0) + (a.w || 0) > (b.x || 0) &&
+    (a.y || 0) < (b.y || 0) + (b.h || 0) &&
+    (a.y || 0) + (a.h || 0) > (b.y || 0)
+  );
+}
+
+export function canvasHasOverlap(list) {
+  const blocks = Array.isArray(list) ? list : [];
+  for (let i = 0; i < blocks.length; i += 1) {
+    for (let j = i + 1; j < blocks.length; j += 1) {
+      if (blocksOverlap(blocks[i], blocks[j])) return true;
+    }
+  }
+  return false;
+}
+
+function looksLikePulseTab(list) {
+  return (list || []).some((block) => {
+    if (block?.type !== "text") return false;
+    const title = String(block.title || "");
+    const body = String(block.body || "");
+    return (
+      title === PULSE_TEXT_TITLES.heading ||
+      title === PULSE_TEXT_TITLES.synthesis ||
+      title === PULSE_TEXT_TITLES.coverage ||
+      RAW_COVERAGE.test(body)
+    );
+  });
+}
+
+function rewritePulseText(block, { coverage, window, timezone }) {
+  const next = { ...block };
+  const title = String(block.title || "");
+  if (title === PULSE_TEXT_TITLES.heading || block.textVariant === "heading") {
+    const label = formatBriefingWindow(window, timezone || "UTC") || String(block.body || "").split(".")[0];
+    next.body = label;
+    next.textVariant = "heading";
+    next.textTheme = pulseHeadingTheme();
+  } else if (title === PULSE_TEXT_TITLES.coverage || RAW_COVERAGE.test(String(block.body || ""))) {
+    const lines = formatCoverageLines(coverage);
+    next.body = lines.length ? lines.join("\n") : rewriteRawCoverageText(block.body, coverage);
+    next.title = title || PULSE_TEXT_TITLES.coverage;
+    next.textVariant = "paragraph";
+    next.textTheme = pulseBodyTheme();
+  } else {
+    next.body = rewriteRawCoverageText(block.body, coverage);
+    next.textVariant = block.textVariant === "heading" ? "heading" : "paragraph";
+    next.textTheme = block.textVariant === "heading" ? pulseHeadingTheme() : pulseBodyTheme();
+  }
+  next.h = fittedTextHeight(next.body, next.textVariant);
+  return next;
+}
+
+export function layoutPulseBlocks(list, options = {}) {
+  const blocks = (Array.isArray(list) ? list : []).map((block) => ({ ...block }));
+  const gap = 16;
+  const originX = 28;
+  const fullW = 1040;
+  const textW = 400;
+  const dataW = 560;
+  let y = 72;
+  const placed = [];
+  const metaOrder = [PULSE_TEXT_TITLES.heading, PULSE_TEXT_TITLES.synthesis, PULSE_TEXT_TITLES.coverage, PULSE_TEXT_TITLES.empty];
+  const used = new Set();
+
+  for (const title of metaOrder) {
+    const index = blocks.findIndex((block, i) => !used.has(i) && block.type === "text" && block.title === title);
+    if (index < 0) continue;
+    used.add(index);
+    const block = rewritePulseText(blocks[index], options);
+    block.x = originX;
+    block.y = y;
+    block.w = fullW;
+    placed.push(block);
+    y += block.h + gap;
+  }
+
+  const rest = blocks.map((block, index) => ({ block, index })).filter((row) => !used.has(row.index));
+  let cursor = 0;
+  while (cursor < rest.length) {
+    const current = rest[cursor];
+    if (current.block.type === "text") {
+      const text = rewritePulseText(current.block, options);
+      text.x = originX;
+      text.y = y;
+      text.w = textW;
+      placed.push(text);
+      cursor += 1;
+      const group = [];
+      while (cursor < rest.length && rest[cursor].block.type !== "text") {
+        group.push(rest[cursor].block);
+        cursor += 1;
+      }
+      let dataY = y;
+      for (const item of group) {
+        const next = { ...item, x: originX + textW + gap, y: dataY, w: item.w > 200 ? Math.max(item.w, dataW) : dataW };
+        if (next.type === "sheet") next.h = Math.max(next.h || 0, 280);
+        if (next.type === "chart") next.h = Math.max(next.h || 0, 280);
+        placed.push(next);
+        dataY += (next.h || 280) + gap;
+      }
+      y = Math.max(y + text.h, dataY - (group.length ? gap : 0)) + gap;
+      continue;
+    }
+    const next = {
+      ...current.block,
+      x: originX,
+      y,
+      w: Math.max(current.block.w || dataW, dataW),
+    };
+    if (next.type === "sheet" || next.type === "chart") next.h = Math.max(next.h || 0, 280);
+    placed.push(next);
+    y += (next.h || 280) + gap;
+    cursor += 1;
+  }
+  return placed;
+}
+
+function samePresentation(before, after) {
+  if (before.length !== after.length) return false;
+  const byId = new Map(after.map((block) => [block.id, block]));
+  return before.every((block) => {
+    const next = byId.get(block.id);
+    if (!next) return false;
+    return (
+      block.x === next.x &&
+      block.y === next.y &&
+      block.w === next.w &&
+      block.h === next.h &&
+      block.body === next.body &&
+      block.title === next.title &&
+      block.textVariant === next.textVariant &&
+      JSON.stringify(block.textTheme || null) === JSON.stringify(next.textTheme || null)
+    );
+  });
+}
+
+export function presentPulseDocument(document, options = {}) {
+  const next = cloneDocument(document || {});
+  let changed = false;
+  for (const tabId of Object.keys(next.blocks || {})) {
+    const list = next.blocks[tabId];
+    if (!Array.isArray(list) || !looksLikePulseTab(list)) continue;
+    const laid = layoutPulseBlocks(list, options);
+    if (!samePresentation(list, laid) || canvasHasOverlap(list) || list.some((block) => RAW_COVERAGE.test(String(block.body || "")))) {
+      next.blocks[tabId] = laid;
+      changed = true;
+    }
+  }
+  return { document: next, changed };
+}
+
+export async function presentPulseWorkspace({ store, actor, projectId, coverage, window, timezone } = {}) {
+  if (!store || !projectId) return { changed: false };
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const row = await store.get(projectId);
+    if (!row || (actor?.userId && String(row.userId) !== String(actor.userId))) return { changed: false };
+    const presented = presentPulseDocument(row.document, { coverage, window, timezone });
+    if (!presented.changed) return { changed: false, revision: row.revision };
+    try {
+      const saved = await store.replace(projectId, row.revision, presented.document, {
+        capabilityId: "pulse.present",
+        commandId: `pulse-present-${projectId}-${row.revision}`,
+      });
+      return { changed: true, revision: saved?.revision || row.revision + 1 };
+    } catch (error) {
+      if (error?.code !== "REVISION_CONFLICT") throw error;
+    }
+  }
+  return { changed: false };
+}
