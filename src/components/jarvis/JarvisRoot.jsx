@@ -493,7 +493,15 @@ export function JarvisRoot({ enabled = false, children }) {
       pendingStopRef.current = false;
       sendInFlightRef.current = true;
       activeRunIdRef.current = null;
-      persistConversation({ ...conversation, runStatus: "queued" });
+      persistConversation({
+        ...appendTurnUserMessage(conversation, text),
+        title:
+          conversation.messages?.length || conversation.title !== "New conversation"
+            ? conversation.title
+            : text.slice(0, 48),
+        runStatus: "queued",
+      });
+      setPanel((prev) => ({ ...prev, open: true, expanded: true }));
       markJarvisAction();
       flushBrowserClientContext();
       try {
@@ -570,11 +578,13 @@ export function JarvisRoot({ enabled = false, children }) {
         return { ...result, spokenText: spoken };
       } catch (error) {
         const signedOut = error.status === 401;
+        const latest =
+          conversationsRef.current.conversations.find((item) => item.id === conversation.id) || conversation;
         persistConversation({
-          ...conversation,
+          ...latest,
           runStatus: "error",
           messages: [
-            ...(conversation.messages || []),
+            ...(latest.messages || []),
             {
               id: createJarvisId("msg"),
               role: "assistant",
@@ -908,16 +918,18 @@ export function JarvisRoot({ enabled = false, children }) {
               draft={draft}
               onDraft={setDraft}
               onSend={(text) => {
+                setDraft("");
                 void sendText(text, "text").then((result) => {
-                  if (!result || result.reason !== "signed_out") setDraft("");
+                  if (result?.reason === "signed_out") setDraft(text);
                 });
               }}
               onStop={() => {
                 void stopActiveTurn();
               }}
               onSuggestion={(text) => {
+                setDraft("");
                 void sendText(text, "text").then((result) => {
-                  if (!result || result.reason !== "signed_out") setDraft("");
+                  if (result?.reason === "signed_out") setDraft(text);
                 });
               }}
               onSelectConversation={(id) =>

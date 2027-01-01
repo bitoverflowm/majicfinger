@@ -5552,7 +5552,7 @@ export function WorkspaceCanvas() {
       <div
         className={cn("relative min-w-full", exploreGrow ? "" : "min-h-full")}
         style={{
-          height: contentHeight + (exploreGrow ? 0 : 48),
+          height: contentHeight + (exploreGrow ? 0 : 160),
           width: contentWidth,
         }}
       >

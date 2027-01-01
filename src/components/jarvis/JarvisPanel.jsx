@@ -282,7 +282,7 @@ export function JarvisPanel({
         </div>
       ) : null}
 
-      {suggestions.length ? (
+      {expanded && suggestions.length ? (
         <div className="flex gap-1 overflow-x-auto border-t border-border px-3 py-1.5" data-jarvis-suggestions="true">
           {suggestions.map((item) => (
             <button
