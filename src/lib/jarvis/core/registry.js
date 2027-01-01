@@ -7,7 +7,6 @@ import {
 import { JARVIS_CAPABILITY_FAMILIES, familyCapabilityIds } from "../contract/families.js";
 import { isForbiddenCapabilityId } from "./security.js";
 import { listPlatformCapabilityRecords } from "../platform/catalog.js";
-import { createCoreCapabilityExecutor } from "../platform/execute.js";
 import { modelFacingDescription } from "../contract/operations.js";
 
 const EMPTY_OBJECT_SCHEMA = {
@@ -199,10 +198,17 @@ export function registerCoreCapabilities(registry) {
   return registry;
 }
 
+function lazyPlatformExecutor(capabilityId) {
+  return async (ctx) => {
+    const { createCoreCapabilityExecutor } = await import("../platform/execute.js");
+    return createCoreCapabilityExecutor(capabilityId)(ctx);
+  };
+}
+
 export function registerPlatformCapabilities(registry) {
   for (const record of listPlatformCapabilityRecords()) {
     if (record.id === "tool.discover") continue;
-    registry.register(record, createCoreCapabilityExecutor(record.id));
+    registry.register(record, lazyPlatformExecutor(record.id));
   }
   return registry;
 }
