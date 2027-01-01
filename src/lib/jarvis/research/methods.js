@@ -214,10 +214,14 @@ export async function investigateNewsToMarket({
     complete: Boolean(matched.length),
   }, deps);
 
-  const tradeRows = (trades.summaries || []).flatMap((summary) => summary.rows || []);
   const tradeMarketId = matched[0]?.marketId || "";
+  const primarySummary = (trades.summaries || []).find((summary) => {
+    const id = String(summary.marketId || summary.conditionId || summary.ticker || "");
+    return !tradeMarketId || id === tradeMarketId || String(summary.conditionId || "") === String(matched[0]?.condition_id || "");
+  }) || (trades.summaries || [])[0];
+  const tradeRows = primarySummary?.rows || [];
   const tradeDatasetId = tradeRows.length
-    ? await persistOwnedRows(actor, tradeRows.map((row) => ({
+    ? await persistOwnedRows(actor, tradeRows.map((row, index) => ({
         timestamp: row.timestamp,
         price: row.price,
         size: row.size ?? row.contracts ?? row.usdNotional,
@@ -225,6 +229,7 @@ export async function investigateNewsToMarket({
         outcome: row.outcome,
         condition_id: row.conditionId || row.marketId || tradeMarketId,
         ticker: row.ticker || "",
+        trade_id: row.trade_id || `news-${index}-${row.timestamp || ""}-${row.price ?? ""}-${row.size ?? row.contracts ?? ""}`,
       })), {
         catalogId: "historical.trades",
         venue: matched[0]?.venue || "",
@@ -388,7 +393,7 @@ export async function investigateMarketAnomaly({
     },
     ...(currentSummary?.rows || []),
   ];
-  const datasetId = await persistOwnedRows(actor, (currentSummary?.rows || []).map((row) => ({
+  const datasetId = await persistOwnedRows(actor, (currentSummary?.rows || []).map((row, index) => ({
     timestamp: row.timestamp,
     price: row.price,
     size: row.size ?? row.contracts ?? row.usdNotional,
@@ -396,6 +401,7 @@ export async function investigateMarketAnomaly({
     outcome: row.outcome,
     condition_id: row.conditionId || row.marketId || market?.conditionId || "",
     ticker: row.ticker || market?.ticker || "",
+    trade_id: row.trade_id || `anomaly-${index}-${row.timestamp || ""}-${row.price ?? ""}-${row.size ?? row.contracts ?? ""}`,
     currentValue: comparison.current,
     baselineValue: comparison.baseline,
     ratio: comparison.ratio,

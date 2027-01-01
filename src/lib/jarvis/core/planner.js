@@ -557,11 +557,20 @@ export function createPlanner({
     }
 
     let completionContinues = 0;
+    const runStartedAt = Date.now();
     while (toolCallsUsed < limits.maxToolCallsPerTurn) {
       const latest = await runs.get({ actor, runId: run.runId });
       if (latest.cancelRequested || latest.status === "canceled" || signal?.aborted) {
         await settleOpenModelReservations({ actor, run, modelCalls });
         return { status: "canceled", text: assistantText, receipts };
+      }
+      if (Date.now() - runStartedAt > limits.maxRunMs) {
+        await runs.update(run.runId, { status: "budget_exhausted" });
+        return {
+          status: "budget_exhausted",
+          text: assistantText || "The time budget for this research turn ended before the work finished.",
+          receipts,
+        };
       }
       const stepContext = getClientContext(actor.userId, actor.clientId) || liveContext;
       expandedFamilies = expandFamiliesFromDiscover(receipts, expandedFamilies);

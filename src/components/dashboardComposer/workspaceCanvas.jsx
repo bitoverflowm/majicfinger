@@ -1635,7 +1635,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     const latest = await loadCurrentWorkspaceDashboard(tabId, { blocksOnly: false, project: projectIdRef.current });
     if (!latest.ok || !latest.data) return;
     if (Array.isArray(latest.data.tabs) && latest.data.tabs.length) {
-      setTabs(latest.data.tabs);
+      ctx?.setWorkspaceStartTabs?.(latest.data.tabs);
     }
     const loadedPages = blocksByPageFromDoc(latest.data);
     const page = pageIdForTab(tabId);
@@ -1665,7 +1665,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         current.title !== block.title ||
         current.textVariant !== block.textVariant ||
         JSON.stringify(current.textTheme || null) !== JSON.stringify(block.textTheme || null) ||
-        JSON.stringify(current.columns || null) !== JSON.stringify(block.columns || null);
+        JSON.stringify(current.columns || null) !== JSON.stringify(block.columns || null) ||
+        JSON.stringify(current.chartDesign || null) !== JSON.stringify(block.chartDesign || null) ||
+        current.chartView !== block.chartView;
       if (!presentationChanged) continue;
       local[index] = {
         ...current,
@@ -1679,6 +1681,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         textTheme: block.textTheme,
         ...(block.type === "sheet"
           ? { columns: block.columns, records: block.records, rowCount: block.rowCount }
+          : {}),
+        ...(block.type === "chart"
+          ? { chartDesign: block.chartDesign, chartView: block.chartView, sourceSheetId: block.sourceSheetId }
           : {}),
       };
       changed = true;
@@ -1721,7 +1726,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       liveRef.current = { ...liveRef.current, blocksByPage: nextBlocks };
       setBlocksByPage(nextBlocks);
       if (Array.isArray(applied.state.tabs)) {
-        setTabs(applied.state.tabs);
+        ctx?.setWorkspaceStartTabs?.(applied.state.tabs);
       }
       if (applied.state.pageId && applied.state.pageId !== page) {
         const nextTab = tabIdFromPage(applied.state.pageId);
@@ -1752,7 +1757,7 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
       void (async () => {
         const latest = await loadCurrentWorkspaceDashboard("", { project: projectIdRef.current });
         const tabId = String(latest?.data?.active_tab_id || tabIdFromPage(pageIdRef.current) || "");
-        if (Array.isArray(latest?.data?.tabs) && latest.data.tabs.length) setTabs(latest.data.tabs);
+        if (Array.isArray(latest?.data?.tabs) && latest.data.tabs.length) ctx?.setWorkspaceStartTabs?.(latest.data.tabs);
         if (tabId) {
           ctx?.setActiveWorkspaceStartTabId?.(tabId);
           if (typeof requestTab === "function") requestTab(tabId);

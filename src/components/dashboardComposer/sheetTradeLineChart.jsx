@@ -141,17 +141,21 @@ export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = nul
   }, [datasetId, lastDelta, sheet?.datasetRevision, timeframe]);
 
   const series = useMemo(() => {
+    const fromRows = () => {
+      const list = Array.isArray(rows) && rows.length ? rows : rowsFromSheet(sheet);
+      const trades = list.map(normalizeTradeRowForShadcnLine).filter(Boolean);
+      const split = buildTradeLineOutcomeSeries(trades, sheet);
+      return split.map((item) => ({
+        ...item,
+        trades: downsampleTimeline(bucketTradesNewestFirst(item.trades, timeframe), PLOTTED_TRADE_CAP),
+      }));
+    };
     if (datasetId && bindingRef.current?.getEngine?.()) {
       void incrementalTick;
-      return bindingRef.current.getEngine().getSeries?.() || [];
+      const plotted = bindingRef.current.getEngine().getSeries?.() || [];
+      if (plotted.some((item) => (item?.trades || []).length)) return plotted;
     }
-    const list = Array.isArray(rows) && rows.length ? rows : rowsFromSheet(sheet);
-    const trades = list.map(normalizeTradeRowForShadcnLine).filter(Boolean);
-    const split = buildTradeLineOutcomeSeries(trades, sheet);
-    return split.map((item) => ({
-      ...item,
-      trades: downsampleTimeline(bucketTradesNewestFirst(item.trades, timeframe), PLOTTED_TRADE_CAP),
-    }));
+    return fromRows();
   }, [datasetId, incrementalTick, rows, sheet, timeframe]);
 
   return (
@@ -188,14 +192,14 @@ export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = nul
           Loading trades…
         </div>
       ) : (
-        <div className="relative min-h-0 flex-1">
+        <div className="relative min-h-[280px] flex-1">
           <HubKalshiLiveDemoTradesChart
             series={series}
             livePulse={Boolean(live)}
             showDots={false}
             emphasizeLiveDots={false}
             animate={false}
-            className="min-h-0 flex-1"
+            className="absolute inset-0"
           />
           <TradeLineAnnotations series={series} annotations={annotations} />
         </div>
