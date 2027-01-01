@@ -176,7 +176,15 @@ export function buildOperationalHandbook() {
       },
       "sheets.create": {
         parameters: ["title", "datasetId", "columns", "records"],
-        note: "When datasetId is set and records are omitted, the sheet loads the owned dataset rows. A successful sheet must have a positive rowCount when bound to a dataset.",
+        note: "When datasetId is set and records are omitted, the sheet loads the owned dataset rows. Native placement stamps the dataset descriptor, presentation, and default charts from the existing visualization registry. A successful sheet must have a positive rowCount when bound to a dataset.",
+      },
+      presentation: {
+        note: "Do not guess chart type or field mapping. Native placement resolves defaults from datasetDescriptor, presetRegistry, and sheetCharts. Explicit user chart type or style overrides those defaults.",
+        handbook: "docs/JARVIS_PRESENTATION_HANDBOOK.md",
+        version: "1.0.0",
+      },
+      pulse: {
+        note: "Pulse preferences are read and written with pulse.read_preferences and pulse.write_preferences. Narrow preferences are eligibility filters. Automatic briefings use labeled 24h snapshots when a requested interval has no exact volume field.",
       },
       canvas: {
         default:
@@ -257,6 +265,8 @@ export function handbookPromptText() {
     handbook.operations.canvas.default,
     handbook.operations.canvas.verify,
     "research.rank_markets persists each venue ranking as an owned dataset with datasetId for sheets.create.",
+    "sheets.create uses the same native descriptor, presentation, layout, and chart defaults as a manual integration run. Do not ask the user to place results after a substantive research pull.",
+    "charts.create without an explicit type uses the sheet native chart spec. A market-summary sheet stays a market card.",
     "Do not claim Kalshi exchange-wide ranking rows unless rank_markets returned a Kalshi block with rowCount and a live dataset.",
     rank.unsupported,
     rank.units.polymarket,

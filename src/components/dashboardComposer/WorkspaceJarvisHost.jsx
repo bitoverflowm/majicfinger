@@ -49,7 +49,12 @@ export function WorkspaceJarvisHost({ canvas }) {
   canvasRef.current = canvas;
 
   useEffect(() => {
-    if (!canvas?.ready) return undefined;
+    if (!canvas?.ready) {
+      if (typeof document !== "undefined") delete document.documentElement.dataset.workspaceCanvasReady;
+      return undefined;
+    }
+    document.documentElement.dataset.workspaceCanvasReady = "1";
+    document.documentElement.dataset.workspaceProjectId = canvas?.chartProjectId || "";
     const clientId = jarvisClientId();
     const host = {
       clientId,
@@ -78,7 +83,7 @@ export function WorkspaceJarvisHost({ canvas }) {
         current.setSelectedId?.(id);
         return { ok: true };
       },
-      applyWorkspaceMutation({ mutation, expectedRevision }) {
+      async applyWorkspaceMutation({ mutation, expectedRevision }) {
         const current = canvasRef.current;
         if (typeof current?.applyPersistedWorkspaceMutation !== "function") {
           return { ok: false, error: "editor_unavailable" };
@@ -90,7 +95,55 @@ export function WorkspaceJarvisHost({ canvas }) {
         ) {
           return { ok: false, error: "project_mismatch" };
         }
-        const applied = current.applyPersistedWorkspaceMutation(mutation, expectedRevision);
+        let applied = current.applyPersistedWorkspaceMutation(mutation, expectedRevision);
+        // Autosave can adopt a newer server revision before this intent arrives.
+        // Catch up from the canonical document instead of dropping blocks the page already saved.
+        if (!applied?.ok && applied?.error === "stale_revision" && typeof current.mergeMissingServerBlocks === "function") {
+          const tabIds = [...new Set([
+            mutation?.activeTabId,
+            ...((mutation?.tabPatches || []).map((patch) => patch?.tabId)),
+          ].filter(Boolean))];
+          for (const tabId of tabIds) {
+            await current.mergeMissingServerBlocks(tabId);
+          }
+          const latest = canvasRef.current;
+          const blocks = [];
+          const removed = [];
+          let missing = false;
+          for (const patch of mutation?.tabPatches || []) {
+            const list = typeof latest?.blocksForTab === "function" ? latest.blocksForTab(patch.tabId) : [];
+            for (const blockId of patch.removeBlockIds || []) {
+              if ((list || []).some((block) => String(block.id) === String(blockId))) missing = true;
+              else removed.push(String(blockId));
+            }
+            for (const block of patch.upsertBlocks || []) {
+              const live = (list || []).find((row) => String(row.id) === String(block.id));
+              if (!live) missing = true;
+              else {
+                blocks.push({
+                  tabId: patch.tabId,
+                  blockId: live.id,
+                  blockType: live.type,
+                  title: live.title || "",
+                  rowCount: Array.isArray(live.records) ? live.records.length : Number(live.rowCount || 0),
+                  datasetId: live.datasetId || "",
+                });
+              }
+            }
+          }
+          if (!missing) {
+            applied = {
+              ok: true,
+              readback: {
+                revision: typeof latest?.getDocumentRevision === "function" ? latest.getDocumentRevision() : null,
+                activeTabId: mutation?.activeTabId || null,
+                blocks,
+                removed,
+                conflicts: [],
+              },
+            };
+          }
+        }
         if (applied?.ok) {
           markJarvisAction(20000);
           const touched = applied.readback?.blocks || [];
@@ -138,6 +191,8 @@ export function WorkspaceJarvisHost({ canvas }) {
       window.removeEventListener("lychee-jarvis-flush-context", onFlush);
       publishRef.current = null;
       unregister();
+      delete document.documentElement.dataset.workspaceCanvasReady;
+      delete document.documentElement.dataset.workspaceProjectId;
     };
   }, [canvas?.chartProjectId, canvas?.ready]);
 

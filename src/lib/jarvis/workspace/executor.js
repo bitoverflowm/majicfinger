@@ -14,6 +14,14 @@ import { aggregateBucketRows } from "@/lib/sheetOperations/aggregateBucketRows";
 import { formulaHasWhereSugar } from "@/lib/sheetFormulaRuntime/formulaModes";
 import { sanitizeTabMargins } from "@/lib/workspaceTabMargins";
 import { CHART_CREATION_SOURCE } from "@/lib/chartSources";
+import { chartDesignForSheet, isMarketCardSheet } from "@/lib/visualizations/sheetCharts";
+import {
+  draftSheetFromDataset,
+  editorChartFromNativeSheet,
+  identityFromDatasetRecord,
+  placeNativeSheets,
+} from "@/lib/visualizations/nativePlacement";
+import { stampDataset } from "@/lib/visualizations/datasetDescriptor";
 import { TEXT_THEME_KEYS, mergeTextTheme, sanitizeTextTheme, textThemePatchProblem, textVariantOf } from "@/lib/textBlockFormat";
 import { parseJarvisCommand } from "../contract/command.js";
 import { assertServerActor } from "../contract/actor.js";
@@ -39,7 +47,7 @@ import {
 } from "./chartPatch.js";
 import { getClientContext } from "../ui/clientContextStore.js";
 import { deliverClientIntent } from "../ui/clientIntentBus.js";
-import { attachWorkspaceClientSync } from "./clientSync.js";
+import { attachWorkspaceClientSync, workspaceMutationWarrantsClientSync } from "./clientSync.js";
 import { expandChartSpeechArgs, resolveChartTarget } from "../ui/referenceResolve.js";
 import { applyCanonicalPublish, previewPublication, publicPublicationView, unpublishPublication } from "./publish.js";
 import { CHART_DASHBOARD_TEXT_CAPABILITY_IDS, handleChartDashboardText } from "./chartDashboardText.js";
@@ -99,10 +107,7 @@ async function requireProject(store, command) {
     };
   }
   if (!(await store.owned(command.actor, projectId)) && command.capabilityId !== "workspace.create") {
-    const row = await store.get(projectId);
-    if (!row || row.userId !== command.actor.userId) {
-      return { error: errorResult(command, "This project is not available to the signed-in user.", "PERMISSION", { status: "permission_required" }) };
-    }
+    return { error: errorResult(command, "This project is not available to the signed-in user.", "PERMISSION", { status: "permission_required" }) };
   }
   const row = await store.get(projectId);
   if (!row && command.capabilityId !== "workspace.list" && command.capabilityId !== "workspace.create") {
@@ -306,28 +311,69 @@ async function handleSheets(store, command) {
     const list = tabBlocks(next, tabId);
     let records = Array.isArray(args.records) ? args.records : undefined;
     let columns = args.columns;
-    if (args.datasetId && !records) {
+    let ownedRecord = null;
+    if (args.datasetId) {
       const owned = await getSharedDatasetStore().requireOwned(command.actor, args.datasetId);
-      if (!owned.ok) return errorResult(command, "Dataset not found or not owned.", "DATASET_NOT_FOUND");
-      records = await getSharedDatasetStore().readRows(owned.record.datasetId);
-      if (!columns?.length) {
-        columns = (owned.record.schema || []).map((column) => ({
-          id: column.id,
-          title: column.id,
-          width: 120,
-          type: column.type || "text",
-        }));
+      if (!owned.ok && !records) return errorResult(command, "Dataset not found or not owned.", "DATASET_NOT_FOUND");
+      if (owned.ok) {
+        ownedRecord = owned.record;
+        if (!records) records = await getSharedDatasetStore().readRows(owned.record.datasetId);
+        if (!columns?.length) {
+          columns = (owned.record.schema || []).map((column) => ({
+            id: column.id,
+            title: column.id,
+            width: 120,
+            type: column.type || "text",
+          }));
+        }
       }
     }
-    const block = makeSheetBlock({
-      title: safePlainText(args.title || "Sheet", 200),
-      columns,
-      records,
-      role: args.role,
-    });
-    Object.assign(block, nextBlockPlacement(list), { w: 640, h: 360 });
-    if (args.datasetId) block.datasetId = String(args.datasetId).slice(0, 240);
-    list.push(block);
+    const identity = ownedRecord
+      ? identityFromDatasetRecord(ownedRecord)
+      : { integrationId: args.integrationId || "", table: args.table || "", pull: null };
+    const useNative = Boolean(identity.table || args.table || args.integrationId);
+    const placeCharts = args.placeCharts !== false;
+    let block;
+    let chartBlocks = [];
+    if (useNative) {
+      const draft = draftSheetFromDataset({
+        record: ownedRecord || {
+          schema: columns,
+          catalogId: identity.integrationId && identity.table ? `${identity.integrationId}.${identity.table}` : "",
+          query: args.query || null,
+          provenance: args.provenance || null,
+        },
+        rows: records || [],
+        title: safePlainText(args.title || "Sheet", 200),
+        datasetId: args.datasetId,
+      });
+      if (args.integrationId) draft.integrationId = String(args.integrationId);
+      if (args.table) draft.table = String(args.table);
+      if (args.role === "calculation") draft.role = "calculation";
+      const placed = placeNativeSheets([draft], {
+        existing: list,
+        ownerScope: command.actor.userId,
+        chartsFirst: Boolean(args.chartsFirst),
+      });
+      block = placed.sheets[0];
+      chartBlocks = placeCharts ? placed.charts : [];
+      if (args.role === "calculation") block.role = "calculation";
+      list.push(block, ...chartBlocks);
+    } else {
+      block = makeSheetBlock({
+        title: safePlainText(args.title || "Sheet", 200),
+        columns,
+        records,
+        role: args.role,
+      });
+      Object.assign(block, nextBlockPlacement(list), { w: 640, h: 360 });
+      if (args.datasetId) block.datasetId = String(args.datasetId).slice(0, 240);
+      if (args.integrationId) block.integrationId = String(args.integrationId);
+      if (args.table) block.table = String(args.table);
+      const stamped = stampDataset(block);
+      Object.assign(block, stamped);
+      list.push(block);
+    }
     const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
     const persisted = findBlock(saved.document, block.id, tabId)?.block || block;
@@ -340,19 +386,33 @@ async function handleSheets(store, command) {
         { status: "no_data", data: { datasetId: args.datasetId, rowCount } },
       );
     }
+    const chartIds = chartBlocks.map((chart) => chart.id);
     const base = ok(
       command,
       saved,
-      `Created sheet ${block.title} with ${rowCount} row${rowCount === 1 ? "" : "s"}.`,
-      { sheetId: block.id, tabId, datasetId: persisted.datasetId || "", rowCount },
+      `Created sheet ${block.title} with ${rowCount} row${rowCount === 1 ? "" : "s"}${chartIds.length ? ` and ${chartIds.length} native chart${chartIds.length === 1 ? "" : "s"}` : ""}.`,
       {
-        refs: [{ kind: "block", projectId: row.projectId, tabId, blockId: block.id, blockType: "sheet", revision: saved.revision }],
+        sheetId: block.id,
+        tabId,
+        datasetId: persisted.datasetId || "",
+        rowCount,
+        chartIds,
+        presentation: persisted.presentation || "",
+        table: persisted.table || "",
+        integrationId: persisted.integrationId || "",
+        dataset: persisted.dataset || null,
+      },
+      {
+        refs: [
+          { kind: "block", projectId: row.projectId, tabId, blockId: block.id, blockType: "sheet", revision: saved.revision },
+          ...chartIds.map((chartId) => ({ kind: "block", projectId: row.projectId, tabId, blockId: chartId, blockType: "chart", revision: saved.revision })),
+        ],
         counts: { rows: rowCount, returned: rowCount },
       },
     );
     return attachWorkspaceClientSync(command, saved, base, {
       tabId,
-      blockIds: [block.id],
+      blockIds: [block.id, ...chartIds],
       activeTabId: tabId,
     });
   }
@@ -641,24 +701,48 @@ async function handleCharts(store, command) {
     if (!sheetHasRealRows(bound.found.block) || !(bound.summary.rows || []).length) {
       return errorResult(command, "The selected sheet has no rows. Real charts do not fall back to sample data.", "CHART_NO_DATA", { status: "no_data" });
     }
+    const sourceSheet = bound.found.block;
+    if (!args.type && isMarketCardSheet(sourceSheet)) {
+      return ok(command, row, `${sourceSheet.title} is a native market-summary card. No extra chart is required.`, {
+        sheetId: sourceSheet.id,
+        presentation: "market-card",
+        chartId: "",
+        sample: false,
+        datasetId: sourceSheet.datasetId || "",
+      });
+    }
+    const native = !args.type ? editorChartFromNativeSheet(sourceSheet, args) : null;
     let design;
     try {
-      design = defaultDesignForSheet(args.type || "line", args.style, bound.summary, args.title || bound.found.block.title);
+      if (native?.design && !args.style) {
+        design = {
+          ...native.design,
+          options: {
+            ...(native.design.options || {}),
+            title: safePlainText(args.title || native.spec.title || sourceSheet.title || "Chart", 200),
+          },
+        };
+      } else {
+        const fallbackType = args.type || chartDesignForSheet(sourceSheet).type || "bar";
+        design = defaultDesignForSheet(fallbackType, args.style, bound.summary, args.title || bound.found.block.title);
+      }
     } catch (error) {
       return errorResult(command, error.message, error.code || "CHART_PATCH_INVALID", { followUp: error.followUp, data: error.data });
     }
     const list = tabBlocks(next, tabId);
+    const nativeView = native?.spec?.chartView || "";
     const block = {
-      id: newWorkspaceId("chart"),
+      id: nativeView ? `chart-${sourceSheet.id}-${nativeView}` : newWorkspaceId("chart"),
       type: "chart",
-      source: CHART_CREATION_SOURCE,
+      source: nativeView ? "sheet-chart" : CHART_CREATION_SOURCE,
       sourceSheetId: bound.found.block.id,
       ...(bound.found.block.datasetId ? { datasetId: bound.found.block.datasetId } : {}),
-      title: safePlainText(args.title || bound.found.block.title || "Chart", 200),
+      ...(nativeView ? { chartView: nativeView } : {}),
+      title: safePlainText(args.title || native?.spec?.title || bound.found.block.title || "Chart", 200),
       body: "",
       ...nextBlockPlacement(list),
-      w: Number(args.width) > 0 ? Number(args.width) : 540,
-      h: Number(args.height) > 0 ? Number(args.height) : 360,
+      w: Number(args.width) > 0 ? Number(args.width) : native?.spec?.w || 540,
+      h: Number(args.height) > 0 ? Number(args.height) : native?.spec?.h || 360,
       chartDesign: design,
       chartData: {
         projects: [],
@@ -668,6 +752,9 @@ async function handleCharts(store, command) {
         rows: [],
       },
     };
+    if (list.some((item) => item.id === block.id)) {
+      block.id = newWorkspaceId("chart");
+    }
     list.push(block);
     const saved = await mutate(store, command, row, next);
     if (saved.conflict) return saved.conflict;
@@ -1165,6 +1252,25 @@ export async function executeWorkspaceCommand(input, store) {
   else if (family === "exports") result = await handleExports(store, command);
   else result = errorResult(command, `No workspace handler for ${command.capabilityId}`, "UNSUPPORTED");
 
+  if (
+    (result.status === "success" || result.status === "partial") &&
+    workspaceMutationWarrantsClientSync(command.capabilityId) &&
+    result.data?.clientApplied == null
+  ) {
+    const savedRow = result.revision != null ? { projectId: projectIdOf(command), revision: result.revision, document: (await store.get(projectIdOf(command)))?.document } : null;
+    if (savedRow?.document) {
+      const data = result.data || {};
+      const blockIds = [data.sheetId, data.chartId, data.blockId, ...(data.chartIds || [])].filter(Boolean);
+      const removeBlockIds = command.capabilityId === "blocks.delete" && data.blockId ? [data.blockId] : [];
+      result = await attachWorkspaceClientSync(command, savedRow, result, {
+        tabId: data.tabId || data.tab?.id || command.args?.tabId,
+        blockIds: command.capabilityId === "blocks.delete" ? [] : blockIds,
+        removeBlockIds,
+        activeTabId: data.tab?.id || savedRow.document.active_tab_id,
+        tabs: command.capabilityId.startsWith("tabs.") ? savedRow.document.tabs : undefined,
+      });
+    }
+  }
   if (result.status === "success" || result.status === "partial" || result.status === "unavailable" || result.status === "no_data") {
     await store.rememberIdempotency(actor, command.idempotencyKey, result);
   }

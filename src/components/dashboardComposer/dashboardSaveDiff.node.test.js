@@ -44,8 +44,9 @@ function stateWith(base, overrides = {}) {
   const base = fresh();
   const moved = [{ ...listA[0], x: 40 }];
   const result = stateWith(base, { blocksByPage: { "welcome:a": moved, "welcome:b": listB } });
-  assert.deepEqual(Object.keys(result.patch), ["blocks"]);
+  assert.deepEqual(Object.keys(result.patch), ["blocks", "known_blocks"]);
   assert.deepEqual(Object.keys(result.patch.blocks), ["a"], "only the edited tab travels");
+  assert.deepEqual(result.patch.known_blocks.a, [listA[0].id], "the save names the blocks this browser already knew");
   result.commit();
   assert.equal(stateWith(base, { blocksByPage: { "welcome:a": moved, "welcome:b": listB } }).patch, null);
 }

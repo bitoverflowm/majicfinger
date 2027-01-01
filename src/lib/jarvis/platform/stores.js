@@ -42,7 +42,7 @@ export async function getPlatformWorkspaceStore() {
   }
   if (!mongoWorkspaceStore) {
     mongoWorkspaceStore = createMongoWorkspaceStore();
-    await mongoWorkspaceStore.list({ userId: "jarvis-store-probe", isOwner: true });
+    await mongoWorkspaceStore.list({ userId: "jarvis-store-probe" });
   }
   return mongoWorkspaceStore;
 }

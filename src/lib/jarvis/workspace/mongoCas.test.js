@@ -4,6 +4,14 @@ import mongoose from "mongoose";
 import { createMongoWorkspaceStore } from "./mongoStore.js";
 import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { latestRevision, run } from "./testHelpers.js";
+import {
+  applyBrowserIntent,
+  registerWorkspaceClientHost,
+  resetWorkspaceClientHosts,
+} from "../ui/applyBrowserIntent.js";
+import { noteLiveClient, putClientContext } from "../ui/clientContextStore.js";
+import { acknowledgeClientIntent, listPendingClientIntents } from "../ui/clientIntentBus.js";
+import { applyPersistedWorkspaceMutationState } from "@/components/dashboardComposer/persistedWorkspaceMutation";
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -89,6 +97,7 @@ function fakeStore() {
 test("mongo store compare-and-swap rejects a stale revision and keeps the newer document", async () => {
   const { store, Dashboard } = fakeStore();
   const projectId = String(new mongoose.Types.ObjectId());
+  const client = startClient(projectId);
   const { sheetId } = await seedWorkspaceFor(store, projectId);
   const before = await store.get(projectId);
   const first = await run(
@@ -110,11 +119,13 @@ test("mongo store compare-and-swap rejects a stale revision and keeps the newer 
   assert.equal(saved.document_revision, first.revision);
   const sheet = Object.values(saved.blocks).flat().find((block) => block.id === sheetId);
   assert.equal(sheet.title, "Durable rename");
+  await client.stop();
 });
 
 test("mongo undo restores the previous persisted document", async () => {
   const { store } = fakeStore();
   const projectId = String(new mongoose.Types.ObjectId());
+  const client = startClient(projectId);
   const { sheetId } = await seedWorkspaceFor(store, projectId);
   const original = Object.values((await store.get(projectId)).document.blocks).flat().find((block) => block.id === sheetId).title;
   const renamed = await run(
@@ -133,11 +144,13 @@ test("mongo undo restores the previous persisted document", async () => {
   assert.equal(undone.status, "success", undone.explanation);
   const sheet = Object.values((await store.get(projectId)).document.blocks).flat().find((block) => block.id === sheetId);
   assert.equal(sheet.title, original);
+  await client.stop();
 });
 
 test("legacy mongo documents without document_revision accept the first compare-and-swap", async () => {
   const { store, Dashboard } = fakeStore();
   const projectId = String(new mongoose.Types.ObjectId());
+  const client = startClient(projectId);
   await seedWorkspaceFor(store, projectId);
   const saved = Dashboard.docs.find((doc) => String(doc._id) === projectId);
   delete saved.document_revision;
@@ -152,6 +165,7 @@ test("legacy mongo documents without document_revision accept the first compare-
   assert.equal(renamed.status, "success", renamed.explanation);
   assert.equal(saved.document_revision, 2);
   assert.equal(saved.name, "Legacy kept");
+  await client.stop();
 });
 
 function actorFor(projectId) {
@@ -169,6 +183,59 @@ function actorFor(projectId) {
     locale: "en-US",
     timezone: "America/New_York",
     authorizedProjectIds: [projectId],
+  };
+}
+
+function startClient(projectId) {
+  const actor = actorFor(projectId);
+  noteLiveClient({ userId: actor.userId, clientId: actor.clientId });
+  putClientContext({
+    userId: actor.userId,
+    clientId: actor.clientId,
+    context: { clientId: actor.clientId, projectId, tabId: "welcome" },
+  });
+  let revision = 1;
+  const blocksByPage = { "welcome:welcome": [] };
+  registerWorkspaceClientHost({
+    clientId: actor.clientId,
+    read: () => ({ revision, dirty: false, chartProjectId: projectId }),
+    applyChart: () => ({ ok: true }),
+    applyWorkspaceMutation: ({ mutation, expectedRevision }) => {
+      const applied = applyPersistedWorkspaceMutationState(
+        { pageId: "welcome:welcome", revision, dirty: false, cleanBefore: true, blocksByPage },
+        mutation,
+        expectedRevision,
+      );
+      if (applied.ok) {
+        Object.assign(blocksByPage, applied.state.blocksByPage);
+        revision = applied.state.revision || revision;
+      }
+      return applied;
+    },
+  });
+  let draining = true;
+  const pump = (async () => {
+    while (draining) {
+      const queued = listPendingClientIntents({ userId: actor.userId, clientId: actor.clientId });
+      for (const intent of queued) {
+        const applied = await applyBrowserIntent(intent, { clientId: actor.clientId });
+        acknowledgeClientIntent({
+          userId: actor.userId,
+          clientId: actor.clientId,
+          operationId: intent.operationId,
+          applied: applied.applied,
+          readback: applied.readback,
+        });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  })();
+  return {
+    async stop() {
+      draining = false;
+      await pump;
+      resetWorkspaceClientHosts();
+    },
   };
 }
 

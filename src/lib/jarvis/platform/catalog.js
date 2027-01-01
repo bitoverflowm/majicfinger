@@ -34,6 +34,7 @@ const READ_IDS = new Set([
   "exports.download",
   "alerts.list",
   "watch.list",
+  "pulse.read_preferences",
 ]);
 
 const CONFIRM_IDS = new Set([
@@ -56,7 +57,7 @@ function usageFor(id) {
   if (family === "data" || family === "datasets") return "sample";
   if (family === "publish") return "publish";
   if (family === "exports" || id === "data.export") return "export";
-  if (family === "terminal" || family === "map" || family === "alerts" || family === "watch") return "ui";
+  if (family === "terminal" || family === "map" || family === "alerts" || family === "watch" || family === "pulse") return "ui";
   return "compose";
 }
 

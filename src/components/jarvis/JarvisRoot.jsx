@@ -789,6 +789,14 @@ export function JarvisRoot({ enabled = false, children }) {
   const togglePanel = useCallback(() => {
     setPanel((prev) => ({ ...prev, open: !prev.open }));
   }, []);
+  const openPanel = useCallback(() => {
+    setPanel((prev) => ({ ...prev, open: true, collapsed: false }));
+  }, []);
+  useEffect(() => {
+    const onOpen = () => openPanel();
+    window.addEventListener("lychee-jarvis-open", onOpen);
+    return () => window.removeEventListener("lychee-jarvis-open", onOpen);
+  }, [openPanel]);
   const value = useMemo(
     () => ({
       enabled,
@@ -796,8 +804,9 @@ export function JarvisRoot({ enabled = false, children }) {
       wakeState: wake.state,
       wakeLabel: wake.label,
       toggle: togglePanel,
+      openPanel,
     }),
-    [enabled, panel.open, wake.state, wake.label, togglePanel],
+    [enabled, panel.open, wake.state, wake.label, togglePanel, openPanel],
   );
   const interactive =
     micState === "listening" ||

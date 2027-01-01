@@ -12,6 +12,7 @@ import {
   unavailableExemption,
 } from "./availability.js";
 import { inspectBehavioralCoverage } from "./behavioralCoverage.js";
+import { buildPresentationHandbook, renderPresentationHandbookMarkdown } from "../../visualizations/presentationHandbook.js";
 
 const DONE_STATUSES = new Set(["implemented", "done", "complete", "completed"]);
 
@@ -246,6 +247,36 @@ export function evaluateParityGate({
   const handbookSource = readCommitted("src/lib/jarvis/contract/handbook.js") || "";
   if (!handbookSource.includes("getLiveVolume") && !handbookSource.includes("ENDPOINTS.map")) {
     failures.push(issue("handbook_drift", "Operational handbook is not generated from Polymarket ENDPOINTS"));
+  }
+  const presentationMd = readCommitted("docs/JARVIS_PRESENTATION_HANDBOOK.md");
+  const presentationJson = readCommitted("docs/JARVIS_PRESENTATION_HANDBOOK.json");
+  const generatedPresentation = buildPresentationHandbook();
+  if (presentationMd == null || presentationMd !== renderPresentationHandbookMarkdown(generatedPresentation)) {
+    failures.push(issue("stale_docs", "docs/JARVIS_PRESENTATION_HANDBOOK.md is stale; run npm run jarvis:presentation-handbook"));
+  }
+  if (presentationJson == null || presentationJson !== `${JSON.stringify(generatedPresentation, null, 2)}\n`) {
+    failures.push(issue("stale_docs", "docs/JARVIS_PRESENTATION_HANDBOOK.json is stale; run npm run jarvis:presentation-handbook"));
+  }
+  const workspaceExecutorSource = readCommitted("src/lib/jarvis/workspace/executor.js") || "";
+  if (!workspaceExecutorSource.includes("placeNativeSheets") || !workspaceExecutorSource.includes("chartDesignForSheet")) {
+    failures.push(issue("presentation_disconnect", "Jarvis workspace executor does not use shared native placement"));
+  }
+  if (workspaceExecutorSource.includes('defaultDesignForSheet(args.type || "line"')) {
+    failures.push(issue("presentation_disconnect", "charts.create still defaults to a generic line chart"));
+  }
+  const placementSource = readCommitted("src/lib/visualizations/nativePlacement.js") || "";
+  if (!placementSource.includes("chartSpecsForSheet") || !placementSource.includes("layoutRunSheets")) {
+    failures.push(issue("presentation_disconnect", "Shared native placement does not call the manual layout and chart helpers"));
+  }
+  const canvasSource = readCommitted("src/components/dashboardComposer/workspaceCanvas.jsx") || "";
+  if (!canvasSource.includes("nativeChartBlocksForSheet")) {
+    failures.push(issue("presentation_disconnect", "Manual revealRunSheets does not use shared native chart placement"));
+  }
+  const descriptorSource = readCommitted("src/lib/visualizations/datasetDescriptor.js") || "";
+  const presetSource = readCommitted("src/lib/visualizations/presetRegistry.js") || "";
+  const sheetChartSource = readCommitted("src/lib/visualizations/sheetCharts.js") || "";
+  if (!descriptorSource.includes("export function stampDataset") || !presetSource.includes("trades:one") || !sheetChartSource.includes("chartSpecsForSheet")) {
+    failures.push(issue("presentation_disconnect", "Canonical presentation registry files are missing expected exports"));
   }
   if (!rank?.inputSchema?.properties?.metric?.enum?.includes("price_change")) {
     failures.push(issue("missing_parameter", "research.rank_markets does not expose price_change", { capabilityId: "research.rank_markets" }));

@@ -1,0 +1,233 @@
+{
+  "handbookVersion": "1.0.0",
+  "canonicalSources": [
+    "src/lib/visualizations/datasetDescriptor.js",
+    "src/lib/visualizations/presetRegistry.js",
+    "src/lib/visualizations/sheetCharts.js",
+    "src/lib/visualizations/nativePlacement.js",
+    "src/components/dashboardComposer/integrationRunSheets.js",
+    "src/lib/visualizations/presentationOverrides.js"
+  ],
+  "founderEdits": {
+    "defaults": "Change PRESETS or FIELD_NEEDS in src/lib/visualizations/presetRegistry.js, then add a targeted test.",
+    "descriptors": "Change ENDPOINTS field/unit mappings in src/lib/visualizations/datasetDescriptor.js.",
+    "chartSpecs": "Change chartSpecsForSheet in src/lib/visualizations/sheetCharts.js.",
+    "overrides": "Change PRESENTATION_OVERRIDES in src/lib/visualizations/presentationOverrides.js.",
+    "regenerate": "npm run jarvis:presentation-handbook && npm run jarvis:parity-gate"
+  },
+  "datasetTypes": [
+    "candles",
+    "trades",
+    "price_history",
+    "orderbook",
+    "quote",
+    "spread",
+    "tick_size",
+    "open_interest",
+    "markets",
+    "events",
+    "series",
+    "holders",
+    "leaderboard",
+    "biggest_wins",
+    "positions_open",
+    "positions_closed",
+    "trader_positions",
+    "trader_pnl",
+    "trader_activity",
+    "holder_trades"
+  ],
+  "presets": {
+    "candles": {
+      "view": "candles",
+      "curve": "ohlc",
+      "label": "Candlesticks"
+    },
+    "candles:event": {
+      "view": "event-lines",
+      "curve": "linear",
+      "label": "Event prices",
+      "limit": 5
+    },
+    "trades:one": {
+      "view": "trade-line",
+      "curve": "linear",
+      "label": "Trade line"
+    },
+    "trades:many": {
+      "view": "trade-volume",
+      "curve": "linear",
+      "label": "Trade volume"
+    },
+    "price_history": {
+      "view": "price",
+      "curve": "linear",
+      "units": "probability",
+      "label": "Price"
+    },
+    "price_history:token": {
+      "view": "price",
+      "curve": "linear",
+      "units": "probability",
+      "label": "Outcome price"
+    },
+    "orderbook": {
+      "view": "order-book",
+      "label": "Order book",
+      "depth": 20
+    },
+    "quote:midpoint": {
+      "view": "stat-cards",
+      "label": "Midpoint",
+      "noun": "outcomes"
+    },
+    "quote:trade": {
+      "view": "stat-cards",
+      "label": "Last traded price",
+      "noun": "outcomes"
+    },
+    "quote": {
+      "view": "quote",
+      "label": "Bid / ask"
+    },
+    "quote:market": {
+      "view": "stat-cards",
+      "label": "Market price",
+      "noun": "outcomes"
+    },
+    "spread": {
+      "view": "stat-cards",
+      "label": "Spread",
+      "noun": "markets"
+    },
+    "tick_size": {
+      "view": "stat-cards",
+      "label": "Tick size",
+      "noun": "outcomes"
+    },
+    "open_interest": {
+      "view": "metric",
+      "label": "Open interest"
+    },
+    "markets:one": {
+      "view": "overview",
+      "label": "Market"
+    },
+    "markets": {
+      "view": "treemap",
+      "label": "24h volume",
+      "noun": "markets"
+    },
+    "events:one": {
+      "view": "overview",
+      "label": "Event"
+    },
+    "events": {
+      "view": "treemap",
+      "label": "24h volume",
+      "noun": "events"
+    },
+    "series:one": {
+      "view": "overview",
+      "label": "Series"
+    },
+    "series:list": {
+      "view": "treemap",
+      "label": "24h volume",
+      "noun": "series"
+    },
+    "series": {
+      "view": "overview",
+      "label": "Series"
+    },
+    "holders": {
+      "view": "bars",
+      "label": "Shares",
+      "limit": 10,
+      "noun": "holders"
+    },
+    "leaderboard": {
+      "view": "bars",
+      "label": "Rank",
+      "limit": 10,
+      "noun": "traders"
+    },
+    "biggest_wins": {
+      "view": "bars",
+      "label": "Wins",
+      "limit": 10,
+      "noun": "wins"
+    },
+    "positions_open": {
+      "view": "bars",
+      "label": "Position value",
+      "limit": 10,
+      "noun": "positions"
+    },
+    "positions_closed": {
+      "view": "diverging",
+      "label": "Realized PnL",
+      "limit": 10,
+      "noun": "positions"
+    },
+    "trader_positions": {
+      "view": "treemap",
+      "label": "Portfolio",
+      "noun": "positions"
+    },
+    "trader_pnl": {
+      "view": "portfolio",
+      "label": "Portfolio",
+      "curve": "linear"
+    },
+    "trader_activity": {
+      "view": "activity-calendar",
+      "label": "Daily activity"
+    },
+    "holder_trades": {
+      "view": "activity",
+      "label": "Buy / sell",
+      "curve": "linear"
+    }
+  },
+  "presetViews": [
+    "candles",
+    "event-lines",
+    "trade-line",
+    "trade-volume",
+    "price",
+    "order-book",
+    "stat-cards",
+    "quote",
+    "metric",
+    "overview",
+    "treemap",
+    "bars",
+    "diverging",
+    "portfolio",
+    "activity-calendar",
+    "activity"
+  ],
+  "overrides": {
+    "version": "1.0.0",
+    "forcedViews": {},
+    "tableOnlyDatasetTypes": [],
+    "pulseChartsFirst": true,
+    "notes": [
+      "trades:one maps to trade-line; trades:many maps to trade-volume.",
+      "market-summary is a market-card presentation on the sheet, not a chart block.",
+      "Quote, midpoint, last-trade, and spread snapshots use the existing stat-card path.",
+      "Holder, portfolio, and activity views come from presetRegistry and holder helpers.",
+      "Saved user chart choices and explicit Jarvis chart type/style requests win over these defaults."
+    ]
+  },
+  "rules": [
+    "Manual integration revealRunSheets and Jarvis sheets.create both use nativePlacement helpers: layoutRunSheets, stampDataset, presentationForRunSheet, nativeChartBlocksForSheet/chartSpecsForSheet, and layoutRunCharts.",
+    "Jarvis sheets.create stamps integrationId, table, pull, dataset, and presentation from the owned dataset catalog id.",
+    "Jarvis charts.create without an explicit type uses the sheet's native chart spec. It does not default to a generic line chart.",
+    "market-summary stays a market-card on the sheet.",
+    "Table-only is valid when chartSpecsForSheet returns no specs.",
+    "Saved user chart choices and explicit type/style requests override defaults.",
+    "Rich tables follow visualPresentationLabel: markets/events/series with value and trader_activity use Rich Table."
+  ]
+}

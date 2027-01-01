@@ -13,8 +13,8 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | Metric | Count |
 |---|---|
 | productControls | 1836 |
-| registeredCapabilities | 91 |
-| registeredExecutors | 91 |
+| registeredCapabilities | 93 |
+| registeredExecutors | 93 |
 | productBindings | 1836 |
 | unboundProductControls | 0 |
 | unavailable | 32 |
@@ -1986,6 +1986,8 @@ Regenerate with `npm run jarvis:inventory`. CI runs `npm run jarvis:parity-gate`
 | `capability.watch.pause` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | ui/dev_schedule | 0 |
 | `capability.watch.resume` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | ui/dev_schedule | 0 |
 | `capability.watch.delete` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | ui/dev_schedule | 0 |
+| `capability.pulse.read_preferences` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.read | ui/dev_schedule | 0 |
+| `capability.pulse.write_preferences` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | ui/dev_schedule | 0 |
 | `capability.tool.discover` | jarvis_wired | src/lib/jarvis/platform/execute.js | jarvis.discover | orient/zero_discovery | 10 |
 | `capability.workspace.undo` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 0 |
 | `capability.layout.set_margins` | jarvis_wired | src/lib/jarvis/platform/execute.js | workspace.write | compose/dev_schedule | 0 |

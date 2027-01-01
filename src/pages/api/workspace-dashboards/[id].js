@@ -57,7 +57,7 @@ async function patchDashboard(req, res, id, userId) {
   const projection = { _id: 1, document_revision: 1 };
   if (upserts.length || removedTables.size || removeTabs.length) projection.tables = 1;
   if (setTabs.length || removeTabs.length) projection.live_tabs = 1;
-  for (const tabId of removeTabs) projection[`blocks.${tabId}.id`] = 1;
+  for (const tabId of [...setTabs, ...removeTabs]) projection[`blocks.${tabId}`] = 1;
   const current = await WorkspaceDashboard.findOne({ _id: id, user_id: userId }).select(projection).lean();
   if (!current) return res.status(404).json({ success: false, message: "Dashboard not found" });
   const currentRevision = readDocumentRevision(current);
@@ -71,8 +71,27 @@ async function patchDashboard(req, res, id, userId) {
     $set.active_tab_id = clean.active_tab_id;
     $set.welcome_removed = clean.welcome_removed;
   }
-  for (const tabId of setTabs) $set[`blocks.${tabId}`] = clean.blocks[tabId] || [];
+  const knownBlocks = body.known_blocks && typeof body.known_blocks === "object" ? body.known_blocks : null;
+  for (const tabId of setTabs) {
+    const incoming = clean.blocks[tabId] || [];
+    if (!knownBlocks) {
+      $set[`blocks.${tabId}`] = incoming;
+      continue;
+    }
+    const known = new Set((Array.isArray(knownBlocks[tabId]) ? knownBlocks[tabId] : []).map((id) => String(id || "")).filter(Boolean));
+    const incomingIds = new Set(incoming.map((block) => String(block?.id || "")).filter(Boolean));
+    const server = Array.isArray(current.blocks?.[tabId]) ? current.blocks[tabId] : [];
+    const kept = server.filter((block) => block?.id && !incomingIds.has(String(block.id)) && !known.has(String(block.id)));
+    $set[`blocks.${tabId}`] = [...kept, ...incoming];
+  }
   for (const tabId of removeTabs) {
+    const server = Array.isArray(current.blocks?.[tabId]) ? current.blocks[tabId] : [];
+    const known = new Set((Array.isArray(knownBlocks?.[tabId]) ? knownBlocks[tabId] : []).map((id) => String(id || "")));
+    const unknown = knownBlocks ? server.filter((block) => block?.id && !known.has(String(block.id))) : [];
+    if (unknown.length) {
+      $set[`blocks.${tabId}`] = unknown;
+      continue;
+    }
     $unset[`blocks.${tabId}`] = "";
     for (const block of current.blocks?.[tabId] || []) {
       if (block?.id) removedTables.add(String(block.id));
@@ -122,7 +141,7 @@ async function patchDashboard(req, res, id, userId) {
   // A project from before `live_tabs` gets the whole list from `backfillLiveTabs`, not a partial one here.
   if (projection.live_tabs && Array.isArray(current.live_tabs)) {
     const touched = new Set([...setTabs, ...removeTabs]);
-    const live = liveTabIds(Object.fromEntries(setTabs.map((tabId) => [tabId, clean.blocks[tabId] || []])));
+    const live = liveTabIds(Object.fromEntries(setTabs.map((tabId) => [tabId, $set[`blocks.${tabId}`] || clean.blocks[tabId] || []])));
     const kept = (Array.isArray(current.live_tabs) ? current.live_tabs : []).filter((tabId) => !touched.has(tabId));
     $set.live_tabs = [...kept, ...live];
   }

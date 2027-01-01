@@ -12,6 +12,7 @@ export default async function handler(req, res) {
     if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
     const clientId = String(req.query?.clientId || "").slice(0, 120);
     if (!clientId) return res.status(400).json({ error: "clientId is required" });
+    res.setHeader("Cache-Control", "private, no-store, max-age=0");
     const intents = listPendingClientIntents({ userId: auth.actor.userId, clientId });
     return res.status(200).json({ intents });
   }

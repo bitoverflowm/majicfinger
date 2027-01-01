@@ -1,0 +1,472 @@
+import { createHash } from "node:crypto";
+import { emptyWorkspaceDashboard } from "@/lib/workspaceDashboardDocument";
+import { executeWorkspaceCommand } from "../workspace/executor.js";
+import { getPlatformWorkspaceStore } from "../platform/stores.js";
+import { getSharedDatasetStore, hashRows, newDatasetId } from "../data/datasetStore.js";
+import { schemaFromRows } from "../data/missing.js";
+import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
+import { PULSE_CAPS } from "./config.js";
+import { acquirePulseObservations } from "./acquire.js";
+import { selectFindings } from "./candidates.js";
+import { describePreferences, preferencesArePersonalized } from "./preferences.js";
+import { resolveBriefingWindow } from "./window.js";
+import {
+  claimPulseBriefing,
+  claimPulseProjectId,
+  clearPulseRunLive,
+  latestPulseBriefing,
+  readPulseBriefing,
+  loadPulsePreferences,
+  loadPulseVisit,
+  prunePulseBriefings,
+  savePulseVisit,
+  updatePulseBriefing,
+} from "./store.js";
+import { releasePulseAllowance, reservePulseAllowance, settlePulseAllowance } from "./credits.js";
+
+function workspaceCommand(actor, capabilityId, args, extra = {}) {
+  return {
+    schemaVersion: JARVIS_CONTRACT_VERSION,
+    commandId: extra.commandId || `pulse-${capabilityId}-${Date.now()}`,
+    idempotencyKey: extra.idempotencyKey || pulseCommandKey(`pulse-${capabilityId}`, extra.commandId || Date.now()),
+    capabilityId,
+    actor,
+    target: { kind: "workspace", projectId: extra.projectId },
+    expectedRevision: extra.expectedRevision,
+    args: { ...args, projectId: extra.projectId },
+  };
+}
+
+async function executePulseWorkspaceCommand(store, actor, capabilityId, args, extra = {}) {
+  let revision = extra.expectedRevision;
+  let result = null;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    result = await executeWorkspaceCommand(
+      workspaceCommand(actor, capabilityId, args, { ...extra, expectedRevision: revision }),
+      store,
+    );
+    if (result?.errorCode !== "REVISION_CONFLICT") return result;
+    const latest = await store.get(extra.projectId);
+    revision = result.revision || latest?.revision || revision;
+  }
+  return result;
+}
+
+function workspaceSaved(result) {
+  return result?.status === "success" || result?.status === "partial";
+}
+
+async function ownedPulseProject(store, actor, projectId) {
+  if (!projectId) return null;
+  const row = await store.get(projectId);
+  if (!row || String(row.userId) !== String(actor.userId)) return null;
+  return row;
+}
+
+export function pulseEnabled(env = process.env) {
+  if (String(env.NODE_ENV || "") === "production" && String(env.JARVIS_PULSE_ENABLED || "") !== "1") return false;
+  if (String(env.JARVIS_PULSE_ENABLED || "").trim() === "0") return false;
+  return true;
+}
+
+export function pulseIdempotencyKey(userId, generation) {
+  return `pulse:${userId}:${generation}`;
+}
+
+export function pulseCommandKey(base, suffix) {
+  const raw = `${base}:${suffix}`;
+  if (raw.length <= 160) return raw;
+  const digest = createHash("sha256").update(raw).digest("hex").slice(0, 24);
+  return `${String(base).slice(0, 80)}:${digest}`.slice(0, 160);
+}
+
+async function ensurePulseProject(store, actor, visit) {
+  if (visit.pulseProjectId) {
+    const row = await store.get(visit.pulseProjectId);
+    if (row && row.userId === actor.userId) {
+      const tabs = Array.isArray(row.document?.tabs) ? row.document.tabs : [];
+      const onlyWelcome = tabs.length === 1 && tabs[0]?.id === "welcome";
+      if (row.document?.welcome_removed && onlyWelcome && typeof store.replace === "function") {
+        const next = { ...row.document, welcome_removed: false };
+        try {
+          return await store.replace(row.projectId, row.revision, next, { capabilityId: "pulse.landing" });
+        } catch {
+          return row;
+        }
+      }
+      return row;
+    }
+  }
+  const document = emptyWorkspaceDashboard();
+  document.name = "Jarvis Pulse";
+  document.welcome_removed = false;
+  const inserted = await store.insert({ actor, document });
+  const claimedId = await claimPulseProjectId(actor.userId, inserted.projectId);
+  if (claimedId && claimedId !== inserted.projectId) {
+    const existing = await store.get(claimedId);
+    if (existing && existing.userId === actor.userId) return existing;
+  }
+  return inserted;
+}
+
+async function persistFindingDataset(actor, finding) {
+  const rows = Array.isArray(finding.rows) ? finding.rows : [];
+  if (!rows.length) return "";
+  if (finding.datasetRefs?.[0] && finding.kind === "volume_snapshot") return finding.datasetRefs[0];
+  const store = getSharedDatasetStore();
+  const record = await store.put({
+    datasetId: newDatasetId(),
+    userId: String(actor.userId),
+    catalogId: finding.kind === "breaking_news" ? "lychee.newsPulse" : finding.venue === "kalshi" ? "kalshiLive.markets" : "polymarket.listMarkets",
+    revision: 1,
+    rows,
+    schema: schemaFromRows(rows),
+    complete: finding.completeness !== "incomplete",
+    incomplete: finding.completeness === "incomplete",
+    warnings: [finding.uncertainty, finding.snapshotLabel].filter(Boolean),
+    sources: (finding.sourceIds || []).map((sourceId) => ({ sourceId })),
+    hash: hashRows(rows),
+    query: {
+      kind: finding.kind,
+      metric: finding.metric,
+      windowStart: finding.windowStart,
+      windowEnd: finding.windowEnd,
+      snapshotLabel: finding.snapshotLabel || "",
+    },
+    provenance: {
+      kind: "jarvis.pulse",
+      findingId: finding.id,
+      metric: finding.metric,
+      units: finding.units,
+    },
+  });
+  return record.datasetId;
+}
+
+export async function resolvePulseLanding({ actor, searchParams = {}, deps = {} } = {}) {
+  if (!pulseEnabled()) {
+    return { mode: "disabled", destination: "dashboard" };
+  }
+  const visit = deps.visit || (await loadPulseVisit(actor.userId));
+  const workspaceParam = String(searchParams.workspace || searchParams.project || "");
+  const explicitOther =
+    searchParams.terminal ||
+    searchParams.surface ||
+    searchParams.share ||
+    searchParams.demo ||
+    searchParams.runYourselfFork ||
+    (workspaceParam && visit.pulseProjectId && workspaceParam !== String(visit.pulseProjectId));
+  if (explicitOther) return { mode: "deep_link", destination: "dashboard" };
+
+  const prefs = deps.preferences || (await loadPulsePreferences(actor.userId));
+  if (!prefs.enabled || prefs.defaultLanding === "projects") {
+    return { mode: "opt_out", destination: "projects", preferences: prefs, queries: 0, charges: 0 };
+  }
+
+  const store = deps.workspaceStore || (await getPlatformWorkspaceStore());
+  const project = await ensurePulseProject(store, actor, visit);
+  if (workspaceParam && workspaceParam !== String(project.projectId)) {
+    return { mode: "deep_link", destination: "dashboard" };
+  }
+  const window = resolveBriefingWindow({
+    now: deps.now || new Date(),
+    lastInteractiveAt: visit.lastInteractiveAt,
+    lastBriefingAt: visit.lastBriefingViewedAt,
+  });
+  const active = await latestPulseBriefing(actor.userId);
+  const sessionMs = 30 * 60 * 1000;
+  const recent =
+    visit.lastInteractiveAt && Date.now() - new Date(visit.lastInteractiveAt).getTime() < sessionMs;
+  const preferenceChanged = Boolean(active) && Number(active.preferenceVersion) !== Number(prefs.version);
+  const resume =
+    Boolean(active) &&
+    String(active.projectId) === String(project.projectId) &&
+    !preferenceChanged &&
+    (active.status === "running" || active.status === "pending" || recent);
+  const latestGeneration = Math.max(Number(visit.currentGeneration || 0), Number(active?.generation || 0));
+  const generation = resume ? active.generation : latestGeneration + 1;
+
+  return {
+    mode: visit.lastInteractiveAt ? "returning" : "first_visit",
+    destination: "pulse",
+    projectId: project.projectId,
+    revision: project.revision,
+    preferences: prefs,
+    window,
+    generation,
+    resume: Boolean(resume),
+    greeting: visit.lastInteractiveAt
+      ? `Welcome back. Checking what changed in ${window.label}.`
+      : `Hello. Checking what happened in the previous 24 hours, ending ${window.requestedEnd}.`,
+    personalized: preferencesArePersonalized(prefs),
+    preferenceSummary: describePreferences(prefs),
+  };
+}
+
+export async function runPulseBriefing({ actor, projectId, generation, deps = {} } = {}) {
+  const prefs = deps.preferences || (await loadPulsePreferences(actor.userId));
+  if (!prefs.enabled || prefs.defaultLanding === "projects") {
+    return { status: "skipped", reason: "opt_out", queries: 0, charges: 0 };
+  }
+  const store = deps.workspaceStore || (await getPlatformWorkspaceStore());
+  const owned = await ownedPulseProject(store, actor, projectId);
+  if (!owned && deps.claim !== false) {
+    return { status: "permission_required", reason: "project_denied", queries: 0, charges: 0 };
+  }
+  const visit = deps.visit || (await loadPulseVisit(actor.userId));
+  const window = resolveBriefingWindow({
+    now: deps.now || new Date(),
+    lastInteractiveAt: visit.lastInteractiveAt,
+    lastBriefingAt: visit.lastBriefingViewedAt,
+  });
+  const key = pulseIdempotencyKey(actor.userId, generation);
+  const commandBase = `${key}:${projectId}`;
+  const claim = deps.claim === false
+    ? { claimed: true, briefing: { _id: "fixture", generation, projectId, status: "running" } }
+    : await claimPulseBriefing({
+        userId: actor.userId,
+        generation,
+        projectId,
+        idempotencyKey: key,
+        window,
+        preferenceVersion: prefs.version,
+      });
+  if (claim.mismatch) {
+    return { status: "error", reason: "idempotency_payload_mismatch", errorCode: "IDEMPOTENCY_PAYLOAD_MISMATCH", replay: true, briefing: claim.briefing, window };
+  }
+  if (!claim.claimed) {
+    return { status: claim.briefing?.status || "running", replay: true, briefing: claim.briefing, window };
+  }
+  const liveToken = claim.briefing?.claimedAt ? new Date(claim.briefing.claimedAt).toISOString() : "";
+  const heartbeat = async () => {
+    if (!deps.skipPersist && claim.briefing?._id) {
+      await updatePulseBriefing(claim.briefing._id, { heartbeatAt: new Date() }).catch(() => {});
+    }
+  };
+  const assertClaimCurrent = async () => {
+    if (deps.skipPersist || !claim.briefing?._id) return;
+    const latest = await readPulseBriefing(claim.briefing._id);
+    const latestToken = latest?.claimedAt ? new Date(latest.claimedAt).toISOString() : "";
+    if (!latest || String(latest._id) !== String(claim.briefing._id) || latestToken !== liveToken || latest.status !== "running") {
+      const error = new Error("Pulse briefing claim was superseded.");
+      error.code = "CLAIM_SUPERSEDED";
+      throw error;
+    }
+  };
+
+  const skipCredits = deps.skipCredits === true || deps.claim === false;
+  let reserved = { ok: true, skipped: true, credits: 0 };
+  let creditOperationId = key;
+  try {
+  reserved = await reservePulseAllowance({
+    actor,
+    operationId: creditOperationId,
+    idempotencyKey: key,
+    deps: { ...deps, skipCredits },
+  });
+  if (!reserved.ok && reserved.code === "RESERVATION_RELEASED") {
+    creditOperationId = `${key}:retry:${Date.now()}`;
+    reserved = await reservePulseAllowance({
+      actor,
+      operationId: creditOperationId,
+      idempotencyKey: creditOperationId,
+      deps: { ...deps, skipCredits },
+    });
+  }
+  if (!reserved.ok) {
+    await updatePulseBriefing(claim.briefing._id, { status: "failed", lastError: reserved.code || "budget_exhausted" });
+    return { status: "budget_exhausted", reason: reserved.code, queries: 0, charges: 0, window };
+  }
+
+  await heartbeat();
+  await assertClaimCurrent();
+  let revision = owned?.revision || (await store.get(projectId))?.revision || 1;
+  const existingBlocks = Object.values((await store.get(projectId))?.document?.blocks || {}).flat();
+  if (existingBlocks.length) {
+    const tab = await executePulseWorkspaceCommand(
+      store,
+      actor,
+      "tabs.create",
+      { name: `Briefing ${generation}`, active: true },
+      { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, `tab:${generation}`) },
+    );
+    if (!workspaceSaved(tab)) {
+      throw new Error(tab?.explanation || "Pulse briefing tab was not saved.");
+    }
+    revision = tab.revision || revision;
+  }
+  const heading = await executePulseWorkspaceCommand(
+    store,
+    actor,
+    "text.create",
+    {
+      title: "Jarvis Pulse",
+      body: `${window.label}. ${describePreferences(prefs)}`,
+      textVariant: "heading",
+    },
+    { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, "heading") },
+  );
+  if (!workspaceSaved(heading)) {
+    throw new Error(heading?.explanation || "Pulse heading was not saved.");
+  }
+  revision = heading.revision || revision;
+  await heartbeat();
+
+  const observations = await acquirePulseObservations({ window, prefs, actor, deps });
+  await assertClaimCurrent();
+  await heartbeat();
+  const findings = selectFindings(observations.candidates, {
+    prefs,
+    personalized: preferencesArePersonalized(prefs),
+  });
+  if (!findings.length) {
+    const emptyNote = await executePulseWorkspaceCommand(
+      store,
+      actor,
+      "text.create",
+      {
+        title: "No relevant changes",
+        body: "No relevant changes in this window.",
+      },
+      { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, "empty") },
+    );
+    if (!workspaceSaved(emptyNote)) {
+      throw new Error(emptyNote?.explanation || "Pulse empty-state note was not saved.");
+    }
+    revision = emptyNote.revision || revision;
+  }
+
+  const placed = [];
+  const placedDatasets = new Map();
+  for (const finding of findings) {
+    const datasetId = deps.skipPersist && !deps.persistDatasets ? "" : await persistFindingDataset(actor, finding);
+    const explain = await executePulseWorkspaceCommand(
+      store,
+      actor,
+      "text.create",
+      {
+        title: finding.title,
+        body: `${finding.reason}${finding.snapshotLabel ? ` ${finding.snapshotLabel}.` : ""}${finding.uncertainty ? ` ${finding.uncertainty}` : ""}`,
+      },
+      { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, `text:${finding.id}`) },
+    );
+    if (!workspaceSaved(explain)) {
+      throw new Error(explain?.explanation || "Pulse finding text was not saved.");
+    }
+    revision = explain.revision || revision;
+    let sheet = null;
+    if (datasetId && placedDatasets.has(datasetId)) {
+      sheet = placedDatasets.get(datasetId);
+    } else if (datasetId) {
+      sheet = await executePulseWorkspaceCommand(
+        store,
+        actor,
+        "sheets.create",
+        {
+          title: finding.snapshotLabel || finding.title,
+          datasetId,
+          chartsFirst: true,
+        },
+        { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, `sheet:${datasetId}`) },
+      );
+      revision = sheet.revision || revision;
+      placedDatasets.set(datasetId, sheet);
+    }
+    const sheetOk = sheet?.status === "success" || sheet?.status === "partial";
+    placed.push({
+      finding,
+      datasetId,
+      sheetId: sheetOk ? sheet?.data?.sheetId || "" : "",
+      chartIds: sheetOk ? sheet?.data?.chartIds || [] : [],
+      rowCount: sheetOk ? sheet?.data?.rowCount || 0 : 0,
+      incomplete: Boolean(datasetId) && !(sheetOk && (sheet?.data?.rowCount || 0) > 0),
+      clientApplied: sheet?.data?.clientApplied ?? null,
+    });
+    await heartbeat();
+  }
+
+  const watermarks = { ...(visit.coverageWatermarks || {}) };
+  for (const [source, info] of Object.entries(observations.coverage || {})) {
+    if (info?.ok) watermarks[source] = { asOf: info.asOf, source: info.source, label: info.label || "" };
+  }
+
+  const incomplete = placed.some((row) => row.incomplete);
+  const status = !findings.length ? "empty" : incomplete ? "partial" : "complete";
+  const successfulSources = Object.values(observations.coverage || {}).filter((info) => info?.ok).length;
+  const charges = reserved.skipped ? 0 : successfulSources > 0 && findings.length ? Math.min(PULSE_CAPS.automaticCreditAllowance, 1 + successfulSources) : 0;
+  if (!reserved.skipped) {
+    if (charges > 0) await settlePulseAllowance({ actor, operationId: creditOperationId, actualCredits: charges, credits: reserved.credits });
+    else await releasePulseAllowance({ actor, operationId: creditOperationId, credits: reserved.credits, reason: "empty_or_failed" });
+  }
+
+  if (!deps.skipPersist) {
+    await updatePulseBriefing(claim.briefing._id, {
+      status,
+      coverage: observations.coverage,
+      findings: placed.map((row) => ({
+        id: row.finding.id,
+        title: row.finding.title,
+        datasetId: row.datasetId,
+        sheetId: row.sheetId,
+        chartIds: row.chartIds,
+        rowCount: row.rowCount,
+        metric: row.finding.metric,
+        snapshotLabel: row.finding.snapshotLabel || "",
+      })),
+      completedAt: new Date(),
+      greeting: findings.length
+        ? `Found ${findings.length} supported development${findings.length === 1 ? "" : "s"}.`
+        : "No relevant changes in this window.",
+    });
+    await savePulseVisit(actor.userId, {
+      pulseProjectId: projectId,
+      currentGeneration: generation,
+      coverageWatermarks: watermarks,
+      lastCompletedBriefingId: String(claim.briefing._id),
+    });
+    await prunePulseBriefings(actor.userId, PULSE_CAPS.briefingRetention);
+  }
+
+  return {
+    status,
+    window,
+    coverage: observations.coverage,
+    findings: placed,
+    charges,
+    preferenceSummary: describePreferences(prefs),
+    askPersonalize: !preferencesArePersonalized(prefs),
+    personalizeChoices: findings.slice(0, 5).map((finding) => ({ title: finding.title, venue: finding.venue, category: finding.category })),
+    followUps: findings.slice(0, 2).map((finding) => `Investigate ${finding.title}`),
+  };
+  } catch (error) {
+    if (error?.code === "CLAIM_SUPERSEDED") {
+      if (!reserved.skipped && reserved.credits) {
+        await releasePulseAllowance({ actor, operationId: creditOperationId, credits: reserved.credits, reason: "claim_superseded" }).catch(() => {});
+      }
+      return { status: "running", replay: true, reason: "claim_superseded", window, charges: 0 };
+    }
+    if (!reserved.skipped && reserved.credits) {
+      await releasePulseAllowance({ actor, operationId: creditOperationId, credits: reserved.credits, reason: "briefing_failed" }).catch(() => {});
+    }
+    if (!deps.skipPersist && claim.briefing?._id) {
+      await updatePulseBriefing(claim.briefing._id, {
+        status: "failed",
+        lastError: String(error?.message || error).slice(0, 240),
+        completedAt: new Date(),
+      }).catch(() => {});
+    }
+    return { status: "failed", reason: "briefing_failed", error: String(error?.message || error), window, charges: 0 };
+  } finally {
+    if (deps.claim !== false) clearPulseRunLive(key, liveToken);
+  }
+}
+
+export async function markPulseInteractive(userId, at = new Date()) {
+  return savePulseVisit(userId, { lastInteractiveAt: at });
+}
+
+export async function markPulseBriefingViewed(userId, at = new Date()) {
+  return savePulseVisit(userId, { lastBriefingViewedAt: at });
+}
+
+export { PULSE_CAPS };

@@ -19,6 +19,7 @@ export const JARVIS_CAPABILITY_FAMILIES = Object.freeze([
   { id: "publish", operations: ["preview", "publish", "unpublish", "configure_domain"] },
   { id: "exports", operations: ["preview", "create", "download"] },
   { id: "watch", operations: ["create", "list", "pause", "resume", "delete"] },
+  { id: "pulse", operations: ["read_preferences", "write_preferences"] },
   { id: "tool", operations: ["discover"] },
 ]);
 

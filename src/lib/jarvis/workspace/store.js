@@ -17,7 +17,6 @@ export function createMemoryWorkspaceStore() {
     if (!actor?.userId) return false;
     const row = projects.get(String(projectId));
     if (!row) return false;
-    if (actor.isOwner) return true;
     return row.userId === actor.userId;
   }
 
@@ -28,7 +27,7 @@ export function createMemoryWorkspaceStore() {
 
   function list(actor) {
     return [...projects.values()]
-      .filter((row) => row.userId === actor.userId || actor.isOwner)
+      .filter((row) => row.userId === actor.userId)
       .map((row) => ({
         projectId: row.projectId,
         name: row.document.name,

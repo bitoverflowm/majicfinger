@@ -33,6 +33,7 @@ import {
   SHELL_SURFACES,
 } from "@/lib/projectsShellLaunch"
 import { ShellKalshiCompareBoot } from "@/components/projects/shellKalshiCompareBoot"
+import { PulseLandingGate } from "@/components/jarvis/PulseLandingGate"
 
 if (typeof window !== "undefined") {
     if (currentFreshDashboard()) preloadDashboardViews({ fresh: true })
@@ -120,6 +121,7 @@ function DashboardInner() {
     return (
         <div>
             <Script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js" strategy="afterInteractive"/>
+            <PulseLandingGate>
             <WorkspaceProjectProvider
                 userId={user.userId}
                 urlProject={searchParams.get(WORKSPACE_PROJECT_PARAM) || ""}
@@ -139,6 +141,7 @@ function DashboardInner() {
                     </StateProviderV2>
                 </StateProvider>
             </WorkspaceProjectProvider>
+            </PulseLandingGate>
         </div>
     )
 }

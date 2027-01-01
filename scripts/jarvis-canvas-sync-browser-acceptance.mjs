@@ -22,8 +22,8 @@ const ROOT = path.resolve(__dirname, "..");
 dotenv.config({ path: path.join(ROOT, ".env.local"), quiet: true });
 dotenv.config({ path: path.join(ROOT, ".env"), quiet: true });
 
-const STORE = "/cursor/stores/bc-e00e4021-643e-44a8-883b-e98798dc45a2";
-const MEDIA = path.join(STORE, "media", "jarvis-canvas-sync");
+const STORE = process.env.JARVIS_PULSE_STORE || "/cursor/stores/bc-9816adc6-f60a-4cde-812c-00535c29cfd9";
+const MEDIA = path.join(STORE, "media", "jarvis-pulse", "canvas-sync");
 const REPORT = path.join(STORE, "internal", "jarvis-canvas-sync-browser-report.json");
 const PORT = Number(process.env.JARVIS_ACCEPT_PORT || 3012);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -204,22 +204,28 @@ async function canvasInventory(page) {
     const blocks = [
       ...document.querySelectorAll("[data-block-id]"),
     ].filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
-    const sheets = blocks.filter((el) => el.querySelector("[data-sheet-grid]"));
+    const sheets = blocks.filter((el) => el.getAttribute("data-block-type") === "sheet" || el.querySelector("[data-sheet-grid], [data-visual-table]"));
+    const charts = blocks.filter((el) => el.getAttribute("data-block-type") === "chart");
     return {
       blockCount: blocks.length,
       sheetCount: sheets.length,
+      chartCount: charts.length,
       sheetTitles: sheets
-        .map((el) => {
-          const title =
-            el.querySelector("[data-block-title]")?.textContent ||
-            el.querySelector('[class*="BlockTitle"]')?.textContent ||
-            el.querySelector("h2,h3")?.textContent ||
-            String(el.textContent || "").split("\n")[0] ||
-            "";
-          return String(title || "").trim().slice(0, 120);
-        })
+        .map((el) => String(el.getAttribute("data-block-title") || el.textContent || "").trim().slice(0, 120))
         .filter(Boolean),
       blockIds: blocks.map((el) => el.getAttribute("data-block-id")),
+      sheets: sheets.map((el) => ({
+        id: el.getAttribute("data-block-id"),
+        title: el.getAttribute("data-block-title") || "",
+        datasetId: el.getAttribute("data-dataset-id") || "",
+        rowCount: Number(el.getAttribute("data-row-count") || 0),
+        text: String(el.textContent || "").slice(0, 200),
+      })),
+      charts: charts.map((el) => ({
+        id: el.getAttribute("data-block-id"),
+        datasetId: el.getAttribute("data-dataset-id") || "",
+        title: el.getAttribute("data-block-title") || "",
+      })),
     };
   });
 }
@@ -254,14 +260,14 @@ async function stopJarvisIfBusy(page) {
 async function waitForCanvasSheets(page, { minSheets = 2, timeoutMs = 900000 } = {}) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    const sheetGrids = await page.locator("[data-sheet-grid]").count();
+    const sheetGrids = await page.locator("[data-sheet-grid], [data-visual-table]").count();
     if (sheetGrids >= minSheets) {
       await page.waitForTimeout(2000);
       return sheetGrids;
     }
     await page.waitForTimeout(800);
   }
-  return page.locator("[data-sheet-grid]").count();
+  return page.locator("[data-sheet-grid], [data-visual-table]").count();
 }
 
 async function waitJarvisIdle(page, timeoutMs = JARVIS_TURN_TIMEOUT) {
@@ -275,24 +281,20 @@ async function waitJarvisIdle(page, timeoutMs = JARVIS_TURN_TIMEOUT) {
         return /Working/i.test(label) && el.querySelector('[role="timer"]');
       });
     });
-    const sheetGrids = await page.locator("[data-sheet-grid]").count();
     if (!busy) {
       await page.waitForTimeout(800);
-      return;
-    }
-    const elapsed = Date.now() - started;
-    if (sheetGrids >= 2 && elapsed > 60_000) {
-      await page.waitForTimeout(1500);
-      return;
-    }
-    if (sheetGrids >= 1 && elapsed > 180_000) {
-      await page.waitForTimeout(1000);
-      return;
+      const stillBusy = await page.evaluate(() => {
+        const panel = document.querySelector("[data-jarvis-panel]");
+        if (!panel) return false;
+        return [...panel.querySelectorAll('[role="status"]')].some((el) => {
+          const label = String(el.textContent || "");
+          return /Working/i.test(label) && el.querySelector('[role="timer"]');
+        });
+      });
+      if (!stillBusy) return;
     }
     await page.waitForTimeout(500);
   }
-  const stop = page.locator('[data-jarvis-composer] button[aria-label*="Stop"]');
-  if (await stop.count()) await stop.first().click().catch(() => {});
   throw new Error(`Jarvis turn exceeded ${timeoutMs}ms`);
 }
 
@@ -322,20 +324,14 @@ async function openJarvis(page) {
 
 async function sendJarvis(page, text) {
   await openJarvis(page);
-  await stopJarvisIfBusy(page);
+  await waitJarvisIdle(page, 180000);
   const composer = page.locator("#jarvis-composer");
   await composer.waitFor({ state: "visible", timeout: 120000 });
   await composer.click();
   await composer.fill("");
   await composer.fill(text);
   await composer.press("Enter");
-  try {
-    await waitJarvisIdle(page);
-  } catch {
-    const stop = page.locator('[data-jarvis-composer] button[aria-label*="Stop"]');
-    if (await stop.count()) await stop.first().click().catch(() => {});
-    await waitJarvisIdle(page, 180000);
-  }
+  await waitJarvisIdle(page);
 }
 
 async function maybeApprove(page) {
@@ -406,6 +402,9 @@ try {
 
   await prepareAcceptUser(userId);
   await seedCredits(userId);
+  await page.request.post(`${BASE}/api/jarvis/pulse/preferences`, {
+    data: { preferences: { enabled: false, defaultLanding: "projects" } },
+  });
   await page.addInitScript(() => {
     try {
       const drop = [];
@@ -418,7 +417,13 @@ try {
       /* */
     }
   });
-  await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded", timeout: 180000 });
+  const created = await page.request.post(`${BASE}/api/workspace-dashboards`, {
+    data: { name: "Canvas sync acceptance" },
+  });
+  const createdJson = await created.json().catch(() => ({}));
+  const projectId = createdJson?.data?.id || createdJson?.data?._id || createdJson?.project?.id || createdJson?.id;
+  if (!created.ok() || !projectId) throw new Error(`Could not create acceptance dashboard: ${created.status()}`);
+  await page.goto(`${BASE}/dashboard?workspace=${projectId}`, { waitUntil: "domcontentloaded", timeout: 180000 });
   console.log("[accept] dashboard ready");
   await waitDashboardReady(page);
   report.screenshots.push(await screenshot(page, "01-dashboard"));
@@ -454,7 +459,7 @@ try {
     if (charts >= 1) break;
     await page.waitForTimeout(1000);
   }
-  await waitJarvisIdle(page, 240000).catch(() => stopJarvisIfBusy(page));
+  await waitJarvisIdle(page, 240000);
   await page.waitForTimeout(2000);
   const afterApprove = await threadSnapshot(page);
   await switchToMainTab(page);
@@ -528,22 +533,36 @@ try {
   };
 
   const sixHourMessages = afterSix?.thread?.messages || [];
-  const clientConfirmedSheets =
-    (afterApprove?.thread?.receipts || []).some(
-      (r) => r?.status === "success" && /sheets\.create/i.test(String(r.text || "")),
-    ) || inventory.sheetCount >= 1;
+  const populatedSheets = (inventory.sheets || []).filter((sheet) => Number(sheet.rowCount || 0) >= 5 && sheet.datasetId);
+  const chartsBound = (inventory.charts || []).filter((chart) => populatedSheets.some((sheet) => sheet.datasetId && chart.datasetId === sheet.datasetId));
+  const sixHourHonest = sixHourMessages.some((m) => /unsupported|not .*6|no six-hour|24-hour alternative|qualified/i.test(String(m)));
+  const sixHourFake = sixHourMessages.some((m) => /6[- ]hour/i.test(String(m)) && /volume/i.test(String(m)) && !/unsupported|not |alternative|24/i.test(String(m)));
 
   report.pass =
-    inventory.sheetCount >= 1 &&
-    clientConfirmedSheets &&
-    afterReload.sheetCount >= Math.max(beforeSave.sheetCount, 1) - 1 &&
-    sixHourMessages.some((m) => m && /6|six hour|unsupported|24/i.test(String(m)));
+    inventory.sheetCount >= 2 &&
+    populatedSheets.length >= 2 &&
+    chartsBound.length >= 2 &&
+    polySheets >= 1 &&
+    kalshiSheets >= 1 &&
+    afterReload.sheetCount >= beforeSave.sheetCount &&
+    afterReload.sheetCount >= 2 &&
+    (afterReload.sheets || []).filter((sheet) => Number(sheet.rowCount || 0) >= 5 && sheet.datasetId).length >= 2 &&
+    sixHourHonest &&
+    !sixHourFake &&
+    afterRetry.sheetCount === afterReload.sheetCount &&
+    /Double rank|double rank/i.test(JSON.stringify(report.steps)) &&
+    /Follow-up tab kept/i.test(JSON.stringify(afterReload));
+  if (!/Double rank|double rank/i.test(JSON.stringify(report.steps))) report.gaps.push("Calculated column was not verified on the canvas.");
+  if (!/Follow-up tab kept/i.test(JSON.stringify(afterReload))) report.gaps.push("Follow-up tab text was not preserved after reload.");
 
-  if (kalshiSheets < 1 && report.kalshi.rateLimitedInThread) {
-    report.gaps.push("Kalshi live ranking hit rate limits; do not count five live Kalshi rows unless a sheet is populated from live data.");
-    report.pass = report.pass && polySheets >= 1;
+  if (kalshiSheets < 1) {
+    report.gaps.push("Kalshi sheet missing. A one-venue result is not a two-venue pass.");
+    report.pass = false;
+    if (report.kalshi.rateLimitedInThread) report.blocked = "kalshi_rate_limit";
   }
   if (inventory.sheetCount < 2) report.gaps.push("Fewer than two populated sheets visible on canvas without refresh.");
+  if (afterReload.sheetCount < beforeSave.sheetCount) report.gaps.push("Reload lost sheets.");
+  if (afterRetry.sheetCount > inventory.sheetCount) report.gaps.push("Retry duplicated sheets.");
 } catch (error) {
   report.error = String(error?.message || error);
   report.gaps.push(report.error);

@@ -50,7 +50,7 @@ export function authorizeCapability({ actor, capability, command, flagEnabled })
     "";
   if (projectId) {
     const allowed = new Set(serverActor.authorizedProjectIds || []);
-    if (!allowed.has(projectId) && !serverActor.isOwner) {
+    if (!allowed.has(projectId)) {
       return deny(
         "permission_required",
         "That project is not authorized for this actor.",
@@ -65,7 +65,7 @@ export function authorizeCapability({ actor, capability, command, flagEnabled })
 export function authorizeOwnedRecord(actor, record, { userField = "userId" } = {}) {
   if (!actor?.userId) return deny("permission_required", "Sign in to continue.", "SIGNED_OUT");
   if (!record) return deny("permission_required", "Not found.", "NOT_FOUND");
-  if (String(record[userField]) !== String(actor.userId) && !actor.isOwner) {
+  if (String(record[userField]) !== String(actor.userId)) {
     return deny("permission_required", "This resource belongs to another account.", "TENANT_DENIED");
   }
   return { ok: true };

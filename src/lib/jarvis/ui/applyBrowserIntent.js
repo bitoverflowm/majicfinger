@@ -121,7 +121,7 @@ export async function applyBrowserIntent(intent, { clientId } = {}) {
   if (intent.kind === "workspace.mutation") {
     const host = getWorkspaceClientHost(clientId);
     if (!host) return { applied: false, error: "workspace_editor_unavailable", readback: null };
-    const applied = host.applyWorkspaceMutation({
+    const applied = await host.applyWorkspaceMutation({
       mutation: intent.payload,
       expectedRevision: intent.expectedRevision,
     });

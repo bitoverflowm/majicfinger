@@ -5,6 +5,7 @@ import { defaultActivityCharts } from "@/lib/visualizations/activityCharts";
 import { resolveVisualization } from "@/lib/visualizations/presetRegistry";
 import { isPriceStreamSheet } from "@/lib/priceStreams";
 import { getChartType } from "@/lib/chartDesign";
+import { forcedViewForDataset, isTableOnlyDatasetType } from "@/lib/visualizations/presentationOverrides";
 
 /** Views that stay on the sheet. They are not spawned as chart blocks. */
 const SHEET_ONLY = new Set(["", "table", "activity", "scatter", "visual-table"]);
@@ -46,7 +47,8 @@ export function chartSpecsForSheet(sheet, forcedView) {
     observations: dataset ? countObservations(sheet, dataset, 2) : undefined,
   });
   const base = String(sheet?.title || "Sheet").replace(/\s+chart$/, "").trim() || "Sheet";
-  const requested = String(forcedView || sheet?.pull?.chartView || "").trim();
+  const requested = String(forcedView || sheet?.pull?.chartView || forcedViewForDataset(dataset) || "").trim();
+  if (isTableOnlyDatasetType(dataset?.datasetType)) return [];
   // Markets Terminal summary cards live on the sheet body (presentation), not as chart blocks.
   if (isMarketCardSheet(sheet) || requested === "market-summary") {
     return [];

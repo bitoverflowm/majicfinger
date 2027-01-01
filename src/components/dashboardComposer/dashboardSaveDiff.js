@@ -103,7 +103,17 @@ export function buildSavePatch(base, state) {
       base.serverTabs.add(tabId);
     });
   }
-  if (Object.keys(blocks).length) patch.blocks = blocks;
+  if (Object.keys(blocks).length) {
+    patch.blocks = blocks;
+    patch.known_blocks = Object.fromEntries(
+      Object.keys(blocks).map((tabId) => {
+        const page = pageIdForTab(tabId);
+        const known = base.lists.get(page);
+        const ids = Array.isArray(known) ? known.map((block) => String(block?.id || "")).filter(Boolean) : [];
+        return [tabId, ids];
+      }),
+    );
+  }
 
   const removeTabs = [...removed].filter((tabId) => base.serverTabs.has(tabId));
   if (removeTabs.length) patch.remove_tabs = removeTabs;

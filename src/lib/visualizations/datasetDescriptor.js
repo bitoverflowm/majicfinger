@@ -328,6 +328,13 @@ const ENDPOINTS = {
     fields: { market: "conditionId", label: "question", value: "volume24hr", icon: "image", status: "closed" },
     required: ["question"],
   }),
+  "polymarket:listMarkets": spec({
+    datasetType: "markets",
+    shape: "records",
+    seriesKeys: ["conditionId", "question"],
+    fields: { market: "conditionId", label: "question", value: "volume24hr", icon: "image", status: "closed" },
+    required: ["question"],
+  }),
   "polymarket:getSamplingMarkets": spec({
     datasetType: "markets",
     shape: "records",

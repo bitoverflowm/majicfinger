@@ -52,7 +52,7 @@ async function loadOwned(store, command) {
   }
   const row = await store.getChartDashboard(dashboardId);
   if (!row) return { error: errorResult(command, "Chart dashboard not found.", "NOT_FOUND") };
-  if (row.userId !== command.actor.userId && !command.actor.isOwner) {
+  if (row.userId !== command.actor.userId) {
     return { error: errorResult(command, "This chart dashboard is not available to the signed-in user.", "PERMISSION", { status: "permission_required" }) };
   }
   return { dashboardId, row };
