@@ -194,12 +194,12 @@ function sheetColumnWidth(id, width) {
   const key = String(id || "");
   const current = Number(width);
   const floor =
-    key === "headline" ? 720
+    key === "headline" ? 480
       : key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason" ? 360
         : key === "source" || key === "venue" || key === "side" || key === "outcome" ? 140
           : key === "publishedAt" || key === "price_as_of" || key === "timestamp" ? 240
-            : key === "price_change_window" ? 200
-              : key === "price_change" ? 140
+            : key === "price_change_window" ? 168
+              : key === "price_change" ? 120
                 : 0;
   if (floor) return Number.isFinite(current) && current > floor ? current : floor;
   if (Number.isFinite(current) && current > 128) return current;
@@ -219,18 +219,46 @@ function presentColumn(column) {
   };
 }
 
+const NEWS_COLUMN_ORDER = ["headline", "price_change", "price_change_window", "price", "outcome", "venue", "price_as_of", "publishedAt", "source"];
+
+function headlineColumnWidth(width, headline = "") {
+  const fitted = Math.min(560, Math.max(480, Math.ceil(String(headline || "").length * 7.5) + 28));
+  const current = Number(width);
+  if (Number.isFinite(current) && current > fitted && current <= 560) return current;
+  return fitted;
+}
+
 export function columnsFromDataset(record, rows) {
   const schema = Array.isArray(record?.schema) ? record.schema : [];
-  if (schema.length) return schema.map((column) => presentColumn(column));
   const sample = Array.isArray(rows) && rows[0] && typeof rows[0] === "object" ? rows[0] : {};
-  return Object.keys(sample).map((id) =>
-    presentColumn({
-      id,
-      title: id,
-      width: 128,
-      type: typeof sample[id] === "number" ? "number" : "text",
-    }),
-  );
+  const source = schema.length
+    ? schema
+    : Object.keys(sample).map((id) => ({
+        id,
+        title: id,
+        width: 128,
+        type: typeof sample[id] === "number" ? "number" : "text",
+      }));
+  const longestHeadline = (Array.isArray(rows) ? rows : []).reduce((max, row) => Math.max(max, String(row?.headline || "").length), 0);
+  const newsSheet = source.some((column) => column?.id === "headline") && source.some((column) => column?.id === "price_change");
+  return source
+    .map((column) => {
+      const presented = presentColumn(column);
+      if (presented.id === "headline") presented.width = headlineColumnWidth(column?.width, "x".repeat(longestHeadline));
+      if (newsSheet && presented.id === "price") presented.width = 80;
+      if (newsSheet && presented.id === "outcome") presented.width = 88;
+      if (newsSheet && presented.id === "price_change") presented.width = 120;
+      if (newsSheet && presented.id === "price_change_window") presented.width = 168;
+      return presented;
+    })
+    .sort((a, b) => {
+      const ai = NEWS_COLUMN_ORDER.indexOf(a.id);
+      const bi = NEWS_COLUMN_ORDER.indexOf(b.id);
+      if (ai === -1 && bi === -1) return 0;
+      if (ai === -1) return 1;
+      if (bi === -1) return -1;
+      return ai - bi;
+    });
 }
 
 export function draftSheetFromDataset({ record, rows, title, datasetId }) {

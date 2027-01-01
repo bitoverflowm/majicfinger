@@ -290,30 +290,37 @@ const PREFERRED_COLUMNS = [
   "question",
   "headline",
   "yes_sub_title",
+  "price_change",
+  "price_change_window",
+  "price",
+  "outcome",
   "venue",
   "volume24hr",
   "volume_24h_fp",
   "rankedValue",
-  "price",
-  "outcome",
   "oneDayPriceChange",
-  "price_change",
-  "price_change_window",
   "price_as_of",
   "publishedAt",
   "source",
 ];
 
+function headlineColumnWidth(width, headline = "") {
+  const fitted = Math.min(560, Math.max(480, Math.ceil(String(headline || "").length * 7.5) + 28));
+  const current = Number(width);
+  if (Number.isFinite(current) && current > fitted && current <= 560) return current;
+  return fitted;
+}
+
 function sheetColumnWidth(id, width) {
   const key = String(id || "");
   const current = Number(width);
   const floor =
-    key === "headline" ? 720
+    key === "headline" ? 480
       : key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason" ? 360
         : key === "source" || key === "venue" || key === "side" || key === "outcome" ? 140
             : key === "publishedAt" || key === "price_as_of" || key === "timestamp" ? 240
-            : key === "price_change_window" ? 200
-              : key === "price_change" ? 140
+            : key === "price_change_window" ? 168
+              : key === "price_change" ? 120
                 : 0;
   if (floor) return Number.isFinite(current) && current > floor ? current : floor;
   if (Number.isFinite(current) && current > 128) return current;
@@ -343,12 +350,20 @@ function presentSheet(block) {
   const hasTitle = [...byId.keys()].includes("title") || [...byId.keys()].includes("yes_sub_title") || [...byId.keys()].includes("headline");
   const snapshot = records.some((row) => row && row.rank != null && row.rank !== "" && (row.volume24hr != null || row.volume_24h_fp != null));
   const snapshotVisible = new Set(["rank", "title", "question", "marketTitle", "venue", "volume24hr", "volume_24h_fp"]);
+  const longestHeadline = records.reduce((max, row) => Math.max(max, String(row?.headline || "").length), 0);
+  const newsSheet = [...byId.keys()].includes("headline") && [...byId.keys()].includes("price_change");
   const columns = [...byId.values()]
     .filter((column) => column?.id)
     .map((column) => ({
       ...column,
       title: !column.title || column.title === column.id ? COLUMN_TITLES[column.id] || column.id : column.title,
-      width: sheetColumnWidth(column.id, column.width),
+      width: column.id === "headline"
+        ? headlineColumnWidth(column.width, "x".repeat(longestHeadline))
+        : newsSheet && column.id === "price" ? 80
+          : newsSheet && column.id === "outcome" ? 88
+            : newsSheet && column.id === "price_change" ? 120
+              : newsSheet && column.id === "price_change_window" ? 168
+                : sheetColumnWidth(column.id, column.width),
       ...(
         (snapshot && !snapshotVisible.has(String(column.id)))
         || (HIDDEN_COLUMN.test(String(column.id)) && !(column.id === "question" && !hasTitle))

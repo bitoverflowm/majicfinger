@@ -12,6 +12,7 @@ import { describeCatalogSource } from "../data/catalog.js";
 import { executeDataCapability } from "../data/execute.js";
 import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { presentPulseDocument } from "../pulse/presentation.js";
+import { replayableTranscript } from "../core/planner.js";
 import { bindOpenDashboardArgs, missingDashboardOutputs, placementVisibility, receiptsHaveVisibleSheet } from "../core/dashboardCompletion.js";
 import { rejectInvalidCandidate } from "../pulse/candidates.js";
 import { sanitizeWorkspaceDashboard } from "../../workspaceDashboardDocument.js";
@@ -183,38 +184,50 @@ test("Pulse findings stay readable and round long fractions", () => {
   assert.equal(line.includes("…"), false);
 });
 
-test("news sheets use human column names and a wide headline column", () => {
+test("news sheets use human column names and keep the measured change beside the headline", () => {
+  const headline = "Israel's military action against Iran hinges on US decision: Report";
   const draft = draftSheetFromDataset({
     record: {
       catalogId: "lychee.newsPulse",
       schema: [
         { id: "headline", title: "headline", type: "text" },
+        { id: "venue", title: "venue", type: "text" },
+        { id: "price", title: "price", type: "number" },
+        { id: "outcome", title: "outcome", type: "text" },
         { id: "price_change", title: "price_change", type: "number" },
         { id: "price_change_window", title: "price_change_window", type: "text" },
         { id: "price_as_of", title: "price_as_of", type: "text" },
       ],
     },
-    rows: [{ headline: "Israel's military action against Iran hinges on US decision: Report", price_change: 0.013, price_change_window: "trade tape around publication", price_as_of: "2027-01-01T18:00:00.000Z" }],
+    rows: [{ headline, venue: "polymarket", price: 0.62, outcome: "No", price_change: 0.013, price_change_window: "around publication", price_as_of: "2027-01-01T18:00:00.000Z" }],
     title: "News",
     datasetId: "ds-news-sheet",
   });
   assert.equal(draft.columns.find((column) => column.id === "headline").title, "Headline");
-  assert.equal(draft.columns.find((column) => column.id === "headline").width, 720);
+  assert.ok(draft.columns.find((column) => column.id === "headline").width >= headline.length * 7);
+  assert.deepEqual(draft.columns.slice(0, 5).map((column) => column.id), ["headline", "price_change", "price_change_window", "price", "outcome"]);
+  assert.ok(draft.columns.slice(0, 5).reduce((sum, column) => sum + column.width, 0) <= 1040);
   assert.equal(draftSheetFromDataset({
     record: { catalogId: "lychee.newsPulse", schema: [{ id: "headline", title: "headline", width: 120 }] },
     rows: [{ headline: "Readable headline" }],
     title: "News",
     datasetId: "ds-news-width",
-  }).columns.find((column) => column.id === "headline").width, 720);
-  assert.equal(draftSheetFromDataset({
-    record: { catalogId: "lychee.newsPulse", schema: [{ id: "headline", title: "headline", width: 520 }] },
-    rows: [{ headline: "Readable headline" }],
-    title: "News",
-    datasetId: "ds-news-width-520",
-  }).columns.find((column) => column.id === "headline").width, 720);
+  }).columns.find((column) => column.id === "headline").width >= 480, true);
   assert.equal(draft.columns.find((column) => column.id === "price_change").title, "Price change");
   assert.equal(draft.columns.find((column) => column.id === "price_change_window").title, "Change window");
   assert.equal(draft.columns.find((column) => column.id === "price_as_of").title, "Price as of");
+});
+
+test("chat replay drops a transcript that starts with an orphan tool result", () => {
+  const replayed = replayableTranscript([
+    { role: "tool", tool_call_id: "call_old", content: "partial" },
+    { role: "assistant", content: null, tool_calls: [{ id: "call_next", type: "function", function: { name: "data_query", arguments: "{}" } }] },
+    { role: "tool", tool_call_id: "call_next", content: "ok" },
+    { role: "assistant", content: "Done." },
+  ]);
+  assert.equal(replayed[0].role, "assistant");
+  assert.equal(replayed.some((row) => row.tool_call_id === "call_old"), false);
+  assert.equal(replayed.at(-1).content, "Done.");
 });
 
 test("news chart annotations keep the headline and a separated print", () => {
