@@ -181,14 +181,25 @@ export function WorkspaceJarvisHost({ canvas }) {
         dirty: snap.dirty,
         selectedLabel: block?.chartDesign?.options?.title || block?.title || "",
         titleFontSize: snap.titleFontSize,
+        projectName: canvasRef.current?.dashboardName || "",
+        tabName: String(snap.tabId || "").includes("welcome") ? "Welcome" : (canvasRef.current?.activeTabName || "Current tab"),
       });
     };
     publishRef.current = publish;
     publish();
     const onFlush = () => publish();
+    const onReveal = (event) => {
+      const blockId = event?.detail?.blockId;
+      const tabId = event?.detail?.tabId;
+      if (blockId && typeof canvasRef.current?.revealBlock === "function") {
+        canvasRef.current.revealBlock(blockId, pageIdForTab(tabId || "welcome"));
+      }
+    };
     window.addEventListener("lychee-jarvis-flush-context", onFlush);
+    window.addEventListener("lychee-jarvis-reveal-block", onReveal);
     return () => {
       window.removeEventListener("lychee-jarvis-flush-context", onFlush);
+      window.removeEventListener("lychee-jarvis-reveal-block", onReveal);
       publishRef.current = null;
       unregister();
       delete document.documentElement.dataset.workspaceCanvasReady;

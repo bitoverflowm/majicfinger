@@ -10,7 +10,7 @@ import { handbookPromptText } from "../contract/handbook.js";
 import { compactFamilyCatalogText } from "../contract/operations.js";
 import { selectPlannerTools, expandFamiliesFromDiscover } from "./toolRouting.js";
 import { harvestDatasetRefs } from "./datasetHarvest.js";
-import { bindOpenDashboardArgs, missingDashboardOutputs, requestIsChatOnly } from "./dashboardCompletion.js";
+import { bindOpenDashboardArgs, firstReferencedMarket, missingDashboardOutputs, requestIsChatOnly } from "./dashboardCompletion.js";
 
 const SYSTEM_PROMPT = `You are Jarvis, Lychee's conversational research assistant.
 Jarvis reasons and orchestrates. Lychee executes. Use only the provided Lychee capability tools. Never request web search, arbitrary HTTP, shell, eval, SQL, or exchange APIs.
@@ -313,8 +313,12 @@ export function createPlanner({
       }
     }
 
+    let toolCallsUsed = 0;
+    let assistantText = "";
+    const receipts = [];
     async function persistTranscript(extra = {}) {
       if (!conversationId || !sessions) return;
+      const { receipts: extraReceipts, ...rest } = extra;
       await sessions.saveWorkingContext({
         actor,
         conversationId,
@@ -326,14 +330,32 @@ export function createPlanner({
           decisions,
           clientContext: conversation?.workingContext?.clientContext || null,
           transcript: messages.filter((row) => row.role !== "system").slice(-80),
-          ...extra,
+          receipts: (extraReceipts || receipts).slice(-8).map((row) => ({
+            capabilityId: row.capabilityId,
+            status: row.status,
+            data: {
+              datasetId: row.data?.datasetId || row.data?.exact?.[0]?.datasetId || "",
+              exact: Array.isArray(row.data?.exact)
+                ? row.data.exact.map((block) => ({
+                    venue: block.venue,
+                    datasetId: block.datasetId || "",
+                    rows: (block.rows || []).slice(0, 5).map((item) => ({
+                      venue: item.venue,
+                      marketId: item.marketId,
+                      conditionId: item.conditionId,
+                      ticker: item.ticker,
+                      title: item.title,
+                      question: item.question,
+                    })),
+                  }))
+                : undefined,
+              rows: Array.isArray(row.data?.rows) ? row.data.rows.slice(0, 5) : undefined,
+            },
+          })),
+          ...rest,
         },
       });
     }
-
-    let toolCallsUsed = 0;
-    let assistantText = "";
-    const receipts = [];
     const failedCalls = new Map();
     let modelCalls = 0;
     let outstandingQuestion = conversation?.workingContext?.outstandingQuestion || null;
@@ -344,6 +366,13 @@ export function createPlanner({
     if (freshContext) putRunClientContext(run.runId, freshContext);
     const openSurface = openProductSurface(freshContext);
     const requestText = String(userText || run.goal || "");
+    const referencedMarket = firstReferencedMarket(requestText, conversation?.workingContext?.receipts || []);
+    if (referencedMarket?.marketId || referencedMarket?.title) {
+      messages.push({
+        role: "system",
+        content: `The user referred to the first market from the previous result: ${referencedMarket.title || referencedMarket.marketId} (${referencedMarket.venue || "venue unknown"}, id ${referencedMarket.marketId || "unresolved"}). Research that market. Do not create another ranking sheet as a substitute.`,
+      });
+    }
     const namedSurface = explicitTerminalSurface(requestText);
     const readSurface = namedSurface || openSurface;
     const preflight = [];
@@ -721,7 +750,7 @@ export function createPlanner({
         refs: receipts.flatMap((row) => row.refs || []),
       });
       messages.push({ role: "assistant", content: assistantText });
-      await persistTranscript({ pendingConfirmation: null });
+      await persistTranscript({ pendingConfirmation: null, receipts });
     }
 
     await runs.complete(run.runId, {

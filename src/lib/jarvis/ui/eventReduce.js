@@ -120,6 +120,7 @@ export function reduceJarvisEvents(conversation, events = []) {
           cost: result.cost || null,
           followUp: result.followUp || null,
           revision: result.revision,
+          data: result.data || null,
         });
       }
       next.steps = next.steps.map((step) =>

@@ -15,7 +15,6 @@ import {
 import { connectRealtimeBrowser } from "@/lib/jarvis/ui/realtimeBrowser";
 import { createVoiceClient } from "@/lib/jarvis/ui/voiceClient";
 import { readWakeWordSetting } from "@/lib/jarvis/ui/wakeWordAssets";
-import { createBrowserWakeListener, createBrowserWakeRuntime } from "@/lib/jarvis/ui/wakeWordBrowser";
 import { createWakeWordController } from "@/lib/jarvis/ui/wakeWordController";
 import { wakeWordLabel } from "@/lib/jarvis/ui/wakeWordGate";
 import { JarvisContext } from "./JarvisContext";
@@ -87,7 +86,8 @@ export function JarvisRoot({ enabled = false, children }) {
   const [panel, setPanel] = useState({
     open: false,
     full: false,
-    width: 400,
+    expanded: false,
+    width: 720,
     conversationId: null,
   });
   const [conversations, setConversations] = useState({
@@ -214,20 +214,23 @@ export function JarvisRoot({ enabled = false, children }) {
     viewportWidth,
     open: panel.open,
     full: panel.full,
+    expanded: panel.expanded || panel.full,
     width: panel.width,
   });
   const marketingSurface = Boolean(pathname && MARKETING_PATHS.has(pathname));
-  const reflowPx = marketingSurface ? 0 : layout.reflowPx;
+  const insetPx = marketingSurface || !panel.open ? 0 : layout.insetPx || 0;
 
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty("--jarvis-dock-width", `${reflowPx}px`);
-    root.dataset.jarvisDock = reflowPx ? "open" : "closed";
+    root.style.setProperty("--jarvis-dock-width", "0px");
+    root.style.setProperty("--jarvis-dock-height", `${insetPx}px`);
+    root.dataset.jarvisDock = panel.open ? "open" : "closed";
     return () => {
       root.style.removeProperty("--jarvis-dock-width");
+      root.style.removeProperty("--jarvis-dock-height");
       delete root.dataset.jarvisDock;
     };
-  }, [reflowPx]);
+  }, [insetPx, panel.open]);
 
   const selected = store.selected(conversations);
   selectedRef.current = selected;
@@ -648,18 +651,32 @@ export function JarvisRoot({ enabled = false, children }) {
       await voice.interrupt();
       return;
     }
-    const wakeStream = wakeRef.current?.getStream?.();
-    if (wakeStream) await wakeRef.current?.pauseForManualVoice?.();
+    if (typeof window !== "undefined" && window.isSecureContext === false) {
+      setVoiceHint("Microphone needs a secure (HTTPS or localhost) page. Text still works.");
+      return;
+    }
+    if (typeof navigator !== "undefined" && !navigator.mediaDevices?.getUserMedia) {
+      setVoiceHint("This browser does not expose microphone capture. Text still works.");
+      return;
+    }
+    if (wakeRef.current?.getStream?.()) await wakeRef.current?.pauseForManualVoice?.();
     markJarvisAction();
     flushBrowserClientContext();
     const started = await voice.start({
       conversationId: selectedRef.current?.id,
       pushToTalk: true,
-      existingStream: wakeStream || null,
-      retainStream: Boolean(wakeStream),
+      existingStream: null,
+      retainStream: false,
     });
     if (!started.ok) {
-      setVoiceHint("Microphone unavailable. Type your request.");
+      const reason = started.error || started.state;
+      setVoiceHint(
+        reason === "permission_denied"
+          ? "Microphone permission was denied. Allow the microphone for this site, or type your request."
+          : reason === "unsupported" || reason === "no_device"
+            ? "No microphone is available in this browser. Type your request."
+            : "Microphone unavailable. Type your request.",
+      );
       await wakeRef.current?.resumeAfterManualVoice?.();
     } else if (started.transcription === "unavailable") {
       setVoiceHint("Listening locally. Transcription needs a server voice key. You can type.");
@@ -696,8 +713,14 @@ export function JarvisRoot({ enabled = false, children }) {
       tabId,
       signedIn: () => Boolean(userRef.current),
       getVisibility: () => document.visibilityState,
-      loadRuntime: () => createBrowserWakeRuntime(),
-      createListener: ({ stream }) => createBrowserWakeListener({ stream }),
+      loadRuntime: async () => {
+        const wake = await import("@/lib/jarvis/ui/wakeWordBrowser");
+        return wake.createBrowserWakeRuntime();
+      },
+      createListener: async ({ stream }) => {
+        const wake = await import("@/lib/jarvis/ui/wakeWordBrowser");
+        return wake.createBrowserWakeListener({ stream });
+      },
       onState: (next) => setWake(next),
       onActivate: async ({ stream }) => {
         setPanel((prev) => ({ ...prev, open: true }));
@@ -830,33 +853,36 @@ export function JarvisRoot({ enabled = false, children }) {
       />
       <div
         className="min-h-svh"
-        style={
-          reflowPx
-            ? { width: `calc(100% - ${reflowPx}px)` }
-            : undefined
-        }
+        style={insetPx ? { paddingBottom: insetPx } : undefined}
         data-jarvis-shell={layout.mode}
       >
         {children}
       </div>
       {enabled && panel.open ? (
         <div
-          className={`fixed bottom-0 right-0 z-[90] ${
-            layout.overlay ? "left-0 top-0" : "top-14"
+          className={`pointer-events-none fixed inset-x-0 bottom-0 z-[90] flex justify-center px-3 pb-3 ${
+            layout.mode === "drawer" ? "top-0 items-end bg-black/20 pointer-events-auto" : ""
           }`}
-          style={layout.overlay ? undefined : { width: layout.panelWidth }}
         >
           {layout.mode === "drawer" ? (
             <button
               type="button"
               aria-label="Dismiss Jarvis"
               className="absolute inset-0 bg-black/30"
-              onClick={() => setPanel((prev) => ({ ...prev, open: false }))}
+              onClick={() => setPanel((prev) => ({ ...prev, open: false, expanded: false, full: false }))}
             />
           ) : null}
-          <div className="relative ml-auto h-full" style={{ width: layout.panelWidth }}>
+          <div
+            className="pointer-events-auto relative flex w-full flex-col"
+            style={{
+              width: layout.panelWidth,
+              maxWidth: "100%",
+              height: layout.mode === "full" ? "min(78vh, 720px)" : panel.expanded || layout.mode === "drawer" ? "min(62vh, 520px)" : "auto",
+              maxHeight: "78vh",
+            }}
+          >
             <JarvisPanel
-              layout={layout}
+              layout={{ ...layout, expanded: panel.expanded || panel.full || layout.mode === "drawer" }}
               conversations={conversations.conversations}
               selected={selected}
               draft={draft}
@@ -904,24 +930,16 @@ export function JarvisRoot({ enabled = false, children }) {
                 if (result?.skipped) return;
                 persistConversation(reduceJarvisEvents(selected, result?.events || []));
               }}
-              onClose={() => setPanel((prev) => ({ ...prev, open: false, full: false }))}
+              onClose={() => setPanel((prev) => ({ ...prev, open: false, full: false, expanded: false }))}
               onToggleFull={() =>
-                setPanel((prev) => ({ ...prev, full: !prev.full }))
+                setPanel((prev) => ({ ...prev, full: !prev.full, expanded: true }))
               }
-              onResizeStart={(event) => {
-                event.preventDefault();
-                const startX = event.clientX;
-                const startWidth = panel.width;
-                const onMove = (moveEvent) => {
-                  const next = startWidth + (startX - moveEvent.clientX);
-                  setPanel((prev) => ({ ...prev, width: next }));
-                };
-                const onUp = () => {
-                  window.removeEventListener("mousemove", onMove);
-                  window.removeEventListener("mouseup", onUp);
-                };
-                window.addEventListener("mousemove", onMove);
-                window.addEventListener("mouseup", onUp);
+              onToggleExpand={() =>
+                setPanel((prev) => ({ ...prev, expanded: !prev.expanded, full: false }))
+              }
+              onFocusRef={(ref) => {
+                if (!ref?.blockId || typeof window === "undefined") return;
+                window.dispatchEvent(new CustomEvent("lychee-jarvis-reveal-block", { detail: ref }));
               }}
               micState={micState}
               level={level}
@@ -950,7 +968,7 @@ export function JarvisRoot({ enabled = false, children }) {
         </div>
       ) : null}
       {showFloatingEntry ? (
-        <div className="fixed bottom-4 right-4 z-[55] flex flex-col items-end gap-1">
+        <div className="fixed bottom-4 left-1/2 z-[55] flex -translate-x-1/2 flex-col items-center gap-1">
           {wake.enabled ? (
             <p
               data-jarvis-wake-state={wake.state}

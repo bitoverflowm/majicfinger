@@ -18,6 +18,8 @@ const ID_KEYS = [
   "selectedLabel",
   "selectedField",
   "surface",
+  "projectName",
+  "tabName",
 ];
 
 function clip(value, max = 160) {
@@ -73,6 +75,8 @@ export function emptyClientContext(clientId = "") {
     selectedField: "",
     titleFontSize: null,
     surface: "",
+    projectName: "",
+    tabName: "",
     terminal: null,
     capturedAt: "",
   };
@@ -103,11 +107,11 @@ export function contextHasTarget(context) {
 export function publicContextChips(context) {
   const row = sanitizeClientContext(context);
   const chips = [];
-  if (row.projectId) chips.push({ id: "project", label: `Project ${row.projectId}` });
-  if (row.tabId) chips.push({ id: "tab", label: `Tab ${row.tabId}` });
-  if (row.chartId) chips.push({ id: "chart", label: `Chart ${row.chartId}` });
-  if (row.sheetId) chips.push({ id: "sheet", label: `Sheet ${row.sheetId}` });
-  if (row.datasetId) chips.push({ id: "dataset", label: `Dataset ${row.datasetId}` });
+  if (row.projectName || row.projectId) chips.push({ id: "project", label: row.projectName || "Current project" });
+  if (row.tabName || row.tabId) chips.push({ id: "tab", label: row.tabName || (row.tabId === "welcome" || String(row.tabId).includes("welcome") ? "Welcome" : "Current tab") });
+  if (row.chartId) chips.push({ id: "chart", label: row.selectedLabel || "Selected chart" });
+  if (row.sheetId) chips.push({ id: "sheet", label: row.selectedLabel || "Selected sheet" });
+  if (row.datasetId) chips.push({ id: "dataset", label: "Bound dataset" });
   if (row.surface) chips.push({ id: "surface", label: row.surface });
   if (row.dirty) chips.push({ id: "dirty", label: "Unsaved edits" });
   return chips;

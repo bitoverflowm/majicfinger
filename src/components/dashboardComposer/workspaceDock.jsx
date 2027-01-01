@@ -142,7 +142,8 @@ export function WorkspaceDock() {
   return (
     <div
       className={cn(
-        "pointer-events-auto bottom-6 left-1/2 z-[500] -translate-x-1/2",
+        "pointer-events-auto left-1/2 z-[500] -translate-x-1/2",
+        "bottom-[calc(var(--jarvis-dock-height,0px)+1.5rem)]",
         // The landing demo is a frame inside a scrolling page, so the dock sits in that frame.
         ctx?.landingDemo ? "absolute" : "fixed",
       )}

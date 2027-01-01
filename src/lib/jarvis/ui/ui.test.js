@@ -142,9 +142,10 @@ test("panel layout docks on desktop and uses a full-width drawer on mobile", () 
     width: 400,
   });
   assert.equal(desktop.mode, "dock");
-  assert.equal(desktop.overlay, false);
+  assert.equal(desktop.overlay, true);
   assert.equal(desktop.panelWidth, 400);
-  assert.equal(desktop.reflowPx, 400);
+  assert.equal(desktop.reflowPx, 0);
+  assert.ok(desktop.insetPx > 0);
   assert.equal(desktop.coversKeyControls, false);
 
   const wide = computePanelLayout({
@@ -154,7 +155,7 @@ test("panel layout docks on desktop and uses a full-width drawer on mobile", () 
   });
   assert.equal(wide.panelWidth, clampPanelWidth(900, 1920));
   assert.ok(wide.panelWidth >= 320);
-  assert.ok(wide.panelWidth <= 560);
+  assert.ok(wide.panelWidth <= 720);
 
   const mobile = computePanelLayout({
     viewportWidth: 375,
@@ -175,7 +176,7 @@ test("panel layout docks on desktop and uses a full-width drawer on mobile", () 
     collapsed: true,
   });
   assert.equal(leftoverCollapsed.mode, "dock");
-  assert.equal(leftoverCollapsed.reflowPx, leftoverCollapsed.panelWidth);
+  assert.equal(leftoverCollapsed.reflowPx, 0);
 
   const storage = memoryStorage();
   writePanelState(storage, { open: true, width: 410, conversationId: "conv-1" });

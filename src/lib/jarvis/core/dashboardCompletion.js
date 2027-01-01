@@ -54,6 +54,26 @@ export function receiptsHaveChart(receipts = []) {
   });
 }
 
+export function firstReferencedMarket(userText, receipts = []) {
+  if (!/\b(first|1st)\b[\s\S]{0,40}\bmarket\b/i.test(String(userText || ""))) return null;
+  for (const receipt of [...(receipts || [])].reverse()) {
+    const rows = receipt?.data?.exact?.[0]?.rows
+      || receipt?.data?.qualifiedAlternatives?.[0]?.rows
+      || receipt?.data?.rows
+      || receipt?.data?.previewRows
+      || [];
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row) continue;
+    return {
+      venue: row.venue || receipt?.data?.exact?.[0]?.venue || "",
+      marketId: row.conditionId || row.marketId || row.ticker || "",
+      title: row.question || row.title || row.ticker || "",
+      datasetId: receipt?.data?.exact?.[0]?.datasetId || receipt?.data?.datasetId || "",
+    };
+  }
+  return null;
+}
+
 export function missingDashboardOutputs({ userText, context, receipts, datasets } = {}) {
   const request = dashboardOutputRequest(userText);
   if (request.chatOnly) return null;
