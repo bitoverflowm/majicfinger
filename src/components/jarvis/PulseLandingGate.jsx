@@ -112,6 +112,7 @@ export function PulseLandingGate({ children }) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ viewed: true }),
               });
+              window.dispatchEvent(new Event("lychee:pulse-presented"));
             }
             break;
           }

@@ -1661,7 +1661,8 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         current.body !== block.body ||
         current.title !== block.title ||
         current.textVariant !== block.textVariant ||
-        JSON.stringify(current.textTheme || null) !== JSON.stringify(block.textTheme || null);
+        JSON.stringify(current.textTheme || null) !== JSON.stringify(block.textTheme || null) ||
+        JSON.stringify(current.columns || null) !== JSON.stringify(block.columns || null);
       if (!presentationChanged) continue;
       local[index] = {
         ...current,
@@ -1673,6 +1674,9 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         title: block.title,
         textVariant: block.textVariant,
         textTheme: block.textTheme,
+        ...(block.type === "sheet"
+          ? { columns: block.columns, records: block.records, rowCount: block.rowCount }
+          : {}),
       };
       changed = true;
     }
@@ -1739,6 +1743,15 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
     },
     [mergeMissingServerBlocks, tabs],
   );
+
+  useEffect(() => {
+    const onPresented = () => {
+      const tabId = tabIdFromPage(pageIdRef.current);
+      if (tabId) void mergeMissingServerBlocks(tabId);
+    };
+    window.addEventListener("lychee:pulse-presented", onPresented);
+    return () => window.removeEventListener("lychee:pulse-presented", onPresented);
+  }, [mergeMissingServerBlocks]);
 
   const reportRun = useCallback((next) => {
     setRunFeed((current) => (typeof next === "function" ? next(current) : next));

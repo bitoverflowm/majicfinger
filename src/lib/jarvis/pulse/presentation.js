@@ -179,8 +179,8 @@ export function fittedTextHeight(body, variant = "paragraph", width = 1040) {
   const chars = Math.max(18, Math.floor(blockWidth / (variant === "heading" ? 12 : 7)));
   const linePx = variant === "heading" ? 32 : 24;
   const lines = text.split("\n").reduce((count, line) => count + Math.max(1, Math.ceil(Math.max(line.length, 1) / chars)), 0);
-  const max = variant === "heading" ? 140 : 560;
-  return Math.min(max, Math.max(88, 52 + lines * linePx));
+  const max = variant === "heading" ? 160 : 640;
+  return Math.min(max, Math.max(96, 64 + lines * linePx));
 }
 
 export function blocksOverlap(a, b) {
@@ -260,12 +260,20 @@ function presentSheet(block) {
     }
   }
   const hasTitle = [...byId.keys()].includes("title") || [...byId.keys()].includes("yes_sub_title") || [...byId.keys()].includes("headline");
+  const snapshot = records.some((row) => row && row.rank != null && row.rank !== "" && (row.volume24hr != null || row.volume_24h_fp != null));
+  const snapshotVisible = new Set(["rank", "title", "question", "marketTitle", "venue", "volume24hr", "volume_24h_fp"]);
   const columns = [...byId.values()]
     .filter((column) => column?.id)
     .map((column) => ({
       ...column,
       title: !column.title || column.title === column.id ? COLUMN_TITLES[column.id] || column.id : column.title,
-      ...(HIDDEN_COLUMN.test(String(column.id)) && !(column.id === "question" && !hasTitle) ? { hidden: true } : { hidden: false }),
+      ...(
+        (snapshot && !snapshotVisible.has(String(column.id)))
+        || (HIDDEN_COLUMN.test(String(column.id)) && !(column.id === "question" && !hasTitle))
+        || (column.id === "question" && hasTitle)
+          ? { hidden: true }
+          : { hidden: false }
+      ),
     }))
     .sort((a, b) => {
       const ai = PREFERRED_COLUMNS.indexOf(a.id);

@@ -558,6 +558,7 @@ test("Pulse coverage lines use human source names and a readable layout", () => 
   assert.equal(sheet.columns.find((column) => column.id === "slug").hidden, true);
   assert.equal(sheet.columns.find((column) => column.id === "rank").hidden, false);
   assert.equal(sheet.columns.find((column) => column.id === "title").title, "Market");
+  assert.equal(sheet.columns.find((column) => column.id === "question")?.hidden ?? true, true);
   assert.equal(labeledVolumeSnapshotCandidate({ title: "Iran", volume24hr: 10, marketId: "0xabc" }, { venue: "polymarket", windowHours: 24, asOf: "2026-06-01T15:00:00.000Z" }).marketId, "0xabc");
   assert.equal(sheet.records[0].marketId, "m1");
   const trades = presentPulseDocument({
