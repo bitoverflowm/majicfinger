@@ -106,6 +106,61 @@ export function canvasHasOverlap(list) {
   return false;
 }
 
+const HIDDEN_COLUMN = /^(id|slug|url|marketid|conditionid|condition_id|gammaid|clobtokenids|event_id|series_ticker|publishedat)$/i;
+const PREFERRED_COLUMNS = [
+  "rank",
+  "title",
+  "question",
+  "headline",
+  "yes_sub_title",
+  "venue",
+  "volume24hr",
+  "volume_24h_fp",
+  "rankedValue",
+  "price",
+  "oneDayPriceChange",
+  "price_change",
+  "source",
+];
+
+function presentSheet(block) {
+  if (block?.type !== "sheet") return block;
+  const records = Array.isArray(block.records) ? block.records.map((row) => ({ ...row })) : [];
+  if (records.some((row) => row && row.rank != null && row.rank !== "")) {
+    records.sort((a, b) => Number(a.rank) - Number(b.rank));
+  } else if (records.some((row) => Number.isFinite(Number(row?.volume24hr)))) {
+    records.sort((a, b) => Number(b.volume24hr) - Number(a.volume24hr));
+  } else if (records.some((row) => Number.isFinite(Number(row?.volume_24h_fp)))) {
+    records.sort((a, b) => Number(b.volume_24h_fp) - Number(a.volume_24h_fp));
+  }
+  const existing = Array.isArray(block.columns) ? block.columns : [];
+  const byId = new Map(existing.map((column) => [String(column.id || ""), column]));
+  for (const row of records) {
+    for (const key of Object.keys(row || {})) {
+      if (!byId.has(key)) byId.set(key, { id: key, title: key, width: 128, type: typeof row[key] === "number" ? "number" : "text" });
+    }
+  }
+  const columns = [...byId.values()]
+    .filter((column) => column?.id)
+    .map((column) => ({
+      ...column,
+      ...(HIDDEN_COLUMN.test(String(column.id)) ? { hidden: true } : { hidden: false }),
+    }))
+    .sort((a, b) => {
+      const ai = PREFERRED_COLUMNS.indexOf(a.id);
+      const bi = PREFERRED_COLUMNS.indexOf(b.id);
+      const av = ai === -1 ? 100 + (a.hidden ? 50 : 0) : ai;
+      const bv = bi === -1 ? 100 + (b.hidden ? 50 : 0) : bi;
+      return av - bv;
+    });
+  return {
+    ...block,
+    records: records.length ? records : block.records,
+    rowCount: records.length || block.rowCount,
+    columns: columns.length ? columns : block.columns,
+  };
+}
+
 function looksLikePulseTab(list) {
   return (list || []).some((block) => {
     if (block?.type !== "text") return false;
@@ -185,7 +240,7 @@ export function layoutPulseBlocks(list, options = {}) {
       }
       let dataY = y;
       for (const item of group) {
-        const next = { ...item, x: originX + textW + gap, y: dataY, w: item.w > 200 ? Math.max(item.w, dataW) : dataW };
+        const next = presentSheet({ ...item, x: originX + textW + gap, y: dataY, w: item.w > 200 ? Math.max(item.w, dataW) : dataW });
         if (next.type === "sheet") next.h = Math.max(next.h || 0, 280);
         if (next.type === "chart") next.h = Math.max(next.h || 0, 280);
         placed.push(next);
@@ -194,12 +249,12 @@ export function layoutPulseBlocks(list, options = {}) {
       y = Math.max(y + text.h, dataY - (group.length ? gap : 0)) + gap;
       continue;
     }
-    const next = {
+    const next = presentSheet({
       ...current.block,
       x: originX,
       y,
       w: Math.max(current.block.w || dataW, dataW),
-    };
+    });
     if (next.type === "sheet" || next.type === "chart") next.h = Math.max(next.h || 0, 280);
     placed.push(next);
     y += (next.h || 280) + gap;
@@ -221,6 +276,9 @@ function samePresentation(before, after) {
       block.h === next.h &&
       block.body === next.body &&
       block.title === next.title &&
+      JSON.stringify(block.columns || null) === JSON.stringify(next.columns || null) &&
+      JSON.stringify((block.records || []).map((row) => row?.rank ?? row?.title ?? row?.headline ?? "")) ===
+        JSON.stringify((next.records || []).map((row) => row?.rank ?? row?.title ?? row?.headline ?? "")) &&
       block.textVariant === next.textVariant &&
       JSON.stringify(block.textTheme || null) === JSON.stringify(next.textTheme || null)
     );

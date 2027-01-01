@@ -5048,6 +5048,13 @@ export function WorkspaceCanvas() {
     },
   });
   const terminalToTop = useCallback(() => scrollerRef.current?.scrollTo({ top: 0, behavior: "smooth" }), []);
+  useEffect(() => {
+    if (!canvas?.ready) return undefined;
+    const scroller = scrollerRef.current;
+    if (!scroller) return undefined;
+    scroller.scrollTo({ top: 0, left: 0 });
+    return undefined;
+  }, [canvas?.ready, canvas?.pageId]);
   const selectTab = useCallback((id) => canvas?.requestTab?.(id), [canvas]);
 
   const firstPullTip = useFeatureTipDismissal(FIRST_PULL_TIP_ID);
@@ -5516,7 +5523,7 @@ export function WorkspaceCanvas() {
         "pointer-events-auto z-20",
         exploreGrow
           ? "relative w-full overflow-visible overscroll-y-auto"
-          : "absolute inset-0 overflow-auto",
+          : "absolute inset-x-0 top-0 overflow-auto bottom-[var(--jarvis-dock-height,0px)]",
         // Landing explore demos chain to the page at edges; real dashboard keeps contain.
         !exploreGrow && (landingDemo ? "overscroll-y-auto" : "overscroll-contain"),
         // Markets / Holders demos: slight canvas tint vs the stage background.

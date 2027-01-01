@@ -87,9 +87,10 @@ function columnsOf(block) {
         ...(column?.exact ? { exact: true } : {}),
         ...(column?.scale ? { scale: column.scale } : {}),
         ...(column?.dateEpoch ? { dateEpoch: column.dateEpoch } : {}),
+        ...(column?.hidden ? { hidden: true } : {}),
       };
     })
-    .filter((column) => column.title);
+    .filter((column) => column.title && !column.hidden);
   return clean.length ? clean : DEFAULT_COLUMNS;
 }
 

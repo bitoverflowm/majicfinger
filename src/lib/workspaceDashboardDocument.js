@@ -517,6 +517,7 @@ function cleanBlock(block) {
           width: Math.max(40, num(column?.width, 120)),
           ...(typeName ? { type: typeName } : {}),
           ...(column?.exact ? { exact: true } : {}),
+          ...(column?.hidden ? { hidden: true } : {}),
         };
       })
     : [];

@@ -503,4 +503,32 @@ test("Pulse coverage lines use human source names and a readable layout", () => 
   assert.equal(laid.some((block) => /polymarket_volume|lychee\.newsPulse/.test(String(block.body || ""))), false);
   assert.match(laid.find((block) => block.id === "h").body, /Previous 24 hours/);
   assert.equal(laid.find((block) => block.id === "c").textTheme.fontSize, "sm");
+  const ranked = presentPulseDocument({
+    active_tab_id: "tab1",
+    blocks: {
+      tab1: [
+        { id: "h", type: "text", title: "Jarvis Pulse", body: "Previous 24 hours", textVariant: "heading", x: 0, y: 0, w: 100, h: 40 },
+        {
+          id: "sheet",
+          type: "sheet",
+          title: "Polymarket 24h volume snapshot",
+          columns: [
+            { id: "marketId", title: "marketId" },
+            { id: "slug", title: "slug" },
+            { id: "rank", title: "rank" },
+            { id: "title", title: "title" },
+          ],
+          records: [
+            { rank: 2, title: "Second", marketId: "m2", slug: "second" },
+            { rank: 1, title: "First", marketId: "m1", slug: "first" },
+          ],
+        },
+      ],
+    },
+  });
+  const sheet = ranked.document.blocks.tab1.find((block) => block.id === "sheet");
+  assert.equal(sheet.records[0].rank, 1);
+  assert.equal(sheet.columns.find((column) => column.id === "slug").hidden, true);
+  assert.equal(sheet.columns.find((column) => column.id === "rank").hidden, false);
+  assert.equal(sheet.records[0].marketId, "m1");
 });
