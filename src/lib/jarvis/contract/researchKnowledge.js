@@ -7,7 +7,7 @@
 import { JARVIS_CONTRACT_VERSION } from "./version.js";
 import { listOperationContracts } from "./operations.js";
 
-export const JARVIS_RESEARCH_KNOWLEDGE_VERSION = "1.0.0";
+export const JARVIS_RESEARCH_KNOWLEDGE_VERSION = "1.1.0";
 
 export const RESEARCH_PRESENTATION_RULES = Object.freeze({
   highlight: "#0d99ff",
@@ -43,6 +43,7 @@ export const RESEARCH_PLAYBOOKS = Object.freeze([
     ],
     capabilities: [
       "catalog.describe",
+      "data.query",
       "research.resolve_entity",
       "research.search_markets",
       "data.materialize",
@@ -55,7 +56,11 @@ export const RESEARCH_PLAYBOOKS = Object.freeze([
       "charts.update_config",
       "text.create",
     ],
-    prerequisites: ["Lychee News feed or archive", "A resolved market identity before a historical trade pull"],
+    prerequisites: [
+      "Live headlines: data.query sourceId lychee.newsPulse",
+      "Keyword headlines: data.query sourceId news.archive with query",
+      "A resolved market identity before a historical trade pull",
+    ],
     methods: [
       {
         id: "headline-window",
@@ -225,6 +230,7 @@ export function researchKnowledgePromptText() {
     `Lychee research knowledge ${JARVIS_RESEARCH_KNOWLEDGE_VERSION}.`,
     "Playbooks are reusable methods. Select or compose them. If none fits, plan from the validated capability contracts.",
     "Do not invent data, coverage, calculations, or canvas placement.",
+    "News source ids: lychee.newsPulse is the live matched headline feed. news.archive is keyword headline search and needs a query. research.search_events is not a news source.",
     RESEARCH_PRESENTATION_RULES.chartSelection,
     RESEARCH_PRESENTATION_RULES.annotations,
     RESEARCH_PRESENTATION_RULES.evidence,

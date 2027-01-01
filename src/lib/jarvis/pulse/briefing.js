@@ -497,7 +497,9 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
   const placed = [];
   const placedDatasets = new Map();
   for (const finding of findings) {
-    const datasetId = deps.skipPersist && !deps.persistDatasets ? "" : (finding.datasetRefs?.[0] || await persistFindingDataset(actor, finding));
+    const researchPlacement = Array.isArray(finding.placements) ? finding.placements.find((row) => row.sheetId) : null;
+    const datasetId = researchPlacement?.datasetId
+      || (deps.skipPersist && !deps.persistDatasets ? "" : (finding.datasetRefs?.[0] || await persistFindingDataset(actor, finding)));
     const explain = await executePulseWorkspaceCommand(
       store,
       actor,
@@ -515,7 +517,13 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
     }
     revision = explain.revision || revision;
     let sheet = null;
-    if (datasetId && placedDatasets.has(datasetId)) {
+    if (researchPlacement?.sheetId) {
+      sheet = {
+        status: researchPlacement.clientApplied === true ? "success" : "partial",
+        data: researchPlacement,
+        revision,
+      };
+    } else if (datasetId && placedDatasets.has(datasetId)) {
       sheet = placedDatasets.get(datasetId);
     } else if (datasetId) {
       sheet = await executePulseWorkspaceCommand(
@@ -529,6 +537,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
             : `${venueLabel(finding.venue)} ${finding.title}`.trim(),
           datasetId,
           chartsFirst: finding.kind !== "volume_snapshot",
+          placeCharts: finding.kind !== "volume_snapshot",
         },
         { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, `sheet:${datasetId}`) },
       );

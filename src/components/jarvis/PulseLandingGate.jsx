@@ -115,6 +115,7 @@ export function PulseLandingGate({ children }) {
               });
               window.dispatchEvent(new Event("lychee:pulse-presented"));
             }
+            markJarvisAction(30000);
             break;
           }
         }

@@ -357,9 +357,9 @@ Composition:
 
 ### data.query
 
-Query a catalog dataset through the existing Lychee resolver. Arbitrary SQL is rejected.
+Query a catalog dataset through the existing Lychee resolver. Arbitrary SQL is rejected. News headlines use sourceId lychee.newsPulse or news.archive.
 
-Examples: Query polymarket trades for this condition
+Examples: Query polymarket trades for this condition; Query lychee.newsPulse for matched headlines
 
 Parameters:
 
@@ -376,11 +376,12 @@ Parameters:
 - `start_utc` (string, optional)
 - `end_utc` (string, optional)
 
-Limitations: Catalog preview does not apply start_utc or end_utc.
+Limitations: Catalog preview does not apply start_utc or end_utc, except news sources which filter publication timestamps. Live matched headlines use lychee.newsPulse. Keyword headline search uses news.archive and a query.
 
 Composition:
 
 - Query polymarket trades for this condition
+- Query lychee.newsPulse for matched headlines
 
 ### data.integration_query
 
@@ -1872,7 +1873,7 @@ Composition:
 
 # Jarvis research knowledge
 
-Knowledge version: 1.0.0.
+Knowledge version: 1.1.0.
 
 Capability contracts live in `src/lib/jarvis/contract/operations.js` and the operational handbook.
 Playbooks live in `src/lib/jarvis/contract/researchKnowledge.js`.
@@ -1906,7 +1907,7 @@ Required evidence:
 - Matched market identity on Polymarket and/or Kalshi when a match exists
 - Price or trade observations around the publication time, with units
 
-Capabilities: catalog.describe, research.resolve_entity, research.search_markets, data.materialize, data.integration_query, data.filter, data.aggregate, data.derive, sheets.create, charts.create, charts.update_config, text.create
+Capabilities: catalog.describe, data.query, research.resolve_entity, research.search_markets, data.materialize, data.integration_query, data.filter, data.aggregate, data.derive, sheets.create, charts.create, charts.update_config, text.create
 
 Quality checks:
 

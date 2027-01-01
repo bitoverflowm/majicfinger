@@ -341,6 +341,7 @@ export async function inspectBoundedTrades({ markets, window, actor, asOf, deps 
           contracts: notion.contracts,
           usdNotional: notion.usd,
           price: finite(item.price ?? item.yes_price_dollars),
+          size: finite(item.size ?? item.count ?? notion.contracts),
           source,
         });
       }

@@ -6,6 +6,7 @@ import { WAR_ROOM_OVERLAY_GROUPS } from "@/lib/warRoom/overlayLayers.ts";
 import { extractIntegrationsFromConfig } from "../parity/parseSource.js";
 import { readRepoFile } from "../parity/repo.js";
 import { dataResult, unavailableResult } from "./result.js";
+import { canonicalNewsSourceId, NEWS_PULSE_SOURCE_ID } from "./newsSources.js";
 
 function listUiIntegrations() {
   return extractIntegrationsFromConfig(
@@ -107,6 +108,12 @@ export function listCatalogSources() {
       availability: "available",
       reason: null,
     },
+    {
+      id: NEWS_PULSE_SOURCE_ID,
+      family: "news",
+      availability: "available",
+      reason: null,
+    },
     ...FUTURE_SOURCE_IDS.map((item) => ({
       id: item.id,
       family: "future",
@@ -127,8 +134,9 @@ export function listCatalogSources() {
 }
 
 export function describeCatalogSource(sourceId) {
-  const id = String(sourceId || "").trim();
-  if (!id) return { found: false, availability: "unavailable", reason: "source id required" };
+  const requested = String(sourceId || "").trim();
+  if (!requested) return { found: false, availability: "unavailable", reason: "source id required" };
+  const id = canonicalNewsSourceId(requested) || requested;
   const listed = listCatalogSources().sources.find((row) => row.id === id);
   if (listed) return { found: true, ...listed };
   const dataset = findDataset(id);

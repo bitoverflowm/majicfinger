@@ -5,6 +5,9 @@ import { validateResearchPlan } from "./plan.js";
 import { listResearchPlaybooks, researchKnowledgePromptText } from "../contract/researchKnowledge.js";
 import { listOperationContracts } from "../contract/operations.js";
 import { investigateNewsToMarket, deterministicPulseChoice } from "./methods.js";
+import { describeCatalogSource } from "../data/catalog.js";
+import { executeDataCapability } from "../data/execute.js";
+import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { presentPulseDocument } from "../pulse/presentation.js";
 import { placementVisibility, receiptsHaveVisibleSheet } from "../core/dashboardCompletion.js";
 import { rejectInvalidCandidate } from "../pulse/candidates.js";
@@ -107,6 +110,47 @@ test("news investigation labels temporal association and keeps market identity",
   assert.equal(result.findings[0].marketId, "0xabc");
   assert.match(result.findings[0].reason, /not causation/);
   assert.equal(result.findings[0].rows[0].causation, false);
+  assert.ok(result.tradeDatasetId);
+});
+
+test("news catalog ids resolve and data.query can retrieve matched headlines", async () => {
+  assert.equal(describeCatalogSource("lychee.newsPulse").found, true);
+  assert.equal(describeCatalogSource("lychee_news_headlines").id, "lychee.newsPulse");
+  assert.equal(describeCatalogSource("news.archive").found, true);
+  const missingQuery = await executeDataCapability({
+    schemaVersion: JARVIS_CONTRACT_VERSION,
+    capabilityId: "data.query",
+    operationId: "news-archive-query",
+    actor: { userId: "u-news", schemaVersion: JARVIS_CONTRACT_VERSION },
+    args: { sourceId: "news.archive" },
+  }, {
+    store: {
+      async put(record) {
+        return { ...record, datasetId: "ds-archive", revision: 1 };
+      },
+    },
+  });
+  assert.equal(missingQuery.status, "needs_clarification");
+  const feed = await executeDataCapability({
+    schemaVersion: JARVIS_CONTRACT_VERSION,
+    capabilityId: "data.query",
+    operationId: "news-pulse-query",
+    actor: { userId: "u-news", schemaVersion: JARVIS_CONTRACT_VERSION },
+    args: { sourceId: "lychee_news_headlines", limit: 5 },
+  }, {
+    store: {
+      async put(record) {
+        return { ...record, datasetId: "ds-pulse-news", revision: 1, rowCount: record.rows.length };
+      },
+    },
+    pullNewsSource: async () => ({
+      meta: { id: "lychee.newsPulse", venue: "news" },
+      title: "Lychee News headlines",
+      rows: [{ headline: "Fed officials signal a pause", source: "Reuters", publishedAt: "2026-06-01T13:00:00.000Z", marketId: "0xabc" }],
+    }),
+  });
+  assert.equal(feed.status, "success");
+  assert.equal(feed.data.preview[0].marketId, "0xabc");
 });
 
 test("Pulse shortlist prefers news when headlines exist", () => {

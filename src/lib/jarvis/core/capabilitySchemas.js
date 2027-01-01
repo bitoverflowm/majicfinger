@@ -188,8 +188,8 @@ const SCHEMAS = {
     }),
   },
   "data.query": {
-    description: "Query a catalog dataset through the existing Lychee resolver. Arbitrary SQL is rejected.",
-    examples: ["Query polymarket trades for this condition"],
+    description: "Query a catalog dataset through the existing Lychee resolver. Arbitrary SQL is rejected. News headlines use sourceId lychee.newsPulse or news.archive.",
+    examples: ["Query polymarket trades for this condition", "Query lychee.newsPulse for matched headlines"],
     inputSchema: obj({
       sourceId: STR(120),
       catalogId: STR(120),

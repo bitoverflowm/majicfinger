@@ -76,7 +76,7 @@ const LIMITATIONS = Object.freeze({
   "research.rank_markets": `Supported Polymarket volume windows: lifetime, ${Object.keys(POLY_VOLUME_WINDOWS).join(", ")} hours. Kalshi: lifetime and 24 hours on a featured or capped scan, not exchange-wide. An unsupported hour window is not replaced with 24 hour volume.`,
   "research.search_markets": "Requires a keyword, ticker, or name. Listing, ranking, and filtering without a keyword use list_markets or rank_markets.",
   "research.list_markets": "Date filters are market schedule bounds, not traded volume. A full Gamma page is not the exchange universe.",
-  "data.query": "Catalog preview does not apply start_utc or end_utc.",
+  "data.query": "Catalog preview does not apply start_utc or end_utc, except news sources which filter publication timestamps. Live matched headlines use lychee.newsPulse. Keyword headline search uses news.archive and a query.",
   "data.materialize": "Requires a resolved market identity. This is not an exchange-wide ranking.",
   "data.sort": "Sorting a retrieved page keeps the source coverage. It is not an exchange-wide ranking.",
   "catalog.describe": "NOAA, SPC, rain radar, Novig, OSINT, coinGecko, twitter, geckoDex, and wallStreetBets are not implemented sources.",

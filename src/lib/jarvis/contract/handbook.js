@@ -5,7 +5,7 @@ import { priceStreamFeeds, priceStreamPairs, PRICE_STREAM_SOCKET_URL } from "@/l
 import { JARVIS_CONTRACT_VERSION } from "./version.js";
 import { KALSHI_VOLUME_WINDOWS, POLY_VOLUME_WINDOWS } from "../data/marketList.js";
 
-export const JARVIS_HANDBOOK_VERSION = "1.4.0";
+export const JARVIS_HANDBOOK_VERSION = "1.4.1";
 
 function endpointSummary(query) {
   const endpoint = ENDPOINTS.find((row) => row.query === query);
@@ -256,7 +256,8 @@ export function handbookPromptText({ families } = {}) {
     "Use data.integration_query for a live or historical integration operation and its own parameters. Do not substitute keyword search.",
     "Binance and Chainlink are manual live price streams. Use data.integration_query with operation describe to read pairs, feeds, and the socket. Do not invent a snapshot.",
     "Compose analysis from data.filter, data.sort, data.join, data.derive, data.aggregate, sheets.bucket, sheets.derive, and charts. Keep dataset ids. Label incomplete coverage. Sorting a retrieved page is not an exchange-wide ranking.",
-    "Use data.materialize for time-bounded trades of a resolved market. data.query is a capped preview and does not apply start_utc.",
+    "Use data.materialize for time-bounded trades of a resolved market. data.query is a capped preview and does not apply start_utc, except news sources which filter publication timestamps.",
+    "Use data.query with sourceId lychee.newsPulse for the live matched headline feed. Use data.query with sourceId news.archive and a query for keyword headline search. research.search_events searches markets and events, not headlines.",
     "Inspect sheet columns and units, compose a columnFormula expression, validate it, and apply sheets.derive. The formula stays on the sheet. Default placement is a derived sheet. Use placement column or tab when the user chooses.",
     `Executable formula functions: ${formulas.runtimeFunctions.map((item) => item.name).join(", ")}.`,
     `Catalog-only functions that the parser rejects: ${formulas.catalogOnlyFunctions.map((item) => item.name).join(", ")}.`,

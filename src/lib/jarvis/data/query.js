@@ -7,6 +7,7 @@ import { computeBrierScore } from "@/lib/sheetOperations/quant/brierScore";
 import { sanitizeRandomSampleSeed } from "@/lib/dataLake/randomSample";
 import { resolveDatasetPull } from "@/lib/mcp/data/providers";
 import { describeCatalogSource } from "./catalog.js";
+import { canonicalNewsSourceId, isNewsSourceId, pullNewsSource } from "./newsSources.js";
 import { datasetRef, getSharedDatasetStore, hashRows, newDatasetId } from "./datasetStore.js";
 import { schemaFromRows } from "./missing.js";
 import { dataResult, errorResult, unavailableResult } from "./result.js";
@@ -67,7 +68,9 @@ async function successFromDerived(store, command, record, explanation) {
 
 export async function queryDataset(command, deps = {}) {
   const args = command.args || {};
-  const sourceId = args.sourceId || args.dataset || args.catalogId;
+  const requestedSourceId = args.sourceId || args.dataset || args.catalogId;
+  const sourceId = canonicalNewsSourceId(requestedSourceId) || requestedSourceId;
+  const newsSource = isNewsSourceId(sourceId);
   if (sourceId) {
     const described = describeCatalogSource(sourceId);
     if (!described.found || described.availability === "unavailable") {
@@ -79,7 +82,7 @@ export async function queryDataset(command, deps = {}) {
       });
     }
   }
-  if (args.start_utc || args.end_utc) {
+  if ((args.start_utc || args.end_utc) && !newsSource) {
     return unavailableResult({
       capabilityId: command.capabilityId || "data.query",
       operationId: command.operationId || command.commandId || "query",
@@ -95,9 +98,11 @@ export async function queryDataset(command, deps = {}) {
       errorCode: "invalid_query",
     });
   }
-  const pull = deps.resolveDatasetPull || resolveDatasetPull;
+  const pull = newsSource
+    ? (deps.pullNewsSource || pullNewsSource)
+    : (deps.resolveDatasetPull || resolveDatasetPull);
   try {
-    const pulled = await pull(sourceId, args);
+    const pulled = await pull(sourceId, args, deps);
     const store = deps.store || getSharedDatasetStore();
     const rows = Array.isArray(pulled.rows) ? pulled.rows : [];
     const record = await store.put({
@@ -130,6 +135,14 @@ export async function queryDataset(command, deps = {}) {
     });
   } catch (err) {
     const message = err.message || "Query failed.";
+    if (err?.code === "needs_clarification") {
+      return dataResult({
+        status: "needs_clarification",
+        capabilityId: command.capabilityId || "data.query",
+        operationId: command.operationId || command.commandId || "query",
+        explanation: message,
+      });
+    }
     if (/not live yet|not pullable|Unknown dataset/i.test(message)) {
       return unavailableResult({
         capabilityId: command.capabilityId || "data.query",

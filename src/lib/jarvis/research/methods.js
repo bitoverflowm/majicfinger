@@ -177,16 +177,52 @@ export async function investigateNewsToMarket({
     complete: Boolean(matched.length),
   }, deps);
 
+  const tradeRows = (trades.summaries || []).flatMap((summary) => summary.rows || []);
+  const tradeMarketId = matched[0]?.marketId || "";
+  const tradeDatasetId = tradeRows.length
+    ? await persistOwnedRows(actor, tradeRows.map((row) => ({
+        timestamp: row.timestamp,
+        price: row.price,
+        size: row.size ?? row.contracts ?? row.usdNotional,
+        side: row.side,
+        outcome: row.outcome,
+        condition_id: row.conditionId || row.marketId || tradeMarketId,
+        ticker: row.ticker || "",
+      })), {
+        catalogId: "historical.trades",
+        venue: matched[0]?.venue || "",
+        source: trades.coverage?.source || "bounded_trade_tape",
+        metric: "headline_window_trades",
+        windowStart: tradeWindow.requestedStart,
+        windowEnd: tradeWindow.requestedEnd,
+        condition_id: matched[0]?.condition_id || "",
+        ticker: matched[0]?.ticker || "",
+        query: tradeMarketId,
+        label: "Trades around the headline publication window. Temporal association is not causation.",
+        complete: trades.coverage?.ok === true,
+      }, deps)
+    : "";
+
   const placed = [];
   if (projectId && tabId && datasetId && deps.place !== false) {
     const sheet = await executeWorkspace(actor, "sheets.create", {
       title: String(item.headline || "News investigation").slice(0, 80),
       datasetId,
-      chartsFirst: true,
-      placeCharts: true,
+      chartsFirst: false,
+      placeCharts: false,
     }, { projectId, tabId, store: deps.workspaceStore, idempotencyKey: `research-news-sheet-${datasetId}` });
     placed.push(sheet);
-    const chartId = sheet?.data?.chartIds?.[0];
+    let chartSheet = null;
+    if (tradeDatasetId) {
+      chartSheet = await executeWorkspace(actor, "sheets.create", {
+        title: `${markets[0]?.title || item.headline || "Matched market"} trades`.slice(0, 80),
+        datasetId: tradeDatasetId,
+        chartsFirst: true,
+        placeCharts: true,
+      }, { projectId, tabId, store: deps.workspaceStore, idempotencyKey: `research-news-trades-${tradeDatasetId}` });
+      placed.push(chartSheet);
+    }
+    const chartId = chartSheet?.data?.chartIds?.[0] || sheet?.data?.chartIds?.[0];
     if (chartId && publishedAt) {
       const annotations = [{ x: publishedAt, label: "Headline", color: "#0d99ff" }];
       for (const print of (trades.findings || []).filter((row) => row.kind === "large_execution").slice(0, 4)) {
@@ -220,9 +256,18 @@ export async function investigateNewsToMarket({
     reason: `${item.source || "News"}: ${item.headline || "Headline"}. ${markets[0]?.price_change != null ? `Matched price change ${markets[0].price_change} over ${markets[0].price_change_window || "the news window"}.` : "No labeled price change was available."} Temporal association is not causation.`,
     uncertainty: "Price change near a headline is not proof the article caused the move.",
     sourceIds: ["lychee.newsPulse"],
-    datasetRefs: datasetId ? [datasetId] : [],
+    datasetRefs: [datasetId, tradeDatasetId].filter(Boolean),
     rows,
     completeness: matched.length ? "matched" : "missing_identity",
+    placements: placed
+      .filter((row) => row?.capabilityId === "sheets.create" && (row.status === "success" || row.status === "partial"))
+      .map((row) => ({
+        datasetId: row.data?.datasetId || "",
+        sheetId: row.data?.sheetId || "",
+        chartIds: row.data?.chartIds || [],
+        rowCount: row.data?.rowCount || 0,
+        clientApplied: row.data?.clientApplied ?? null,
+      })),
   };
   coverage.ok = true;
   coverage.label = matched.length
@@ -238,6 +283,7 @@ export async function investigateNewsToMarket({
     coverage,
     findings: [finding],
     datasetId,
+    tradeDatasetId,
     placed,
     followUps: playbook.followUps,
   };
@@ -305,13 +351,29 @@ export async function investigateMarketAnomaly({
     },
     ...(currentSummary?.rows || []),
   ];
-  const datasetId = await persistOwnedRows(actor, rows, {
-    catalogId: venue === "kalshi" ? "kalshiLive.trades" : "polymarketHistorical.trades",
+  const datasetId = await persistOwnedRows(actor, (currentSummary?.rows || []).map((row) => ({
+    timestamp: row.timestamp,
+    price: row.price,
+    size: row.size ?? row.contracts ?? row.usdNotional,
+    side: row.side,
+    outcome: row.outcome,
+    condition_id: row.conditionId || row.marketId || market?.conditionId || "",
+    ticker: row.ticker || market?.ticker || "",
+    currentValue: comparison.current,
+    baselineValue: comparison.baseline,
+    ratio: comparison.ratio,
+    unusual: comparison.unusual,
+    reason: comparison.reason,
+  })), {
+    catalogId: "historical.trades",
     venue,
     source: currentSummary?.source || "bounded_trade_tape",
     metric: "equivalent_window_activity",
     windowStart: window?.requestedStart,
     windowEnd: window?.requestedEnd,
+    condition_id: market?.conditionId || "",
+    ticker: market?.ticker || "",
+    query: market?.marketId || market?.ticker || market?.conditionId || "",
     label: "Requested window compared with the preceding window of equal length. A 24h snapshot is not the baseline.",
     complete: current.coverage?.ok === true,
   }, deps);
@@ -344,6 +406,15 @@ export async function investigateMarketAnomaly({
         datasetRefs: datasetId ? [datasetId] : [],
         rows,
         completeness: comparison.reason === "insufficient_baseline" ? "incomplete" : "trade_aggregate",
+        placements: placed
+          .filter((row) => row?.capabilityId === "sheets.create" && (row.status === "success" || row.status === "partial"))
+          .map((row) => ({
+            datasetId: row.data?.datasetId || datasetId,
+            sheetId: row.data?.sheetId || "",
+            chartIds: row.data?.chartIds || [],
+            rowCount: row.data?.rowCount || 0,
+            clientApplied: row.data?.clientApplied ?? null,
+          })),
       }
     : null;
   return {
@@ -406,7 +477,18 @@ export async function investigateCrossVenue({
     playbookId: playbook.id,
     status: findings.length ? "researched" : "no_match",
     coverage: compared.coverage,
-    findings,
+    findings: findings.map((finding) => ({
+      ...finding,
+      placements: placed
+        .filter((row) => row?.capabilityId === "sheets.create" && (row.status === "success" || row.status === "partial"))
+        .map((row) => ({
+          datasetId: row.data?.datasetId || datasetId,
+          sheetId: row.data?.sheetId || "",
+          chartIds: row.data?.chartIds || [],
+          rowCount: row.data?.rowCount || 0,
+          clientApplied: row.data?.clientApplied ?? null,
+        })),
+    })),
     datasetId,
     placed,
     followUps: playbook.followUps,
