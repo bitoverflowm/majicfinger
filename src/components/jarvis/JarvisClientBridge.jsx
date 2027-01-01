@@ -124,7 +124,12 @@ export function JarvisClientBridge({
       if (!Array.isArray(items) || !items.length) return;
       markJarvisAction(20000);
       for (const intent of items) {
-        let result = await applyBrowserIntent(intent, { clientId });
+        let result = { applied: false, error: "workspace_apply_failed", readback: null };
+        try {
+          result = await applyBrowserIntent(intent, { clientId });
+        } catch (error) {
+          result = { applied: false, error: error?.message || "workspace_apply_failed", readback: null };
+        }
         const retryable = new Set([
           "workspace_editor_unavailable",
           "chart_editor_unavailable",
@@ -134,7 +139,11 @@ export function JarvisClientBridge({
         const deadline = Date.now() + 20000;
         while (!result.applied && retryable.has(result.error) && Date.now() < deadline && !stopped) {
           await new Promise((resolve) => window.setTimeout(resolve, 150));
-          result = await applyBrowserIntent(intent, { clientId });
+          try {
+            result = await applyBrowserIntent(intent, { clientId });
+          } catch (error) {
+            result = { applied: false, error: error?.message || "workspace_apply_failed", readback: null };
+          }
         }
         const ack = await postJson(
           "/api/jarvis/ui/intents",

@@ -18,6 +18,48 @@ import {
 import { liveTradeDatasetStore } from "@/lib/realtime/liveTradeDatasetStore";
 import { cn } from "@/lib/utils";
 
+function tradeTimes(series) {
+  const times = [];
+  for (const item of series || []) {
+    for (const trade of item?.trades || []) {
+      const raw = trade?.created_time ?? trade?.timestamp ?? trade?.t;
+      const ms = typeof raw === "number" ? raw : Date.parse(raw);
+      if (Number.isFinite(ms)) times.push(ms);
+    }
+  }
+  return times;
+}
+
+function TradeLineAnnotations({ series, annotations }) {
+  const marks = Array.isArray(annotations) ? annotations.filter((item) => item?.x) : [];
+  const times = tradeTimes(series);
+  if (!marks.length || times.length < 2) return null;
+  const min = Math.min(...times);
+  const max = Math.max(...times);
+  if (!(max > min)) return null;
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10" data-trade-line-annotations="">
+      {marks.map((mark) => {
+        const at = Date.parse(mark.x);
+        if (!Number.isFinite(at) || at < min || at > max) return null;
+        const left = ((at - min) / (max - min)) * 100;
+        return (
+          <div
+            key={mark.id || `${mark.label}-${mark.x}`}
+            className="absolute top-2 bottom-6 w-px"
+            style={{ left: `${left}%`, background: "#0d99ff" }}
+            title={mark.label || mark.x}
+          >
+            <span className="absolute top-0 left-1 whitespace-nowrap text-[10px] font-medium" style={{ color: "#0d99ff" }}>
+              {mark.label || "Mark"}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export { buildTradeLineOutcomeSeries, normalizeTradeRowForShadcnLine };
 export { TIMEFRAME_BUCKET_MS, bindLiveTradeChartEngine, bucketTradesNewestFirst };
 
@@ -44,7 +86,7 @@ function rowsFromSheet(sheet) {
  * Init is keyed by datasetId + timeframe only — WorkspaceCanvas sheet prop churn
  * must not reseed. Store revisions apply once via the dataset subscription.
  */
-export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = null }) {
+export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = null, annotations = [] }) {
   const [timeframe, setTimeframe] = useState("all");
   const datasetId = String(sheet?.datasetId || "").trim();
   const sheetMetaRef = useRef(sheet);
@@ -146,14 +188,17 @@ export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = nul
           Loading trades…
         </div>
       ) : (
-        <HubKalshiLiveDemoTradesChart
-          series={series}
-          livePulse={Boolean(live)}
-          showDots={false}
-          emphasizeLiveDots={false}
-          animate={false}
-          className="min-h-0 flex-1"
-        />
+        <div className="relative min-h-0 flex-1">
+          <HubKalshiLiveDemoTradesChart
+            series={series}
+            livePulse={Boolean(live)}
+            showDots={false}
+            emphasizeLiveDots={false}
+            animate={false}
+            className="min-h-0 flex-1"
+          />
+          <TradeLineAnnotations series={series} annotations={annotations} />
+        </div>
       )}
     </div>
   );

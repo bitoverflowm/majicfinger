@@ -583,7 +583,7 @@ function cleanBlock(block) {
     ...(type === "chart" && block.source === "chart-creation" && cleanChartData(block.chartData)
       ? { chartData: cleanChartData(block.chartData) }
       : {}),
-    ...(type === "chart" && block.source === "chart-creation" && cleanChartDesign(block.chartDesign)
+    ...(type === "chart" && (block.source === "chart-creation" || block.source === "sheet-chart") && cleanChartDesign(block.chartDesign)
       ? { chartDesign: cleanChartDesign(block.chartDesign) }
       : {}),
     ...(block.presentation === "visual" ||

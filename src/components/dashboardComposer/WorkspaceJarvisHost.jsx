@@ -95,7 +95,12 @@ export function WorkspaceJarvisHost({ canvas }) {
         ) {
           return { ok: false, error: "project_mismatch" };
         }
-        let applied = current.applyPersistedWorkspaceMutation(mutation, expectedRevision);
+        let applied = null;
+        try {
+          applied = current.applyPersistedWorkspaceMutation(mutation, expectedRevision);
+        } catch (error) {
+          applied = { ok: false, error: error?.message || "workspace_apply_failed" };
+        }
         // Autosave can adopt a newer server revision before this intent arrives.
         // Catch up from the canonical document instead of dropping blocks the page already saved.
         if (!applied?.ok && typeof current.mergeMissingServerBlocks === "function") {

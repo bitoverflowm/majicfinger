@@ -11,6 +11,7 @@ import { JARVIS_CONTRACT_VERSION } from "../contract/version.js";
 import { presentPulseDocument } from "../pulse/presentation.js";
 import { bindOpenDashboardArgs, missingDashboardOutputs, placementVisibility, receiptsHaveVisibleSheet } from "../core/dashboardCompletion.js";
 import { rejectInvalidCandidate } from "../pulse/candidates.js";
+import { sanitizeWorkspaceDashboard } from "../../workspaceDashboardDocument.js";
 
 test("research playbooks have the required founder schema", () => {
   const playbooks = listResearchPlaybooks();
@@ -233,6 +234,31 @@ test("an open dashboard investigation places a sheet unless the user asked for c
 test("open dashboard placement uses the live tab, not a page id or an older briefing tab", () => {
   const bound = bindOpenDashboardArgs("sheets.create", { projectId: "proj-1", tabId: "tab-old", datasetId: "ds-1" }, { projectId: "proj-1", tabId: "welcome:tab-live" });
   assert.equal(bound.tabId, "tab-live");
+});
+
+test("native sheet charts keep a saved design so headline annotations can persist", () => {
+  const saved = sanitizeWorkspaceDashboard({
+    name: "Pulse",
+    active_tab_id: "welcome",
+    tabs: [{ id: "welcome", name: "Welcome" }],
+    blocks: {
+      welcome: [{
+        id: "chart-1",
+        type: "chart",
+        source: "sheet-chart",
+        sourceSheetId: "sheet-1",
+        chartView: "trade-line",
+        title: "Trades chart",
+        chartDesign: {
+          type: "line",
+          style: "default",
+          mapping: {},
+          options: { annotations: [{ id: "a1", sourceId: "sheet-1", x: "2027-01-01T17:28:49.000Z", label: "Headline", mode: "rows", rows: [], columns: [], cells: [], values: [] }] },
+        },
+      }],
+    },
+  });
+  assert.equal(saved.blocks.welcome[0].chartDesign.options.annotations[0].label, "Headline");
 });
 
 test("saved sheets without client confirmation are not visible success", () => {

@@ -859,7 +859,7 @@ export function createPlanner({
       (queriedNews || newsRequest) &&
       placementContext?.projectId &&
       !requestIsChatOnly(requestText) &&
-      !receiptsHavePopulatedSheet(receipts) &&
+      !receipts.some((receipt) => receipt?.capabilityId === "sheets.create" && /news|headline/i.test(String(receipt?.explanation || ""))) &&
       toolCallsUsed < limits.maxToolCallsPerTurn
     ) {
       const { investigateLatestNewsToMarket } = await import("../research/methods.js");

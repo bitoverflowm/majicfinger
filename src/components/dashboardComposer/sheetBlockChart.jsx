@@ -529,6 +529,7 @@ export function SheetBlockChart({
   live = false,
   lastDelta = null,
   view = "",
+  annotations = [],
   vizCustom = false,
   onViewChange,
   onOpenRow,
@@ -596,7 +597,7 @@ export function SheetBlockChart({
       Array.isArray(sheet?.records) && sheet.records.length ? sheet.records : toObjects(matrixFromCells(sheet));
     const storedObjects = fullSheet?.rows?.length ? toObjects(fullSheet.rows) : [];
     const rows = (live || sheet?.filling) && liveObjects.length ? liveObjects : storedObjects.length ? storedObjects : liveObjects;
-    return <SheetTradeLineChart sheet={sheet} live={live && liveObjects.length > 0} rows={rows} lastDelta={lastDelta} />;
+    return <SheetTradeLineChart sheet={sheet} live={live && liveObjects.length > 0} rows={rows} lastDelta={lastDelta} annotations={annotations} />;
   }
   if (resolved?.view === "stat-cards") {
     return <MarketPriceStatCards sheet={sheet} dataset={dataset} onFitHeight={onFitHeight} />;

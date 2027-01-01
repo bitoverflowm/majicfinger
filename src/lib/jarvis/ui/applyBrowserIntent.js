@@ -121,11 +121,21 @@ export async function applyBrowserIntent(intent, { clientId } = {}) {
   if (intent.kind === "workspace.mutation") {
     const host = getWorkspaceClientHost(clientId);
     if (!host) return { applied: false, error: "workspace_editor_unavailable", readback: null };
-    const applied = await host.applyWorkspaceMutation({
-      mutation: intent.payload,
-      expectedRevision: intent.expectedRevision,
-    });
-    const snapshot = host.readWorkspace?.() || host.read();
+    let applied = null;
+    try {
+      applied = await host.applyWorkspaceMutation({
+        mutation: intent.payload,
+        expectedRevision: intent.expectedRevision,
+      });
+    } catch (error) {
+      return { applied: false, error: error?.message || "workspace_apply_failed", readback: null };
+    }
+    let snapshot = null;
+    try {
+      snapshot = host.readWorkspace?.() || host.read();
+    } catch {
+      snapshot = null;
+    }
     if (!applied?.ok) {
       return { applied: false, error: applied?.error || "workspace_apply_failed", readback: snapshot };
     }

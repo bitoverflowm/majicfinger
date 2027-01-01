@@ -4113,6 +4113,7 @@ function ChartCanvas({ block, onChange, booting, chartSheet, sourceSession }) {
       live={!!sourceSession?.running}
       lastDelta={sourceSession?.lastDelta || null}
       view={block.chartView || ""}
+      annotations={block.chartDesign?.options?.annotations || []}
       vizCustom={Boolean(block.vizCustom)}
       onViewChange={(chartView) => onChange({ chartView, vizCustom: true })}
       onOpenRow={(row) => {

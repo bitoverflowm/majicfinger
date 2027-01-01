@@ -788,6 +788,10 @@ async function handleCharts(store, command) {
   const found = findBlock(next, resolvedChart.chartId || args.chartId || command.target?.blockId, args.tabId || command.clientContext?.tabId);
   if (!found || found.block.type !== "chart") return errorResult(command, "Chart not found.", "CHART_NOT_FOUND");
   const chart = found.block;
+  if (!chart.chartDesign && chart.sourceSheetId) {
+    const bound = boundSheetForChart(next, chart, args);
+    if (bound?.found?.block) chart.chartDesign = chartDesignForSheet(bound.found.block, chart.chartView);
+  }
   const previousOptions = { ...(chart.chartDesign?.options || {}) };
   const previousMapping = { ...(chart.chartDesign?.mapping || {}) };
 
