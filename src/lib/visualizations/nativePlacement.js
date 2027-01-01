@@ -59,9 +59,25 @@ function text(value) {
  * Map an owned dataset record onto the same integration/table identity the
  * manual pull stamps, so describeSheet and chartSpecsForSheet can run.
  */
+function datasetQuery(record) {
+  if (record?.query && typeof record.query === "object") return record.query;
+  if (typeof record?.query === "string") {
+    const raw = record.query.trim();
+    if (raw.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      } catch {
+        return {};
+      }
+    }
+  }
+  return {};
+}
+
 export function identityFromDatasetRecord(record) {
   const catalogId = text(record?.catalogId);
-  const query = record?.query && typeof record.query === "object" ? record.query : {};
+  const query = datasetQuery(record);
   const provenance = record?.provenance && typeof record.provenance === "object" ? record.provenance : {};
 
   if (catalogId.startsWith("research.rank_markets.")) {
@@ -84,7 +100,7 @@ export function identityFromDatasetRecord(record) {
   }
 
   if (catalogId === "historical.trades") {
-    const queryText = typeof record?.query === "string"
+    const queryText = typeof record?.query === "string" && !record.query.trim().startsWith("{")
       ? record.query.trim()
       : text(query.condition_id || query.ticker || query.market || query.query);
     const kalshi = Boolean(queryText) && !queryText.startsWith("0x");

@@ -13,6 +13,19 @@ test("rank dataset identity maps to the manual listMarkets descriptor", () => {
   assert.equal(identity.table, "getMarkets");
 });
 
+test("stored JSON trade queries still map Polymarket condition ids to the native trade chart", () => {
+  const identity = identityFromDatasetRecord({
+    catalogId: "historical.trades",
+    query: JSON.stringify({
+      catalogId: "historical.trades",
+      condition_id: "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
+      query: "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
+    }),
+  });
+  assert.equal(identity.integrationId, "polymarket");
+  assert.equal(identity.table, "getTradesByMarket");
+});
+
 test("historical trade datasets use the native Polymarket trade chart", () => {
   const identity = identityFromDatasetRecord({
     catalogId: "historical.trades",

@@ -214,17 +214,31 @@ export async function acquirePulseObservations({
   async function acquireNews() {
     try {
       const getNewsPulseFeed = deps.getNewsPulseFeed || (await import("@/lib/newsPulse")).getNewsPulseFeed;
-      const feed = await getNewsPulseFeed({ force: false });
+      let feed = await getNewsPulseFeed({ force: false });
+      if ((!Array.isArray(feed?.items) || !feed.items.length) && !feed?.demo) {
+        feed = await getNewsPulseFeed({ force: true });
+      }
       const demo = Boolean(feed?.demo) || String(process.env.NEWS_PULSE_DEMO || "") === "1";
+      const startMs = Date.parse(window?.requestedStart || "");
+      const endMs = Date.parse(window?.requestedEnd || asOf);
+      const items = (feed?.items || []).filter((item) => {
+        const ts = Number(item?.t);
+        const ms = Number.isFinite(ts) ? (ts > 1e12 ? ts : ts * 1000) : Date.parse(item?.t || "");
+        if (!Number.isFinite(ms)) return true;
+        if (Number.isFinite(startMs) && ms < startMs) return false;
+        if (Number.isFinite(endMs) && ms > endMs) return false;
+        return true;
+      });
       coverage.news = {
-        ok: !demo && Array.isArray(feed?.items) && feed.items.length > 0 && !feed.error,
+        ok: !demo && items.length > 0 && !feed.error,
         asOf: feed?.as_of || asOf,
         source: "lychee.newsPulse",
         demo,
         error: Boolean(feed?.error),
+        label: items.length ? "headlines available" : "no headlines in this window",
       };
       if (!demo && !feed?.error) {
-        for (const item of feed.items || []) {
+        for (const item of items) {
           const candidate = newsCandidate({ ...item, demo: false }, { asOf });
           if (candidate) candidates.push(candidate);
         }
