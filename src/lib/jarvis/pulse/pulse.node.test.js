@@ -9,7 +9,7 @@ import { PULSE_SCORE_WEIGHTS } from "./config.js";
 import { resetPulseMemoryStore, savePulsePreferences, loadPulsePreferences, claimPulseBriefing } from "./store.js";
 import { acquirePulseObservations } from "./acquire.js";
 import { runPulseBriefing } from "./briefing.js";
-import { canvasHasOverlap, fittedTextHeight, formatCoverageLines, orderSnapshotRows, presentPulseDocument } from "./presentation.js";
+import { canvasHasOverlap, fittedTextHeight, formatCoverageLines, humanizePulseTimestamps, orderSnapshotRows, presentPulseDocument } from "./presentation.js";
 import { marketFromPulseRows, pulseBriefingContextText, pulseFollowUpAsksForFirstMarket } from "./reference.js";
 import { createMemoryWorkspaceStore } from "../workspace/store.js";
 import { createMemoryStore } from "../core/stores/memory.js";
@@ -542,6 +542,13 @@ test("narrow Pulse finding text is taller than the old clipped height", () => {
     orderSnapshotRows([{ rank: 10 }, { rank: 1 }, { rank: 2 }]).map((row) => row.rank),
     [1, 2, 10],
   );
+});
+
+test("Pulse finding timestamps are shown as local times", () => {
+  const text = humanizePulseTimestamps("printed 930 contracts at 2027-01-01T11:35:35.429Z.", "UTC");
+  assert.equal(text.includes("2027-01-01T11:35:35.429Z"), false);
+  assert.match(text, /1 Jan 2027/);
+  assert.match(text, /11:35/);
 });
 
 test("Pulse follow-up resolves the first highlighted market from ranked rows", () => {

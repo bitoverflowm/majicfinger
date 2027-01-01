@@ -3876,7 +3876,7 @@ function BlockBody({ block, onChange, booting, liveSig: _liveSig }) {
           value={block.body}
           placeholder="Text"
           onChange={(body) => onChange({ body })}
-          className={cn("min-h-8 px-3 py-2 leading-relaxed text-foreground", getFreeTextRowEditorClasses(formatted))}
+          className={cn("min-h-8 whitespace-pre-wrap px-3 py-2 leading-relaxed text-foreground", getFreeTextRowEditorClasses(formatted))}
           style={getFreeTextRowEditorStyle(formatted)}
         />
       </div>
@@ -5539,7 +5539,7 @@ export function WorkspaceCanvas() {
       <div
         className={cn("relative min-w-full", exploreGrow ? "" : "min-h-full")}
         style={{
-          height: contentHeight,
+          height: contentHeight + (exploreGrow ? 0 : 48),
           width: contentWidth,
         }}
       >

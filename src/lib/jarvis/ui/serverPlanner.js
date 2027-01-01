@@ -5,6 +5,7 @@ import { createJarvisRuntime } from "../core/runtime.js";
 import { loadJarvisCoreStore, loadJarvisPlannerProvider, isJarvisFixtureMode } from "../core/storeConfig.js";
 import { buildActorContext } from "../core/actor.js";
 import { abortRun } from "../core/runAbort.js";
+import { JARVIS_PLANNER_REVISION } from "../core/planner.js";
 
 const OPEN_RUN_STATUSES = new Set(["queued", "running"]);
 const TERMINAL_RUN_STATUSES = new Set([
@@ -31,6 +32,12 @@ function turnLog() {
 }
 
 async function uiRuntime() {
+  if (globalStore.__lycheeJarvisUiRuntimeRevision !== JARVIS_PLANNER_REVISION) {
+    globalStore.__lycheeJarvisUiWorker?.stop?.();
+    globalStore.__lycheeJarvisUiWorker = null;
+    globalStore.__lycheeJarvisUiRuntime = null;
+    globalStore.__lycheeJarvisUiRuntimeRevision = JARVIS_PLANNER_REVISION;
+  }
   if (!globalStore.__lycheeJarvisUiRuntime) {
     globalStore.__lycheeJarvisUiRuntime = (async () => {
       const store = await loadJarvisCoreStore();

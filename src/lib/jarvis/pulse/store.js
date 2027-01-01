@@ -271,3 +271,14 @@ export async function latestPulseBriefing(userId) {
   }
   return [...memory.briefings.values()].filter((row) => row.userId === id).sort((a, b) => b.generation - a.generation)[0] || null;
 }
+
+export async function latestCompletedPulseBriefing(userId) {
+  const id = String(userId);
+  if (await mongoReady()) {
+    const { JarvisPulseBriefing } = await models();
+    return JarvisPulseBriefing.findOne({ userId: id, status: { $in: ["complete", "partial"] } }).sort({ generation: -1 }).lean();
+  }
+  return [...memory.briefings.values()]
+    .filter((row) => row.userId === id && ["complete", "partial"].includes(String(row.status || "")))
+    .sort((a, b) => b.generation - a.generation)[0] || null;
+}

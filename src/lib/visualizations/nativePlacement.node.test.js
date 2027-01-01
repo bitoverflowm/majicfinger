@@ -13,6 +13,35 @@ test("rank dataset identity maps to the manual listMarkets descriptor", () => {
   assert.equal(identity.table, "getMarkets");
 });
 
+test("historical trade datasets use the native Polymarket trade chart", () => {
+  const identity = identityFromDatasetRecord({
+    catalogId: "historical.trades",
+    query: "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
+  });
+  assert.equal(identity.integrationId, "polymarket");
+  assert.equal(identity.table, "getTradesByMarket");
+  const draft = draftSheetFromDataset({
+    record: {
+      catalogId: "historical.trades",
+      query: "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
+      schema: [
+        { id: "timestamp", type: "text" },
+        { id: "price", type: "number" },
+        { id: "size", type: "number" },
+        { id: "side", type: "text" },
+      ],
+    },
+    rows: [
+      { timestamp: "2027-01-01T12:00:00.000Z", price: 0.42, size: 10, side: "BUY" },
+      { timestamp: "2027-01-01T12:01:00.000Z", price: 0.44, size: 12, side: "SELL" },
+    ],
+    title: "Recent trades",
+    datasetId: "ds-historical-trades",
+  });
+  const placed = placeNativeSheets([draft], { chartsFirst: true });
+  assert.equal(placed.charts[0]?.chartView, "trade-line");
+});
+
 test("native placement stamps descriptor and default charts for Polymarket trades", () => {
   const rows = [
     { timestamp: 1, price: 0.42, size: 10, side: "BUY" },

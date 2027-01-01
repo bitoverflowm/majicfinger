@@ -19,8 +19,10 @@ export function tabBlocks(document, tabId) {
 export function storedTabId(document, tabId) {
   const raw = String(tabId || "");
   if (!raw) return "";
+  const stripped = tabIdFromPage(raw);
+  if (stripped !== raw && Array.isArray(document?.blocks?.[stripped])) return stripped;
   if (Array.isArray(document?.blocks?.[raw])) return raw;
-  return tabIdFromPage(raw);
+  return stripped;
 }
 
 export function findBlock(document, blockId, tabId) {

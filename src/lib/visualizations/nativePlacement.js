@@ -83,6 +83,25 @@ export function identityFromDatasetRecord(record) {
     };
   }
 
+  if (catalogId === "historical.trades") {
+    const queryText = typeof record?.query === "string"
+      ? record.query.trim()
+      : text(query.condition_id || query.ticker || query.market || query.query);
+    const kalshi = Boolean(queryText) && !queryText.startsWith("0x");
+    if (kalshi) {
+      return {
+        integrationId: "kalshiHistorical",
+        table: "trades",
+        pull: { lake: "kalshi", table: "trades", query: { ticker: queryText } },
+      };
+    }
+    return {
+      integrationId: "polymarket",
+      table: "getTradesByMarket",
+      pull: { lake: "polymarket", table: "getTradesByMarket", query: { condition_id: queryText } },
+    };
+  }
+
   const dot = catalogId.indexOf(".");
   if (dot > 0) {
     const integrationId = catalogId.slice(0, dot);
@@ -132,6 +151,7 @@ export function columnsFromDataset(record, rows) {
       title: column.title || column.id,
       width: 128,
       type: column.type || "text",
+      ...( /^(condition_id|conditionId|token_id|transaction_hash|proxy_wallet|timestamp_unix|marketId|slug)$/i.test(String(column.id || "")) ? { hidden: true } : {}),
     }));
   }
   const sample = Array.isArray(rows) && rows[0] && typeof rows[0] === "object" ? rows[0] : {};

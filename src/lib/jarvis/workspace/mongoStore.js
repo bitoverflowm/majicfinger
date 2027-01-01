@@ -161,10 +161,21 @@ export function createMongoWorkspaceStore(options = {}) {
       capabilityId: meta.capabilityId || "",
     });
     while (undo.length > 50) undo.shift();
-    await History.updateOne(
-      { project_id: String(projectId) },
-      { $set: { undo, redo: [], user_id: current.userId } },
-    );
+    // Mongo documents cap at 16MB. A saved dashboard must not fail because undo history grew past that.
+    while (undo.length > 0 && Buffer.byteLength(JSON.stringify({ undo })) > 12_000_000) undo.shift();
+    try {
+      await History.updateOne(
+        { project_id: String(projectId) },
+        { $set: { undo, redo: [], user_id: current.userId } },
+      );
+    } catch (error) {
+      const tooLarge = /larger than|BSONObj size|offset is out of range/i.test(String(error?.message || error));
+      if (!tooLarge) throw error;
+      await History.updateOne(
+        { project_id: String(projectId) },
+        { $set: { undo: [], redo: [], user_id: current.userId } },
+      );
+    }
     return rowFromDoc(updated);
   }
 

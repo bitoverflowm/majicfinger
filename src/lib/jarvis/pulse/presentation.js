@@ -52,6 +52,26 @@ export function formatCoverageLines(coverage) {
     .filter(Boolean);
 }
 
+export function humanizePulseTimestamps(text, timezone = "UTC") {
+  return String(text || "").replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\b/g, (iso) => {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return iso;
+    try {
+      return new Intl.DateTimeFormat("en-GB", {
+        timeZone: timezone || "UTC",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZoneName: "short",
+      }).format(date);
+    } catch {
+      return iso;
+    }
+  });
+}
+
 export function rewriteRawCoverageText(text, coverage) {
   let next = String(text || "");
   if (coverage && typeof coverage === "object") {
@@ -190,17 +210,17 @@ function rewritePulseText(block, { coverage, window, timezone }) {
   const title = String(block.title || "");
   if (title === PULSE_TEXT_TITLES.heading || block.textVariant === "heading") {
     const label = formatBriefingWindow(window, timezone || "UTC") || String(block.body || "").split(".")[0];
-    next.body = label;
+    next.body = humanizePulseTimestamps(label, timezone);
     next.textVariant = "heading";
     next.textTheme = pulseHeadingTheme();
   } else if (title === PULSE_TEXT_TITLES.coverage || RAW_COVERAGE.test(String(block.body || ""))) {
     const lines = formatCoverageLines(coverage);
-    next.body = lines.length ? lines.join("\n") : rewriteRawCoverageText(block.body, coverage);
+    next.body = humanizePulseTimestamps(lines.length ? lines.join("\n") : rewriteRawCoverageText(block.body, coverage), timezone);
     next.title = title || PULSE_TEXT_TITLES.coverage;
     next.textVariant = "paragraph";
     next.textTheme = pulseBodyTheme();
   } else {
-    next.body = rewriteRawCoverageText(block.body, coverage);
+    next.body = humanizePulseTimestamps(rewriteRawCoverageText(block.body, coverage), timezone);
     next.textVariant = block.textVariant === "heading" ? "heading" : "paragraph";
     next.textTheme = block.textVariant === "heading" ? pulseHeadingTheme() : pulseBodyTheme();
   }

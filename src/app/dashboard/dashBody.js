@@ -577,7 +577,7 @@ const DashBody = ({ user }) => {
             <Nav />
             <ProjectThumbnailKeeper />
             <TerminalPlacementHost />
-            <div className="h-14 shrink-0" aria-hidden />
+            <div className="pulse-header-spacer h-14 shrink-0" aria-hidden />
           </>
         )}
         {/* Homepage explore surfaces stay in `#demo` — no dashboard Sign Up/Save/Share chrome. */}
@@ -763,7 +763,7 @@ const DashBody = ({ user }) => {
         {content}
       </div>
     ) : (
-      <div className="relative flex min-h-svh min-w-0 flex-col bg-[#f5f5f5] dark:bg-[#1e1e1e]">
+      <div className="relative flex h-full min-h-0 min-w-0 flex-col bg-[#f5f5f5] dark:bg-[#1e1e1e]">
         <div
           className={cn(
             "flex min-h-0 min-w-0 flex-1 flex-col transition-[padding] duration-200 ease-out",

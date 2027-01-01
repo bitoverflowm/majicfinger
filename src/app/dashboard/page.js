@@ -119,7 +119,7 @@ function DashboardInner() {
     }
 
     return (
-        <div>
+        <div className="h-full min-h-0">
             <Script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js" strategy="afterInteractive"/>
             <PulseLandingGate>
             <WorkspaceProjectProvider
@@ -133,7 +133,7 @@ function DashboardInner() {
                         <LiveStreamManager />
                         <RestLiveFeedManager />
                         <ShellKalshiCompareBoot />
-                        <main className="flex min-h-svh flex-col">
+                        <main className="flex h-full min-h-0 flex-col">
                             <RunYourselfLoaderGate userId={user.userId} />
                             <HubQueryLoaderGate />
                             <DashBody user={user} />

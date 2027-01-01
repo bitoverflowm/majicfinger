@@ -28,7 +28,7 @@ import { assertServerActor } from "../contract/actor.js";
 import { familyCapabilityIds } from "../contract/families.js";
 import { arbitraryPatchProblem } from "./rejectPatch.js";
 import { errorResult, workspaceResult } from "./results.js";
-import { cloneDocument, columnIndex, findBlock, findSheet, findSheetByDatasetId, findTab, makeSheetBlock, nextBlockPlacement, recordsOf, sheetAsChartSource, sheetHasRealRows, tabBlocks, textBlockPlacement, writeRecords } from "./document.js";
+import { cloneDocument, columnIndex, findBlock, findSheet, findSheetByDatasetId, findTab, makeSheetBlock, nextBlockPlacement, recordsOf, sheetAsChartSource, sheetHasRealRows, storedTabId, tabBlocks, textBlockPlacement, writeRecords } from "./document.js";
 import { newWorkspaceId } from "./ids.js";
 import { safeLinkHref, safePlainText } from "./safeText.js";
 import {
@@ -296,7 +296,8 @@ async function handleLayout(store, command) {
 }
 
 function resolveTabId(document, args) {
-  return String(args.tabId || document.active_tab_id);
+  const raw = String(args.tabId || document.active_tab_id || "");
+  return storedTabId(document, raw) || raw;
 }
 
 async function handleSheets(store, command) {

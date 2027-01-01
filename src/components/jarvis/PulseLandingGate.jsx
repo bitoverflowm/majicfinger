@@ -153,7 +153,9 @@ export function PulseLandingGate({ children }) {
       ? "Briefing is on the canvas."
       : session?.window?.label || briefing?.window?.label || "Checking supported markets.";
   return (
-    <>
+    <div className="flex h-svh w-full flex-col overflow-hidden" data-pulse-chrome={showBanner ? "1" : undefined}>
+      <style>{`[data-pulse-chrome] .pulse-header-spacer{display:none}`}</style>
+      {showBanner ? <div className="h-14 shrink-0" aria-hidden /> : null}
       {showBanner ? (
         <div className="border-b border-border bg-card px-4 py-2 text-sm text-foreground">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
@@ -188,7 +190,7 @@ export function PulseLandingGate({ children }) {
           ) : null}
         </div>
       ) : null}
-      {children}
-    </>
+      <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
+    </div>
   );
 }

@@ -10,9 +10,10 @@ import { handbookPromptText } from "../contract/handbook.js";
 import { compactFamilyCatalogText } from "../contract/operations.js";
 import { selectPlannerTools, expandFamiliesFromDiscover } from "./toolRouting.js";
 import { harvestDatasetRefs } from "./datasetHarvest.js";
-import { bindOpenDashboardArgs, firstReferencedMarket, missingDashboardOutputs, requestIsChatOnly } from "./dashboardCompletion.js";
+import { bindOpenDashboardArgs, dashboardOutputRequest, firstReferencedMarket, missingDashboardOutputs, requestIsChatOnly } from "./dashboardCompletion.js";
 import { pulseBriefingContextText, resolvePulseReferencedMarket } from "../pulse/reference.js";
-import { latestPulseBriefing } from "../pulse/store.js";
+import { latestCompletedPulseBriefing } from "../pulse/store.js";
+import { tabIdFromPage } from "../../workspaceDashboardDocument.js";
 
 const SYSTEM_PROMPT = `You are Jarvis, Lychee's conversational research assistant.
 Jarvis reasons and orchestrates. Lychee executes. Use only the provided Lychee capability tools. Never request web search, arbitrary HTTP, shell, eval, SQL, or exchange APIs.
@@ -181,6 +182,9 @@ function activeClientContextMessage(context) {
     content: `Active client chart context: ${JSON.stringify({ ...active, surface, terminal: row.terminal })}. ${selected}${titleSize}${open} If the chart or project is ambiguous, ask. Do not use the first authorized project.`,
   };
 }
+
+/** Bump when planner behavior changes so the dev UI runtime reloads. */
+export const JARVIS_PLANNER_REVISION = "pulse-follow-up-4";
 
 /**
  * Bounded planner. Model output is a proposal, never permission.
@@ -364,22 +368,23 @@ export function createPlanner({
     const datasets = [...(conversation?.workingContext?.datasets || [])];
     const decisions = [...(conversation?.workingContext?.decisions || [])];
 
-    const freshContext = getClientContext(actor.userId, actor.clientId) || liveContext;
+    const freshContext = getClientContext(actor.userId, actor.clientId) || liveContext || conversation?.workingContext?.clientContext || null;
     if (freshContext) putRunClientContext(run.runId, freshContext);
     const openSurface = openProductSurface(freshContext);
     const requestText = String(userText || run.goal || "");
     let referencedMarket = firstReferencedMarket(requestText, conversation?.workingContext?.receipts || []);
-    const pulseProjectId = freshContext?.projectId || liveContext?.projectId || "";
-    if (!referencedMarket && pulseProjectId) {
-      referencedMarket = await resolvePulseReferencedMarket({
+    const pulseProjectId = freshContext?.projectId || liveContext?.projectId || conversation?.workingContext?.clientContext?.projectId || "";
+    if (!referencedMarket?.marketId) {
+      const pulseMarket = await resolvePulseReferencedMarket({
         actor,
         projectId: pulseProjectId,
         userText: requestText,
       }).catch(() => null);
+      if (pulseMarket?.marketId || (!referencedMarket && pulseMarket)) referencedMarket = pulseMarket;
     }
-    if (!referencedMarket && pulseProjectId) {
-      const pulseBriefing = await latestPulseBriefing(actor.userId).catch(() => null);
-      if (pulseBriefing && (!pulseBriefing.projectId || String(pulseBriefing.projectId) === String(pulseProjectId))) {
+    if (!referencedMarket) {
+      const pulseBriefing = await latestCompletedPulseBriefing(actor.userId).catch(() => null);
+      if (pulseBriefing && (!pulseProjectId || !pulseBriefing.projectId || String(pulseBriefing.projectId) === String(pulseProjectId))) {
         const pulseText = pulseBriefingContextText(pulseBriefing);
         if (pulseText) messages.push({ role: "system", content: pulseText });
       }
@@ -388,6 +393,107 @@ export function createPlanner({
       messages.push({
         role: "system",
         content: `The user referred to the first market from the previous result: ${referencedMarket.title || referencedMarket.marketId} (${referencedMarket.venue || "venue unknown"}, id ${referencedMarket.marketId || "unresolved"}). Research that market. Do not create another ranking sheet as a substitute.`,
+      });
+    }
+    const dashboardRequest = dashboardOutputRequest(requestText);
+    if (
+      referencedMarket?.marketId &&
+      dashboardRequest.sheet &&
+      !dashboardRequest.chatOnly &&
+      (freshContext?.projectId || liveContext?.projectId || conversation?.workingContext?.clientContext?.projectId)
+    ) {
+      const projectId = freshContext?.projectId || liveContext?.projectId || conversation?.workingContext?.clientContext?.projectId;
+      const tabId = tabIdFromPage(freshContext?.tabId || liveContext?.tabId || conversation?.workingContext?.clientContext?.tabId || "");
+      const end = new Date();
+      const start = new Date(end.getTime() - 24 * 60 * 60 * 1000);
+      const venue = String(referencedMarket.venue || (String(referencedMarket.marketId || "").startsWith("0x") ? "polymarket" : "")).toLowerCase();
+      const marketArgs = venue === "kalshi"
+        ? { venue: "kalshi", ticker: referencedMarket.marketId, data_type: "trades", start_utc: start.toISOString(), end_utc: end.toISOString(), limit: 500 }
+        : { venue: "polymarket", condition_id: referencedMarket.marketId, data_type: "trades", start_utc: start.toISOString(), end_utc: end.toISOString(), limit: 500 };
+      const followSteps = [
+        { capabilityId: "workspace.read", args: { projectId } },
+        { capabilityId: "data.materialize", args: marketArgs },
+      ];
+      for (const step of followSteps) {
+        const callId = newId("call");
+        const commandId = newId("cmd");
+        const result = await executor.execute(
+          {
+            schemaVersion: JARVIS_CONTRACT_VERSION,
+            commandId: commandId.length >= 8 ? commandId : `${commandId}xx`,
+            idempotencyKey: `${run.runId}:${callId}`,
+            capabilityId: step.capabilityId,
+            actor,
+            args: step.args,
+          },
+          { ...actor, runId: run.runId },
+          { run },
+        );
+        receipts.push(result);
+        toolCallsUsed += 1;
+        for (const ref of harvestDatasetRefs(result)) {
+          if (!datasets.some((row) => row.datasetId === ref.datasetId)) datasets.push(ref);
+        }
+        messages.push({
+          role: "assistant",
+          content: null,
+          tool_calls: [{
+            id: callId,
+            type: "function",
+            function: { name: step.capabilityId.replace(".", "_"), arguments: JSON.stringify(step.args) },
+          }],
+        });
+        messages.push(toolResultMessage(callId, {
+          status: result.status,
+          explanation: result.explanation,
+          data: result.data,
+          errorCode: result.errorCode,
+        }));
+        const materializedId = result?.data?.datasetId || harvestDatasetRefs(result)[0]?.datasetId || "";
+        if (step.capabilityId === "data.materialize" && materializedId && (result.status === "success" || result.status === "partial")) {
+          const sheetCall = newId("call");
+          const sheetCommand = newId("cmd");
+          const sheetArgs = {
+            projectId,
+            tabId: tabId || undefined,
+            datasetId: materializedId,
+            title: `${referencedMarket.title || "Market"} recent trades`,
+            placeCharts: dashboardRequest.chart !== false,
+          };
+          const sheet = await executor.execute(
+            {
+              schemaVersion: JARVIS_CONTRACT_VERSION,
+              commandId: sheetCommand.length >= 8 ? sheetCommand : `${sheetCommand}xx`,
+              idempotencyKey: `${run.runId}:${sheetCall}`,
+              capabilityId: "sheets.create",
+              actor,
+              args: sheetArgs,
+            },
+            { ...actor, runId: run.runId },
+            { run },
+          );
+          receipts.push(sheet);
+          toolCallsUsed += 1;
+          messages.push({
+            role: "assistant",
+            content: null,
+            tool_calls: [{
+              id: sheetCall,
+              type: "function",
+              function: { name: "sheets_create", arguments: JSON.stringify(sheetArgs) },
+            }],
+          });
+          messages.push(toolResultMessage(sheetCall, {
+            status: sheet.status,
+            explanation: sheet.explanation,
+            data: sheet.data,
+            errorCode: sheet.errorCode,
+          }));
+        }
+      }
+      messages.push({
+        role: "system",
+        content: "The first highlighted market was resolved and its recent trades were requested for this dashboard. Explain the placed sheet and chart from those tool results. Do not say the dashboard is empty if the readback lists sheets. Do not create another ranking sheet as a substitute.",
       });
     }
     const namedSurface = explicitTerminalSurface(requestText);

@@ -87,7 +87,7 @@ export function JarvisRoot({ enabled = false, children }) {
     open: false,
     full: false,
     expanded: false,
-    width: 960,
+    width: 1120,
     conversationId: null,
   });
   const [conversations, setConversations] = useState({
@@ -868,14 +868,14 @@ export function JarvisRoot({ enabled = false, children }) {
       />
       <div
         className="min-h-svh"
-        style={insetPx ? { paddingBottom: insetPx } : undefined}
+        style={insetPx && pathname === "/dashboard" ? undefined : insetPx ? { paddingBottom: insetPx } : undefined}
         data-jarvis-shell={layout.mode}
       >
         {children}
       </div>
       {enabled && panel.open ? (
         <div
-          className={`pointer-events-none fixed inset-x-0 bottom-0 z-[90] flex justify-center px-3 pb-3 ${
+          className={`pointer-events-none fixed inset-x-0 bottom-0 z-[90] flex justify-center px-4 pb-3 ${
             layout.mode === "drawer" ? "top-0 items-end bg-black/20 pointer-events-auto" : ""
           }`}
         >

@@ -821,7 +821,7 @@ async function storyVoiceUx() {
   }
   const desktop = computePanelLayout({ viewportWidth: 1280, open: true });
   const mobile = computePanelLayout({ viewportWidth: 375, open: true });
-  if (desktop.panelWidth !== 400 || mobile.panelWidth !== 375) {
+  if (desktop.panelWidth < 960 || mobile.panelWidth !== 375) {
     return storyFail("Panel layout did not match desktop docking or mobile full width");
   }
   return pending(

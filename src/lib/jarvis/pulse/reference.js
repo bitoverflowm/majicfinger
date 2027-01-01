@@ -2,7 +2,7 @@
 
 import { getSharedDatasetStore } from "../data/datasetStore.js";
 import { orderSnapshotRows } from "./presentation.js";
-import { latestPulseBriefing } from "./store.js";
+import { latestCompletedPulseBriefing } from "./store.js";
 
 const FIRST_MARKET = /\b(first|1st)\b[\s\S]{0,48}\bmarket\b/i;
 
@@ -26,7 +26,7 @@ export function marketFromPulseRows(rows, fallback = {}) {
 
 export async function resolvePulseReferencedMarket({ actor, projectId, userText, deps = {} } = {}) {
   if (!pulseFollowUpAsksForFirstMarket(userText) || !actor?.userId) return null;
-  const briefing = deps.briefing === undefined ? await latestPulseBriefing(actor.userId) : deps.briefing;
+  const briefing = deps.briefing === undefined ? await latestCompletedPulseBriefing(actor.userId) : deps.briefing;
   if (!briefing || !["complete", "partial"].includes(String(briefing.status || ""))) return null;
   if (projectId && briefing.projectId && String(briefing.projectId) !== String(projectId)) return null;
   const finding = Array.isArray(briefing.findings) ? briefing.findings[0] : null;
