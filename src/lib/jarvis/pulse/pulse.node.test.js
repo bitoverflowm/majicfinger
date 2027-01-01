@@ -88,6 +88,52 @@ test("preferences persist in the fixture memory store", async () => {
   assert.equal(loaded.locations[0].label, "NYC weather");
 });
 
+test("personalized acquisition lists weather events and does not rank the global board", async () => {
+  const calls = [];
+  const prefs = sanitizePulsePreferences(parsePreferenceUtterance("Only NYC weather on Polymarket"));
+  const result = await acquirePulseObservations({
+    window: { requestedEnd: "2026-06-01T14:00:00.000Z", lookbackHours: 24 },
+    prefs,
+    actor: { userId: "user-pulse-nyc" },
+    deps: {
+      store: {
+        async put(record) {
+          return { ...record, rowCount: record.rows.length };
+        },
+      },
+      fetchJson: async (url) => {
+        calls.push(url);
+        if (String(url).includes("/events")) {
+          return [
+            {
+              title: "NYC high temperature",
+              slug: "nyc-high",
+              tags: [{ slug: "weather", label: "Weather" }],
+              markets: [{ conditionId: "0xnyc", question: "Highest temperature in NYC above 90", volume24hr: 8000 }],
+            },
+            {
+              title: "Miami high temperature",
+              slug: "miami-high",
+              tags: [{ slug: "weather", label: "Weather" }],
+              markets: [{ conditionId: "0xmia", question: "Highest temperature in Miami above 90", volume24hr: 9000 }],
+            },
+          ];
+        }
+        throw new Error(`unexpected url ${url}`);
+      },
+      getNewsPulseFeed: async () => ({ items: [], demo: false }),
+      listWatches: async () => [],
+    },
+  });
+  assert.equal(calls.some((url) => String(url).includes("tag_slug=weather")), true);
+  assert.equal(calls.some((url) => /\/markets(\?|$)/.test(String(url))), false);
+  assert.equal(result.candidates.some((row) => /NYC/i.test(row.title)), true);
+  assert.equal(result.candidates.some((row) => /Miami/i.test(row.title)), false);
+  const selected = selectFindings(result.candidates, { prefs, personalized: true });
+  assert.ok(selected.length >= 1);
+  assert.equal(selected[0].datasetRefs.length, 1);
+});
+
 test("fixture acquisition does not call live providers", async () => {
   const result = await acquirePulseObservations({
     window: { requestedEnd: "2026-06-01T14:00:00.000Z", lookbackHours: 3 },

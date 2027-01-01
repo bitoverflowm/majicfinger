@@ -1,0 +1,82 @@
+/**
+ * Dashboard research is complete only when requested native output exists.
+ * A successful rank with an empty canvas is not completion.
+ */
+
+const CHAT_ONLY = /\b(chat only|just tell me|don't (put|place|change|update)|do not (put|place|change|update)|without (changing|touching|updating) the dashboard|read[- ]only)\b/i;
+const WANTS_SHEET = /\b(sheet|table|populated|dashboard|place|show)\b/i;
+const WANTS_CHART = /\b(chart|plot|graph|visuali[sz]e|treemap)\b/i;
+
+export function requestIsChatOnly(userText) {
+  return CHAT_ONLY.test(String(userText || ""));
+}
+
+const DASHBOARD_FAMILIES = new Set(["workspace", "tabs", "sheets", "charts", "text", "blocks", "layout"]);
+
+export function bindOpenDashboardArgs(capabilityId, args, context) {
+  const next = { ...(args || {}) };
+  const family = String(capabilityId || "").split(".")[0];
+  if (!DASHBOARD_FAMILIES.has(family) && capabilityId !== "workspace.read" && capabilityId !== "workspace.open") {
+    return next;
+  }
+  if (!next.projectId && context?.projectId) next.projectId = context.projectId;
+  if (!next.tabId && context?.tabId) next.tabId = context.tabId;
+  if (!next.chartId && context?.chartId && String(capabilityId || "").startsWith("charts.")) next.chartId = context.chartId;
+  if (!next.sheetId && context?.sheetId && String(capabilityId || "").startsWith("sheets.")) next.sheetId = context.sheetId;
+  return next;
+}
+
+export function dashboardOutputRequest(userText) {
+  const text = String(userText || "");
+  if (requestIsChatOnly(text)) return { sheet: false, chart: false, chatOnly: true };
+  const dashboard = /\b(dashboard|sheet|chart|plot|populate|place)\b/i.test(text);
+  return {
+    sheet: dashboard && (WANTS_SHEET.test(text) || WANTS_CHART.test(text)),
+    chart: dashboard && WANTS_CHART.test(text),
+    chatOnly: false,
+  };
+}
+
+export function receiptsHavePopulatedSheet(receipts = []) {
+  return (receipts || []).some(
+    (row) =>
+      row?.capabilityId === "sheets.create" &&
+      (row.status === "success" || row.status === "partial") &&
+      Number(row?.data?.rowCount || 0) > 0,
+  );
+}
+
+export function receiptsHaveChart(receipts = []) {
+  return (receipts || []).some((row) => {
+    if (row?.capabilityId === "charts.create" && (row.status === "success" || row.status === "partial")) return true;
+    return row?.capabilityId === "sheets.create" && Array.isArray(row?.data?.chartIds) && row.data.chartIds.length > 0;
+  });
+}
+
+export function missingDashboardOutputs({ userText, context, receipts, datasets } = {}) {
+  const request = dashboardOutputRequest(userText);
+  if (request.chatOnly) return null;
+  if (!request.sheet && !request.chart) return null;
+  const projectId = String(context?.projectId || "").trim();
+  if (!projectId) return null;
+  const datasetId = (datasets || []).map((row) => row.datasetId || row).find(Boolean) || "";
+  if (!datasetId) return null;
+  const needSheet = request.sheet && !receiptsHavePopulatedSheet(receipts);
+  const needChart = request.chart && !receiptsHaveChart(receipts);
+  if (!needSheet && !needChart) return null;
+  return {
+    projectId,
+    tabId: String(context?.tabId || "").trim(),
+    datasetId,
+    needSheet,
+    needChart,
+    instruction: [
+      `The owned dataset ${datasetId} is ready.`,
+      needSheet ? `Create a populated sheet on project ${projectId} with sheets.create, datasetId ${datasetId}, and placeCharts true.` : "",
+      needChart && !needSheet ? "Create a native chart from that populated sheet." : "",
+      "Do not ask permission to place the requested dashboard output. Do not ask for a row count when a default ranking limit already exists. A successful rank with an empty canvas is not completion.",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  };
+}
