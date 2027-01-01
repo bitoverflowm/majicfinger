@@ -1,8 +1,9 @@
-/** Marks a visit to the projects page as the way into the app (sign-in, a Dashboard link). */
+/** Marks a leftover visit that used the old projects entry query. */
 export const ENTRY_PARAM = "start";
 
 /**
- * Where sign-in and Dashboard links go. First-time and returning users land on
- * Projects / Recents — not the blank dashboard canvas.
+ * Where sign-in and Dashboard links go. `/dashboard` runs the Pulse landing
+ * resolver, which opens the native Pulse workspace or Projects after an
+ * explicit opt-out.
  */
-export const WORKSPACE_ENTRY_PATH = `/dashboard/projects?${ENTRY_PARAM}=1`;
+export const WORKSPACE_ENTRY_PATH = "/dashboard";

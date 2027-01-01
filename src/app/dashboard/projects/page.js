@@ -8,7 +8,6 @@ import { MembershipGate } from "@/app/dashboard/membershipGate";
 import { SpectrumLoadingState } from "@/components/ui/spectrum-loading-state";
 import { userSwrFetcher } from "@/lib/hooks";
 import { userHasDashboardAccess } from "@/lib/membershipAccess";
-import { PulsePreferencesPanel } from "@/components/jarvis/PulsePreferencesPanel";
 
 export default function ProjectsPage() {
   const router = useRouter();
@@ -31,12 +30,5 @@ export default function ProjectsPage() {
     return <MembershipGate user={user} />;
   }
 
-  return (
-    <>
-      <div className="mx-auto w-full max-w-6xl px-4 pt-4">
-        <PulsePreferencesPanel />
-      </div>
-      <ProjectsView user={user} />
-    </>
-  );
+  return <ProjectsView user={user} />;
 }

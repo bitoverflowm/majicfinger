@@ -353,8 +353,9 @@ export default function ProjectsView({ user }) {
     }
     const entry = typeof window !== "undefined" && new URLSearchParams(window.location.search).has(ENTRY_PARAM);
     if (entry) {
-      // First-time and returning visitors stay on Projects / Recents (not the blank dashboard).
-      router.replace(PROJECTS_PATH);
+      // Old sign-in links used ?start=1 on Projects. Send those visits through Pulse landing.
+      router.replace("/dashboard");
+      return;
     }
     if (!result.ok) {
       setLoadError(result.message);

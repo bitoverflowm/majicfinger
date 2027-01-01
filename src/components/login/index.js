@@ -76,6 +76,10 @@ const Login = ({ fromHome, redirectTo }) => {
         router.replace(afterLoginPath);
         return;
       }
+      if (fromHome) {
+        router.replace(WORKSPACE_ENTRY_PATH);
+        return;
+      }
     } else {
       console.error('Magic Login Failed', await res.text());
       alert('There was an issue with login. Please message @misterrpink1 on Twitter.');
