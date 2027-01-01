@@ -103,6 +103,12 @@ export async function deliverWorkspaceMutation(command, savedRow, details = {}) 
       { ...deliverOpts, timeoutMs: 30000 },
     );
   }
+  if (!delivered.ok && delivered.reason === "ack_timeout") {
+    delivered = await deliverClientIntent(
+      { ...intentPayload, operationId: `${operationId}-r3` },
+      { ...deliverOpts, timeoutMs: 20000 },
+    );
+  }
   const readback = delivered.readback || delivered.intent?.ack?.readback || null;
   const confirmed = readbackConfirmsWorkspaceMutation(readback, details);
   return {
@@ -138,10 +144,10 @@ export async function attachWorkspaceClientSync(command, savedRow, result, detai
     return {
       ...result,
       status: "partial",
-      explanation: `${result.explanation} The change is saved on the project, but the open dashboard did not confirm it.`,
+      explanation: `${result.explanation} The change is saved on the project, but the open dashboard has not confirmed the blocks yet.`,
       followUp: sync.reason === "client_unavailable"
-        ? "Keep the dashboard open and retry, or reload the project to see the saved blocks."
-        : "Reload the dashboard if the saved blocks do not appear.",
+        ? "Keep this dashboard open. Jarvis will retry applying the saved revision."
+        : "Keep this dashboard open so the saved revision can be applied. Do not discard unsaved edits.",
       data,
     };
   }

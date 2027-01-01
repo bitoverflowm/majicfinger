@@ -85,6 +85,27 @@ export function nextBlockPlacement(list) {
   return { x: 28, y, w: 540, h: 320 };
 }
 
+export function textBlockPlacement(list, text = "") {
+  const blocks = Array.isArray(list) ? list : [];
+  const body = String(text || "");
+  const lines = Math.max(2, Math.ceil(body.length / 72) + body.split("\n").length);
+  const h = Math.min(280, Math.max(72, 36 + lines * 18));
+  const w = 520;
+  const gap = 20;
+  const colWidth = w + gap;
+  const textBlocks = blocks.filter((block) => block?.type === "text");
+  const index = textBlocks.length;
+  const col = index % 2;
+  const row = Math.floor(index / 2);
+  const originY = blocks.reduce((max, block) => {
+    if (block?.type === "text") return max;
+    return Math.max(max, (block.y || 0) + (block.h || 0) + gap);
+  }, 88);
+  const priorTextBottom = textBlocks.reduce((max, block) => Math.max(max, (block.y || 0) + (block.h || 0) + gap), originY);
+  const y = row === 0 ? originY : priorTextBottom;
+  return { x: 28 + col * colWidth, y: row === 0 ? originY : y, w, h };
+}
+
 export function defaultSheetColumns() {
   return [
     { id: "col_a", title: "A", width: 120, type: "text" },

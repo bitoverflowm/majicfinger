@@ -61,3 +61,26 @@ export function coverageDoesNotAdvanceOnFailure(previous, next) {
   if (!next || next.ok === false) return previous || null;
   return next;
 }
+
+export function formatBriefingWindow(window, timeZone = "UTC") {
+  if (!window) return "";
+  const zone = timeZone || "UTC";
+  const format = (iso) => {
+    try {
+      return new Intl.DateTimeFormat("en-GB", {
+        timeZone: zone,
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date(iso));
+    } catch {
+      return iso;
+    }
+  };
+  if (window.kind === "first_visit") {
+    return `Previous ${window.lookbackHours || 24} hours, ${format(window.requestedStart)} – ${format(window.requestedEnd)} (${zone})`;
+  }
+  if (window.kind === "returning_bounded") {
+    return `Last ${window.lookbackHours} hours, ${format(window.disclosedStart)} – ${format(window.requestedEnd)} (${zone}). Earlier time is outside this bounded lookback.`;
+  }
+  return `Since last visit, ${format(window.requestedStart)} – ${format(window.requestedEnd)} (${zone})`;
+}

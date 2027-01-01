@@ -7,15 +7,19 @@ export const PULSE_CAPS = Object.freeze({
   maxReturningLookbackHours: 72,
   maxFindings: 5,
   minFindingsWhenAvailable: 3,
-  candidatePool: 40,
-  providerRequests: 8,
+  candidatePool: 80,
+  providerRequests: 16,
   pagesPerSource: 2,
   rowsPerDataset: 50,
   modelToolCalls: 0,
-  concurrency: 2,
+  modelSynthesis: 1,
+  concurrency: 4,
   runtimeMs: 45000,
   automaticCreditAllowance: 8,
   briefingRetention: 8,
+  tradeMarketsPerVenue: 3,
+  tradesPerMarket: 200,
+  crossVenueMatches: 3,
 });
 
 export const PULSE_SCORE_WEIGHTS = Object.freeze({
@@ -38,4 +42,8 @@ export const PULSE_ACTIVITY_THRESHOLDS = Object.freeze({
   minBaselineSamples: 3,
   minAbsoluteUsd: 2500,
   minAbsoluteContracts: 2500,
+  largeTradeUsd: 2500,
+  largeTradeContracts: 500,
+  priceMoveMin: 0.03,
+  crossVenueMinGap: 0.04,
 });

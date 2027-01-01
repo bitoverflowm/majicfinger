@@ -25,7 +25,9 @@ export function candidateId(parts) {
 }
 
 export function labeledVolumeSnapshotCandidate(row, { venue, windowHours, asOf }) {
-  const volume = finite(row.volume24hr ?? row.volume_24h_fp ?? row.volume ?? row.volumeNum);
+  const volume = venue === "kalshi"
+    ? finite(row.volume_24h_fp ?? row.volume24hr ?? row.volume24h)
+    : finite(row.volume24hr);
   if (volume == null) return null;
   const title = String(row.question || row.title || row.ticker || row.slug || "Market");
   const marketId = String(row.conditionId || row.condition_id || row.ticker || row.id || title);
@@ -172,12 +174,50 @@ export function dedupeCandidates(candidates) {
   const seen = new Set();
   const out = [];
   for (const candidate of candidates) {
-    const key = `${candidate.venue}:${candidate.marketId || candidate.eventId || candidate.title}`;
+    const key = [
+      candidate.venue || "",
+      candidate.marketId || candidate.eventId || candidate.title || "",
+      candidate.kind || "",
+      candidate.metric || "",
+    ].join(":");
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(candidate);
   }
   return out;
+}
+
+function pickBalanced(ranked, max, { personalized = false, prefs } = {}) {
+  const picked = [];
+  const usedMarkets = new Set();
+  const usedVenues = new Set();
+  const usedKinds = new Set();
+  const restrictVenues = (prefs?.exchanges || []).length > 0;
+  const restrictKinds = (prefs?.insightTypes || []).length > 0;
+
+  function consider(candidate, { requireNewVenue = false, requireNewKind = false, allowSameMarket = false } = {}) {
+    if (picked.length >= max) return;
+    if (picked.includes(candidate)) return;
+    const marketKey = `${candidate.venue}:${candidate.marketId || candidate.title}`;
+    if (!allowSameMarket && usedMarkets.has(marketKey) && candidate.kind === "volume_snapshot") return;
+    if (requireNewVenue && usedVenues.has(candidate.venue) && !restrictVenues) return;
+    if (requireNewKind && usedKinds.has(candidate.kind) && !restrictKinds) return;
+    picked.push(candidate);
+    usedMarkets.add(marketKey);
+    if (candidate.venue) usedVenues.add(candidate.venue);
+    if (candidate.kind) usedKinds.add(candidate.kind);
+  }
+
+  if (!personalized) {
+    for (const candidate of ranked) consider(candidate, { requireNewVenue: true, requireNewKind: true });
+    for (const candidate of ranked) consider(candidate, { requireNewKind: true });
+    for (const candidate of ranked) consider(candidate, { requireNewVenue: true });
+  }
+  for (const candidate of ranked) consider(candidate, { allowSameMarket: candidate.kind !== "volume_snapshot" });
+  if (picked.length < Math.min(max, ranked.length) && picked.length < PULSE_CAPS.minFindingsWhenAvailable) {
+    for (const candidate of ranked) consider(candidate, { allowSameMarket: true });
+  }
+  return picked.slice(0, max);
 }
 
 export function selectFindings(candidates, { prefs, personalized = false, max = PULSE_CAPS.maxFindings } = {}) {
@@ -188,21 +228,5 @@ export function selectFindings(candidates, { prefs, personalized = false, max = 
     eligible.push(scoreCandidate(candidate, { prefs }));
   }
   const ranked = dedupeCandidates(eligible).sort((a, b) => (b.scores?.total || 0) - (a.scores?.total || 0));
-  if (personalized) return ranked.slice(0, max);
-  const picked = [];
-  const categories = new Set();
-  for (const candidate of ranked) {
-    if (picked.length >= max) break;
-    const category = candidate.category || candidate.kind;
-    if (picked.length >= PULSE_CAPS.minFindingsWhenAvailable && categories.has(category) && ranked.length > max) continue;
-    picked.push(candidate);
-    categories.add(category);
-  }
-  if (picked.length < Math.min(max, ranked.length) && picked.length < PULSE_CAPS.minFindingsWhenAvailable) {
-    for (const candidate of ranked) {
-      if (picked.length >= max) break;
-      if (!picked.includes(candidate)) picked.push(candidate);
-    }
-  }
-  return picked.slice(0, max);
+  return pickBalanced(ranked, max, { personalized, prefs });
 }

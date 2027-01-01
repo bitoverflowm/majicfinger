@@ -190,7 +190,7 @@ export function buildOperationalHandbook() {
         default:
           "When a dashboard is open and the user asks to retrieve, rank, or analyze tabular data, materialize populated sheets and appropriate charts on the active project without waiting for a separate place-on-dashboard request. Reuse datasetId values from research.rank_markets or other data tools. Do not ask permission for trivial formatting such as title abbreviations.",
         verify:
-          "After sheets.create or charts.create, confirm rowCount, dataset binding, and clientApplied true from the tool result. If clientApplied is false or status is partial, do not tell the user the sheet or chart is visible on the open dashboard—say it is saved server-side and may need a reload or another attempt.",
+          "After sheets.create or charts.create, confirm rowCount, dataset binding, and clientApplied true from the tool result. If clientApplied is false or status is partial, do not tell the user the sheet or chart is visible. Say the revision is saved and the open dashboard still needs to apply it. Do not instruct a refresh after a normal action.",
       },
       "sheets.derive": {
         parameters: ["sheetId", "formula", "columnId", "title", "sheetTitle", "placement", "tabName"],

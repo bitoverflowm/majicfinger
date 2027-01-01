@@ -29,10 +29,11 @@ export function bindOpenDashboardArgs(capabilityId, args, context) {
 export function dashboardOutputRequest(userText) {
   const text = String(userText || "");
   if (requestIsChatOnly(text)) return { sheet: false, chart: false, chatOnly: true };
-  const dashboard = /\b(dashboard|sheet|chart|plot|populate|place)\b/i.test(text);
+  const dashboard = /\b(dashboard|sheet|chart|plot|populate|place|build)\b/i.test(text);
+  const wantsDashboard = /\b(dashboard|build it|on this dashboard)\b/i.test(text);
   return {
-    sheet: dashboard && (WANTS_SHEET.test(text) || WANTS_CHART.test(text)),
-    chart: dashboard && WANTS_CHART.test(text),
+    sheet: dashboard && (WANTS_SHEET.test(text) || WANTS_CHART.test(text) || wantsDashboard),
+    chart: dashboard && (WANTS_CHART.test(text) || wantsDashboard || WANTS_SHEET.test(text)),
     chatOnly: false,
   };
 }

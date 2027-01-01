@@ -2,6 +2,14 @@ import { PULSE_CAPS } from "./config.js";
 import { candidateId, labeledVolumeSnapshotCandidate, newsCandidate, priceChangeCandidate } from "./candidates.js";
 import { preferencesArePersonalized, candidatePassesPreferences } from "./preferences.js";
 import { CATEGORIES } from "@/lib/markets/exploreCategories";
+import {
+  acquirePersonalizedKalshi,
+  compareMatchedVenues,
+  inspectBoundedTrades,
+  measureFollowedMarkets,
+  persistOwnedRows,
+  snapshotVolume,
+} from "./research.js";
 
 const memoryCache = new Map();
 const CACHE_TTL_MS = 60_000;
@@ -24,8 +32,37 @@ export function resetPulseObservationCache() {
   memoryCache.clear();
 }
 
+function publicRankSnapshot(result, venue) {
+  const block = [...(result?.data?.exact || []), ...(result?.data?.qualifiedAlternatives || [])].find((row) => row.venue === venue)
+    || result?.data?.exact?.[0]
+    || result?.data?.qualifiedAlternatives?.[0];
+  if (!block) return null;
+  const { datasetId, ref, ...rest } = block;
+  return {
+    ...rest,
+    rows: Array.isArray(block.rows) ? block.rows.map((row) => ({ ...row })) : [],
+  };
+}
+
+async function persistPublicRank(actor, snapshot, venue, deps) {
+  if (!snapshot?.rows?.length || !actor?.userId) return { ...snapshot, datasetId: "" };
+  const datasetId = await persistOwnedRows(actor, snapshot.rows, {
+    catalogId: `research.rank_markets.${venue}`,
+    venue,
+    source: snapshot.source || `research.rank_markets.${venue}`,
+    metric: "window_volume",
+    windowHours: 24,
+    field: snapshot.field || (venue === "kalshi" ? "volume_24h_fp" : "volume24hr"),
+    unit: snapshot.unit,
+    label: snapshot.label || snapshot.coverage?.note || "",
+    complete: snapshot.coverage?.complete !== false,
+  }, deps);
+  return { ...snapshot, datasetId };
+}
+
 /**
- * Shared observation acquisition. Reuses Lychee rank/list/news paths.
+ * Shared observation acquisition. Reuses Lychee rank/list/news/trade/match paths.
+ * Public source snapshots may be cached. Each user gets a separately owned dataset.
  * Does not treat a 24h field as interval volume for a shorter window.
  */
 export async function acquirePulseObservations({
@@ -57,12 +94,11 @@ export async function acquirePulseObservations({
   const personalizedScope = preferencesArePersonalized(prefs) &&
     (((prefs?.categories || []).length > 0) || ((prefs?.locations || []).length > 0));
 
-  async function pullRank(venue) {
-    const cacheKey = `rank:${venue}:${snapshotHours}`;
+  async function pullPublicRank(venue) {
+    const cacheKey = `public-rank:${venue}:${snapshotHours}`;
     const cached = cacheGet(cacheKey);
     if (cached) return cached;
     const rankMarkets = deps.rankMarkets || (await import("../data/marketList.js")).rankMarkets;
-    const attach = deps.attachPersistedRankDatasets || (await import("../data/rankPersist.js")).attachPersistedRankDatasets;
     const command = {
       capabilityId: "research.rank_markets",
       commandId: `pulse-rank-${venue}`,
@@ -75,24 +111,29 @@ export async function acquirePulseObservations({
       },
     };
     const ranked = await rankMarkets(command, deps);
-    const persisted = await attach(command, ranked, deps);
-    cacheSet(cacheKey, persisted);
-    return persisted;
+    const snapshot = publicRankSnapshot(ranked, venue);
+    cacheSet(cacheKey, snapshot);
+    return snapshot;
   }
 
-  if (wantPoly && personalizedScope) {
-    try {
-      const scoped = await acquirePersonalizedPolymarket({ prefs, actor, asOf, requestedHours, deps });
-      coverage.polymarket_volume = scoped.coverage;
-      candidates.push(...scoped.candidates);
-    } catch (error) {
-      coverage.polymarket_volume = { ok: false, asOf, error: String(error.message || error), source: "polymarket.listEvents" };
+  const rankedRows = [];
+
+  async function acquirePolymarket() {
+    if (!wantPoly) return;
+    if (personalizedScope) {
+      try {
+        const scoped = await acquirePersonalizedPolymarket({ prefs, actor, asOf, requestedHours, deps });
+        coverage.polymarket_volume = scoped.coverage;
+        candidates.push(...scoped.candidates);
+        rankedRows.push(...(scoped.rows || []));
+      } catch (error) {
+        coverage.polymarket_volume = { ok: false, asOf, error: String(error.message || error), source: "polymarket.listEvents" };
+      }
+      return;
     }
-  } else if (wantPoly) {
     try {
-      const result = await pullRank("polymarket");
-      const block = [...(result?.data?.exact || []), ...(result?.data?.qualifiedAlternatives || [])].find((row) => row.venue === "polymarket")
-        || result?.data?.exact?.[0];
+      const snapshot = await pullPublicRank("polymarket");
+      const block = await persistPublicRank(actor, snapshot, "polymarket", deps);
       const rows = block?.rows || [];
       coverage.polymarket_volume = {
         ok: rows.length > 0,
@@ -105,6 +146,7 @@ export async function acquirePulseObservations({
         datasetId: block?.datasetId || "",
       };
       for (const row of rows) {
+        rankedRows.push(row);
         const candidate = labeledVolumeSnapshotCandidate(row, { venue: "polymarket", windowHours: 24, asOf });
         if (candidate) {
           candidate.datasetRefs = block?.datasetId ? [block.datasetId] : [];
@@ -119,24 +161,35 @@ export async function acquirePulseObservations({
     }
   }
 
-  if (wantKalshi && personalizedScope) {
-    coverage.kalshi_volume = {
-      ok: false,
-      asOf,
-      source: "kalshi.markets",
-      label: "Personalized Pulse did not substitute a global Kalshi volume ranking for a category or location filter. Kalshi series category listing is not applied in this automatic briefing.",
-    };
-  } else if (wantKalshi) {
+  async function acquireKalshi() {
+    if (!wantKalshi) return;
+    if (personalizedScope) {
+      try {
+        const scoped = await acquirePersonalizedKalshi({ prefs, actor, asOf, requestedHours, deps });
+        coverage.kalshi_volume = scoped.coverage;
+        for (const row of scoped.rows || []) {
+          rankedRows.push(row);
+          const candidate = labeledVolumeSnapshotCandidate(row, { venue: "kalshi", windowHours: 24, asOf });
+          if (!candidate) continue;
+          candidate.category = row.category;
+          candidate.tags = row.tags;
+          candidate.datasetRefs = scoped.datasetId ? [scoped.datasetId] : [];
+          candidate.snapshotOnly = requestedHours !== 24;
+          candidates.push(candidate);
+        }
+      } catch (error) {
+        coverage.kalshi_volume = { ok: false, asOf, error: String(error.message || error), source: "kalshi.series" };
+      }
+      return;
+    }
     try {
-      const result = await pullRank("kalshi");
-      const block = [...(result?.data?.exact || []), ...(result?.data?.qualifiedAlternatives || [])].find((row) => row.venue === "kalshi")
-        || result?.data?.qualifiedAlternatives?.[0]
-        || result?.data?.exact?.[0];
+      const snapshot = await pullPublicRank("kalshi");
+      const block = await persistPublicRank(actor, snapshot, "kalshi", deps);
       const rows = block?.rows || [];
       coverage.kalshi_volume = {
         ok: rows.length > 0,
         asOf,
-        source: "kalshi.markets.volume_24h_fp",
+        source: snapshot?.source || "kalshi.markets.volume_24h_fp",
         measuredWindowHours: 24,
         requestedWindowHours: requestedHours,
         label: `${block?.coverage?.note || "Kalshi 24h volume snapshot"}${requestedHours === 24 ? "" : "; 24h volume snapshot, not interval volume for the requested window"}`,
@@ -145,6 +198,7 @@ export async function acquirePulseObservations({
         complete: block?.coverage?.complete !== false,
       };
       for (const row of rows) {
+        rankedRows.push({ ...row, venue: "kalshi" });
         const candidate = labeledVolumeSnapshotCandidate(row, { venue: "kalshi", windowHours: 24, asOf });
         if (candidate) {
           candidate.datasetRefs = block?.datasetId ? [block.datasetId] : [];
@@ -157,96 +211,133 @@ export async function acquirePulseObservations({
     }
   }
 
-  try {
-    const getNewsPulseFeed = deps.getNewsPulseFeed || (await import("@/lib/newsPulse")).getNewsPulseFeed;
-    const feed = await getNewsPulseFeed({ force: false });
-    const demo = Boolean(feed?.demo) || String(process.env.NEWS_PULSE_DEMO || "") === "1";
-    coverage.news = {
-      ok: !demo && Array.isArray(feed?.items) && feed.items.length > 0 && !feed.error,
-      asOf: feed?.as_of || asOf,
-      source: "lychee.newsPulse",
-      demo,
-      error: Boolean(feed?.error),
-    };
-    if (!demo && !feed?.error) {
-      for (const item of feed.items || []) {
-        const candidate = newsCandidate({ ...item, demo: false }, { asOf });
-        if (candidate) candidates.push(candidate);
+  async function acquireNews() {
+    try {
+      const getNewsPulseFeed = deps.getNewsPulseFeed || (await import("@/lib/newsPulse")).getNewsPulseFeed;
+      const feed = await getNewsPulseFeed({ force: false });
+      const demo = Boolean(feed?.demo) || String(process.env.NEWS_PULSE_DEMO || "") === "1";
+      coverage.news = {
+        ok: !demo && Array.isArray(feed?.items) && feed.items.length > 0 && !feed.error,
+        asOf: feed?.as_of || asOf,
+        source: "lychee.newsPulse",
+        demo,
+        error: Boolean(feed?.error),
+      };
+      if (!demo && !feed?.error) {
+        for (const item of feed.items || []) {
+          const candidate = newsCandidate({ ...item, demo: false }, { asOf });
+          if (candidate) candidates.push(candidate);
+        }
       }
+    } catch (error) {
+      coverage.news = { ok: false, asOf, error: String(error.message || error), source: "lychee.newsPulse" };
     }
-  } catch (error) {
-    coverage.news = { ok: false, asOf, error: String(error.message || error), source: "lychee.newsPulse" };
   }
 
-  coverage.interval_volume = {
-    ok: false,
-    asOf,
-    source: "trade_aggregate",
-    requestedWindowHours: requestedHours,
-    label:
-      requestedHours === 24
-        ? "24h snapshot fields are available; exact trade aggregation was not run in the automatic briefing."
-        : "Requested window is not a supported list-market volume field. 24h snapshots are labeled alternatives, not interval volume.",
-  };
-  coverage.large_executions = {
-    ok: false,
-    asOf,
-    source: "data.materialize",
-    label: "Automatic Pulse does not run historical trade pulls. Ask Jarvis to materialize trades for a selected market.",
-  };
-  coverage.cross_venue = {
-    ok: false,
-    asOf,
-    source: "rank_snapshot",
-    label: "Rank snapshots do not include comparable last-trade or bid/ask prices for both venues. Cross-venue discrepancy is omitted rather than inferred.",
-  };
+  await Promise.all([acquirePolymarket(), acquireKalshi(), acquireNews()]);
+
+  const extrasEnabled = deps.liveResearch !== false && (
+    !deps.fetchJson || deps.fetchHistoricalData || deps.fetchKalshiTrades || deps.rankMarkets || deps.findPolymarketLiveMatchesForKalshi
+  );
+
+  const tradeMarkets = [];
+  if (wantPoly) {
+    tradeMarkets.push(
+      ...rankedRows.filter((row) => row.venue === "polymarket" || row.conditionId).slice(0, PULSE_CAPS.tradeMarketsPerVenue),
+    );
+  }
+  if (wantKalshi) {
+    tradeMarkets.push(
+      ...rankedRows.filter((row) => row.venue === "kalshi" || row.ticker).slice(0, PULSE_CAPS.tradeMarketsPerVenue).map((row) => ({ ...row, venue: "kalshi" })),
+    );
+  }
+
+  if (!extrasEnabled) {
+    coverage.large_executions = {
+      ok: false,
+      asOf,
+      source: "bounded_trade_tape",
+      label: "Bounded trade inspection was not run in this acquisition path.",
+    };
+    coverage.interval_volume = {
+      ok: false,
+      asOf,
+      source: "bounded_trade_tape",
+      requestedWindowHours: requestedHours,
+      label: requestedHours === 24
+        ? "24h snapshot fields are available; exact trade aggregation was not run in this path."
+        : "Requested window is not a supported list-market volume field. 24h snapshots stay labeled alternatives.",
+    };
+  } else try {
+    const trades = await inspectBoundedTrades({ markets: tradeMarkets, window, actor, asOf, deps });
+    coverage.large_executions = trades.coverage;
+    coverage.interval_volume = {
+      ok: trades.summaries.some((row) => row.tradeCount > 0),
+      asOf,
+      source: "bounded_trade_tape",
+      requestedWindowHours: requestedHours,
+      label: trades.coverage.label,
+      markets: trades.coverage.markets,
+    };
+    candidates.push(...trades.findings);
+  } catch (error) {
+    coverage.large_executions = { ok: false, asOf, source: "bounded_trade_tape", error: String(error.message || error) };
+    coverage.interval_volume = {
+      ok: false,
+      asOf,
+      source: "bounded_trade_tape",
+      requestedWindowHours: requestedHours,
+      label: requestedHours === 24
+        ? "24h snapshot fields are available; bounded trade aggregation failed."
+        : "Requested window is not a supported list-market volume field. 24h snapshots stay labeled alternatives.",
+      error: String(error.message || error),
+    };
+  }
+
+  if (wantPoly && wantKalshi && extrasEnabled) {
+    try {
+      const compared = await compareMatchedVenues({
+        kalshiRows: rankedRows.filter((row) => row.venue === "kalshi" || row.ticker),
+        polyRows: rankedRows.filter((row) => row.venue === "polymarket" || row.conditionId),
+        asOf,
+        deps,
+      });
+      coverage.cross_venue = compared.coverage;
+      candidates.push(...compared.findings);
+    } catch (error) {
+      coverage.cross_venue = { ok: false, asOf, source: "lychee.cross_venue_match", error: String(error.message || error) };
+    }
+  } else if (!coverage.cross_venue) {
+    coverage.cross_venue = {
+      ok: false,
+      asOf,
+      source: "lychee.cross_venue_match",
+      label: extrasEnabled
+        ? "Cross-venue comparison needs both venues in the current preference scope."
+        : "Cross-venue comparison was not run in this acquisition path.",
+    };
+  }
 
   try {
     const listWatches = deps.listWatches || (await import("../platform/watchStore.js")).listWatches;
     const watches = actor?.userId ? await listWatches(actor.userId) : [];
-    coverage.existing_research = { ok: true, asOf, source: "jarvis.watch", rowCount: watches.length };
-    for (const watch of watches.slice(0, 8)) {
-      if (watch.status && watch.status !== "active") continue;
-      const title = String(watch.marketId || watch.ticker || watch.conditionId || watch.sourceIdentity || "Watched market");
-      candidates.push({
-        id: candidateId({ kind: "existing_research", venue: watch.venue, marketId: title, metric: "watch", windowStart: asOf }),
-        kind: "existing_research",
-        category: "watchlist",
-        venue: String(watch.venue || ""),
-        eventId: "",
-        marketId: String(watch.marketId || watch.conditionId || watch.ticker || ""),
-        title,
-        timestamp: asOf,
-        metric: "watch_reference",
-        measuredValue: Number(watch.threshold) || 1,
-        baseline: null,
-        units: "watch",
-        sourceIds: ["jarvis.watch"],
-        datasetRefs: watch.datasetId ? [watch.datasetId] : [],
-        scope: "owned_watch",
-        completeness: "metadata",
-        retrievedAt: asOf,
-        freshness: "watch_record",
-        uncertainty: "This is a followed-market reference, not a measured change.",
-        reason: `You follow ${title}. Pulse is checking this market inside the current preference scope.`,
-        tags: [watch.venue, title].filter(Boolean),
-        rows: [
-          {
-            watchId: watch.watchId,
-            venue: watch.venue || "",
-            marketId: watch.marketId || "",
-            ticker: watch.ticker || "",
-            predicate: watch.predicate || "",
-            threshold: watch.threshold ?? "",
-          },
-        ],
-      });
-    }
+    const followed = await measureFollowedMarkets({ watches, rankedRows, asOf });
+    coverage.existing_research = {
+      ok: true,
+      asOf,
+      source: "jarvis.watch",
+      rowCount: watches.length,
+      measured: followed.length,
+      label: followed.length
+        ? "Followed markets with a measured snapshot or price field."
+        : "Followed markets had no measured development in the current snapshot.",
+    };
+    candidates.push(...followed);
   } catch (error) {
     coverage.existing_research = { ok: false, asOf, error: String(error.message || error), source: "jarvis.watch" };
   }
 
-  return { candidates: candidates.slice(0, PULSE_CAPS.candidatePool), coverage, asOf, live: true };
+  return { candidates: candidates.slice(0, PULSE_CAPS.candidatePool), coverage, asOf, live: true, rankedRows };
 }
 
 function tagSlugForPreferences(prefs) {
@@ -278,8 +369,8 @@ function flattenEventMarkets(events, tagSlug) {
         tags: [...eventTags, tagSlug, market.question || market.title || ""].filter(Boolean),
         eventTitle,
         volume24hr: market.volume24hr ?? market.volume24h ?? null,
-        volume: market.volumeNum ?? market.volume ?? null,
         oneDayPriceChange: market.oneDayPriceChange ?? null,
+        lastTradePrice: market.lastTradePrice ?? null,
       });
     }
   }
@@ -287,26 +378,12 @@ function flattenEventMarkets(events, tagSlug) {
 }
 
 async function persistScopedDataset(actor, rows, meta, deps) {
-  if (!rows.length || !actor?.userId) return "";
-  const { getSharedDatasetStore, hashRows, newDatasetId } = await import("../data/datasetStore.js");
-  const { schemaFromRows } = await import("../data/missing.js");
-  const store = deps.store || getSharedDatasetStore();
-  const record = await store.put({
-    datasetId: newDatasetId(),
-    userId: String(actor.userId),
+  return persistOwnedRows(actor, rows, {
     catalogId: "polymarket.listEvents",
-    revision: 1,
-    rows,
-    schema: schemaFromRows(rows),
-    complete: true,
-    incomplete: false,
-    warnings: [meta.label].filter(Boolean),
-    sources: [{ sourceId: "lychee:polymarket-gamma/events", venue: "polymarket" }],
-    hash: hashRows(rows),
-    query: meta,
-    provenance: { kind: "jarvis.pulse", ...meta },
-  });
-  return record.datasetId;
+    venue: "polymarket",
+    source: "lychee:polymarket-gamma/events",
+    ...meta,
+  }, deps);
 }
 
 async function acquirePersonalizedPolymarket({ prefs, actor, asOf, requestedHours, deps }) {
@@ -320,6 +397,7 @@ async function acquirePersonalizedPolymarket({ prefs, actor, asOf, requestedHour
   if (!tagSlug) {
     return {
       candidates: [],
+      rows: [],
       coverage: {
         ok: false,
         asOf,
@@ -342,6 +420,7 @@ async function acquirePersonalizedPolymarket({ prefs, actor, asOf, requestedHour
       location: `${row.title} ${row.eventTitle || ""}`,
       marketId: row.conditionId,
     }, prefs))
+    .filter((row) => snapshotVolume(row, "polymarket") != null)
     .sort((a, b) => Number(b.volume24hr || 0) - Number(a.volume24hr || 0))
     .slice(0, Math.min(10, PULSE_CAPS.rowsPerDataset));
   const datasetId = await persistScopedDataset(actor, listed, {
@@ -368,6 +447,7 @@ async function acquirePersonalizedPolymarket({ prefs, actor, asOf, requestedHour
   }
   return {
     candidates,
+    rows: listed,
     coverage: {
       ok: listed.length > 0,
       asOf,
@@ -381,3 +461,5 @@ async function acquirePersonalizedPolymarket({ prefs, actor, asOf, requestedHour
     },
   };
 }
+
+export { candidateId };

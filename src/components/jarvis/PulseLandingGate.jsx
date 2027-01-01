@@ -105,14 +105,7 @@ export function PulseLandingGate({ children }) {
           if (!cancelled) setStatus(json.briefing || json);
           const state = json.briefing?.status || json.status;
           if (state === "complete" || state === "empty" || state === "partial" || state === "failed") {
-            const findingDatasets = (json.briefing?.findings || []).map((row) => row.datasetId).filter(Boolean);
-            const visibleDatasets = [...document.querySelectorAll("[data-dataset-id]")].map((el) => el.getAttribute("data-dataset-id"));
-            const missingFinding = findingDatasets.some((id) => !visibleDatasets.includes(id));
-            const reloadKey = `pulse-reload-${session.projectId}-${session.generation}-${state}`;
-            if (missingFinding && state !== "failed" && !sessionStorage.getItem(reloadKey)) {
-              sessionStorage.setItem(reloadKey, "1");
-              window.location.reload();
-            } else if (state !== "failed") {
+            if (state !== "failed") {
               void fetch("/api/jarvis/pulse/status", {
                 method: "POST",
                 credentials: "include",

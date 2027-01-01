@@ -28,7 +28,7 @@ import { assertServerActor } from "../contract/actor.js";
 import { familyCapabilityIds } from "../contract/families.js";
 import { arbitraryPatchProblem } from "./rejectPatch.js";
 import { errorResult, workspaceResult } from "./results.js";
-import { cloneDocument, columnIndex, findBlock, findSheet, findSheetByDatasetId, findTab, makeSheetBlock, nextBlockPlacement, recordsOf, sheetAsChartSource, sheetHasRealRows, tabBlocks, writeRecords } from "./document.js";
+import { cloneDocument, columnIndex, findBlock, findSheet, findSheetByDatasetId, findTab, makeSheetBlock, nextBlockPlacement, recordsOf, sheetAsChartSource, sheetHasRealRows, tabBlocks, textBlockPlacement, writeRecords } from "./document.js";
 import { newWorkspaceId } from "./ids.js";
 import { safeLinkHref, safePlainText } from "./safeText.js";
 import {
@@ -975,9 +975,7 @@ async function handleText(store, command) {
       body: safePlainText(args.body || args.text || "", 4000),
       textVariant: variant,
       textTheme: sanitizeTextTheme(args.textTheme || args.format, variant),
-      ...nextBlockPlacement(list),
-      w: 420,
-      h: 120,
+      ...textBlockPlacement(list, `${args.title || ""}\n${args.body || args.text || ""}`),
     };
     list.push(block);
     const saved = await mutate(store, command, row, next);

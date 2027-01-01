@@ -9,7 +9,8 @@ import { PULSE_CAPS } from "./config.js";
 import { acquirePulseObservations } from "./acquire.js";
 import { selectFindings } from "./candidates.js";
 import { describePreferences, preferencesArePersonalized } from "./preferences.js";
-import { resolveBriefingWindow } from "./window.js";
+import { formatBriefingWindow, resolveBriefingWindow } from "./window.js";
+import { synthesizePulseFindings } from "./synthesize.js";
 import {
   claimPulseBriefing,
   claimPulseProjectId,
@@ -301,7 +302,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
     "text.create",
     {
       title: "Jarvis Pulse",
-      body: `${window.label}. ${describePreferences(prefs)}`,
+      body: `${formatBriefingWindow(window, actor?.timezone || "UTC")}. ${describePreferences(prefs)}`,
       textVariant: "heading",
     },
     { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, "heading") },
@@ -319,6 +320,40 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
     prefs,
     personalized: preferencesArePersonalized(prefs),
   });
+  const synthesis = await synthesizePulseFindings({
+    findings,
+    coverage: observations.coverage,
+    window,
+    prefs,
+    deps: { ...deps, skipSynthesis: deps.skipSynthesis === true || deps.claim === false },
+  });
+  const synthesisNote = await executePulseWorkspaceCommand(
+    store,
+    actor,
+    "text.create",
+    {
+      title: "What stands out",
+      body: synthesis.text,
+      textVariant: "body",
+    },
+    { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, "synthesis") },
+  );
+  if (workspaceSaved(synthesisNote)) revision = synthesisNote.revision || revision;
+  const coverageLines = Object.entries(observations.coverage || {}).map(([name, info]) => {
+    if (!info) return "";
+    if (info.ok) return `${name}: ${info.label || info.source || "ok"}`;
+    return `${name}: unavailable${info.label || info.error ? ` — ${info.label || info.error}` : ""}`;
+  }).filter(Boolean);
+  if (coverageLines.length) {
+    const coverageNote = await executePulseWorkspaceCommand(
+      store,
+      actor,
+      "text.create",
+      { title: "Source coverage", body: coverageLines.join("\n") },
+      { projectId, expectedRevision: revision, idempotencyKey: pulseCommandKey(commandBase, "coverage") },
+    );
+    if (workspaceSaved(coverageNote)) revision = coverageNote.revision || revision;
+  }
   if (!findings.length) {
     const emptyNote = await executePulseWorkspaceCommand(
       store,
@@ -363,7 +398,9 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
         actor,
         "sheets.create",
         {
-          title: finding.snapshotLabel || finding.title,
+          title: finding.snapshotLabel
+            ? `${finding.venue || ""} ${finding.snapshotLabel}`.trim()
+            : `${finding.venue || ""} ${finding.title}`.trim(),
           datasetId,
           chartsFirst: true,
         },
@@ -414,9 +451,9 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
         snapshotLabel: row.finding.snapshotLabel || "",
       })),
       completedAt: new Date(),
-      greeting: findings.length
+      greeting: synthesis.text || (findings.length
         ? `Found ${findings.length} supported development${findings.length === 1 ? "" : "s"}.`
-        : "No relevant changes in this window.",
+        : "No relevant changes in this window."),
     });
     await savePulseVisit(actor.userId, {
       pulseProjectId: projectId,
@@ -436,7 +473,10 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
     preferenceSummary: describePreferences(prefs),
     askPersonalize: !preferencesArePersonalized(prefs),
     personalizeChoices: findings.slice(0, 5).map((finding) => ({ title: finding.title, venue: finding.venue, category: finding.category })),
-    followUps: findings.slice(0, 2).map((finding) => `Investigate ${finding.title}`),
+    followUps: synthesis.followUps?.length
+      ? synthesis.followUps
+      : findings.slice(0, 2).map((finding) => `Investigate ${finding.title}`),
+    synthesis: synthesis.text,
   };
   } catch (error) {
     if (error?.code === "CLAIM_SUPERSEDED") {

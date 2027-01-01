@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveBriefingWindow, coverageDoesNotAdvanceOnFailure } from "./window.js";
 import { candidatePassesPreferences, parsePreferenceUtterance, sanitizePulsePreferences } from "./preferences.js";
-import { labeledVolumeSnapshotCandidate, selectFindings } from "./candidates.js";
+import { labeledVolumeSnapshotCandidate, priceChangeCandidate, selectFindings } from "./candidates.js";
+import { formatBriefingWindow } from "./window.js";
+import { kalshiTradeNotional, largeExecutionCandidate } from "./research.js";
 import { PULSE_SCORE_WEIGHTS } from "./config.js";
 import { resetPulseMemoryStore, savePulsePreferences, loadPulsePreferences, claimPulseBriefing } from "./store.js";
 import { acquirePulseObservations } from "./acquire.js";
@@ -216,6 +218,150 @@ test("fixture briefing places native sheets from labeled snapshots and does not 
   assert.ok((sheet.records || []).length >= 1);
   assert.equal(sheet.integrationId, "polymarket");
   assert.ok(sheet.dataset);
+});
+
+test("lifetime volume is not used for a 24h snapshot candidate", () => {
+  const missing = labeledVolumeSnapshotCandidate(
+    { question: "Lifetime only", volume: 999999, volumeNum: 999999, conditionId: "life" },
+    { venue: "polymarket", windowHours: 24, asOf: "2026-06-01T14:00:00.000Z" },
+  );
+  assert.equal(missing, null);
+  const labeled = labeledVolumeSnapshotCandidate(
+    { question: "Windowed", volume: 1, volume24hr: 12000, conditionId: "win" },
+    { venue: "polymarket", windowHours: 24, asOf: "2026-06-01T14:00:00.000Z" },
+  );
+  assert.equal(labeled.measuredValue, 12000);
+});
+
+test("volume and price-change observations about the same market can both be selected", () => {
+  const volume = labeledVolumeSnapshotCandidate(
+    { question: "Shared market", volume24hr: 50000, conditionId: "shared" },
+    { venue: "polymarket", windowHours: 24, asOf: "2026-06-01T14:00:00.000Z" },
+  );
+  const change = priceChangeCandidate(
+    { question: "Shared market", oneDayPriceChange: 0.12, conditionId: "shared" },
+    { venue: "polymarket", asOf: "2026-06-01T14:00:00.000Z" },
+  );
+  const selected = selectFindings([volume, change], { prefs: {}, personalized: false, max: 5 });
+  assert.equal(selected.some((row) => row.kind === "volume_snapshot"), true);
+  assert.equal(selected.some((row) => row.metric === "oneDayPriceChange"), true);
+});
+
+test("human briefing window does not lead with a raw ISO heading", () => {
+  const window = {
+    kind: "first_visit",
+    lookbackHours: 24,
+    requestedStart: "2026-05-31T15:00:00.000Z",
+    requestedEnd: "2026-06-01T15:00:00.000Z",
+  };
+  const label = formatBriefingWindow(window, "UTC");
+  assert.match(label, /Previous 24 hours/);
+  assert.equal(label.startsWith("2026-"), false);
+});
+
+test("Kalshi large execution uses contract count and dollar notional from source fields", () => {
+  const notion = kalshiTradeNotional({ count_fp: 800, yes_price_dollars: 0.42 });
+  assert.equal(notion.contracts, 800);
+  assert.equal(notion.usd, 336);
+  const candidate = largeExecutionCandidate(
+    {
+      venue: "kalshi",
+      marketId: "KXTEST",
+      marketTitle: "Fixture",
+      timestamp: "2026-06-01T14:00:00.000Z",
+      contracts: 800,
+      usdNotional: 336,
+      side: "yes",
+    },
+    { asOf: "2026-06-01T15:00:00.000Z", window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" } },
+  );
+  assert.equal(candidate.kind, "large_execution");
+  assert.match(candidate.uncertainty, /not an exchange-wide scan/);
+});
+
+test("public rank cache does not reuse another user's dataset id", async () => {
+  const { resetPulseObservationCache, acquirePulseObservations } = await import("./acquire.js");
+  resetPulseObservationCache();
+  const puts = [];
+  const store = {
+    async put(record) {
+      puts.push(record);
+      return { ...record, rowCount: record.rows.length };
+    },
+  };
+  const rankMarkets = async () => ({
+    data: {
+      exact: [{
+        venue: "polymarket",
+        rows: [{ question: "Shared snapshot", volume24hr: 1000, conditionId: "m-share", oneDayPriceChange: 0.01 }],
+        coverage: { complete: true },
+        source: "fixture-rank",
+      }],
+      qualifiedAlternatives: [],
+    },
+  });
+  const deps = {
+    store,
+    rankMarkets,
+    liveResearch: false,
+    getNewsPulseFeed: async () => ({ items: [], demo: false }),
+    listWatches: async () => [],
+  };
+  const first = await acquirePulseObservations({
+    window: { requestedEnd: "2026-06-01T14:00:00.000Z", lookbackHours: 24 },
+    prefs: {},
+    actor: { userId: "user-a" },
+    deps,
+  });
+  const second = await acquirePulseObservations({
+    window: { requestedEnd: "2026-06-01T14:00:00.000Z", lookbackHours: 24 },
+    prefs: {},
+    actor: { userId: "user-b" },
+    deps,
+  });
+  const firstId = first.coverage.polymarket_volume.datasetId;
+  const secondId = second.coverage.polymarket_volume.datasetId;
+  assert.ok(firstId);
+  assert.ok(secondId);
+  assert.notEqual(firstId, secondId);
+  assert.equal(puts.every((row) => row.userId === "user-a" || row.userId === "user-b"), true);
+});
+
+test("personalized Kalshi acquisition uses series category and does not fall back to featured ranking", async () => {
+  const prefs = sanitizePulsePreferences({
+    exchanges: [{ id: "kalshi", label: "Kalshi" }],
+    categories: [{ id: "weather", label: "weather" }],
+    locations: [{ id: "nyc", label: "NYC weather" }],
+  });
+  const result = await acquirePulseObservations({
+    window: { requestedEnd: "2026-06-01T14:00:00.000Z", lookbackHours: 24 },
+    prefs,
+    actor: { userId: "user-pulse-kalshi" },
+    deps: {
+      liveResearch: false,
+      store: {
+        async put(record) {
+          return { ...record, rowCount: record.rows.length };
+        },
+      },
+      fetchKalshiSeries: async ({ category }) => {
+        assert.equal(category, "Climate & Weather");
+        return { series: [{ ticker: "KXHIGHNY", title: "NYC high", category: "Climate & Weather", volume_fp: 10 }] };
+      },
+      fetchKalshiLiveMarketsPage: async () => ({
+        rows: [{ ticker: "KXHIGHNY-26JUN01", title: "NYC weather high temp", yes_sub_title: "NYC weather high temp", volume_24h_fp: 4400 }],
+      }),
+      fetchJson: async (url) => {
+        if (String(url).includes("/events")) return [];
+        throw new Error(`unexpected url ${url}`);
+      },
+      getNewsPulseFeed: async () => ({ items: [], demo: false }),
+      listWatches: async () => [],
+    },
+  });
+  assert.equal(result.coverage.kalshi_volume.ok, true);
+  assert.equal(result.candidates.some((row) => /NYC/i.test(row.title)), true);
+  assert.match(result.coverage.kalshi_volume.label, /not described as exchange-wide|series/i);
 });
 
 test("zero-credit fixture refuses provider work and does not settle a debit", async () => {
