@@ -379,8 +379,10 @@ function presentSheet(block) {
       const bv = bi === -1 ? 100 + (b.hidden ? 50 : 0) : bi;
       return av - bv;
     });
+  const newsWidth = newsSheet ? 1280 : null;
   return {
     ...block,
+    ...(newsWidth ? { w: Math.max(Number(block.w) || 0, newsWidth) } : {}),
     records: records.length ? records : block.records,
     rowCount: records.length || block.rowCount,
     columns: columns.length ? columns : block.columns,

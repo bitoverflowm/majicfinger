@@ -206,7 +206,20 @@ test("news sheets use human column names and keep the measured change beside the
   assert.equal(draft.columns.find((column) => column.id === "headline").title, "Headline");
   assert.ok(draft.columns.find((column) => column.id === "headline").width >= headline.length * 7);
   assert.deepEqual(draft.columns.slice(0, 5).map((column) => column.id), ["headline", "price_change", "price_change_window", "price", "outcome"]);
-  assert.ok(draft.columns.slice(0, 5).reduce((sum, column) => sum + column.width, 0) <= 1040);
+  assert.ok(draft.columns.filter((column) => ["headline", "price_change", "price_change_window", "price", "outcome", "venue"].includes(column.id)).reduce((sum, column) => sum + column.width, 0) <= 1220);
+  const presented = presentPulseDocument({
+    blocks: {
+      tab: [{
+        id: "news-sheet",
+        type: "sheet",
+        title: "News",
+        w: 1040,
+        columns: draft.columns,
+        records: draft.rows,
+      }],
+    },
+  });
+  assert.ok((presented.document.blocks.tab.find((block) => block.id === "news-sheet")?.w || 0) >= 1280);
   assert.equal(draftSheetFromDataset({
     record: { catalogId: "lychee.newsPulse", schema: [{ id: "headline", title: "headline", width: 120 }] },
     rows: [{ headline: "Readable headline" }],
