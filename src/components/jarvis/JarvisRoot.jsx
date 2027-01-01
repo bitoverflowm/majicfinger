@@ -893,8 +893,8 @@ export function JarvisRoot({ enabled = false, children }) {
             style={{
               width: layout.panelWidth,
               maxWidth: "100%",
-              height: layout.mode === "full" ? "min(78vh, 720px)" : panel.expanded || layout.mode === "drawer" ? "min(62vh, 560px)" : "auto",
-              maxHeight: "78vh",
+              height: layout.mode === "full" ? "min(70vh, 640px)" : panel.expanded || layout.mode === "drawer" ? "min(48vh, 420px)" : "auto",
+              maxHeight: "70vh",
             }}
           >
             <div

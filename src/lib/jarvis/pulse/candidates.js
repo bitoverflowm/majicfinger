@@ -30,7 +30,7 @@ export function labeledVolumeSnapshotCandidate(row, { venue, windowHours, asOf }
     : finite(row.volume24hr);
   if (volume == null) return null;
   const title = String(row.question || row.title || row.ticker || row.slug || "Market");
-  const marketId = String(row.conditionId || row.condition_id || row.ticker || row.id || title);
+  const marketId = String(row.conditionId || row.condition_id || row.marketId || row.ticker || row.id || title);
   return {
     id: candidateId({ kind: "volume_snapshot", venue, marketId, metric: `volume_${windowHours}h`, windowStart: asOf }),
     kind: "volume_snapshot",

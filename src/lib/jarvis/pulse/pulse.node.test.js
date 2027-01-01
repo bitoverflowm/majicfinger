@@ -558,6 +558,7 @@ test("Pulse coverage lines use human source names and a readable layout", () => 
   assert.equal(sheet.columns.find((column) => column.id === "slug").hidden, true);
   assert.equal(sheet.columns.find((column) => column.id === "rank").hidden, false);
   assert.equal(sheet.columns.find((column) => column.id === "title").title, "Market");
+  assert.equal(labeledVolumeSnapshotCandidate({ title: "Iran", volume24hr: 10, marketId: "0xabc" }, { venue: "polymarket", windowHours: 24, asOf: "2026-06-01T15:00:00.000Z" }).marketId, "0xabc");
   assert.equal(sheet.records[0].marketId, "m1");
   const trades = presentPulseDocument({
     active_tab_id: "tab-follow",
@@ -580,6 +581,24 @@ test("Pulse coverage lines use human source names and a readable layout", () => 
   const tradeSheet = trades.document.blocks["tab-follow"][0];
   assert.equal(tradeSheet.columns.find((column) => column.id === "condition_id").hidden, true);
   assert.equal(tradeSheet.columns.find((column) => column.id === "timestamp").title, "Time");
+});
+
+test("Pulse synthesis keeps finding text when coverage keys appear", () => {
+  const presented = presentPulseDocument(
+    {
+      blocks: {
+        tab1: [
+          { id: "h", type: "text", title: "Jarvis Pulse", body: "Previous 24 hours", x: 0, y: 0, w: 400, h: 40 },
+          { id: "s", type: "text", title: "What stands out", body: "US x Iran is first. polymarket_volume is a 24h snapshot.", x: 0, y: 40, w: 400, h: 80 },
+          { id: "c", type: "text", title: "Source coverage", body: "polymarket_volume: available", x: 0, y: 120, w: 400, h: 80 },
+        ],
+      },
+    },
+    { coverage: { polymarket_volume: { ok: true, label: "24h volume snapshot" } } },
+  );
+  const synthesis = presented.document.blocks.tab1.find((block) => block.id === "s");
+  assert.match(synthesis.body, /US x Iran is first/);
+  assert.equal(/polymarket_volume/.test(synthesis.body), false);
 });
 
 test("narrow Pulse finding text is taller than the old clipped height", () => {

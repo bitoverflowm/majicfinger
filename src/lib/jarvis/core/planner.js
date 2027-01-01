@@ -184,7 +184,7 @@ function activeClientContextMessage(context) {
 }
 
 /** Bump when planner behavior changes so the dev UI runtime reloads. */
-export const JARVIS_PLANNER_REVISION = "pulse-follow-up-4";
+export const JARVIS_PLANNER_REVISION = "pulse-follow-up-5";
 
 /**
  * Bounded planner. Model output is a proposal, never permission.

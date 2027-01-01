@@ -187,6 +187,7 @@ export async function resolvePulseLanding({ actor, searchParams = {}, deps = {} 
       projectId: project.projectId,
       coverage: activePreview.coverage,
       window: activePreview.window,
+      findings: activePreview.findings,
       timezone: actor?.timezone || "UTC",
     }).catch(() => {});
   }
@@ -498,6 +499,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
       projectId,
       coverage: observations.coverage,
       window,
+      findings,
       timezone: actor?.timezone || "UTC",
     }).catch(() => {});
   }

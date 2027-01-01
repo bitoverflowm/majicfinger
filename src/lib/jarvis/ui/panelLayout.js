@@ -6,7 +6,7 @@ export const JARVIS_MOBILE_MAX_WIDTH = 767;
 export const JARVIS_DOCK_MAX_WIDTH = 1120;
 export const JARVIS_DOCK_LEGACY_WIDTHS = new Set([400, 720]);
 export const JARVIS_DOCK_COLLAPSED_HEIGHT = 220;
-export const JARVIS_DOCK_EXPANDED_HEIGHT = 520;
+export const JARVIS_DOCK_EXPANDED_HEIGHT = 420;
 
 export function clampPanelWidth(width, viewportWidth = 1280) {
   const viewport = Number.isFinite(viewportWidth) ? viewportWidth : 1280;

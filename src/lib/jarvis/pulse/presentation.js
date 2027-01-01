@@ -106,11 +106,11 @@ export function orderSnapshotRows(rows) {
 export function fittedTextHeight(body, variant = "paragraph", width = 1040) {
   const text = String(body || "");
   const blockWidth = Math.max(240, Number(width) || 1040);
-  const chars = Math.max(24, Math.floor(blockWidth / (variant === "heading" ? 14 : 9)));
-  const linePx = variant === "heading" ? 32 : 26;
+  const chars = Math.max(18, Math.floor(blockWidth / (variant === "heading" ? 12 : 7)));
+  const linePx = variant === "heading" ? 32 : 24;
   const lines = text.split("\n").reduce((count, line) => count + Math.max(1, Math.ceil(Math.max(line.length, 1) / chars)), 0);
-  const max = variant === "heading" ? 140 : 520;
-  return Math.min(max, Math.max(64, 28 + lines * linePx));
+  const max = variant === "heading" ? 140 : 560;
+  return Math.min(max, Math.max(88, 52 + lines * linePx));
 }
 
 export function blocksOverlap(a, b) {
@@ -133,7 +133,7 @@ export function canvasHasOverlap(list) {
   return false;
 }
 
-const HIDDEN_COLUMN = /^(id|slug|url|marketid|conditionid|condition_id|gammaid|clobtokenids|event_id|series_ticker|publishedat|timestamp_unix|proxy_wallet|token_id|transaction_hash)$/i;
+const HIDDEN_COLUMN = /^(id|slug|url|marketid|conditionid|condition_id|gammaid|clobtokenids|event_id|series_ticker|publishedat|timestamp_unix|proxy_wallet|token_id|transaction_hash|ticker|volume|volume1wk|volume1mo|volume1yr|rankedfield|onehourpricechange|oneweekpricechange|startdate|enddate|question)$/i;
 const COLUMN_TITLES = Object.freeze({
   timestamp: "Time",
   market_title: "Market",
@@ -189,12 +189,13 @@ function presentSheet(block) {
       if (!byId.has(key)) byId.set(key, { id: key, title: key, width: 128, type: typeof row[key] === "number" ? "number" : "text" });
     }
   }
+  const hasTitle = [...byId.keys()].includes("title") || [...byId.keys()].includes("yes_sub_title") || [...byId.keys()].includes("headline");
   const columns = [...byId.values()]
     .filter((column) => column?.id)
     .map((column) => ({
       ...column,
       title: !column.title || column.title === column.id ? COLUMN_TITLES[column.id] || column.id : column.title,
-      ...(HIDDEN_COLUMN.test(String(column.id)) ? { hidden: true } : { hidden: false }),
+      ...(HIDDEN_COLUMN.test(String(column.id)) && !(column.id === "question" && !hasTitle) ? { hidden: true } : { hidden: false }),
     }))
     .sort((a, b) => {
       const ai = PREFERRED_COLUMNS.indexOf(a.id);
@@ -225,7 +226,7 @@ function looksLikePulseTab(list) {
   });
 }
 
-function rewritePulseText(block, { coverage, window, timezone }) {
+function rewritePulseText(block, { coverage, window, timezone, findings }) {
   const next = { ...block };
   const title = String(block.title || "");
   if (title === PULSE_TEXT_TITLES.heading || block.textVariant === "heading") {
@@ -233,7 +234,16 @@ function rewritePulseText(block, { coverage, window, timezone }) {
     next.body = humanizePulseTimestamps(label, timezone);
     next.textVariant = "heading";
     next.textTheme = pulseHeadingTheme();
-  } else if (title === PULSE_TEXT_TITLES.coverage || RAW_COVERAGE.test(String(block.body || ""))) {
+  } else if (title === PULSE_TEXT_TITLES.synthesis) {
+    const coverageText = formatCoverageLines(coverage).join("\n");
+    const current = String(block.body || "").trim();
+    const recovered = Array.isArray(findings) && findings.length && current === coverageText
+      ? findings.map((finding) => `${finding.title}: ${finding.reason || finding.snapshotLabel || finding.title}`).join("\n")
+      : current;
+    next.body = humanizePulseTimestamps(rewriteRawCoverageText(recovered, coverage), timezone);
+    next.textVariant = "paragraph";
+    next.textTheme = pulseBodyTheme();
+  } else if (title === PULSE_TEXT_TITLES.coverage) {
     const lines = formatCoverageLines(coverage);
     next.body = humanizePulseTimestamps(lines.length ? lines.join("\n") : rewriteRawCoverageText(block.body, coverage), timezone);
     next.title = title || PULSE_TEXT_TITLES.coverage;
@@ -253,8 +263,8 @@ export function layoutPulseBlocks(list, options = {}) {
   const gap = 16;
   const originX = 28;
   const fullW = 1040;
-  const textW = 400;
-  const dataW = 560;
+  const textW = 360;
+  const dataW = 640;
   let y = 72;
   const placed = [];
   const metaOrder = [PULSE_TEXT_TITLES.heading, PULSE_TEXT_TITLES.synthesis, PULSE_TEXT_TITLES.coverage, PULSE_TEXT_TITLES.empty];
@@ -292,7 +302,7 @@ export function layoutPulseBlocks(list, options = {}) {
       }
       let dataY = y;
       for (const item of group) {
-        const next = presentSheet({ ...item, x: originX + textW + gap, y: dataY, w: item.w > 200 ? Math.max(item.w, dataW) : dataW });
+        const next = presentSheet({ ...item, x: originX + textW + gap, y: dataY, w: dataW });
         if (next.type === "sheet") next.h = Math.max(next.h || 0, 280);
         if (next.type === "chart") next.h = Math.max(next.h || 0, 280);
         placed.push(next);
@@ -360,12 +370,12 @@ export function presentPulseDocument(document, options = {}) {
   return { document: next, changed };
 }
 
-export async function presentPulseWorkspace({ store, actor, projectId, coverage, window, timezone } = {}) {
+export async function presentPulseWorkspace({ store, actor, projectId, coverage, window, timezone, findings } = {}) {
   if (!store || !projectId) return { changed: false };
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const row = await store.get(projectId);
     if (!row || (actor?.userId && String(row.userId) !== String(actor.userId))) return { changed: false };
-    const presented = presentPulseDocument(row.document, { coverage, window, timezone });
+    const presented = presentPulseDocument(row.document, { coverage, window, timezone, findings });
     if (!presented.changed) return { changed: false, revision: row.revision };
     try {
       const saved = await store.replace(projectId, row.revision, presented.document, {

@@ -13,7 +13,7 @@ export function pulseFollowUpAsksForFirstMarket(userText) {
 export function marketFromPulseRows(rows, fallback = {}) {
   const ordered = orderSnapshotRows(Array.isArray(rows) ? rows : []);
   const row = ordered.find((item) => Number(item?.rank) === 1) || ordered[0] || null;
-  const marketId = String(row?.conditionId || row?.marketId || row?.ticker || fallback.marketId || "").trim();
+  const marketId = String(row?.conditionId || row?.condition_id || row?.marketId || row?.ticker || fallback.marketId || "").trim();
   const title = String(row?.question || row?.title || fallback.title || "").trim();
   if (!marketId && !title) return null;
   return {
@@ -37,7 +37,10 @@ export async function resolvePulseReferencedMarket({ actor, projectId, userText,
     title: finding.title || "",
     datasetId: finding.datasetId || "",
   };
-  if (fallback.marketId && fallback.title) {
+  const looksResolved = fallback.venue === "kalshi"
+    ? /^KX/i.test(fallback.marketId)
+    : /^0x[a-f0-9]{16,}$/i.test(fallback.marketId);
+  if (looksResolved && fallback.title) {
     return {
       venue: fallback.venue,
       marketId: fallback.marketId,
