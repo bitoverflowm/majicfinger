@@ -4,7 +4,7 @@ import { compareEquivalentWindows, equivalentBaselineWindow, largePrintVersusTap
 import { validateResearchPlan } from "./plan.js";
 import { listResearchPlaybooks, researchKnowledgePromptText } from "../contract/researchKnowledge.js";
 import { listOperationContracts } from "../contract/operations.js";
-import { investigateNewsToMarket, investigateLatestNewsToMarket, investigatePulseNewsItem, investigateMarketAnomaly, runChatResearchPlaybooks, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent, newsChartAnnotations, marketsAboutHeadline, headlineAboutMarket, newsInspectionNote } from "./methods.js";
+import { investigateNewsToMarket, investigateLatestNewsToMarket, investigatePulseNewsItem, investigateMarketAnomaly, runChatResearchPlaybooks, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent, newsChartAnnotations, marketsAboutHeadline, headlineAboutMarket, newsInspectionNote, plainAnomalyReason } from "./methods.js";
 import { validatePlannerToolPlan } from "./plan.js";
 import { shortFindingLine } from "../pulse/presentation.js";
 import { draftSheetFromDataset } from "../../visualizations/nativePlacement.js";
@@ -482,6 +482,58 @@ test("anomaly chat states the measured window comparison even when the ratio is 
   const sheetRows = puts.find((record) => record.rows?.some((row) => row.ratio != null))?.rows || [];
   assert.ok(sheetRows.length > 1);
   assert.equal(sheetRows.every((row) => row.ratio === 1.23), true);
+  assert.equal(sheetRows.every((row) => row.reason === "Within the prior window"), true);
+  assert.equal(plainAnomalyReason("within_baseline"), "Within the prior window");
+  const pulse = await investigateMarketAnomaly({
+    actor: { userId: "u-anomaly" },
+    window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" },
+    market: { venue: "polymarket", marketId: "0xabc", conditionId: "0xabc", title: "Ceasefire market large execution" },
+    projectId: "project-1",
+    tabId: "tab-1",
+    deps: {
+      requireUnusual: true,
+      place: true,
+      workspaceStore: {
+        async get() { return { revision: 1, document: { blocks: {} } }; },
+      },
+      store: {
+        async put(record) {
+          return { ...record, datasetId: record.datasetId || "ds-anomaly-pulse" };
+        },
+      },
+      fetchHistoricalData: async ({ start_utc }) => {
+        const current = String(start_utc || "").startsWith("2026-06-01T12:00:00");
+        const rows = current
+          ? [
+              { timestamp: "2026-06-01T12:10:00.000Z", price: 0.5, size: 200 },
+              { timestamp: "2026-06-01T13:10:00.000Z", price: 0.5, size: 200 },
+              { timestamp: "2026-06-01T14:10:00.000Z", price: 0.5, size: 200 },
+              { timestamp: "2026-06-01T14:40:00.000Z", price: 0.5, size: 40 },
+            ]
+          : [
+              { timestamp: "2026-06-01T09:10:00.000Z", price: 0.5, size: 160 },
+              { timestamp: "2026-06-01T10:10:00.000Z", price: 0.5, size: 160 },
+              { timestamp: "2026-06-01T11:10:00.000Z", price: 0.5, size: 160 },
+              { timestamp: "2026-06-01T11:40:00.000Z", price: 0.5, size: 40 },
+            ];
+        return { datasets: [{ rows }] };
+      },
+    },
+  });
+  assert.equal(pulse.comparison.unusual, false);
+  assert.deepEqual(pulse.findings, []);
+  assert.deepEqual(pulse.placed, []);
+  assert.equal(
+    /large print/i.test(shortFindingLine({
+      kind: "unusual_activity",
+      metric: "equivalent_window_activity",
+      id: "anomaly:polymarket:0xabc",
+      title: "Ceasefire market large execution",
+      measuredValue: 320,
+      baseline: 260,
+    })),
+    false,
+  );
 });
 
 test("anomaly chat uses the matched news market already on the open tab", async () => {

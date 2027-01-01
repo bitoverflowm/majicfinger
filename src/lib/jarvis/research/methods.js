@@ -25,6 +25,17 @@ function roundedRatio(value) {
   return n == null ? null : Number(n.toFixed(2));
 }
 
+export function plainAnomalyReason(reason) {
+  const code = String(reason || "");
+  if (code === "within_baseline") return "Within the prior window";
+  if (code === "deviation") return "Outside the prior window";
+  if (code === "insufficient_baseline") return "Not enough prior trades";
+  if (code === "missing_current") return "This window was not measured";
+  if (code === "print_above_tape") return "Above the tape median";
+  if (code === "print_within_tape") return "Within the tape median";
+  return code;
+}
+
 function formatProbability(value) {
   const n = finite(value);
   return n == null ? "" : n.toFixed(3);
@@ -642,7 +653,7 @@ export async function investigateMarketAnomaly({
       currentTrades: comparison.currentSamples,
       baselineTrades: comparison.baselineSamples,
       unusual: comparison.unusual,
-      reason: comparison.reason,
+      reason: plainAnomalyReason(comparison.reason),
       units: venue === "kalshi" ? "kalshi_fixed_point_contracts" : "usd_notional",
     },
     ...(currentSummary?.rows || []),
@@ -660,7 +671,7 @@ export async function investigateMarketAnomaly({
     baselineValue: comparison.baseline,
     ratio: roundedRatio(comparison.ratio),
     unusual: comparison.unusual,
-    reason: comparison.reason,
+    reason: plainAnomalyReason(comparison.reason),
   })), {
     catalogId: "historical.trades",
     venue,
@@ -675,7 +686,8 @@ export async function investigateMarketAnomaly({
     complete: current.coverage?.ok === true,
   }, deps);
   const placed = [];
-  if (projectId && tabId && datasetId && deps.place !== false) {
+  const pulseKeepsFinding = deps.requireUnusual !== true || comparison.unusual === true;
+  if (projectId && tabId && datasetId && deps.place !== false && pulseKeepsFinding) {
     placed.push(await executeWorkspace(actor, "sheets.create", {
       title: `${market?.title || "Market"} activity`.slice(0, 80),
       datasetId,
@@ -691,7 +703,7 @@ export async function investigateMarketAnomaly({
   const printReason = prints.length
     ? `${prints.length} print${prints.length === 1 ? "" : "s"} stood out versus the median of the same tape.`
     : "";
-  const finding = measuredComparison || prints.length
+  const finding = pulseKeepsFinding && (measuredComparison || prints.length)
     ? {
         id: `anomaly:${venue}:${market?.marketId || market?.ticker || market?.conditionId}`,
         kind: "unusual_activity",

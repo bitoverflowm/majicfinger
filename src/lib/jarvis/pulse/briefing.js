@@ -426,7 +426,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
           },
           projectId,
           tabId: targetTabId,
-          deps: { ...deps, workspaceStore: store, place: true },
+          deps: { ...deps, workspaceStore: store, place: true, requireUnusual: true },
         });
       } else if (choice.playbookId === "cross-venue-investigation") {
         result = await investigateCrossVenue({

@@ -114,8 +114,6 @@ export function shortFindingLine(finding) {
   let line;
   if (metric === "volume_24h_snapshot" || kind.startsWith("volume_snapshot") || id.startsWith("volume_snapshot")) {
     line = `${name} leads the 24h volume snapshot.`;
-  } else if (kind.startsWith("large_execution") || id.startsWith("large_execution") || /large execution/i.test(String(finding?.title || ""))) {
-    line = `A large print showed up on ${name}.`;
   } else if (
     metric === "equivalent_window_activity" ||
     kind === "unusual_activity" ||
@@ -132,6 +130,8 @@ export function shortFindingLine(finding) {
     } else {
       line = `${name} had unusual trading in this window.`;
     }
+  } else if (kind.startsWith("large_execution") || id.startsWith("large_execution") || /large execution/i.test(String(finding?.title || ""))) {
+    line = `A large print showed up on ${name}.`;
   } else if (kind.startsWith("price_reversal") || /price/i.test(metric)) {
     line = `${name} moved in price.`;
   } else if (kind.startsWith("news") || kind === "breaking_news" || id.startsWith("news-to-market") || metric === "headline") {
@@ -333,9 +333,19 @@ function sheetColumnWidth(id, width) {
 function presentSheet(block) {
   if (block?.type !== "sheet") return block;
   const copied = Array.isArray(block.records) ? block.records.map((row) => ({ ...row })) : [];
-  const records = copied.some((row) => row && row.rank != null && row.rank !== "")
+  const records = (copied.some((row) => row && row.rank != null && row.rank !== "")
     ? orderSnapshotRows(copied)
-    : copied;
+    : copied).map((row) => {
+    if (!row || row.reason == null || row.reason === "") return row;
+    const plain = row.reason === "within_baseline" ? "Within the prior window"
+      : row.reason === "deviation" ? "Outside the prior window"
+        : row.reason === "insufficient_baseline" ? "Not enough prior trades"
+          : row.reason === "missing_current" ? "This window was not measured"
+            : row.reason === "print_above_tape" ? "Above the tape median"
+              : row.reason === "print_within_tape" ? "Within the tape median"
+                : row.reason;
+    return plain === row.reason ? row : { ...row, reason: plain };
+  });
   if (!records.some((row) => row && row.rank != null && row.rank !== "")) {
     if (records.some((row) => Number.isFinite(Number(row?.volume24hr)))) {
       records.sort((a, b) => Number(b.volume24hr) - Number(a.volume24hr));
@@ -520,8 +530,8 @@ function samePresentation(before, after) {
       block.body === next.body &&
       block.title === next.title &&
       JSON.stringify(block.columns || null) === JSON.stringify(next.columns || null) &&
-      JSON.stringify((block.records || []).map((row) => row?.rank ?? row?.title ?? row?.headline ?? "")) ===
-        JSON.stringify((next.records || []).map((row) => row?.rank ?? row?.title ?? row?.headline ?? "")) &&
+      JSON.stringify((block.records || []).map((row) => [row?.rank ?? row?.title ?? row?.headline ?? "", row?.reason ?? ""])) ===
+        JSON.stringify((next.records || []).map((row) => [row?.rank ?? row?.title ?? row?.headline ?? "", row?.reason ?? ""])) &&
       block.textVariant === next.textVariant &&
       JSON.stringify(block.textTheme || null) === JSON.stringify(next.textTheme || null)
     );
