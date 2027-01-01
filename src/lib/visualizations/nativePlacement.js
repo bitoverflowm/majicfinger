@@ -143,24 +143,52 @@ export function identityFromDatasetRecord(record) {
   return { integrationId: "", table: "", pull: null };
 }
 
+const RAW_SHEET_COLUMN = /^(condition_id|conditionId|token_id|transaction_hash|proxy_wallet|timestamp_unix|marketId|slug|gammaId)$/i;
+const SHEET_COLUMN_TITLES = Object.freeze({
+  timestamp: "Time",
+  market_title: "Market",
+  marketTitle: "Market",
+  title: "Market",
+  question: "Market",
+  venue: "Venue",
+  side: "Side",
+  outcome: "Outcome",
+  price: "Price",
+  size: "Size",
+  rank: "Rank",
+  volume24hr: "24h volume",
+  volume_24h_fp: "24h volume",
+  rankedValue: "Ranked value",
+  oneDayPriceChange: "1-day price change",
+  headline: "Headline",
+  source: "Source",
+});
+
+function presentColumn(column) {
+  const id = String(column?.id || "");
+  const rawTitle = String(column?.title || "").trim();
+  const title = !rawTitle || rawTitle === id ? SHEET_COLUMN_TITLES[id] || id : rawTitle;
+  return {
+    id,
+    title,
+    width: Number(column?.width) > 40 ? Number(column.width) : 128,
+    type: column?.type || "text",
+    ...(RAW_SHEET_COLUMN.test(id) || column?.hidden ? { hidden: true } : {}),
+  };
+}
+
 export function columnsFromDataset(record, rows) {
   const schema = Array.isArray(record?.schema) ? record.schema : [];
-  if (schema.length) {
-    return schema.map((column) => ({
-      id: column.id,
-      title: column.title || column.id,
-      width: 128,
-      type: column.type || "text",
-      ...( /^(condition_id|conditionId|token_id|transaction_hash|proxy_wallet|timestamp_unix|marketId|slug)$/i.test(String(column.id || "")) ? { hidden: true } : {}),
-    }));
-  }
+  if (schema.length) return schema.map((column) => presentColumn(column));
   const sample = Array.isArray(rows) && rows[0] && typeof rows[0] === "object" ? rows[0] : {};
-  return Object.keys(sample).map((id) => ({
-    id,
-    title: id,
-    width: 128,
-    type: typeof sample[id] === "number" ? "number" : "text",
-  }));
+  return Object.keys(sample).map((id) =>
+    presentColumn({
+      id,
+      title: id,
+      width: 128,
+      type: typeof sample[id] === "number" ? "number" : "text",
+    }),
+  );
 }
 
 export function draftSheetFromDataset({ record, rows, title, datasetId }) {

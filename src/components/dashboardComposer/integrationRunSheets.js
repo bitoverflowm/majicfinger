@@ -29,7 +29,7 @@ export function displayCell(value, column) {
     return text && text !== "[object Object]" ? text : "";
   }
   if (type === "boolean") return value === true || value === "true" || value === "True" ? "Yes" : "No";
-  if (type === "date") {
+  if (type === "date" || type === "datetime") {
     const date = asDate(value);
     return date ? date.toLocaleString() : String(value);
   }
@@ -157,6 +157,7 @@ export function layoutRunSheets(sheets, options = {}) {
       ...(column.scale ? { scale: column.scale } : {}),
       ...(column.exact ? { exact: true } : {}),
       ...(column.dateEpoch ? { dateEpoch: column.dateEpoch } : {}),
+      ...(column.hidden ? { hidden: true } : {}),
     }));
     const previewRows = sheet.keepAllRows ? sheet.rows || [] : (sheet.rows || []).slice(0, 50);
     const records = recordsFromRows(sheet.columns, previewRows);

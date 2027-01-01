@@ -198,7 +198,7 @@ export async function resolvePulseLanding({ actor, searchParams = {}, deps = {} 
     lastInteractiveAt: visit.lastInteractiveAt,
     lastBriefingAt: visit.lastBriefingViewedAt,
   });
-  const active = await latestPulseBriefing(actor.userId);
+  const active = deps.briefing === undefined ? await latestPulseBriefing(actor.userId) : deps.briefing;
   const sessionMs = 30 * 60 * 1000;
   const recent =
     visit.lastInteractiveAt && Date.now() - new Date(visit.lastInteractiveAt).getTime() < sessionMs;
@@ -207,7 +207,9 @@ export async function resolvePulseLanding({ actor, searchParams = {}, deps = {} 
     Boolean(active) &&
     String(active.projectId) === String(project.projectId) &&
     !preferenceChanged &&
-    (active.status === "running" || active.status === "pending" || recent);
+    (active.status === "running" ||
+      active.status === "pending" ||
+      ((active.status === "complete" || active.status === "partial") && recent));
   const latestGeneration = Math.max(Number(visit.currentGeneration || 0), Number(active?.generation || 0));
   const generation = resume ? active.generation : latestGeneration + 1;
 

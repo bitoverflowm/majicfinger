@@ -25,6 +25,16 @@ function conflict(currentRevision, expectedRevision) {
   return error;
 }
 
+const UNDO_JSON_LIMIT = 8_000_000;
+
+function trimUndoHistory(undo) {
+  const list = Array.isArray(undo) ? undo : [];
+  while (list.length > 24) list.shift();
+  // Mongo documents cap at 16MB. JSON is smaller than BSON, so keep well under that cap.
+  while (list.length > 1 && Buffer.byteLength(JSON.stringify({ undo: list })) > UNDO_JSON_LIMIT) list.shift();
+  return list;
+}
+
 function documentFields(clean) {
   return {
     name: clean.name,
@@ -128,7 +138,15 @@ export function createMongoWorkspaceStore(options = {}) {
   async function historyFor(projectId, userId) {
     const { CommandState: Model } = await models();
     const existing = await Model.findOne({ project_id: String(projectId) }).lean();
-    if (existing) return existing;
+    if (existing) {
+      const undo = Array.isArray(existing.undo) ? existing.undo : [];
+      const trimmed = trimUndoHistory(undo.slice());
+      if (trimmed.length !== undo.length) {
+        await Model.updateOne({ project_id: String(projectId) }, { $set: { undo: trimmed, redo: [] } });
+        return { ...existing, undo: trimmed, redo: [] };
+      }
+      return existing;
+    }
     const created = await Model.create({ project_id: String(projectId), user_id: userId, undo: [], redo: [] });
     return typeof created.toObject === "function" ? created.toObject() : created;
   }
@@ -153,16 +171,14 @@ export function createMongoWorkspaceStore(options = {}) {
     }
 
     const history = await historyFor(projectId, current.userId);
-    const undo = Array.isArray(history.undo) ? history.undo.slice() : [];
+    const undo = trimUndoHistory(Array.isArray(history.undo) ? history.undo.slice() : []);
     undo.push({
       document: cloneJson(current.document),
       revision: current.revision,
       commandId: meta.commandId || "",
       capabilityId: meta.capabilityId || "",
     });
-    while (undo.length > 50) undo.shift();
-    // Mongo documents cap at 16MB. A saved dashboard must not fail because undo history grew past that.
-    while (undo.length > 0 && Buffer.byteLength(JSON.stringify({ undo })) > 12_000_000) undo.shift();
+    trimUndoHistory(undo);
     try {
       await History.updateOne(
         { project_id: String(projectId) },

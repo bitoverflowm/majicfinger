@@ -133,7 +133,26 @@ export function canvasHasOverlap(list) {
   return false;
 }
 
-const HIDDEN_COLUMN = /^(id|slug|url|marketid|conditionid|condition_id|gammaid|clobtokenids|event_id|series_ticker|publishedat)$/i;
+const HIDDEN_COLUMN = /^(id|slug|url|marketid|conditionid|condition_id|gammaid|clobtokenids|event_id|series_ticker|publishedat|timestamp_unix|proxy_wallet|token_id|transaction_hash)$/i;
+const COLUMN_TITLES = Object.freeze({
+  timestamp: "Time",
+  market_title: "Market",
+  marketTitle: "Market",
+  title: "Market",
+  question: "Market",
+  venue: "Venue",
+  side: "Side",
+  outcome: "Outcome",
+  price: "Price",
+  size: "Size",
+  rank: "Rank",
+  volume24hr: "24h volume",
+  volume_24h_fp: "24h volume",
+  rankedValue: "Ranked value",
+  oneDayPriceChange: "1-day price change",
+  headline: "Headline",
+  source: "Source",
+});
 const PREFERRED_COLUMNS = [
   "rank",
   "title",
@@ -174,6 +193,7 @@ function presentSheet(block) {
     .filter((column) => column?.id)
     .map((column) => ({
       ...column,
+      title: !column.title || column.title === column.id ? COLUMN_TITLES[column.id] || column.id : column.title,
       ...(HIDDEN_COLUMN.test(String(column.id)) ? { hidden: true } : { hidden: false }),
     }))
     .sort((a, b) => {
@@ -322,7 +342,15 @@ export function presentPulseDocument(document, options = {}) {
   let changed = false;
   for (const tabId of Object.keys(next.blocks || {})) {
     const list = next.blocks[tabId];
-    if (!Array.isArray(list) || !looksLikePulseTab(list)) continue;
+    if (!Array.isArray(list)) continue;
+    if (!looksLikePulseTab(list)) {
+      const presented = list.map((block) => (block?.type === "sheet" ? presentSheet(block) : block));
+      if (!samePresentation(list, presented)) {
+        next.blocks[tabId] = presented;
+        changed = true;
+      }
+      continue;
+    }
     const laid = layoutPulseBlocks(list, options);
     if (!samePresentation(list, laid) || canvasHasOverlap(list) || list.some((block) => RAW_COVERAGE.test(String(block.body || "")))) {
       next.blocks[tabId] = laid;

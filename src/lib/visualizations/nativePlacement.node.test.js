@@ -26,6 +26,7 @@ test("historical trade datasets use the native Polymarket trade chart", () => {
       query: "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
       schema: [
         { id: "timestamp", type: "text" },
+        { id: "condition_id", type: "text" },
         { id: "price", type: "number" },
         { id: "size", type: "number" },
         { id: "side", type: "text" },
@@ -40,6 +41,8 @@ test("historical trade datasets use the native Polymarket trade chart", () => {
   });
   const placed = placeNativeSheets([draft], { chartsFirst: true });
   assert.equal(placed.charts[0]?.chartView, "trade-line");
+  assert.equal(placed.sheets[0].columns.find((column) => column.id === "condition_id")?.hidden, true);
+  assert.equal(placed.sheets[0].columns.find((column) => column.id === "price")?.title, "Price");
 });
 
 test("native placement stamps descriptor and default charts for Polymarket trades", () => {

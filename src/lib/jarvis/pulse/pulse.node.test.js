@@ -8,7 +8,7 @@ import { kalshiTradeNotional, largeExecutionCandidate } from "./research.js";
 import { PULSE_SCORE_WEIGHTS } from "./config.js";
 import { resetPulseMemoryStore, savePulsePreferences, loadPulsePreferences, claimPulseBriefing } from "./store.js";
 import { acquirePulseObservations } from "./acquire.js";
-import { runPulseBriefing } from "./briefing.js";
+import { resolvePulseLanding, runPulseBriefing } from "./briefing.js";
 import { canvasHasOverlap, fittedTextHeight, formatCoverageLines, humanizePulseTimestamps, orderSnapshotRows, presentPulseDocument } from "./presentation.js";
 import { marketFromPulseRows, pulseBriefingContextText, pulseFollowUpAsksForFirstMarket } from "./reference.js";
 import { createMemoryWorkspaceStore } from "../workspace/store.js";
@@ -254,6 +254,32 @@ test("volume and price-change observations about the same market can both be sel
   const selected = selectFindings([volume, change], { prefs: {}, personalized: false, max: 5 });
   assert.equal(selected.some((row) => row.kind === "volume_snapshot"), true);
   assert.equal(selected.some((row) => row.metric === "oneDayPriceChange"), true);
+});
+
+test("a failed Pulse briefing starts a new generation on the next login", async () => {
+  const landing = await resolvePulseLanding({
+    actor: { userId: "u-failed" },
+    deps: {
+      visit: {
+        lastInteractiveAt: new Date().toISOString(),
+        currentGeneration: 2,
+        pulseProjectId: "pulse-project",
+      },
+      preferences: { enabled: true, defaultLanding: "pulse", version: 1 },
+      briefing: {
+        generation: 3,
+        projectId: "pulse-project",
+        status: "failed",
+        preferenceVersion: 1,
+      },
+      workspaceStore: {
+        list: async () => [{ projectId: "pulse-project", name: "Jarvis Pulse", userId: "u-failed" }],
+        get: async () => ({ projectId: "pulse-project", userId: "u-failed", revision: 1, document: { name: "Jarvis Pulse", blocks: {} } }),
+      },
+    },
+  });
+  assert.equal(landing.generation, 4);
+  assert.equal(landing.resume, false);
 });
 
 test("human briefing window does not lead with a raw ISO heading", () => {
@@ -531,7 +557,29 @@ test("Pulse coverage lines use human source names and a readable layout", () => 
   assert.equal(sheet.records[0].rank, 1);
   assert.equal(sheet.columns.find((column) => column.id === "slug").hidden, true);
   assert.equal(sheet.columns.find((column) => column.id === "rank").hidden, false);
+  assert.equal(sheet.columns.find((column) => column.id === "title").title, "Market");
   assert.equal(sheet.records[0].marketId, "m1");
+  const trades = presentPulseDocument({
+    active_tab_id: "tab-follow",
+    blocks: {
+      "tab-follow": [
+        {
+          id: "trades",
+          type: "sheet",
+          title: "Recent trades",
+          columns: [
+            { id: "timestamp", title: "timestamp", type: "datetime" },
+            { id: "condition_id", title: "condition_id" },
+            { id: "price", title: "price" },
+          ],
+          records: [{ timestamp: "2027-01-01T12:00:00.000Z", condition_id: "0xabc", price: 0.42 }],
+        },
+      ],
+    },
+  });
+  const tradeSheet = trades.document.blocks["tab-follow"][0];
+  assert.equal(tradeSheet.columns.find((column) => column.id === "condition_id").hidden, true);
+  assert.equal(tradeSheet.columns.find((column) => column.id === "timestamp").title, "Time");
 });
 
 test("narrow Pulse finding text is taller than the old clipped height", () => {
