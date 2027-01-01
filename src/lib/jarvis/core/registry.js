@@ -7,7 +7,7 @@ import {
 import { JARVIS_CAPABILITY_FAMILIES, familyCapabilityIds } from "../contract/families.js";
 import { isForbiddenCapabilityId } from "./security.js";
 import { listPlatformCapabilityRecords } from "../platform/catalog.js";
-import { createCoreCapabilityExecutor } from "../platform/execute.js";
+import { modelFacingDescription } from "../contract/operations.js";
 
 const EMPTY_OBJECT_SCHEMA = {
   type: "object",
@@ -67,7 +67,7 @@ export function createCapabilityRegistry() {
         type: "function",
         name: row.id.replace(".", "_"),
         capabilityId: row.id,
-        description: row.description,
+        description: modelFacingDescription(row.id, row.description),
         parameters: row.inputSchema,
         examples: row.examples || [],
         strict: row.inputSchema?.additionalProperties !== true,
@@ -104,15 +104,29 @@ async function discoverExecutor({ args, registry }) {
       wired: registry.list({ family: row.id }).filter((cap) => cap.availability === "jarvis_wired").map((cap) => cap.id),
     }),
   );
+  const { listOperationContracts, familyDescriptions } = await import("../contract/operations.js");
+  const contracts = family
+    ? listOperationContracts().filter((row) => row.family === family)
+    : [];
   return {
     status: "success",
     explanation: family
       ? `Capability family ${family} availability.`
       : "Registered capability families and current wiring.",
     data: {
-      families,
+      family: family || null,
+      families: family ? families : familyDescriptions(),
       planned: familyCapabilityIds(),
       checkpoint: listCheckpointCapabilities().map((row) => row.id),
+      contracts: contracts.map((row) => ({
+        id: row.id,
+        purpose: row.purpose,
+        examples: row.examples,
+        parameters: row.parameters,
+        limitations: row.limitations,
+        downstream: row.downstream,
+        compositionExamples: row.compositionExamples,
+      })),
     },
   };
 }
@@ -184,10 +198,17 @@ export function registerCoreCapabilities(registry) {
   return registry;
 }
 
+function lazyPlatformExecutor(capabilityId) {
+  return async (ctx) => {
+    const { createCoreCapabilityExecutor } = await import("../platform/execute.js");
+    return createCoreCapabilityExecutor(capabilityId)(ctx);
+  };
+}
+
 export function registerPlatformCapabilities(registry) {
   for (const record of listPlatformCapabilityRecords()) {
     if (record.id === "tool.discover") continue;
-    registry.register(record, createCoreCapabilityExecutor(record.id));
+    registry.register(record, lazyPlatformExecutor(record.id));
   }
   return registry;
 }

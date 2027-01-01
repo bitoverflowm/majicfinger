@@ -6,12 +6,19 @@ import {
 import { sanitizeModelText } from "./security.js";
 import { stripNullArgs, toProviderParameters } from "./capabilitySchemas.js";
 
+function modelDescription(tool) {
+  const examples = Array.isArray(tool.examples) ? tool.examples.filter(Boolean) : [];
+  const base = String(tool.description || "");
+  if (!examples.length || /Examples:/i.test(base)) return base.slice(0, 1000);
+  return `${base} Examples: ${examples.join("; ")}.`.slice(0, 1000);
+}
+
 function toOpenAiTools(tools) {
   return tools.map((tool) => ({
     type: "function",
     function: {
       name: tool.name,
-      description: tool.description,
+      description: modelDescription(tool),
       parameters: toProviderParameters(
         tool.parameters || { type: "object", properties: {}, additionalProperties: false },
       ),

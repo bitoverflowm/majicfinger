@@ -1,5 +1,7 @@
 import { PULSE_CAPS } from "./config.js";
 import { candidateId, labeledVolumeSnapshotCandidate, newsCandidate, priceChangeCandidate } from "./candidates.js";
+import { preferencesArePersonalized, candidatePassesPreferences } from "./preferences.js";
+import { CATEGORIES } from "@/lib/markets/exploreCategories";
 
 const memoryCache = new Map();
 const CACHE_TTL_MS = 60_000;
@@ -52,6 +54,8 @@ export async function acquirePulseObservations({
 
   const requestedHours = Number(window?.lookbackHours) || 24;
   const snapshotHours = 24;
+  const personalizedScope = preferencesArePersonalized(prefs) &&
+    (((prefs?.categories || []).length > 0) || ((prefs?.locations || []).length > 0));
 
   async function pullRank(venue) {
     const cacheKey = `rank:${venue}:${snapshotHours}`;
@@ -76,7 +80,15 @@ export async function acquirePulseObservations({
     return persisted;
   }
 
-  if (wantPoly) {
+  if (wantPoly && personalizedScope) {
+    try {
+      const scoped = await acquirePersonalizedPolymarket({ prefs, actor, asOf, requestedHours, deps });
+      coverage.polymarket_volume = scoped.coverage;
+      candidates.push(...scoped.candidates);
+    } catch (error) {
+      coverage.polymarket_volume = { ok: false, asOf, error: String(error.message || error), source: "polymarket.listEvents" };
+    }
+  } else if (wantPoly) {
     try {
       const result = await pullRank("polymarket");
       const block = [...(result?.data?.exact || []), ...(result?.data?.qualifiedAlternatives || [])].find((row) => row.venue === "polymarket")
@@ -107,7 +119,14 @@ export async function acquirePulseObservations({
     }
   }
 
-  if (wantKalshi) {
+  if (wantKalshi && personalizedScope) {
+    coverage.kalshi_volume = {
+      ok: false,
+      asOf,
+      source: "kalshi.markets",
+      label: "Personalized Pulse did not substitute a global Kalshi volume ranking for a category or location filter. Kalshi series category listing is not applied in this automatic briefing.",
+    };
+  } else if (wantKalshi) {
     try {
       const result = await pullRank("kalshi");
       const block = [...(result?.data?.exact || []), ...(result?.data?.qualifiedAlternatives || [])].find((row) => row.venue === "kalshi")
@@ -228,4 +247,137 @@ export async function acquirePulseObservations({
   }
 
   return { candidates: candidates.slice(0, PULSE_CAPS.candidatePool), coverage, asOf, live: true };
+}
+
+function tagSlugForPreferences(prefs) {
+  const category = (prefs?.categories || [])[0];
+  const id = String(category?.id || category?.label || "").toLowerCase();
+  const known = CATEGORIES.find((row) => row.id === id || row.label.toLowerCase() === id);
+  if (known?.tags?.[0]) return known.tags[0];
+  if (id) return id;
+  if ((prefs?.locations || []).some((row) => /weather/i.test(String(row.label || row.id || "")))) return "weather";
+  return "";
+}
+
+function flattenEventMarkets(events, tagSlug) {
+  const rows = [];
+  for (const event of Array.isArray(events) ? events : []) {
+    const eventTitle = String(event?.title || event?.ticker || "");
+    const eventTags = Array.isArray(event?.tags)
+      ? event.tags.map((tag) => String(tag?.label || tag?.slug || tag || "")).filter(Boolean)
+      : [];
+    for (const market of Array.isArray(event?.markets) ? event.markets : []) {
+      rows.push({
+        venue: "polymarket",
+        marketId: market.conditionId || market.condition_id || market.id || null,
+        conditionId: market.conditionId || market.condition_id || null,
+        title: market.question || market.title || eventTitle,
+        question: market.question || market.title || eventTitle,
+        slug: market.slug || event.slug || null,
+        category: tagSlug || market.category || "",
+        tags: [...eventTags, tagSlug, market.question || market.title || ""].filter(Boolean),
+        eventTitle,
+        volume24hr: market.volume24hr ?? market.volume24h ?? null,
+        volume: market.volumeNum ?? market.volume ?? null,
+        oneDayPriceChange: market.oneDayPriceChange ?? null,
+      });
+    }
+  }
+  return rows;
+}
+
+async function persistScopedDataset(actor, rows, meta, deps) {
+  if (!rows.length || !actor?.userId) return "";
+  const { getSharedDatasetStore, hashRows, newDatasetId } = await import("../data/datasetStore.js");
+  const { schemaFromRows } = await import("../data/missing.js");
+  const store = deps.store || getSharedDatasetStore();
+  const record = await store.put({
+    datasetId: newDatasetId(),
+    userId: String(actor.userId),
+    catalogId: "polymarket.listEvents",
+    revision: 1,
+    rows,
+    schema: schemaFromRows(rows),
+    complete: true,
+    incomplete: false,
+    warnings: [meta.label].filter(Boolean),
+    sources: [{ sourceId: "lychee:polymarket-gamma/events", venue: "polymarket" }],
+    hash: hashRows(rows),
+    query: meta,
+    provenance: { kind: "jarvis.pulse", ...meta },
+  });
+  return record.datasetId;
+}
+
+async function acquirePersonalizedPolymarket({ prefs, actor, asOf, requestedHours, deps }) {
+  const tagSlug = tagSlugForPreferences(prefs);
+  const fetchEvents = deps.fetchPolymarketGammaList || (await import("../data/marketList.js")).fetchPolymarketGammaList;
+  const fetchJson = deps.fetchJson || (async (url) => {
+    const res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`Request failed (${res.status})`);
+    return res.json();
+  });
+  if (!tagSlug) {
+    return {
+      candidates: [],
+      coverage: {
+        ok: false,
+        asOf,
+        source: "polymarket.listEvents",
+        label: "Personalized Pulse needs a category tag or location that maps to an implemented Polymarket list. The global volume ranking was not used as a substitute.",
+      },
+    };
+  }
+  const page = await fetchEvents(
+    "listEvents",
+    { tag_slug: tagSlug, closed: false, order: "volume24hr", ascending: false, limit: 40 },
+    fetchJson,
+  );
+  const listed = flattenEventMarkets(page.rows || page, tagSlug)
+    .filter((row) => candidatePassesPreferences({
+      title: row.title,
+      venue: "polymarket",
+      category: row.category,
+      tags: row.tags,
+      location: `${row.title} ${row.eventTitle || ""}`,
+      marketId: row.conditionId,
+    }, prefs))
+    .sort((a, b) => Number(b.volume24hr || 0) - Number(a.volume24hr || 0))
+    .slice(0, Math.min(10, PULSE_CAPS.rowsPerDataset));
+  const datasetId = await persistScopedDataset(actor, listed, {
+    tagSlug,
+    metric: "volume_24h_snapshot",
+    requestedWindowHours: requestedHours,
+    label: "24h volume snapshot filtered to saved Pulse preferences; not interval volume",
+  }, deps);
+  const candidates = [];
+  for (const row of listed) {
+    const candidate = labeledVolumeSnapshotCandidate(row, { venue: "polymarket", windowHours: 24, asOf });
+    if (!candidate) continue;
+    candidate.category = row.category;
+    candidate.tags = row.tags;
+    candidate.datasetRefs = datasetId ? [datasetId] : [];
+    candidate.snapshotOnly = requestedHours !== 24;
+    candidates.push(candidate);
+    const change = priceChangeCandidate(row, { venue: "polymarket", asOf, field: "oneDayPriceChange" });
+    if (change) {
+      change.category = row.category;
+      change.tags = row.tags;
+      candidates.push(change);
+    }
+  }
+  return {
+    candidates,
+    coverage: {
+      ok: listed.length > 0,
+      asOf,
+      source: "polymarket.listEvents.tag_slug",
+      tagSlug,
+      measuredWindowHours: 24,
+      requestedWindowHours: requestedHours,
+      label: "24h volume snapshot from Polymarket events matching the saved preference tag; not a global ranking and not interval volume",
+      rowCount: listed.length,
+      datasetId,
+    },
+  };
 }

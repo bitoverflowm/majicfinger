@@ -112,6 +112,24 @@ function matchesAny(text, rows) {
   });
 }
 
+function locationNeedles(row) {
+  const label = String(row.label || row.id || row || "").toLowerCase();
+  if (/\b(nyc|new york)\b/.test(label) || label.includes("nyc")) {
+    return ["nyc", "new york", "new york city"];
+  }
+  return [label.replace(/\bweather\b/g, "").trim() || label].filter(Boolean);
+}
+
+function categoryNeedles(row) {
+  const label = String(row.label || row.id || row || "").toLowerCase();
+  if (label === "weather" || label.includes("weather")) return ["weather", "climate", "temperature", "temp"];
+  return [label];
+}
+
+function matchesNeedles(text, rows, needlesFor) {
+  return (rows || []).some((row) => needlesFor(row).some((needle) => needle && text.includes(needle)));
+}
+
 /** Narrow preferences are eligibility filters, not ranking boosts. */
 export function candidatePassesPreferences(candidate, prefs) {
   if (!prefs || !preferencesArePersonalized(prefs)) return true;
@@ -123,15 +141,23 @@ export function candidatePassesPreferences(candidate, prefs) {
     if (!ok) return false;
   }
   if ((prefs.excludedTopics || []).some((topic) => text.includes(String(topic).toLowerCase()))) return false;
-  const includes = [
-    ...(prefs.categories || []),
+  if ((prefs.categories || []).length && !matchesNeedles(text, prefs.categories, categoryNeedles)) return false;
+  if ((prefs.locations || []).length && !matchesNeedles(text, prefs.locations, locationNeedles)) return false;
+  const named = [
     ...(prefs.events || []),
     ...(prefs.markets || []),
-    ...(prefs.subjects || []),
     ...(prefs.assets || []),
-    ...(prefs.locations || []),
   ];
-  if (includes.length && !matchesAny(text, includes) && !(prefs.markets || []).some((row) => row.id && row.id === candidate.marketId)) {
+  const subjects = prefs.subjects || [];
+  if (named.length && !matchesAny(text, named) && !(prefs.markets || []).some((row) => row.id && row.id === candidate.marketId)) {
+    return false;
+  }
+  if (
+    subjects.length &&
+    !(prefs.categories || []).length &&
+    !(prefs.locations || []).length &&
+    !matchesAny(text, subjects)
+  ) {
     return false;
   }
   if ((prefs.insightTypes || []).length && candidate.kind && !prefs.insightTypes.includes(candidate.kind)) return false;

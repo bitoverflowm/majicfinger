@@ -125,13 +125,20 @@ export function measurementWindow({ windowHours, nowMs = Date.now(), timeZone = 
 }
 
 function polyRow(market) {
+  const tags = Array.isArray(market.tags)
+    ? market.tags.map((tag) => String(tag?.label || tag?.slug || tag || "").trim()).filter(Boolean)
+    : [];
   return {
     venue: "polymarket",
     marketId: market.conditionId || market.condition_id || market.id || null,
     gammaId: market.id != null ? String(market.id) : null,
     title: market.question || market.title || "",
+    question: market.question || market.title || "",
     slug: market.slug || null,
     closed: market.closed === true,
+    category: market.category || tags[0] || "",
+    tags,
+    eventTitle: market.eventTitle || market.event_title || "",
     volume: finiteOrNull(market.volumeNum ?? market.volume),
     volume24hr: finiteOrNull(market.volume24hr),
     volume1wk: finiteOrNull(market.volume1wk),

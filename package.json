@@ -29,8 +29,8 @@
     "test:mcp-unit": "node scripts/mcp-smoke-unit.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs --test src/lib/mcp/data/historical.test.js && node --import ./scripts/register-alias.mjs scripts/mcp-access-unit.mjs && node scripts/x-jarvis-smoke.mjs && npm run test:mcp-sheet-formulas",
     "jarvis:eval": "node scripts/jarvis-eval.mjs",
     "jarvis:ask": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs ./scripts/jarvis-ask.mjs",
-    "test:jarvis-contract": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/contract/contract.test.js src/lib/jarvis/inventory/inventory.test.js src/lib/jarvis/parity/parity.test.js",
-    "test:jarvis-core": "TOKEN_SECRET=\"${TOKEN_SECRET:-jarvis-p0-test-secret-jarvis-p0-test-secret}\" node --import ./scripts/register-alias.mjs --test --test-force-exit src/lib/jarvis/core/core.test.js src/lib/jarvis/core/p0.test.js src/lib/jarvis/core/operatingLayer.test.js src/lib/jarvis/core/finalAcceptance.test.js src/lib/jarvis/ui/http-auth.test.js",
+    "test:jarvis-contract": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/contract/contract.test.js src/lib/jarvis/inventory/inventory.test.js src/lib/jarvis/parity/parity.test.js src/lib/jarvis/core/toolRouting.test.js",
+    "test:jarvis-core": "TOKEN_SECRET=\"${TOKEN_SECRET:-jarvis-p0-test-secret-jarvis-p0-test-secret}\" node --import ./scripts/register-alias.mjs --test --test-force-exit src/lib/jarvis/core/core.test.js src/lib/jarvis/core/p0.test.js src/lib/jarvis/core/operatingLayer.test.js src/lib/jarvis/core/finalAcceptance.test.js src/lib/jarvis/core/toolRouting.test.js src/lib/jarvis/ui/http-auth.test.js",
     "test:jarvis-platform": "node --import ./scripts/register-alias.mjs --test --test-force-exit src/lib/jarvis/platform/bindings.test.js",
     "test:jarvis-data": "node --import ./scripts/register-alias.mjs --test --test-concurrency=1 src/lib/jarvis/data/data.test.js src/lib/jarvis/data/liveAlerts.test.js",
     "jarvis:worker": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-worker.mjs",
@@ -43,6 +43,7 @@
     "jarvis:qa-coverage": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-qa-coverage.mjs",
     "jarvis:parity-gate": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-parity-gate.mjs",
     "jarvis:presentation-handbook": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-presentation-handbook.mjs",
+    "jarvis:operation-handbook": "node --import ./scripts/register-alias.mjs ./scripts/jarvis-operation-handbook.mjs",
     "test:jarvis-pulse": "node --import ./scripts/register-alias.mjs --test --test-force-exit src/lib/visualizations/nativePlacement.node.test.js src/lib/jarvis/pulse/pulse.node.test.js src/lib/jarvis/workspace/ownerBypass.node.test.js",
     "x-news:dry-run": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs ./scripts/x-news-dry-run.mjs"
   },

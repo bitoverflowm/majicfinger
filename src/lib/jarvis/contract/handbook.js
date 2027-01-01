@@ -242,11 +242,13 @@ export function buildOperationalHandbook() {
   };
 }
 
-export function handbookPromptText() {
+export function handbookPromptText({ families } = {}) {
   const handbook = buildOperationalHandbook();
   const rank = handbook.operations["research.rank_markets"];
   const formulas = handbook.operations.formulas;
+  const open = Array.isArray(families) && families.length ? ` Open families this step: ${families.join(", ")}.` : "";
   return [
+    open,
     `Lychee operational handbook ${handbook.handbookVersion}.`,
     "Use research.search_markets only when the user supplied a market keyword, ticker, or name.",
     "Use research.list_markets or data.integration_query to list or filter markets with venue and integration parameters, including order, filters, dates, fields, and limits.",
@@ -273,5 +275,9 @@ export function handbookPromptText() {
     rank.units.kalshi,
     "Do not treat a failed tool call as user ambiguity. Do not repeat an identical failed call.",
     "Numerical claims must come from tool results, including the measurement field, unit, UTC window, and coverage.",
-  ].join(" ");
+    "A successful tool call or an empty sheet is not completion. Continue until the requested populated sheet, chart, or a genuine blocker exists.",
+    "Follow-ups such as plot that operate on the preceding owned datasetId. Do not invent sample rows.",
+    "Do not ask for a search keyword when the objective is a listing, ranking, or filter.",
+    "Call tool.discover with a family name to expand another family. Expanding one family does not remove the others.",
+  ].filter(Boolean).join(" ");
 }
