@@ -295,7 +295,7 @@ export async function investigateNewsToMarket({
     metric: "headline",
     measuredValue: markets[0]?.price_change ?? markets[0]?.price ?? null,
     units: markets[0]?.price_change != null ? "probability_change" : "headline",
-    reason: `${item.source || "News"}: ${item.headline || "Headline"}. ${markets[0]?.price_change != null ? `Matched price change ${markets[0].price_change} over ${markets[0].price_change_window || "the news window"}.` : "No labeled price change was available."} Temporal association is not causation.`,
+    reason: `${item.source || "News"}: ${item.headline || "Headline"}. ${Number.isFinite(Number(markets[0]?.price_change)) && markets[0]?.price_change !== "" && markets[0]?.price_change != null ? `Matched price change ${markets[0].price_change} over ${markets[0].price_change_window || "the news window"}.` : "No labeled price change was available."} Temporal association is not causation.`,
     uncertainty: "Price change near a headline is not proof the article caused the move.",
     sourceIds: ["lychee.newsPulse"],
     datasetRefs: [datasetId, tradeDatasetId].filter(Boolean),
@@ -442,7 +442,7 @@ export async function investigateMarketAnomaly({
         baseline: comparison.baseline,
         units: venue === "kalshi" ? "kalshi_fixed_point_contracts" : "usd_notional",
         reason: comparison.unusual
-          ? `${market?.title || "Market"} traded ${comparison.current} in the requested window versus ${comparison.baseline} in the preceding equivalent window.`
+          ? `${market?.title || "Market"} traded ${Number(comparison.current).toFixed(2)} in the requested window versus ${Number(comparison.baseline).toFixed(2)} in the preceding equivalent window.`
           : `${prints.length} print${prints.length === 1 ? "" : "s"} stood out versus the median of the same tape.`,
         uncertainty: "This comparison uses a bounded trade sample. It is not an exchange-wide scan. A 24h snapshot was not used as the baseline.",
         sourceIds: [currentSummary?.source].filter(Boolean),
