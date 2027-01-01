@@ -716,6 +716,30 @@ export async function investigateCrossVenue({
   };
 }
 
+async function matchedNewsMarketOnTab({ projectId, tabId, deps = {} } = {}) {
+  try {
+    const { getPlatformWorkspaceStore } = await import("../platform/stores.js");
+    const store = deps.workspaceStore || (await getPlatformWorkspaceStore());
+    const saved = await store.get(projectId);
+    const blocks = ((saved?.document?.blocks || saved?.blocks || {})[tabId] || []);
+    const sheet = [...blocks].reverse().find((block) => (
+      block?.type === "sheet" && (block.records || []).some((row) => row?.headline && (row.marketId || row.condition_id || row.conditionId))
+    ));
+    const row = (sheet?.records || []).find((item) => item?.headline && (item.marketId || item.condition_id || item.conditionId));
+    if (!row) return null;
+    const marketId = String(row.marketId || row.condition_id || row.conditionId || "");
+    if (!marketId) return null;
+    return {
+      venue: row.venue || "polymarket",
+      marketId,
+      title: row.market || sheet.title || "",
+      conditionId: row.condition_id || row.conditionId || marketId,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function runChatResearchPlaybooks({
   actor,
   requestText,
@@ -748,6 +772,9 @@ export async function runChatResearchPlaybooks({
           title: finding.title || "",
         };
       }
+    }
+    if (!market?.marketId && projectId) {
+      market = await matchedNewsMarketOnTab({ actor, projectId, tabId, deps });
     }
     if (market?.marketId) {
       const venue = String(market.venue || "").toLowerCase();

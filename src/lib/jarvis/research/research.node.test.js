@@ -4,7 +4,7 @@ import { compareEquivalentWindows, equivalentBaselineWindow, largePrintVersusTap
 import { validateResearchPlan } from "./plan.js";
 import { listResearchPlaybooks, researchKnowledgePromptText } from "../contract/researchKnowledge.js";
 import { listOperationContracts } from "../contract/operations.js";
-import { investigateNewsToMarket, investigateLatestNewsToMarket, investigateMarketAnomaly, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent, newsChartAnnotations, marketsAboutHeadline, newsInspectionNote } from "./methods.js";
+import { investigateNewsToMarket, investigateLatestNewsToMarket, investigateMarketAnomaly, runChatResearchPlaybooks, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent, newsChartAnnotations, marketsAboutHeadline, newsInspectionNote } from "./methods.js";
 import { validatePlannerToolPlan } from "./plan.js";
 import { shortFindingLine } from "../pulse/presentation.js";
 import { draftSheetFromDataset } from "../../visualizations/nativePlacement.js";
@@ -402,6 +402,55 @@ test("anomaly chat states the measured window comparison even when the ratio is 
   assert.equal(result.comparison.unusual, false);
   assert.match(result.findings[0].reason, /traded 320\.00 in the requested window versus 260\.00 in the preceding equivalent window/);
   assert.equal(/specify the time window|ask for a window/i.test(result.findings[0].reason), false);
+});
+
+test("anomaly chat uses the matched news market already on the open tab", async () => {
+  const results = await runChatResearchPlaybooks({
+    actor: { userId: "u-anomaly" },
+    requestText: "Is trading on this market unusual compared with the previous window of the same length?",
+    projectId: "project-1",
+    tabId: "tab-1",
+    deps: {
+      place: false,
+      workspaceStore: {
+        async get() {
+          return {
+            document: {
+              blocks: {
+                "tab-1": [{
+                  type: "sheet",
+                  title: "Iran headline",
+                  records: [{
+                    headline: "Trump and Israel discuss Iran",
+                    market: "Israel x Iran ceasefire continues through January 4, 2027?",
+                    marketId: "0xabc",
+                    venue: "polymarket",
+                  }],
+                }],
+              },
+            },
+          };
+        },
+      },
+      store: {
+        async put(record) {
+          return { ...record, datasetId: record.datasetId || "ds-anomaly-tab" };
+        },
+      },
+      fetchHistoricalData: async ({ start_utc }) => {
+        const current = Date.parse(start_utc) > Date.now() - 30 * 3600000;
+        const rows = [1, 2, 3, 4].map((hour) => ({
+          timestamp: new Date(Date.parse(start_utc) + hour * 3600000).toISOString(),
+          price: 0.5,
+          size: current ? 200 : 80,
+        }));
+        return { datasets: [{ rows }] };
+      },
+    },
+  });
+  assert.equal(results[0].playbookId, "market-anomaly-investigation");
+  assert.match(results[0].findings[0].reason, /requested window versus/);
+  assert.equal(/Name a market/i.test(results[0].coverage?.label || ""), false);
 });
 
 test("ordinary chat can request the three research playbooks", () => {
