@@ -240,6 +240,7 @@ export function createFixturePlannerPort() {
   }
 
   function cancelRun(runId) {
+    if (!runId) return { ok: false, events: [] };
     const run = runs.get(runId);
     if (!run) return { ok: false, events: [] };
     const events = [

@@ -19,6 +19,9 @@ export default async function handler(req, res) {
   const result = await cancelUiRun(req.body?.runId, {
     actor: auth.actor,
     actorUserId: auth.actor.userId,
+    conversationId: req.body?.conversationId || null,
+    orphaned: Boolean(req.body?.orphaned),
+    ownedRunIds: Array.isArray(req.body?.ownedRunIds) ? req.body.ownedRunIds : [],
   });
   if (result?.status === 503) {
     return res.status(503).json({ error: result.error });

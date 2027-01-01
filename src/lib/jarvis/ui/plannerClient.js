@@ -96,9 +96,36 @@ export function createPlannerClient({ transport, gate } = {}) {
     });
   }
 
-  async function cancelRun(runId) {
-    if (transport?.cancelRun) return transport.cancelRun(runId);
-    return postJson("/api/jarvis/ui/cancel", { runId });
+  async function cancelRun(runId, extra = {}) {
+    if (transport?.cancelRun) return transport.cancelRun(runId, extra);
+    return postJson("/api/jarvis/ui/cancel", { runId: runId || null, ...extra });
+  }
+
+  function cancelRunKeepalive({ runId, conversationId } = {}) {
+    if (typeof fetch !== "function") return;
+    const body = JSON.stringify({
+      runId: runId || null,
+      conversationId: conversationId || null,
+    });
+    try {
+      void fetch("/api/jarvis/ui/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body,
+        keepalive: true,
+      });
+    } catch {
+      /* page is unloading */
+    }
+  }
+
+  async function cancelOrphanedRuns(ownedRunIds = []) {
+    if (transport?.cancelOrphanedRuns) return transport.cancelOrphanedRuns(ownedRunIds);
+    return postJson("/api/jarvis/ui/cancel", {
+      orphaned: true,
+      ownedRunIds: ownedRunIds || [],
+    });
   }
 
   return {
@@ -106,6 +133,8 @@ export function createPlannerClient({ transport, gate } = {}) {
     submitTurn,
     resolveApproval,
     cancelRun,
+    cancelRunKeepalive,
+    cancelOrphanedRuns,
     transcriptGate,
   };
 }

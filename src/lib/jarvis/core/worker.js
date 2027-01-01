@@ -2,6 +2,7 @@ import { JARVIS_CORE_LIMITS } from "./limits.js";
 import { isJarvisFullPlatformEnabled } from "./flag.js";
 import { actorFromJobCheckpoint } from "./actor.js";
 import { revalidateJobActor } from "./revalidateActor.js";
+import { clearRunAbort, signalForRun } from "./runAbort.js";
 
 /**
  * Durable worker loop. Claims Mongo/memory jobs with a lease, heartbeats,
@@ -43,13 +44,19 @@ export function createWorker({
       if (!actor) throw new Error("job_actor_unauthorized");
       if (actor.userId !== job.userId) throw new Error("job_actor_mismatch");
       if (!planner) return { skipped: "no_planner" };
-      return planner.executeTurn({
-        actor,
-        run,
-        userText: job.checkpoint?.userText || run.goal,
-        conversationId: job.checkpoint?.conversationId || run.conversationId,
-        skipUserAppend: true,
-      });
+      const signal = signalForRun(run.runId);
+      try {
+        return await planner.executeTurn({
+          actor,
+          run,
+          userText: job.checkpoint?.userText || run.goal,
+          conversationId: job.checkpoint?.conversationId || run.conversationId,
+          skipUserAppend: true,
+          signal,
+        });
+      } finally {
+        clearRunAbort(run.runId);
+      }
     }
     if (job.type === "core.reconcile_credits") {
       return credits.reconcileOrphans({ olderThanMs: JARVIS_CORE_LIMITS.reservationOrphanMs, nowMs: now() });

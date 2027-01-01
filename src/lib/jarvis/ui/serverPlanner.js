@@ -4,6 +4,17 @@ import { isJarvisFullPlatformEnabled } from "../core/flag.js";
 import { createJarvisRuntime } from "../core/runtime.js";
 import { loadJarvisCoreStore, loadJarvisPlannerProvider, isJarvisFixtureMode } from "../core/storeConfig.js";
 import { buildActorContext } from "../core/actor.js";
+import { abortRun } from "../core/runAbort.js";
+
+const OPEN_RUN_STATUSES = new Set(["queued", "running"]);
+const TERMINAL_RUN_STATUSES = new Set([
+  "completed",
+  "failed",
+  "canceled",
+  "budget_exhausted",
+  "needs_confirmation",
+  "needs_clarification",
+]);
 
 const globalStore = globalThis;
 
@@ -61,6 +72,36 @@ function actorFromTurn(turn) {
 
 async function eventsFor(runtime, actor, runId) {
   return runtime.events.listForActor({ actor, runId });
+}
+
+function latestRunForConversation(runs, conversationId) {
+  const id = String(conversationId || "");
+  if (!id) return null;
+  return (
+    [...(runs || [])]
+      .filter((row) => String(row.conversationId || "") === id)
+      .sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0))[0] || null
+  );
+}
+
+async function latestRunSnapshot(runtime, actor, conversationId) {
+  if (!conversationId || !runtime?.store?.listRuns) {
+    return { latestRun: null, runEvents: [] };
+  }
+  const runs = await runtime.store.listRuns(actor.userId);
+  const latest = latestRunForConversation(runs, conversationId);
+  if (!latest) return { latestRun: null, runEvents: [] };
+  const runEvents = await eventsFor(runtime, actor, latest.runId);
+  return {
+    latestRun: {
+      runId: latest.runId,
+      status: latest.status,
+      conversationId: latest.conversationId || conversationId,
+      createdAt: latest.createdAt || null,
+      updatedAt: latest.updatedAt || null,
+    },
+    runEvents,
+  };
 }
 
 async function waitForRun(runtime, actor, runId, { timeoutMs = 15_000 } = {}) {
@@ -271,6 +312,13 @@ export async function resolveUiApproval(input) {
   return { ok: true, events };
 }
 
+async function cancelOwnedRun(runtime, actor, runId) {
+  abortRun(runId);
+  const run = await runtime.runs.cancel({ actor, runId });
+  const events = await eventsFor(runtime, actor, runId);
+  return { run, events };
+}
+
 export async function cancelUiRun(runId, turn = {}) {
   if (isJarvisFixtureTransport()) {
     return fixturePort().cancelRun(runId);
@@ -279,9 +327,38 @@ export async function cancelUiRun(runId, turn = {}) {
   if (!actor) return { error: "Sign in to use Jarvis.", status: 401 };
   try {
     const runtime = await uiRuntime();
-    await runtime.runs.cancel({ actor, runId });
-    const events = await eventsFor(runtime, actor, runId);
-    return { ok: true, events };
+    if (turn.orphaned) {
+      const owned = new Set((turn.ownedRunIds || []).map((id) => String(id)));
+      const runs = await runtime.store.listRuns(actor.userId);
+      const canceled = [];
+      let events = [];
+      for (const row of runs) {
+        if (!OPEN_RUN_STATUSES.has(row.status)) continue;
+        if (owned.has(row.runId)) continue;
+        const result = await cancelOwnedRun(runtime, actor, row.runId);
+        canceled.push({ runId: row.runId, status: result.run?.status || "canceled" });
+        events = events.concat(result.events || []);
+      }
+      return { ok: true, orphaned: true, canceled, events };
+    }
+
+    let targetRunId = String(runId || "").trim();
+    if (!targetRunId && turn.conversationId) {
+      const runs = await runtime.store.listRuns(actor.userId);
+      const latest = latestRunForConversation(runs, turn.conversationId);
+      targetRunId = latest?.runId || "";
+    }
+    if (!targetRunId) {
+      return { ok: false, error: "runId is required", status: 400, events: [] };
+    }
+    const result = await cancelOwnedRun(runtime, actor, targetRunId);
+    return {
+      ok: true,
+      runId: targetRunId,
+      status: result.run?.status || null,
+      alreadyFinished: TERMINAL_RUN_STATUSES.has(result.run?.status) && result.run?.status !== "canceled",
+      events: result.events,
+    };
   } catch (err) {
     return {
       ok: false,
@@ -296,7 +373,13 @@ export async function restoreUiConversation(actorInput, conversationId) {
   if (!actor) return { error: "Sign in to use Jarvis.", status: 401 };
   const runtime = await uiRuntime();
   try {
-    return await runtime.sessions.restore({ actor, conversationId: conversationId || null });
+    const restored = await runtime.sessions.restore({ actor, conversationId: conversationId || null });
+    const snapshot = await latestRunSnapshot(
+      runtime,
+      actor,
+      restored.conversation?.conversationId || conversationId || null,
+    );
+    return { ...restored, ...snapshot };
   } catch (err) {
     return { error: err.message, status: err.code === "TENANT_DENIED" ? 403 : 404 };
   }

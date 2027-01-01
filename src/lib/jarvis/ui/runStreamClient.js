@@ -115,6 +115,8 @@ export async function resumeOwnedConversation({ conversationId } = {}) {
       conversation: null,
       messages: [],
       workingContext: null,
+      latestRun: restored.latestRun || null,
+      runEvents: restored.runEvents || [],
       resume: "session",
       data: restored,
       routesReady: session.status !== 404,
@@ -128,6 +130,8 @@ export async function resumeOwnedConversation({ conversationId } = {}) {
     conversation,
     messages: restored.messages || [],
     workingContext: restored.workingContext || null,
+    latestRun: restored.latestRun || restored.data?.latestRun || null,
+    runEvents: restored.runEvents || restored.data?.runEvents || [],
     resume: "session",
     data: restored,
     routesReady: session.status !== 404,
@@ -151,21 +155,25 @@ export async function fetchOwnedRunEvents({ runId, cursor, streamUrl } = {}) {
   };
 }
 
-const TERMINAL_EVENT_TYPES = new Set([
+export const TERMINAL_EVENT_TYPES = new Set([
   "run.completed",
   "run.failed",
   "run.canceled",
   "confirmation.requested",
 ]);
 
-export function followOwnedRunEvents({ runId, cursor, streamUrl, onEvent, onError } = {}) {
+export const OPEN_RUN_STATUSES = new Set(["queued", "running"]);
+
+const FOLLOW_POLL_MS = 250;
+const FOLLOW_RETRY_MS = 1000;
+
+export function followOwnedRunEvents({ runId, cursor, streamUrl, onEvent, onError, onDone } = {}) {
   const url = ownedEventsUrl({ runId, cursor, streamUrl });
   if (!url) return { close() {}, supported: false };
 
   let closed = false;
   let nextCursor = cursor || null;
   const seen = new Set();
-  const started = Date.now();
 
   const emit = (event) => {
     const id = event?.eventId || event?.cursor;
@@ -176,8 +184,14 @@ export function followOwnedRunEvents({ runId, cursor, streamUrl, onEvent, onErro
     return TERMINAL_EVENT_TYPES.has(event?.type);
   };
 
+  const finish = (reason) => {
+    if (closed) return;
+    closed = true;
+    onDone?.(reason);
+  };
+
   const poll = async () => {
-    while (!closed && Date.now() - started < 20_000) {
+    while (!closed) {
       try {
         const listed = await fetchOwnedRunEvents({
           runId,
@@ -186,25 +200,35 @@ export function followOwnedRunEvents({ runId, cursor, streamUrl, onEvent, onErro
         });
         if (!listed.ok) {
           onError?.(listed);
-          return;
+          if (listed.status === 401 || listed.status === 403 || listed.status === 404) {
+            finish("unavailable");
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, FOLLOW_RETRY_MS));
+          continue;
         }
         let done = false;
         for (const event of listed.events) {
           if (emit(event)) done = true;
         }
-        if (done) return;
+        if (done) {
+          finish("terminal");
+          return;
+        }
       } catch (error) {
         onError?.(error);
-        return;
+        await new Promise((resolve) => setTimeout(resolve, FOLLOW_RETRY_MS));
+        continue;
       }
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await new Promise((resolve) => setTimeout(resolve, FOLLOW_POLL_MS));
     }
   };
 
   // The UI events route currently writes named SSE events and then closes.
   // JSON replay is the reliable owned-run path; EventSource is only a hint.
+  let source = null;
   if (typeof EventSource !== "undefined") {
-    const source = new EventSource(`${url.pathname}${url.search}`, { withCredentials: true });
+    source = new EventSource(`${url.pathname}${url.search}`, { withCredentials: true });
     const onNamed = (message) => {
       try {
         emit(JSON.parse(message.data));
@@ -215,6 +239,7 @@ export function followOwnedRunEvents({ runId, cursor, streamUrl, onEvent, onErro
     source.onmessage = onNamed;
     source.addEventListener("run.completed", onNamed);
     source.addEventListener("run.failed", onNamed);
+    source.addEventListener("run.canceled", onNamed);
     source.addEventListener("confirmation.requested", onNamed);
     source.onerror = () => {
       source.close();
@@ -226,6 +251,11 @@ export function followOwnedRunEvents({ runId, cursor, streamUrl, onEvent, onErro
     supported: true,
     close() {
       closed = true;
+      try {
+        source?.close();
+      } catch {
+        /* already closed */
+      }
     },
   };
 }

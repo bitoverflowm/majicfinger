@@ -46,6 +46,7 @@ export default async function handler(req, res) {
     actor: { ...auth.actor, clientId },
     preview: Boolean(auth.preview),
     clientContext,
+    wait: false,
   });
 
   if (result?.status === 503) {

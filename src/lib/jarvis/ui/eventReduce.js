@@ -17,6 +17,22 @@ function settleRunningSteps(steps, status) {
   );
 }
 
+export function isOpenRunStatus(status) {
+  return status === "queued" || status === "running";
+}
+
+/** Leave Working even when the run already finished or Stop has no terminal event yet. */
+export function clearWorkingRun(conversation, status = "canceled") {
+  const nextStatus = status || "canceled";
+  return {
+    ...conversation,
+    runStatus: nextStatus,
+    steps: settleRunningSteps(conversation?.steps, nextStatus === "completed" ? "completed" : nextStatus),
+    streamingText: "",
+    updatedAt: nowIso(),
+  };
+}
+
 function lastMessage(messages) {
   return messages?.[messages.length - 1] || null;
 }

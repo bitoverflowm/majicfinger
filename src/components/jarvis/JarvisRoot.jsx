@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useUser } from "@/lib/hooks";
 import { clearJarvisConversationCache, createConversationStore } from "@/lib/jarvis/ui/conversationStore";
 import { createJarvisId, nowIso } from "@/lib/jarvis/ui/ids";
-import { appendTurnUserMessage, reduceJarvisEvents } from "@/lib/jarvis/ui/eventReduce";
+import { appendTurnUserMessage, clearWorkingRun, isOpenRunStatus, reduceJarvisEvents } from "@/lib/jarvis/ui/eventReduce";
 import { createPlannerClient } from "@/lib/jarvis/ui/plannerClient";
 import {
   computePanelLayout,
@@ -23,7 +23,7 @@ import { JarvisEntryButton } from "./JarvisEntryButton";
 import { JarvisPanel } from "./JarvisPanel";
 import { JarvisClientBridge } from "./JarvisClientBridge";
 import { flushBrowserClientContext, jarvisClientId, markJarvisAction, publicContextChips, readBrowserClientContext, subscribeBrowserClientContext } from "@/lib/jarvis/ui/clientContext";
-import { followOwnedRunEvents, resumeOwnedConversation } from "@/lib/jarvis/ui/runStreamClient";
+import { fetchOwnedRunEvents, followOwnedRunEvents, resumeOwnedConversation } from "@/lib/jarvis/ui/runStreamClient";
 import {
   matchesVoiceShortcut,
   readVoiceShortcut,
@@ -115,6 +115,13 @@ export function JarvisRoot({ enabled = false, children }) {
   conversationsRef.current = conversations;
   const voiceRef = useRef(null);
   const selectedRef = useRef(null);
+  const followerRef = useRef(null);
+  const activeRunIdRef = useRef(null);
+  const activeConversationIdRef = useRef(null);
+  const ownedRunIdsRef = useRef(new Set());
+  const pendingStopRef = useRef(false);
+  const sendInFlightRef = useRef(false);
+  const pageOwnedRunsReadyRef = useRef(false);
   const wakeRef = useRef(null);
   const userRef = useRef(user);
   const previousUserIdRef = useRef(userId);
@@ -131,60 +138,6 @@ export function JarvisRoot({ enabled = false, children }) {
     setVoiceShortcut(readVoiceShortcut(window.localStorage));
     setHydrated(true);
   }, [store]);
-
-  useEffect(() => {
-    if (!hydrated || !userId) return undefined;
-    const loaded = store.load();
-    const selected = store.selected(loaded);
-    const requestedId = selected?.serverOwned ? selected.id : null;
-    const adoptLatest =
-      !requestedId &&
-      !selected?.localDraft &&
-      !(selected?.messages || []).length &&
-      !(loaded.conversations || []).some((item) => item.serverOwned);
-    if (!requestedId && !adoptLatest) return undefined;
-    let cancelled = false;
-    void resumeOwnedConversation({ conversationId: requestedId }).then((restored) => {
-      if (cancelled || !restored?.conversation) return;
-      if (requestedId && restored.conversation.id !== requestedId) return;
-      setConversations((prev) => {
-        const current = store.selected(prev);
-        if (requestedId && current?.id !== requestedId) {
-          const exists = prev.conversations.some((item) => item.id === restored.conversation.id);
-          if (!exists) return prev;
-          const next = store.update(prev, restored.conversation.id, {
-            ...restored.conversation,
-            steps: prev.conversations.find((item) => item.id === restored.conversation.id)?.steps || [],
-          });
-          conversationsRef.current = next;
-          return next;
-        }
-        if (!requestedId && (current?.localDraft || (current?.messages || []).length)) return prev;
-        const exists = prev.conversations.some((item) => item.id === restored.conversation.id);
-        const merged = {
-          ...restored.conversation,
-          steps: [],
-          runStatus: "idle",
-        };
-        const next = exists
-          ? store.update(prev, restored.conversation.id, merged)
-          : store.update(
-              {
-                conversations: [merged, ...prev.conversations.filter((item) => item.id !== current?.id || (item.messages || []).length)],
-                selectedId: merged.id,
-              },
-              merged.id,
-              merged,
-            );
-        const selectedNext = store.select(next, merged.id);
-        conversationsRef.current = selectedNext;
-        return selectedNext;
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [hydrated, store, userId]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -290,6 +243,210 @@ export function JarvisRoot({ enabled = false, children }) {
     [store],
   );
 
+  const closeFollower = useCallback(() => {
+    followerRef.current?.close?.();
+    followerRef.current = null;
+  }, []);
+
+  const followRun = useCallback(
+    (runId, conversationId, streamUrl) => {
+      if (!runId) return;
+      closeFollower();
+      activeRunIdRef.current = runId;
+      if (conversationId) activeConversationIdRef.current = conversationId;
+      ownedRunIdsRef.current.add(runId);
+      followerRef.current = followOwnedRunEvents({
+        runId,
+        streamUrl,
+        onEvent: (event) => {
+          const current =
+            conversationsRef.current.conversations.find((item) => item.id === conversationId) ||
+            conversationsRef.current.conversations.find((item) => item.runId === runId) ||
+            selectedRef.current;
+          if (!current) return;
+          persistConversation(reduceJarvisEvents({ ...current, id: current.id, runId }, [event]));
+        },
+        onDone: async () => {
+          const current =
+            conversationsRef.current.conversations.find((item) => item.id === conversationId) ||
+            selectedRef.current;
+          if (!current || !isOpenRunStatus(current.runStatus)) return;
+          const listed = await fetchOwnedRunEvents({ runId });
+          if (!listed.ok) return;
+          const latest =
+            conversationsRef.current.conversations.find((item) => item.id === (current.id || conversationId)) ||
+            current;
+          persistConversation(reduceJarvisEvents({ ...latest, runId }, listed.events || []));
+        },
+      });
+    },
+    [closeFollower, persistConversation],
+  );
+
+  const applyRunEvents = useCallback(
+    (conversationId, events, runId) => {
+      const current =
+        conversationsRef.current.conversations.find((item) => item.id === conversationId) ||
+        selectedRef.current;
+      if (!current) return null;
+      const reduced = reduceJarvisEvents(
+        { ...current, id: conversationId || current.id, runId: runId || current.runId },
+        events || [],
+      );
+      persistConversation(reduced);
+      return reduced;
+    },
+    [persistConversation],
+  );
+
+  const stopActiveTurn = useCallback(async () => {
+    pendingStopRef.current = true;
+    closeFollower();
+    const current = selectedRef.current;
+    const conversationId =
+      (current?.serverOwned ? current.id : null) || activeConversationIdRef.current || null;
+    const runId = activeRunIdRef.current || null;
+    if (!runId && sendInFlightRef.current) {
+      if (current) persistConversation(clearWorkingRun(current, "canceled"));
+      return;
+    }
+    if (!runId && !conversationId && !current?.runId) {
+      if (current) persistConversation(clearWorkingRun(current, "canceled"));
+      pendingStopRef.current = false;
+      return;
+    }
+    const targetRunId = runId || current?.runId || null;
+    try {
+      const result = await planner.cancelRun(targetRunId, { conversationId });
+      const settledId = conversationId || current?.id;
+      const events = (result?.events || []).filter((event) => !targetRunId || !event?.runId || event.runId === (result?.runId || targetRunId));
+      let reduced = settledId ? applyRunEvents(settledId, events, result?.runId || targetRunId) : null;
+      const latest =
+        conversationsRef.current.conversations.find((item) => item.id === settledId) || reduced || current;
+      if (latest && isOpenRunStatus(latest.runStatus)) {
+        const listed = targetRunId || result?.runId ? await fetchOwnedRunEvents({ runId: result?.runId || targetRunId }) : { events: [] };
+        reduced = applyRunEvents(settledId, listed.events || [], result?.runId || targetRunId) || latest;
+      }
+      const after =
+        conversationsRef.current.conversations.find((item) => item.id === settledId) || reduced;
+      if (after && isOpenRunStatus(after.runStatus)) {
+        persistConversation(clearWorkingRun(after, result?.status === "completed" ? "completed" : "canceled"));
+      }
+    } catch {
+      if (current) persistConversation(clearWorkingRun(current, "canceled"));
+    } finally {
+      pendingStopRef.current = false;
+      activeRunIdRef.current = null;
+    }
+  }, [applyRunEvents, closeFollower, persistConversation, planner]);
+
+  useEffect(() => {
+    if (!hydrated || !userId) return undefined;
+    const loaded = store.load();
+    const selected = store.selected(loaded);
+    const requestedId = selected?.serverOwned ? selected.id : null;
+    const adoptLatest =
+      !requestedId &&
+      !selected?.localDraft &&
+      !(selected?.messages || []).length &&
+      !(loaded.conversations || []).some((item) => item.serverOwned);
+    let cancelled = false;
+    void (async () => {
+      let restored = null;
+      if (requestedId || adoptLatest) {
+        restored = await resumeOwnedConversation({ conversationId: requestedId });
+        if (cancelled) return;
+        if (restored?.conversation) {
+          if (!(requestedId && restored.conversation.id !== requestedId)) {
+            setConversations((prev) => {
+              const current = store.selected(prev);
+              if (requestedId && current?.id !== requestedId) {
+                const exists = prev.conversations.some((item) => item.id === restored.conversation.id);
+                if (!exists) return prev;
+                const next = store.update(prev, restored.conversation.id, {
+                  ...restored.conversation,
+                  steps: prev.conversations.find((item) => item.id === restored.conversation.id)?.steps || [],
+                });
+                conversationsRef.current = next;
+                return next;
+              }
+              if (!requestedId && (current?.localDraft || (current?.messages || []).length)) return prev;
+              const exists = prev.conversations.some((item) => item.id === restored.conversation.id);
+              const merged = {
+                ...restored.conversation,
+                steps: [],
+                runStatus: "idle",
+              };
+              const next = exists
+                ? store.update(prev, restored.conversation.id, merged)
+                : store.update(
+                    {
+                      conversations: [merged, ...prev.conversations.filter((item) => item.id !== current?.id || (item.messages || []).length)],
+                      selectedId: merged.id,
+                    },
+                    merged.id,
+                    merged,
+                  );
+              const selectedNext = store.select(next, merged.id);
+              conversationsRef.current = selectedNext;
+              return selectedNext;
+            });
+          }
+        }
+      }
+      if (cancelled || sendInFlightRef.current) {
+        pageOwnedRunsReadyRef.current = true;
+        return;
+      }
+      try {
+        const owned = [...ownedRunIdsRef.current];
+        await planner.cancelOrphanedRuns(owned);
+        const latestRun = restored?.latestRun || restored?.data?.latestRun || null;
+        const conversationId = restored?.conversation?.id || requestedId;
+        if (latestRun?.runId && conversationId && !ownedRunIdsRef.current.has(latestRun.runId)) {
+          const listed = await fetchOwnedRunEvents({ runId: latestRun.runId });
+          if (listed.ok) applyRunEvents(conversationId, listed.events || [], latestRun.runId);
+        } else if (conversationId && (restored?.runEvents || []).length) {
+          applyRunEvents(conversationId, restored.runEvents, latestRun?.runId);
+        }
+        const current = store.selected(conversationsRef.current);
+        if (current && isOpenRunStatus(current.runStatus) && !ownedRunIdsRef.current.has(current.runId)) {
+          persistConversation(clearWorkingRun(current, latestRun?.status === "completed" ? "completed" : "canceled"));
+        }
+      } catch {
+        const current = store.selected(conversationsRef.current);
+        if (current && isOpenRunStatus(current.runStatus) && !sendInFlightRef.current) {
+          persistConversation(clearWorkingRun(current, "canceled"));
+        }
+      } finally {
+        pageOwnedRunsReadyRef.current = true;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [applyRunEvents, hydrated, persistConversation, planner, store, userId]);
+
+  useEffect(() => {
+    if (!hydrated) return undefined;
+    const releaseOwnedRun = () => {
+      const current = selectedRef.current;
+      const runId = activeRunIdRef.current || (isOpenRunStatus(current?.runStatus) ? current?.runId : null);
+      const conversationId =
+        (current?.serverOwned ? current.id : null) || activeConversationIdRef.current || null;
+      if (!runId && !conversationId) return;
+      if (current && !isOpenRunStatus(current.runStatus) && !sendInFlightRef.current) return;
+      planner.cancelRunKeepalive({ runId, conversationId });
+    };
+    window.addEventListener("pagehide", releaseOwnedRun);
+    window.addEventListener("beforeunload", releaseOwnedRun);
+    return () => {
+      window.removeEventListener("pagehide", releaseOwnedRun);
+      window.removeEventListener("beforeunload", releaseOwnedRun);
+      closeFollower();
+    };
+  }, [closeFollower, hydrated, planner]);
+
   const applyTurnResult = useCallback(
     (conversation, text, result) => {
       const latest =
@@ -313,7 +470,11 @@ export function JarvisRoot({ enabled = false, children }) {
   const sendText = useCallback(
     async (text, source = "text", extra = {}) => {
       if (!selectedRef.current) return;
+      if (sendInFlightRef.current) return { skipped: true, reason: "in_flight" };
       const conversation = selectedRef.current;
+      pendingStopRef.current = false;
+      sendInFlightRef.current = true;
+      activeRunIdRef.current = null;
       persistConversation({ ...conversation, runStatus: "queued" });
       markJarvisAction();
       flushBrowserClientContext();
@@ -359,20 +520,33 @@ export function JarvisRoot({ enabled = false, children }) {
           serverOwned: Boolean(result?.conversationId) || conversation.serverOwned,
           conversationId: result?.conversationId || conversation.conversationId,
         };
+        if (result?.runId) {
+          activeRunIdRef.current = result.runId;
+          activeConversationIdRef.current = ownedId;
+          ownedRunIdsRef.current.add(result.runId);
+          persistConversation({
+            ...(conversationsRef.current.conversations.find((item) => item.id === ownedId) || ownedConversation),
+            id: ownedId,
+            runId: result.runId,
+            runStatus: "running",
+          });
+        }
+        if (pendingStopRef.current && result?.runId) {
+          const canceled = await planner.cancelRun(result.runId, { conversationId: ownedId });
+          applyTurnResult(ownedConversation, text, { ...result, events: canceled?.events || result.events });
+          const latest =
+            conversationsRef.current.conversations.find((item) => item.id === ownedId) || ownedConversation;
+          if (isOpenRunStatus(latest.runStatus)) {
+            persistConversation(clearWorkingRun({ ...latest, runId: result.runId }, "canceled"));
+          }
+          pendingStopRef.current = false;
+          return { ...result, canceled: true };
+        }
         const terminal = (result?.events || []).some((event) =>
           ["run.completed", "run.failed", "run.canceled", "confirmation.requested"].includes(event?.type),
         );
         if (result?.runId && !terminal) {
-          followOwnedRunEvents({
-            runId: result.runId,
-            streamUrl: result.streamUrl,
-            onEvent: (event) => {
-              const current =
-                conversationsRef.current.conversations.find((item) => item.id === ownedId) ||
-                ownedConversation;
-              persistConversation(reduceJarvisEvents({ ...current, id: ownedId }, [event]));
-            },
-          });
+          followRun(result.runId, ownedId, result.streamUrl);
         }
         const spoken = applyTurnResult(ownedConversation, text, result);
         return { ...result, spokenText: spoken };
@@ -396,9 +570,11 @@ export function JarvisRoot({ enabled = false, children }) {
         });
         if (signedOut) setVoiceHint("Sign in to send commands.");
         return { skipped: true, reason: signedOut ? "signed_out" : "error" };
+      } finally {
+        sendInFlightRef.current = false;
       }
     },
-    [applyTurnResult, persistConversation, planner],
+    [applyTurnResult, followRun, persistConversation, planner],
   );
 
   useEffect(() => {
@@ -682,7 +858,7 @@ export function JarvisRoot({ enabled = false, children }) {
                 });
               }}
               onStop={() => {
-                if (selected?.runId) void planner.cancelRun(selected.runId);
+                void stopActiveTurn();
               }}
               onSuggestion={(text) => {
                 void sendText(text, "text").then((result) => {

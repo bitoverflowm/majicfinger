@@ -36,5 +36,7 @@ export default async function handler(req, res) {
     conversation: restored.conversation || null,
     messages: restored.messages || [],
     workingContext: restored.workingContext || null,
+    latestRun: restored.latestRun || null,
+    runEvents: restored.runEvents || [],
   });
 }

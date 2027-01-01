@@ -15,7 +15,8 @@ import { createTranscriptGate } from "./transcriptDedup.js";
 import { createPlannerClient } from "./plannerClient.js";
 import { createFixturePlannerPort } from "./fixtureTransport.js";
 import { createVoiceClient } from "./voiceClient.js";
-import { reduceJarvisEvents } from "./eventReduce.js";
+import { clearWorkingRun, reduceJarvisEvents } from "./eventReduce.js";
+import { followOwnedRunEvents } from "./runStreamClient.js";
 import { isJarvisUiEnabled } from "./flag.js";
 import {
   publishBrowserClientContext,
@@ -228,6 +229,101 @@ test("unchanged client context does not emit a new snapshot", () => {
   assert.equal(emissions, 1);
   assert.equal(second.capturedAt, first.capturedAt);
   assert.equal(second.chartId, "chart-1");
+});
+
+test("owned run follow keeps polling until the run finishes", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  const seen = [];
+  globalThis.fetch = async () => {
+    calls += 1;
+    const events =
+      calls < 3
+        ? [
+            {
+              schemaVersion: "1.0.0",
+              eventId: `evt-progress-${calls}xx`,
+              type: "run.progress",
+              occurredAt: new Date().toISOString(),
+              actorUserId: "user-a",
+              runId: "run-follow-1",
+              cursor: `cur-progress-${calls}`,
+              payload: { publicSummary: "Planning the next research step.", status: "running" },
+            },
+          ]
+        : [
+            {
+              schemaVersion: "1.0.0",
+              eventId: "evt-complete-1xxxx",
+              type: "run.completed",
+              occurredAt: new Date().toISOString(),
+              actorUserId: "user-a",
+              runId: "run-follow-1",
+              cursor: "cur-complete-1",
+              payload: { text: "The dashboard sheet is ready." },
+            },
+          ];
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ events }),
+    };
+  };
+  try {
+    await new Promise((resolve, reject) => {
+      const follower = followOwnedRunEvents({
+        runId: "run-follow-1",
+        onEvent: (event) => seen.push(event.type),
+        onDone: (reason) => {
+          try {
+            assert.equal(reason, "terminal");
+            resolve();
+          } catch (error) {
+            reject(error);
+          }
+        },
+      });
+      setTimeout(() => {
+        follower.close();
+        reject(new Error("follow timed out"));
+      }, 4000);
+    });
+    assert.ok(calls >= 3);
+    assert.equal(seen.includes("run.completed"), true);
+    const source = readFileSync(join(here, "runStreamClient.js"), "utf8");
+    assert.equal(source.includes("20_000"), false);
+    assert.equal(source.includes("followBudgetMs"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Stop clears a stuck Working conversation after the run already finished", () => {
+  const stuck = {
+    id: "cnv-stuck",
+    messages: [{ id: "msg-user", role: "user", content: "build a dashboard" }],
+    receipts: [],
+    steps: [{ id: "step-1", label: "Planning the next research step.", status: "running" }],
+    runId: "run-stuck",
+    runStatus: "running",
+  };
+  const finished = reduceJarvisEvents(stuck, [
+    {
+      schemaVersion: "1.0.0",
+      eventId: "evt-complete-stuck",
+      type: "run.completed",
+      occurredAt: new Date().toISOString(),
+      actorUserId: "user-a",
+      runId: "run-stuck",
+      cursor: "cur-complete-stuck",
+      payload: { text: "I've created a sheet titled Polymarket Top 24h Volume." },
+    },
+  ]);
+  assert.equal(finished.runStatus, "completed");
+  assert.equal(finished.messages.at(-1).role, "assistant");
+  const cleared = clearWorkingRun({ ...stuck, runStatus: "running" }, "completed");
+  assert.equal(cleared.runStatus, "completed");
+  assert.equal(cleared.steps[0].status, "completed");
 });
 
 test("client modules do not reference raw provider API keys", () => {
