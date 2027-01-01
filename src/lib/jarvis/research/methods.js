@@ -141,6 +141,54 @@ async function executeWorkspace(actor, capabilityId, args, extra = {}) {
   return result;
 }
 
+export function newsChangeWindow({ feedChange, tapeChange, feedWindow } = {}) {
+  if (feedChange != null) return feedWindow || "news window";
+  if (!tapeChange) return "";
+  return tapeChange.kind === "around_publication" ? "around publication" : "investigation window";
+}
+
+export function newsInspectionNote({ source, publishedAt, matched, changeWindow } = {}) {
+  const when = humanizePulseTimestamps(publishedAt || "") || "an unknown time";
+  const windowLine = !matched
+    ? "The market match is unavailable."
+    : changeWindow
+      ? `Matched markets were inspected. Change window: ${changeWindow}.`
+      : "Matched markets were inspected. No labeled change window was available.";
+  return `${source || "News"} at ${when}. ${windowLine} Price movement near a headline is not proof the article caused the move.`;
+}
+
+/**
+ * Keep only markets the existing news-impact matcher judges to be about the headline.
+ * A shared name is not a match. If the matcher is unavailable, do not fall back to the feed link.
+ */
+export async function marketsAboutHeadline(headline, markets, deps = {}) {
+  const candidates = (Array.isArray(markets) ? markets : []).filter((market) => market && (market.title || market.question || market.ticker || market.condition_id || market.conditionId));
+  if (!candidates.length || !String(headline || "").trim()) return [];
+  if (typeof deps.pickNewsMarkets === "function") {
+    const picked = await deps.pickNewsMarkets({ headline, markets: candidates });
+    return Array.isArray(picked) ? picked.filter(Boolean) : [];
+  }
+  try {
+    const { llmAvailable } = await import("@/lib/mcp/research/llm.js");
+    if (!llmAvailable()) return [];
+    const { pickMarkets } = await import("@/lib/mcp/research/pick.js");
+    const judged = await pickMarkets({
+      understanding: { mode: "news_impact", subject: headline },
+      request: headline,
+      candidates: candidates.map((market) => ({
+        venue: market.venue,
+        title: market.title || market.question || "",
+        yes_price: market.price ?? market.yes_price ?? null,
+        volume_24h: market.volume_24h,
+      })),
+    });
+    const matchedIds = new Set((judged.picks || []).filter((pick) => pick.verdict === "match").map((pick) => pick.id));
+    return candidates.filter((_, index) => matchedIds.has(index));
+  } catch {
+    return [];
+  }
+}
+
 export function marketIdentityFromNews(market = {}) {
   const venue = String(market.venue || "").toLowerCase();
   if (venue === "kalshi") {
@@ -172,8 +220,7 @@ export async function investigateLatestNewsToMarket({
     };
   }
   const items = Array.isArray(feed?.items) ? feed.items.filter((item) => item && !item.demo) : [];
-  const item = items.find((row) => Array.isArray(row.markets) && row.markets.length) || items[0] || null;
-  if (!item) {
+  if (!items.length) {
     return {
       playbookId: "news-to-market-impact",
       status: "unavailable",
@@ -181,6 +228,15 @@ export async function investigateLatestNewsToMarket({
       findings: [],
       placed: [],
     };
+  }
+  let item = items.find((row) => Array.isArray(row.markets) && row.markets.length) || items[0] || null;
+  for (const row of items.slice(0, 8)) {
+    if (!Array.isArray(row.markets) || !row.markets.length) continue;
+    const about = await marketsAboutHeadline(row.headline, row.markets, deps);
+    if (about.length) {
+      item = { ...row, markets: about };
+      break;
+    }
   }
   return investigateNewsToMarket({ actor, window, item, projectId, tabId, deps });
 }
@@ -212,7 +268,7 @@ export async function investigateNewsToMarket({
       placed: [],
     };
   }
-  const markets = Array.isArray(item.markets) ? item.markets : [];
+  const markets = await marketsAboutHeadline(item.headline, Array.isArray(item.markets) ? item.markets : [], deps);
   const matched = markets.map(marketIdentityFromNews).filter((row) => row.marketId);
   const padStart = publishedAt
     ? new Date(Date.parse(publishedAt) - 6 * 3600000).toISOString()
@@ -286,11 +342,11 @@ export async function investigateNewsToMarket({
   const feedChange = labeledNumber(markets[0]?.price_change);
   const tapeChange = feedChange == null ? tradeTapePriceChange(tradeRows, publishedAt) : null;
   const labeledChange = feedChange != null ? feedChange : tapeChange?.change ?? null;
-  const changeWindow = feedChange != null
-    ? (markets[0]?.price_change_window || "news window")
-    : tapeChange
-      ? (tapeChange.kind === "around_publication" ? "around publication" : "investigation window")
-      : "";
+  const changeWindow = newsChangeWindow({
+    feedChange,
+    tapeChange,
+    feedWindow: markets[0]?.price_change_window || "",
+  });
   const priceAsOf = isoFromNewsTime(markets[0]?.price_as_of) || tapeChange?.asOf || "";
   if (rows[0]) {
     if (tapeChange?.after != null) rows[0].price = Number(tapeChange.after.toFixed(3));
@@ -381,7 +437,12 @@ export async function investigateNewsToMarket({
     }
     const note = await executeWorkspace(actor, "text.create", {
       title: String(item.headline || "News").slice(0, 80),
-      body: `${item.source || "News"} at ${humanizePulseTimestamps(publishedAt || "") || "an unknown time"}. ${matched.length ? "Matched markets were inspected around publication." : "No market identity was available."} Price movement near a headline is not proof the article caused the move.`,
+      body: newsInspectionNote({
+        source: item.source,
+        publishedAt,
+        matched: matched.length > 0,
+        changeWindow,
+      }),
     }, { projectId, tabId, store: deps.workspaceStore, idempotencyKey: `research-news-text-${datasetId}` });
     placed.push(note);
   }
@@ -398,17 +459,19 @@ export async function investigateNewsToMarket({
     measuredValue: labeledChange ?? markets[0]?.price ?? null,
     units: labeledChange != null ? "probability_change" : "headline",
     reason: `${item.source || "News"}: ${item.headline || "Headline"}. ${
-      feedChange != null
-        ? `Matched price change ${formatProbability(feedChange)} over ${changeWindow}.`
-        : tapeChange
-          ? `The matched ${tapeChange.outcome ? `${tapeChange.outcome} ` : ""}trade tape moved from ${formatProbability(tapeChange.before)} to ${formatProbability(tapeChange.after)} (${tapeChange.change >= 0 ? "+" : ""}${tapeChange.change.toFixed(3)}) ${tapeChange.kind === "around_publication" ? "around publication" : "across the investigation window"}.`
-          : "No labeled price change was available, and the trade tape did not support a before-and-after price."
+      !matched.length
+        ? "No market is about this headline. The market match is unavailable."
+        : feedChange != null
+          ? `Matched price change ${formatProbability(feedChange)} over ${changeWindow}.`
+          : tapeChange
+            ? `The matched ${tapeChange.outcome ? `${tapeChange.outcome} ` : ""}trade tape moved from ${formatProbability(tapeChange.before)} to ${formatProbability(tapeChange.after)} (${tapeChange.change >= 0 ? "+" : ""}${tapeChange.change.toFixed(3)}). Change window: ${changeWindow}.`
+            : "No labeled price change was available, and the trade tape did not support a before-and-after price."
     } Temporal association is not causation.`,
     uncertainty: "Price change near a headline is not proof the article caused the move.",
     sourceIds: ["lychee.newsPulse"],
     datasetRefs: [datasetId, tradeDatasetId].filter(Boolean),
     rows,
-    completeness: matched.length ? "matched" : "missing_identity",
+    completeness: matched.length ? "matched" : "match_unavailable",
     placements: placed
       .filter((row) => row?.capabilityId === "sheets.create" && (row.status === "success" || row.status === "partial"))
       .map((row) => ({
@@ -422,7 +485,7 @@ export async function investigateNewsToMarket({
   coverage.ok = true;
   coverage.label = matched.length
     ? "Headline matched through the existing Lychee News path. Trade coverage is bounded to those markets."
-    : "Headline retrieved. No market identity was available for a trade pull.";
+    : "The market match is unavailable. No market in the news feed is about this headline.";
   coverage.trade = trades.coverage;
   coverage.holders = { ok: holders.ok, label: holders.label };
   const visible = placed.some((row) => row?.data?.clientApplied === true);

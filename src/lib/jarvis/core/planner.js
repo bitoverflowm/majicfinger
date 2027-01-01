@@ -189,7 +189,7 @@ function activeClientContextMessage(context) {
 }
 
 /** Bump when planner behavior changes so the dev UI runtime reloads. */
-export const JARVIS_PLANNER_REVISION = "research-knowledge-2";
+export const JARVIS_PLANNER_REVISION = "research-knowledge-3";
 
 /**
  * Chat Completions rejects a transcript that starts with a tool result or
@@ -988,14 +988,16 @@ export function createPlanner({
         forceNews: queriedNews,
         deps: { workspaceStore: undefined },
       });
+      const playedParts = [];
       for (const result of played) {
         for (const placed of result.placed || []) receipts.push(placed);
         if (result.findings?.[0]?.reason) {
-          assistantText = [result.findings[0].reason, result.findings[0].uncertainty, assistantText].filter(Boolean).join(" ");
+          playedParts.push(result.findings[0].reason, result.findings[0].uncertainty);
         } else if (result.coverage?.label) {
-          assistantText = [result.coverage.label, assistantText].filter(Boolean).join(" ");
+          playedParts.push(result.coverage.label);
         }
       }
+      if (playedParts.some(Boolean)) assistantText = playedParts.filter(Boolean).join(" ");
     }
     const missingPlacement = missingDashboardOutputs({
       userText: requestText,

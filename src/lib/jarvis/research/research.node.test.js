@@ -4,7 +4,7 @@ import { compareEquivalentWindows, equivalentBaselineWindow, largePrintVersusTap
 import { validateResearchPlan } from "./plan.js";
 import { listResearchPlaybooks, researchKnowledgePromptText } from "../contract/researchKnowledge.js";
 import { listOperationContracts } from "../contract/operations.js";
-import { investigateNewsToMarket, investigateLatestNewsToMarket, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent, newsChartAnnotations } from "./methods.js";
+import { investigateNewsToMarket, investigateLatestNewsToMarket, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent, newsChartAnnotations, marketsAboutHeadline, newsInspectionNote } from "./methods.js";
 import { validatePlannerToolPlan } from "./plan.js";
 import { shortFindingLine } from "../pulse/presentation.js";
 import { draftSheetFromDataset } from "../../visualizations/nativePlacement.js";
@@ -90,6 +90,7 @@ test("news investigation labels temporal association and keeps market identity",
     deps: {
       place: false,
       skipHolders: true,
+      pickNewsMarkets: async ({ markets }) => markets,
       store: {
         async put(record) {
           puts.push(record);
@@ -134,6 +135,7 @@ test("news investigation measures a trade-tape change when the feed has no label
     deps: {
       place: false,
       skipHolders: true,
+      pickNewsMarkets: async ({ markets }) => markets,
       store: {
         async put(record) {
           return { ...record, datasetId: record.datasetId || "ds-news" };
@@ -151,6 +153,14 @@ test("news investigation measures a trade-tape change when the feed has no label
     },
   });
   assert.match(result.findings[0].reason, /trade tape moved from 0\.400 to 0\.440/);
+  assert.match(result.findings[0].reason, /Change window: around publication/);
+  assert.equal(result.findings[0].rows[0].price_change_window, "around publication");
+  assert.match(newsInspectionNote({
+    source: "Reuters",
+    publishedAt: "2026-06-01T13:00:00.000Z",
+    matched: true,
+    changeWindow: result.findings[0].rows[0].price_change_window,
+  }), /Change window: around publication/);
   assert.equal(/no labeled price change/i.test(result.findings[0].reason), false);
   assert.equal(tradeTapePriceChange([
     { timestamp: "2026-06-01T12:50:00.000Z", price: 0.4 },
@@ -257,6 +267,107 @@ test("news chart annotations keep the headline and a separated print", () => {
   assert.equal(annotations[1].x, "2026-06-01T13:20:00.000Z");
 });
 
+test("a shared name is not a news match when the headline is not about the market", async () => {
+  const photo = "J.D. Vance Shares Family Photo From Thursday Night’s Bengals Game";
+  const nomination = {
+    venue: "polymarket",
+    title: "Will J.D. Vance win the 2028 Republican presidential nomination?",
+    condition_id: "0xvance",
+    price: 0.35,
+    price_change: 0.037,
+    price_change_window: "investigation window",
+  };
+  const kept = await marketsAboutHeadline(photo, [nomination], {
+    pickNewsMarkets: async () => [],
+  });
+  assert.deepEqual(kept, []);
+  const result = await investigateNewsToMarket({
+    actor: { userId: "u-news" },
+    window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" },
+    item: {
+      headline: photo,
+      source: "The Spun",
+      t: Date.parse("2026-06-01T13:00:00.000Z"),
+      demo: false,
+      markets: [nomination],
+    },
+    deps: {
+      place: false,
+      skipHolders: true,
+      pickNewsMarkets: async () => [],
+      store: {
+        async put(record) {
+          return { ...record, datasetId: record.datasetId || "ds-news-unmatched" };
+        },
+      },
+      fetchHistoricalData: async () => {
+        throw new Error("unmatched headlines must not pull a market tape");
+      },
+    },
+  });
+  assert.equal(result.findings[0].marketId, "");
+  assert.match(result.findings[0].reason, /market match is unavailable/i);
+  assert.equal(/0\.037|trade tape moved/i.test(result.findings[0].reason), false);
+  assert.equal(result.findings[0].rows[0].price_change, "");
+  assert.equal(result.coverage.label.includes("unavailable"), true);
+  assert.equal(result.tradeDatasetId, "");
+  const note = newsInspectionNote({
+    source: "The Spun",
+    publishedAt: "2026-06-01T13:00:00.000Z",
+    matched: false,
+    changeWindow: "investigation window",
+  });
+  assert.match(note, /market match is unavailable/i);
+  assert.equal(/around publication/i.test(note), false);
+  const matchedNote = newsInspectionNote({
+    source: "Reuters",
+    publishedAt: "2026-06-01T13:00:00.000Z",
+    matched: true,
+    changeWindow: "investigation window",
+  });
+  assert.match(matchedNote, /Change window: investigation window/);
+  assert.equal(/around publication/i.test(matchedNote), false);
+});
+
+test("latest news investigation skips a headline whose feed market is not about it", async () => {
+  const live = await investigateLatestNewsToMarket({
+    actor: { userId: "u-news" },
+    window: { requestedStart: "2026-06-01T12:00:00.000Z", requestedEnd: "2026-06-01T15:00:00.000Z" },
+    deps: {
+      place: false,
+      skipHolders: true,
+      pickNewsMarkets: async ({ headline, markets }) => (
+        /Fed officials/i.test(headline) ? markets : []
+      ),
+      getNewsPulseFeed: async () => ({
+        demo: false,
+        items: [
+          {
+            headline: "J.D. Vance Shares Family Photo From Thursday Night’s Bengals Game",
+            source: "The Spun",
+            t: Date.parse("2026-06-01T14:00:00.000Z"),
+            markets: [{ venue: "polymarket", title: "Will J.D. Vance win the 2028 Republican presidential nomination?", condition_id: "0xvance", price_change: 0.037 }],
+          },
+          {
+            headline: "Fed officials signal a pause",
+            source: "Reuters",
+            t: Date.parse("2026-06-01T13:00:00.000Z"),
+            markets: [{ venue: "polymarket", title: "Fed decision in June?", condition_id: "0xabc", price_change: 0.03, price_change_window: "since_article" }],
+          },
+        ],
+      }),
+      store: {
+        async put(record) {
+          return { ...record, datasetId: record.datasetId || "ds-news" };
+        },
+      },
+      fetchHistoricalData: async () => ({ datasets: [{ rows: [{ timestamp: "2026-06-01T13:10:00.000Z", price: 0.43, size: 12 }] }] }),
+    },
+  });
+  assert.equal(live.findings[0].marketId, "0xabc");
+  assert.match(live.findings[0].title, /Fed officials/);
+});
+
 test("ordinary chat can request the three research playbooks", () => {
   assert.equal(chatResearchIntent("Investigate the latest news headlines").news, true);
   assert.equal(chatResearchIntent("Is trading on this market unusual compared with the previous window of the same length?").anomaly, true);
@@ -282,6 +393,7 @@ test("latest news investigation uses a live headline and skips demo coverage", a
     deps: {
       place: false,
       skipHolders: true,
+      pickNewsMarkets: async ({ markets }) => markets,
       getNewsPulseFeed: async () => ({
         demo: false,
         items: [{

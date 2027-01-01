@@ -53,7 +53,10 @@ function compactCoverageDetail(name, detail) {
   if (name === "existing_research" || /no measured development/i.test(text)) {
     return "no measured development in this snapshot";
   }
-  if (name === "news-to-market-impact") return "headline matched; trades stay on the matched markets";
+  if (name === "news-to-market-impact") {
+    if (/unavailable|no market/i.test(text)) return text.length > 140 ? `${text.slice(0, 137).trim()}…` : (text || "market match unavailable");
+    return "headline matched; trades stay on the matched markets";
+  }
   if (name === "market-anomaly-investigation") return "compared with the preceding window of equal length";
   if (name === "cross-venue-investigation") return text || "matched venue prices compared";
   if (text.length > 140) return `${text.slice(0, 137).trim()}…`;
