@@ -235,13 +235,6 @@ export async function investigateNewsToMarket({
       association: "temporal",
       causation: false,
     },
-    ...((trades.summaries || []).flatMap((summary) => (summary.rows || []).map((row) => ({
-      ...row,
-      headline: item.headline || "",
-      publishedAt,
-      source: item.source || row.source || "",
-    })))),
-    ...(holders.rows || []).map((row) => ({ ...row, enrichment: "holders" })),
   ];
   const tradeMarketId = matched[0]?.marketId || "";
   const primarySummary = (trades.summaries || []).find((summary) => {

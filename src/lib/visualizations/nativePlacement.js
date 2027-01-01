@@ -159,7 +159,7 @@ export function identityFromDatasetRecord(record) {
   return { integrationId: "", table: "", pull: null };
 }
 
-const RAW_SHEET_COLUMN = /^(condition_id|conditionId|token_id|transaction_hash|proxy_wallet|timestamp_unix|marketId|slug|gammaId|association|causation|trade_id)$/i;
+const RAW_SHEET_COLUMN = /^(condition_id|conditionId|token_id|transaction_hash|proxy_wallet|timestamp_unix|marketId|slug|gammaId|association|causation|trade_id|url|ticker|contracts|usdNotional|marketTitle)$/i;
 const SHEET_COLUMN_TITLES = Object.freeze({
   timestamp: "Time",
   market_title: "Market",
@@ -193,8 +193,8 @@ const SHEET_COLUMN_TITLES = Object.freeze({
 function sheetColumnWidth(id, width) {
   const key = String(id || "");
   const current = Number(width);
-  if (Number.isFinite(current) && current > 40 && current !== 128) return current;
-  if (key === "headline" || key === "market" || key === "title" || key === "question" || key === "market_title" || key === "reason") return 360;
+  if (Number.isFinite(current) && current > 128) return current;
+  if (key === "headline" || key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason") return 360;
   if (key === "source" || key === "venue" || key === "side" || key === "outcome") return 140;
   if (key === "publishedAt" || key === "price_as_of" || key === "timestamp") return 180;
   if (key === "price_change_window" || key === "price_change") return 180;

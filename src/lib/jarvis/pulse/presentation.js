@@ -218,10 +218,10 @@ export function fittedTextHeight(body, variant = "paragraph", width = 1040) {
   const text = String(body || "");
   const blockWidth = Math.max(240, Number(width) || 1040);
   const chars = Math.max(18, Math.floor(blockWidth / (variant === "heading" ? 12 : 7)));
-  const linePx = variant === "heading" ? 32 : 24;
+  const linePx = variant === "heading" ? 32 : 26;
   const lines = text.split("\n").reduce((count, line) => count + Math.max(1, Math.ceil(Math.max(line.length, 1) / chars)), 0);
   const max = variant === "heading" ? 160 : 640;
-  return Math.min(max, Math.max(96, 64 + lines * linePx));
+  return Math.min(max, Math.max(120, 88 + lines * linePx));
 }
 
 export function blocksOverlap(a, b) {
@@ -244,7 +244,7 @@ export function canvasHasOverlap(list) {
   return false;
 }
 
-const HIDDEN_COLUMN = /^(id|slug|url|marketid|conditionid|condition_id|gammaid|clobtokenids|event_id|series_ticker|timestamp_unix|proxy_wallet|token_id|transaction_hash|ticker|volume|volume1wk|volume1mo|volume1yr|rankedfield|onehourpricechange|oneweekpricechange|startdate|enddate|question|association|causation|trade_id)$/i;
+const HIDDEN_COLUMN = /^(id|slug|url|marketid|conditionid|condition_id|gammaid|clobtokenids|event_id|series_ticker|timestamp_unix|proxy_wallet|token_id|transaction_hash|ticker|volume|volume1wk|volume1mo|volume1yr|rankedfield|onehourpricechange|oneweekpricechange|startdate|enddate|question|association|causation|trade_id|contracts|usdnotional|markettitle)$/i;
 const COLUMN_TITLES = Object.freeze({
   timestamp: "Time",
   market_title: "Market",
@@ -268,6 +268,10 @@ const COLUMN_TITLES = Object.freeze({
   price_change: "Price change",
   price_change_window: "Change window",
   price_as_of: "Price as of",
+  url: "Link",
+  ticker: "Ticker",
+  contracts: "Contracts",
+  usdNotional: "USD notional",
   currentValue: "This window",
   baselineValue: "Prior window",
   ratio: "Ratio",
@@ -296,8 +300,8 @@ const PREFERRED_COLUMNS = [
 function sheetColumnWidth(id, width) {
   const key = String(id || "");
   const current = Number(width);
-  if (Number.isFinite(current) && current > 40 && current !== 128) return current;
-  if (key === "headline" || key === "market" || key === "title" || key === "question" || key === "market_title" || key === "reason") return 360;
+  if (Number.isFinite(current) && current > 128) return current;
+  if (key === "headline" || key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason") return 360;
   if (key === "source" || key === "venue" || key === "side" || key === "outcome") return 140;
   if (key === "publishedAt" || key === "price_as_of" || key === "timestamp") return 180;
   if (key === "price_change_window" || key === "price_change") return 180;

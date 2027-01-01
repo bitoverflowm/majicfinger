@@ -44,7 +44,7 @@ function TradeLineAnnotations({ series, annotations }) {
     const left = ((at - min) / (max - min)) * 100;
     const label = String(mark.label || "Mark");
     if (placed.some((row) => row.label === label && Math.abs(row.left - left) < 4)) continue;
-    const lane = placed.filter((row) => Math.abs(row.left - left) < 12).length;
+    const lane = placed.filter((row) => Math.abs(row.left - left) < 18).length;
     placed.push({ mark, left, label, lane });
   }
   if (!placed.length) return null;
@@ -63,9 +63,10 @@ function TradeLineAnnotations({ series, annotations }) {
               className="absolute whitespace-nowrap text-[10px] font-medium"
               style={{
                 color: "#0d99ff",
-                top: `${lane * 14}px`,
-                left: alignRight ? "auto" : 4,
-                right: alignRight ? 4 : "auto",
+                top: `${lane * 16}px`,
+                left: alignRight ? "auto" : 6,
+                right: alignRight ? 6 : "auto",
+                transform: alignRight ? "translateX(-2px)" : undefined,
               }}
             >
               {label}

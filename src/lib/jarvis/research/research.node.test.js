@@ -115,6 +115,7 @@ test("news investigation labels temporal association and keeps market identity",
   assert.match(result.findings[0].reason, /not causation/);
   assert.match(result.findings[0].reason, /Matched price change 0\.030/);
   assert.equal(result.findings[0].rows[0].causation, false);
+  assert.equal(result.findings[0].rows.length, 1);
   assert.ok(result.tradeDatasetId);
 });
 
@@ -190,6 +191,12 @@ test("news sheets use human column names and a wide headline column", () => {
   });
   assert.equal(draft.columns.find((column) => column.id === "headline").title, "Headline");
   assert.equal(draft.columns.find((column) => column.id === "headline").width, 360);
+  assert.equal(draftSheetFromDataset({
+    record: { catalogId: "lychee.newsPulse", schema: [{ id: "headline", title: "headline", width: 120 }] },
+    rows: [{ headline: "Readable headline" }],
+    title: "News",
+    datasetId: "ds-news-width",
+  }).columns.find((column) => column.id === "headline").width, 360);
   assert.equal(draft.columns.find((column) => column.id === "price_change").title, "Price change");
   assert.equal(draft.columns.find((column) => column.id === "price_change_window").title, "Change window");
   assert.equal(draft.columns.find((column) => column.id === "price_as_of").title, "Price as of");
