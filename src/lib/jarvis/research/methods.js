@@ -41,7 +41,7 @@ export function newsChartAnnotations({ publishedAt, trades, tradeRows } = {}) {
   for (const print of prints) {
     const at = Date.parse(print.timestamp);
     if (!Number.isFinite(at)) continue;
-    if (publishedAt && Math.abs(Date.parse(publishedAt) - at) < 8 * 60 * 1000) continue;
+    if (publishedAt && Math.abs(Date.parse(publishedAt) - at) < 90 * 1000) continue;
     if (spaced.some((row) => Math.abs(Date.parse(row.timestamp) - at) < 8 * 60 * 1000)) continue;
     spaced.push(print);
     if (spaced.length >= 2) break;
