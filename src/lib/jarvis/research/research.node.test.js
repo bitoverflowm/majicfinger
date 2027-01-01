@@ -155,6 +155,15 @@ test("news investigation measures a trade-tape change when the feed has no label
     { timestamp: "2026-06-01T12:50:00.000Z", price: 0.4 },
     { timestamp: "2026-06-01T13:20:00.000Z", price: 0.44 },
   ], "2026-06-01T13:00:00.000Z").change.toFixed(3), "0.040");
+  const mixed = tradeTapePriceChange([
+    { timestamp: "2026-06-01T12:50:00.000Z", price: 0.64, outcome: "No" },
+    { timestamp: "2026-06-01T12:55:00.000Z", price: 0.36, outcome: "Yes" },
+    { timestamp: "2026-06-01T13:10:00.000Z", price: 0.31, outcome: "Yes" },
+    { timestamp: "2026-06-01T13:20:00.000Z", price: 0.68, outcome: "No" },
+  ], "2026-06-01T13:00:00.000Z");
+  assert.equal(mixed.outcome, "Yes");
+  assert.equal(mixed.before, 0.36);
+  assert.equal(mixed.after, 0.31);
 });
 
 test("Pulse findings stay readable and round long fractions", () => {

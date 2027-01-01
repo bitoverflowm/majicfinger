@@ -51,7 +51,20 @@ export function newsChartAnnotations({ publishedAt, trades, tradeRows } = {}) {
 }
 
 export function tradeTapePriceChange(rows, publishedAt) {
-  const points = (Array.isArray(rows) ? rows : [])
+  const source = Array.isArray(rows) ? rows : [];
+  const outcomes = [...new Set(source.map((row) => String(row?.outcome || "").trim()).filter(Boolean))];
+  let scoped = source;
+  let outcome = outcomes[0] || "";
+  if (outcomes.length > 1) {
+    const at = Date.parse(publishedAt || "");
+    const anchor = [...source].reverse().find((row) => {
+      const t = Date.parse(row?.timestamp || row?.created_time || "");
+      return row?.outcome && (!Number.isFinite(at) || (Number.isFinite(t) && t <= at));
+    });
+    outcome = String(anchor?.outcome || outcomes[0]);
+    scoped = source.filter((row) => String(row?.outcome || "") === outcome);
+  }
+  const points = scoped
     .map((row) => ({
       t: Date.parse(row?.timestamp || row?.created_time || ""),
       p: Number(row?.price),
@@ -66,9 +79,9 @@ export function tradeTapePriceChange(rows, publishedAt) {
     const first = points[0];
     const last = points[points.length - 1];
     if (first.t === last.t) return null;
-    return { before: first.p, after: last.p, change: last.p - first.p, kind: "window", asOf: new Date(last.t).toISOString() };
+    return { before: first.p, after: last.p, change: last.p - first.p, kind: "window", outcome, asOf: new Date(last.t).toISOString() };
   }
-  return { before: before.p, after: after.p, change: after.p - before.p, kind: "around_publication", asOf: new Date(after.t).toISOString() };
+  return { before: before.p, after: after.p, change: after.p - before.p, kind: "around_publication", outcome, asOf: new Date(after.t).toISOString() };
 }
 
 export function chatResearchIntent(text) {
@@ -385,7 +398,7 @@ export async function investigateNewsToMarket({
       feedChange != null
         ? `Matched price change ${formatProbability(feedChange)} over ${changeWindow}.`
         : tapeChange
-          ? `The matched trade tape moved from ${formatProbability(tapeChange.before)} to ${formatProbability(tapeChange.after)} (${tapeChange.change >= 0 ? "+" : ""}${tapeChange.change.toFixed(3)}) ${tapeChange.kind === "around_publication" ? "around publication" : "across the investigation window"}.`
+          ? `The matched ${tapeChange.outcome ? `${tapeChange.outcome} ` : ""}trade tape moved from ${formatProbability(tapeChange.before)} to ${formatProbability(tapeChange.after)} (${tapeChange.change >= 0 ? "+" : ""}${tapeChange.change.toFixed(3)}) ${tapeChange.kind === "around_publication" ? "around publication" : "across the investigation window"}.`
           : "No labeled price change was available, and the trade tape did not support a before-and-after price."
     } Temporal association is not causation.`,
     uncertainty: "Price change near a headline is not proof the article caused the move.",
