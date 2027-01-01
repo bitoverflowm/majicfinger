@@ -204,6 +204,11 @@ export function isSavedChartView(view) {
   return SAVED_VIEWS.has(view);
 }
 
+/** Saved chart views, including ones that are not a dataset PRESETS row. */
+export function savedChartViews() {
+  return [...SAVED_VIEWS];
+}
+
 /** Market price, midpoint, spread, tick size, and last trade open as stat cards. */
 export function usesStatCards(dataset) {
   if (!dataset) return false;
