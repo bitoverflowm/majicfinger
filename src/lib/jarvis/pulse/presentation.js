@@ -33,19 +33,31 @@ export function humanSourceName(name) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function compactCoverageDetail(detail) {
+function compactCoverageDetail(name, detail) {
   const text = String(detail || "").trim();
-  if (/GET \/markets|no server volume sort/i.test(text)) {
-    return "featured discovery pool, not an exchange-wide ranking; 24h snapshot, not this window";
+  if (name === "kalshi_volume" || /GET \/markets|no server volume sort|featured discovery pool/i.test(text)) {
+    return "featured pool, not exchange-wide; 24h snapshot";
   }
-  if (text.length > 140) return `${text.slice(0, 137).trim()}…`;
+  if (name === "polymarket_volume" || /not interval volume/i.test(text)) {
+    return "24h snapshot, not this window";
+  }
+  if (name === "large_executions" || name === "interval_volume" || /Bounded trade inspection/i.test(text)) {
+    return name === "interval_volume" ? "sampled trades in this window" : "sampled tape, not exchange-wide";
+  }
+  if (name === "cross_venue" || /comparable prices/i.test(text)) {
+    return text ? "no comparable prices in this scan" : text;
+  }
+  if (name === "existing_research" || /no measured development/i.test(text)) {
+    return "no measured development in this snapshot";
+  }
+  if (text.length > 90) return `${text.slice(0, 87).trim()}…`;
   return text;
 }
 
 export function formatCoverageLine(name, info) {
   if (!info) return "";
   const label = humanSourceName(name);
-  const detail = compactCoverageDetail(info.label);
+  const detail = compactCoverageDetail(name, info.label);
   if (info.ok) {
     if (detail) return `${label}: ${detail}`;
     if (name === "news") return `${label}: headlines available`;
@@ -344,7 +356,7 @@ export function layoutPulseBlocks(list, options = {}) {
   const fullW = 1040;
   const textW = 360;
   const dataW = 640;
-  let y = 72;
+  let y = 48;
   const placed = [];
   const metaOrder = [PULSE_TEXT_TITLES.heading, PULSE_TEXT_TITLES.synthesis, PULSE_TEXT_TITLES.coverage, PULSE_TEXT_TITLES.empty];
   const used = new Set();

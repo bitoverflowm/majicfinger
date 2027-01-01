@@ -220,12 +220,15 @@ export async function resolvePulseLanding({ actor, searchParams = {}, deps = {} 
     projectId: project.projectId,
     revision: project.revision,
     preferences: prefs,
-    window,
+    window: resume && active?.window ? active.window : window,
     generation,
     resume: Boolean(resume),
-    greeting: visit.lastInteractiveAt
-      ? `Welcome back. Checking what changed in ${window.label}.`
-      : `Hello. Checking what happened in ${window.label}.`,
+    greeting:
+      resume && (active?.status === "complete" || active?.status === "partial" || active?.status === "empty")
+        ? active.greeting || "Briefing is on the canvas."
+        : visit.lastInteractiveAt
+          ? `Welcome back. Checking what changed in ${window.label}.`
+          : `Hello. Checking what happened in ${window.label}.`,
     personalized: preferencesArePersonalized(prefs),
     preferenceSummary: describePreferences(prefs),
   };

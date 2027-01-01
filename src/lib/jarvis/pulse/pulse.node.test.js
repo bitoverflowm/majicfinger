@@ -493,10 +493,10 @@ test("Pulse coverage lines use human source names and a readable layout", () => 
     cross_venue: { ok: false, label: "No matched pair had comparable prices" },
   });
   assert.deepEqual(lines, [
-    "Polymarket volume: 24h volume snapshot",
+    "Polymarket volume: 24h snapshot, not this window",
     "News: headlines available",
-    "Kalshi volume: Kalshi featured pool, not exchange-wide",
-    "Cross-venue: unavailable — No matched pair had comparable prices",
+    "Kalshi volume: featured pool, not exchange-wide; 24h snapshot",
+    "Cross-venue: unavailable — no comparable prices in this scan",
   ]);
   assert.equal(lines.join("\n").includes("polymarket_volume"), false);
   assert.equal(lines.join("\n").includes("lychee.newsPulse"), false);
@@ -670,7 +670,7 @@ test("Pulse opening findings stay short and coverage drops the raw Kalshi senten
   assert.match(synthesis, /unusual trading/);
   assert.equal(synthesis.includes("Temperature in New York City on Jan 1, 2027 at 8am EST?: Temperature"), false);
   assert.equal(/GET \/markets/.test(coverage), false);
-  assert.match(coverage, /featured discovery pool/);
+  assert.match(coverage, /featured pool/);
 });
 
 test("Pulse finding timestamps are shown as local times", () => {
