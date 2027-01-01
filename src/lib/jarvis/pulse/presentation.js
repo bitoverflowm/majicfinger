@@ -77,13 +77,20 @@ export function pulseBodyTheme() {
   return sanitizeTextTheme({ fontSize: "sm", bold: false }, "paragraph");
 }
 
-export function fittedTextHeight(body, variant = "paragraph") {
+export function orderSnapshotRows(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.some((row) => row && row.rank != null && row.rank !== "")) return list;
+  return [...list].sort((a, b) => Number(a?.rank) - Number(b?.rank));
+}
+
+export function fittedTextHeight(body, variant = "paragraph", width = 1040) {
   const text = String(body || "");
-  const chars = variant === "heading" ? 58 : 86;
-  const linePx = variant === "heading" ? 30 : 22;
+  const blockWidth = Math.max(240, Number(width) || 1040);
+  const chars = Math.max(24, Math.floor(blockWidth / (variant === "heading" ? 14 : 9)));
+  const linePx = variant === "heading" ? 32 : 26;
   const lines = text.split("\n").reduce((count, line) => count + Math.max(1, Math.ceil(Math.max(line.length, 1) / chars)), 0);
-  const max = variant === "heading" ? 108 : 196;
-  return Math.min(max, Math.max(64, 24 + lines * linePx));
+  const max = variant === "heading" ? 140 : 520;
+  return Math.min(max, Math.max(64, 28 + lines * linePx));
 }
 
 export function blocksOverlap(a, b) {
@@ -125,13 +132,16 @@ const PREFERRED_COLUMNS = [
 
 function presentSheet(block) {
   if (block?.type !== "sheet") return block;
-  const records = Array.isArray(block.records) ? block.records.map((row) => ({ ...row })) : [];
-  if (records.some((row) => row && row.rank != null && row.rank !== "")) {
-    records.sort((a, b) => Number(a.rank) - Number(b.rank));
-  } else if (records.some((row) => Number.isFinite(Number(row?.volume24hr)))) {
-    records.sort((a, b) => Number(b.volume24hr) - Number(a.volume24hr));
-  } else if (records.some((row) => Number.isFinite(Number(row?.volume_24h_fp)))) {
-    records.sort((a, b) => Number(b.volume_24h_fp) - Number(a.volume_24h_fp));
+  const copied = Array.isArray(block.records) ? block.records.map((row) => ({ ...row })) : [];
+  const records = copied.some((row) => row && row.rank != null && row.rank !== "")
+    ? orderSnapshotRows(copied)
+    : copied;
+  if (!records.some((row) => row && row.rank != null && row.rank !== "")) {
+    if (records.some((row) => Number.isFinite(Number(row?.volume24hr)))) {
+      records.sort((a, b) => Number(b.volume24hr) - Number(a.volume24hr));
+    } else if (records.some((row) => Number.isFinite(Number(row?.volume_24h_fp)))) {
+      records.sort((a, b) => Number(b.volume_24h_fp) - Number(a.volume_24h_fp));
+    }
   }
   const existing = Array.isArray(block.columns) ? block.columns : [];
   const byId = new Map(existing.map((column) => [String(column.id || ""), column]));
@@ -194,7 +204,7 @@ function rewritePulseText(block, { coverage, window, timezone }) {
     next.textVariant = block.textVariant === "heading" ? "heading" : "paragraph";
     next.textTheme = block.textVariant === "heading" ? pulseHeadingTheme() : pulseBodyTheme();
   }
-  next.h = fittedTextHeight(next.body, next.textVariant);
+  next.h = fittedTextHeight(next.body, next.textVariant, next.w || 1040);
   return next;
 }
 
@@ -218,6 +228,7 @@ export function layoutPulseBlocks(list, options = {}) {
     block.x = originX;
     block.y = y;
     block.w = fullW;
+    block.h = fittedTextHeight(block.body, block.textVariant, block.w);
     placed.push(block);
     y += block.h + gap;
   }
@@ -231,6 +242,7 @@ export function layoutPulseBlocks(list, options = {}) {
       text.x = originX;
       text.y = y;
       text.w = textW;
+      text.h = fittedTextHeight(text.body, text.textVariant, text.w);
       placed.push(text);
       cursor += 1;
       const group = [];

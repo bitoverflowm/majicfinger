@@ -8,6 +8,7 @@ import { displayCell } from "@/components/dashboardComposer/integrationRunSheets
 import { useReadyTradeSheet, usesHistoricalTradeSheet } from "@/components/dashboardComposer/fullTradeSheet";
 import { parseVisualNumber } from "@/lib/visualizations/visualTable";
 import { useWorkspaceCanvas } from "@/components/dashboardComposer/workspaceCanvas";
+import { orderSnapshotRows } from "@/lib/jarvis/pulse/presentation";
 import { bodyFontFamily, glideThemeFor } from "@/components/dashboardComposer/glideTheme";
 import { FormulaHeaderEditor } from "@/components/dashboardComposer/integrationFormulaEditor";
 import { formulaSuggestions } from "@/lib/columnFormula";
@@ -203,7 +204,14 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
         ? Math.max(ROW_COUNT, records.length + 8)
         : rowCountOf(cells);
 
+  const rankedRows = useMemo(() => {
+    if (!(datasetId && storeCount > 0)) return null;
+    const rows = liveTradeDatasetStore.getRows(datasetId) || [];
+    if (!rows.some((row) => row && row.rank != null && row.rank !== "")) return null;
+    return orderSnapshotRows(rows);
+  }, [datasetId, datasetRevision, storeCount]);
   const recordAt = (row) => {
+    if (rankedRows) return rankedRows[row] || null;
     if (datasetId && storeCount > 0) return liveTradeDatasetStore.getRowAt(datasetId, row);
     return records?.[row] || null;
   };
@@ -867,7 +875,7 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
       }
       return String(cells?.[`${col},${row}`] ?? "");
     },
-    [cells, columns, datasetId, datasetRevision, fullSheet, hasTape, storeCount],
+    [cells, columns, datasetId, datasetRevision, fullSheet, hasTape, rankedRows, storeCount],
   );
 
   const resolveFormulaModesPatch = useCallback(
@@ -1292,9 +1300,11 @@ export default function DashboardSheetGridInner({ block, onChange, readOnly = fa
             ...(hasTape
               ? {
                   rows:
-                    datasetId && storeCount > 0
-                      ? liveTradeDatasetStore.getVisibleSlice(datasetId, Math.max(0, row - 32), row + 33)
-                      : records,
+                    rankedRows
+                      ? rankedRows.slice(Math.max(0, row - 32), row + 33)
+                      : datasetId && storeCount > 0
+                        ? liveTradeDatasetStore.getVisibleSlice(datasetId, Math.max(0, row - 32), row + 33)
+                        : records,
                 }
               : { cells }),
           });

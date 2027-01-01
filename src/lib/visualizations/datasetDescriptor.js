@@ -699,8 +699,11 @@ export function describeSheet(sheet) {
 
 /** Rows keyed by the sheet's own column ids. Stored records win over the formatted grid. */
 export function sheetRecords(sheet) {
-  if (Array.isArray(sheet?.records) && sheet.records.length) return sheet.records;
-  return cachedScan(sheet, "records", () => recordsFromCells(sheet));
+  const rows = Array.isArray(sheet?.records) && sheet.records.length
+    ? sheet.records
+    : cachedScan(sheet, "records", () => recordsFromCells(sheet));
+  if (!rows.some((row) => row && row.rank != null && row.rank !== "")) return rows;
+  return [...rows].sort((a, b) => Number(a?.rank) - Number(b?.rank));
 }
 
 function recordsFromCells(sheet) {

@@ -5531,7 +5531,9 @@ export function WorkspaceCanvas() {
       )}
       style={{
         ...(canvas?.tool === "hand" ? { cursor: canvas.handDown ? "grabbing" : "grab" } : null),
-        ...(exploreGrow ? { minHeight: "100%", height: Math.max(contentHeight, 1) } : null),
+        ...(exploreGrow
+          ? { minHeight: "100%", height: Math.max(contentHeight, 1) }
+          : { bottom: "var(--jarvis-dock-height, 0px)" }),
       }}
     >
       <div

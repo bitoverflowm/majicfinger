@@ -145,13 +145,13 @@ export function PulseLandingGate({ children }) {
     );
   }
 
-  const briefing = status?.briefing || status;
+  const briefing = status?.briefing && typeof status.briefing === "object" ? status.briefing : status;
   const showBanner = Boolean(session?.projectId && searchParams.get(WORKSPACE_PROJECT_PARAM) === session.projectId);
   const bannerDetail = briefing?.greeting && String(briefing.greeting).length < 80
     ? briefing.greeting
     : briefing?.status === "complete" || briefing?.status === "partial"
       ? "Briefing is on the canvas."
-      : session.window?.label || "Checking supported markets.";
+      : session?.window?.label || briefing?.window?.label || "Checking supported markets.";
   return (
     <>
       {showBanner ? (

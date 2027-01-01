@@ -11,6 +11,8 @@ import { compactFamilyCatalogText } from "../contract/operations.js";
 import { selectPlannerTools, expandFamiliesFromDiscover } from "./toolRouting.js";
 import { harvestDatasetRefs } from "./datasetHarvest.js";
 import { bindOpenDashboardArgs, firstReferencedMarket, missingDashboardOutputs, requestIsChatOnly } from "./dashboardCompletion.js";
+import { pulseBriefingContextText, resolvePulseReferencedMarket } from "../pulse/reference.js";
+import { latestPulseBriefing } from "../pulse/store.js";
 
 const SYSTEM_PROMPT = `You are Jarvis, Lychee's conversational research assistant.
 Jarvis reasons and orchestrates. Lychee executes. Use only the provided Lychee capability tools. Never request web search, arbitrary HTTP, shell, eval, SQL, or exchange APIs.
@@ -366,7 +368,22 @@ export function createPlanner({
     if (freshContext) putRunClientContext(run.runId, freshContext);
     const openSurface = openProductSurface(freshContext);
     const requestText = String(userText || run.goal || "");
-    const referencedMarket = firstReferencedMarket(requestText, conversation?.workingContext?.receipts || []);
+    let referencedMarket = firstReferencedMarket(requestText, conversation?.workingContext?.receipts || []);
+    const pulseProjectId = freshContext?.projectId || liveContext?.projectId || "";
+    if (!referencedMarket && pulseProjectId) {
+      referencedMarket = await resolvePulseReferencedMarket({
+        actor,
+        projectId: pulseProjectId,
+        userText: requestText,
+      }).catch(() => null);
+    }
+    if (!referencedMarket && pulseProjectId) {
+      const pulseBriefing = await latestPulseBriefing(actor.userId).catch(() => null);
+      if (pulseBriefing && (!pulseBriefing.projectId || String(pulseBriefing.projectId) === String(pulseProjectId))) {
+        const pulseText = pulseBriefingContextText(pulseBriefing);
+        if (pulseText) messages.push({ role: "system", content: pulseText });
+      }
+    }
     if (referencedMarket?.marketId || referencedMarket?.title) {
       messages.push({
         role: "system",

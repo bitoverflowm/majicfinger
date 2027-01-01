@@ -9,7 +9,8 @@ import { PULSE_SCORE_WEIGHTS } from "./config.js";
 import { resetPulseMemoryStore, savePulsePreferences, loadPulsePreferences, claimPulseBriefing } from "./store.js";
 import { acquirePulseObservations } from "./acquire.js";
 import { runPulseBriefing } from "./briefing.js";
-import { canvasHasOverlap, formatCoverageLines, presentPulseDocument } from "./presentation.js";
+import { canvasHasOverlap, fittedTextHeight, formatCoverageLines, orderSnapshotRows, presentPulseDocument } from "./presentation.js";
+import { marketFromPulseRows, pulseBriefingContextText, pulseFollowUpAsksForFirstMarket } from "./reference.js";
 import { createMemoryWorkspaceStore } from "../workspace/store.js";
 import { createMemoryStore } from "../core/stores/memory.js";
 import { createCreditService } from "../core/credits.js";
@@ -531,4 +532,28 @@ test("Pulse coverage lines use human source names and a readable layout", () => 
   assert.equal(sheet.columns.find((column) => column.id === "slug").hidden, true);
   assert.equal(sheet.columns.find((column) => column.id === "rank").hidden, false);
   assert.equal(sheet.records[0].marketId, "m1");
+});
+
+test("narrow Pulse finding text is taller than the old clipped height", () => {
+  const body = "US x Iran effective ceasefire continues through December 31, 2026? is on the labeled 24h volume snapshot. This is not volume since the last visit unless the window is exactly that snapshot.";
+  assert.ok(fittedTextHeight(body, "paragraph", 400) > fittedTextHeight(body, "paragraph", 1040));
+  assert.ok(fittedTextHeight(body, "paragraph", 400) > 90);
+  assert.deepEqual(
+    orderSnapshotRows([{ rank: 10 }, { rank: 1 }, { rank: 2 }]).map((row) => row.rank),
+    [1, 2, 10],
+  );
+});
+
+test("Pulse follow-up resolves the first highlighted market from ranked rows", () => {
+  assert.equal(pulseFollowUpAsksForFirstMarket("Take the first market you just highlighted, show me its recent trades."), true);
+  const market = marketFromPulseRows(
+    [
+      { rank: 2, title: "Second", conditionId: "m2", venue: "polymarket" },
+      { rank: 1, question: "First market", conditionId: "m1", venue: "polymarket" },
+    ],
+    { datasetId: "ds_1" },
+  );
+  assert.equal(market.marketId, "m1");
+  assert.equal(market.title, "First market");
+  assert.match(pulseBriefingContextText({ findings: [{ title: "First market", venue: "polymarket", marketId: "m1" }] }), /First market/);
 });

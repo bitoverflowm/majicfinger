@@ -62,7 +62,11 @@ export function firstReferencedMarket(userText, receipts = []) {
       || receipt?.data?.rows
       || receipt?.data?.previewRows
       || [];
-    const row = Array.isArray(rows) ? rows[0] : null;
+    const list = Array.isArray(rows) ? rows : [];
+    const ranked = list.some((item) => item && item.rank != null && item.rank !== "")
+      ? [...list].sort((a, b) => Number(a?.rank) - Number(b?.rank))
+      : list;
+    const row = ranked[0] || null;
     if (!row) continue;
     return {
       venue: row.venue || receipt?.data?.exact?.[0]?.venue || "",

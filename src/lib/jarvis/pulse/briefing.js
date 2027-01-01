@@ -466,6 +466,8 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
       findings: placed.map((row) => ({
         id: row.finding.id,
         title: row.finding.title,
+        venue: row.finding.venue || "",
+        marketId: row.finding.marketId || "",
         datasetId: row.datasetId,
         sheetId: row.sheetId,
         chartIds: row.chartIds,
