@@ -14,6 +14,7 @@ import {
   investigateCrossVenue,
   investigateMarketAnomaly,
   investigateNewsToMarket,
+  newsChartAnnotations,
 } from "../research/methods.js";
 import { describePreferences, preferencesArePersonalized } from "./preferences.js";
 import { formatBriefingWindow, resolveBriefingWindow } from "./window.js";
@@ -498,7 +499,9 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
   const placed = [];
   const placedDatasets = new Map();
   for (const finding of findings) {
-    const researchPlacement = Array.isArray(finding.placements) ? finding.placements.find((row) => row.sheetId) : null;
+    const researchPlacement = Array.isArray(finding.placements)
+      ? (finding.placements.find((row) => row.chartIds?.length) || finding.placements.find((row) => row.sheetId))
+      : null;
     const datasetId = researchPlacement?.datasetId
       || (deps.skipPersist && !deps.persistDatasets ? "" : (finding.datasetRefs?.[0] || await persistFindingDataset(actor, finding)));
     const explain = await executePulseWorkspaceCommand(
@@ -590,6 +593,31 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
         if (attempt === 1) break;
       }
     }
+    for (const finding of findings) {
+      if (finding?.metric !== "headline" && finding?.kind !== "breaking_news") continue;
+      const latest = await store.get(projectId);
+      const blocks = ((latest?.document?.blocks || {})[targetTabId] || []);
+      const chart = blocks.find((block) => block?.type === "chart" && /trades chart/i.test(String(block.title || "")));
+      const marked = (chart?.chartDesign?.options?.annotations || []).some((item) => item?.label === "Headline");
+      if (!chart || marked || !finding.timestamp) continue;
+      const tradeSheet = blocks.find((block) => block?.type === "sheet" && block.id === chart.sourceSheetId);
+      await executePulseWorkspaceCommand(
+        store,
+        actor,
+        "charts.update_config",
+        {
+          tabId: targetTabId,
+          chartId: chart.id,
+          field: "annotations",
+          value: newsChartAnnotations({
+            publishedAt: finding.timestamp,
+            trades: { findings: [] },
+            tradeRows: tradeSheet?.records || [],
+          }),
+        },
+        { projectId, expectedRevision: latest?.revision, idempotencyKey: pulseCommandKey(commandBase, `ann:${chart.id}`) },
+      );
+    }
     if (actor?.clientId) {
       const presented = await store.get(projectId);
       const blockIds = ((presented?.document?.blocks || {})[targetTabId] || []).map((block) => block.id).filter(Boolean);
@@ -605,7 +633,7 @@ export async function runPulseBriefing({ actor, projectId, generation, deps = {}
 
   if (actor?.clientId && !canvasConfirmed && placed.some((row) => row.sheetId)) {
     const latest = await store.get(projectId);
-    const sheetIds = placed.map((row) => row.sheetId).filter(Boolean);
+    const sheetIds = placed.flatMap((row) => [row.sheetId, ...(row.chartIds || [])]).filter(Boolean);
     const savedIds = new Set(((latest?.document?.blocks || {})[targetTabId] || []).map((block) => String(block.id)));
     if (latest?.document && sheetIds.every((id) => savedIds.has(String(id)))) {
       const sync = await deliverWorkspaceMutation(

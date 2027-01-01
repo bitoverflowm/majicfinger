@@ -1681,6 +1681,14 @@ export function WorkspaceCanvasProvider({ pageId, readOnly: readOnlyProp = false
         }
         continue;
       }
+      if (dirty && current.type === "chart") {
+        const designChanged = JSON.stringify(current.chartDesign || null) !== JSON.stringify(block.chartDesign || null);
+        if (designChanged) {
+          local[index] = { ...current, chartDesign: block.chartDesign, chartView: block.chartView, w: block.w, h: block.h };
+          changed = true;
+        }
+        continue;
+      }
       if (dirty && current.type === "text") {
         local[index] = {
           ...current,

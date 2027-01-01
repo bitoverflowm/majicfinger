@@ -20,6 +20,9 @@ const SOURCE_NAMES = Object.freeze({
   cross_venue: "Cross-venue",
   existing_research: "Followed markets",
   fixture: "Fixture",
+  "news-to-market-impact": "News investigation",
+  "market-anomaly-investigation": "Anomaly investigation",
+  "cross-venue-investigation": "Cross-venue investigation",
 });
 
 const RAW_COVERAGE = /polymarket_volume|kalshi_volume|lychee\.newsPulse|large_executions|interval_volume|cross_venue|existing_research/;
@@ -50,7 +53,10 @@ function compactCoverageDetail(name, detail) {
   if (name === "existing_research" || /no measured development/i.test(text)) {
     return "no measured development in this snapshot";
   }
-  if (text.length > 90) return `${text.slice(0, 87).trim()}…`;
+  if (name === "news-to-market-impact") return "headline matched; trades stay on the matched markets";
+  if (name === "market-anomaly-investigation") return "compared with the preceding window of equal length";
+  if (name === "cross-venue-investigation") return text || "matched venue prices compared";
+  if (text.length > 140) return `${text.slice(0, 137).trim()}…`;
   return text;
 }
 
@@ -304,7 +310,7 @@ function sheetColumnWidth(id, width) {
     key === "headline" ? 720
       : key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason" ? 360
         : key === "source" || key === "venue" || key === "side" || key === "outcome" ? 140
-          : key === "publishedAt" || key === "price_as_of" || key === "timestamp" ? 190
+            : key === "publishedAt" || key === "price_as_of" || key === "timestamp" ? 220
             : key === "price_change_window" ? 220
               : key === "price_change" ? 140
                 : 0;

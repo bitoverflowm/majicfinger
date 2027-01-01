@@ -23,6 +23,33 @@ function formatProbability(value) {
   return n == null ? "" : n.toFixed(3);
 }
 
+export function newsChartAnnotations({ publishedAt, trades, tradeRows } = {}) {
+  const annotations = [];
+  if (publishedAt) annotations.push({ x: publishedAt, label: "Headline", color: "#0d99ff" });
+  const prints = (trades?.findings || []).filter((row) => row.kind === "large_execution" && row.timestamp);
+  if (!prints.length) {
+    const ranked = (Array.isArray(tradeRows) ? tradeRows : [])
+      .map((row) => ({
+        timestamp: row?.timestamp || row?.created_time || "",
+        size: Math.abs(Number(row?.usdNotional ?? row?.contracts ?? row?.size ?? 0)),
+      }))
+      .filter((row) => row.timestamp && Number.isFinite(row.size) && row.size > 0)
+      .sort((a, b) => b.size - a.size);
+    if (ranked[0]) prints.push(ranked[0]);
+  }
+  const spaced = [];
+  for (const print of prints) {
+    const at = Date.parse(print.timestamp);
+    if (!Number.isFinite(at)) continue;
+    if (publishedAt && Math.abs(Date.parse(publishedAt) - at) < 8 * 60 * 1000) continue;
+    if (spaced.some((row) => Math.abs(Date.parse(row.timestamp) - at) < 8 * 60 * 1000)) continue;
+    spaced.push(print);
+    if (spaced.length >= 2) break;
+  }
+  for (const print of spaced) annotations.push({ x: print.timestamp, label: "Print", color: "#0d99ff" });
+  return annotations;
+}
+
 export function tradeTapePriceChange(rows, publishedAt) {
   const points = (Array.isArray(rows) ? rows : [])
     .map((row) => ({
@@ -310,27 +337,31 @@ export async function investigateNewsToMarket({
       }, { projectId, tabId, store: deps.workspaceStore, idempotencyKey: `research-news-trades-${tradeDatasetId}` });
       placed.push(chartSheet);
     }
-    const chartId = chartSheet?.data?.chartIds?.[0] || sheet?.data?.chartIds?.[0];
+    let chartId = chartSheet?.data?.chartIds?.[0] || sheet?.data?.chartIds?.[0] || "";
+    if (!chartId && tradeDatasetId) {
+      const { getPlatformWorkspaceStore } = await import("../platform/stores.js");
+      const store = deps.workspaceStore || (await getPlatformWorkspaceStore());
+      const saved = await store.get(projectId);
+      const chart = ((saved?.document?.blocks || {})[tabId] || []).find((block) => block?.type === "chart" && String(block.sourceSheetId || "").includes(tradeDatasetId));
+      chartId = chart?.id || "";
+    }
     if (chartId && publishedAt) {
-      const annotations = [{ x: publishedAt, label: "Headline", color: "#0d99ff" }];
-      const prints = (trades.findings || []).filter((row) => row.kind === "large_execution" && row.timestamp);
-      const spaced = [];
-      for (const print of prints) {
-        const at = Date.parse(print.timestamp);
-        if (!Number.isFinite(at)) continue;
-        if (spaced.some((row) => Math.abs(Date.parse(row.timestamp) - at) < 8 * 60 * 1000)) continue;
-        spaced.push(print);
-        if (spaced.length >= 2) break;
+      const annotations = newsChartAnnotations({ publishedAt, trades, tradeRows });
+      let annotated = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        annotated = await executeWorkspace(actor, "charts.update_config", {
+          chartId,
+          field: "annotations",
+          value: annotations,
+        }, {
+          projectId,
+          tabId,
+          store: deps.workspaceStore,
+          idempotencyKey: `research-news-ann-${chartId}-${attempt}`,
+        });
+        if (annotated?.status === "success" || annotated?.status === "partial") break;
       }
-      for (const print of spaced) {
-        annotations.push({ x: print.timestamp, label: "Print", color: "#0d99ff" });
-      }
-      const annotated = await executeWorkspace(actor, "charts.update_config", {
-        chartId,
-        field: "annotations",
-        value: annotations,
-      }, { projectId, tabId, store: deps.workspaceStore, idempotencyKey: `research-news-ann-${chartId}` });
-      placed.push(annotated);
+      if (annotated) placed.push(annotated);
     }
     const note = await executeWorkspace(actor, "text.create", {
       title: String(item.headline || "News").slice(0, 80),
@@ -354,7 +385,7 @@ export async function investigateNewsToMarket({
       feedChange != null
         ? `Matched price change ${formatProbability(feedChange)} over ${changeWindow}.`
         : tapeChange
-          ? `The news feed had no labeled price change. The matched trade tape moved from ${formatProbability(tapeChange.before)} to ${formatProbability(tapeChange.after)} (${tapeChange.change >= 0 ? "+" : ""}${tapeChange.change.toFixed(3)}) ${tapeChange.kind === "around_publication" ? "around publication" : "across the investigation window"}.`
+          ? `The matched trade tape moved from ${formatProbability(tapeChange.before)} to ${formatProbability(tapeChange.after)} (${tapeChange.change >= 0 ? "+" : ""}${tapeChange.change.toFixed(3)}) ${tapeChange.kind === "around_publication" ? "around publication" : "across the investigation window"}.`
           : "No labeled price change was available, and the trade tape did not support a before-and-after price."
     } Temporal association is not causation.`,
     uncertainty: "Price change near a headline is not proof the article caused the move.",

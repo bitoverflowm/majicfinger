@@ -40,8 +40,11 @@ function TradeLineAnnotations({ series, annotations }) {
   const placed = [];
   for (const mark of marks) {
     const at = Date.parse(mark.x);
-    if (!Number.isFinite(at) || at < min || at > max) continue;
-    const left = ((at - min) / (max - min)) * 100;
+    if (!Number.isFinite(at)) continue;
+    const pad = Math.max(15 * 60 * 1000, (max - min) * 0.02);
+    if (at < min - pad || at > max + pad) continue;
+    const clamped = Math.min(max, Math.max(min, at));
+    const left = ((clamped - min) / (max - min)) * 100;
     const label = String(mark.label || "Mark");
     if (placed.some((row) => row.label === label && Math.abs(row.left - left) < 4)) continue;
     const lane = placed.filter((row) => Math.abs(row.left - left) < 24).length;

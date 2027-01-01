@@ -4,7 +4,7 @@ import { compareEquivalentWindows, equivalentBaselineWindow, largePrintVersusTap
 import { validateResearchPlan } from "./plan.js";
 import { listResearchPlaybooks, researchKnowledgePromptText } from "../contract/researchKnowledge.js";
 import { listOperationContracts } from "../contract/operations.js";
-import { investigateNewsToMarket, investigateLatestNewsToMarket, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent } from "./methods.js";
+import { investigateNewsToMarket, investigateLatestNewsToMarket, deterministicPulseChoice, tradeTapePriceChange, chatResearchIntent, newsChartAnnotations } from "./methods.js";
 import { validatePlannerToolPlan } from "./plan.js";
 import { shortFindingLine } from "../pulse/presentation.js";
 import { draftSheetFromDataset } from "../../visualizations/nativePlacement.js";
@@ -150,7 +150,7 @@ test("news investigation measures a trade-tape change when the feed has no label
     },
   });
   assert.match(result.findings[0].reason, /trade tape moved from 0\.400 to 0\.440/);
-  assert.equal(result.findings[0].reason.includes("No labeled price change was available."), false);
+  assert.equal(/no labeled price change/i.test(result.findings[0].reason), false);
   assert.equal(tradeTapePriceChange([
     { timestamp: "2026-06-01T12:50:00.000Z", price: 0.4 },
     { timestamp: "2026-06-01T13:20:00.000Z", price: 0.44 },
@@ -206,6 +206,20 @@ test("news sheets use human column names and a wide headline column", () => {
   assert.equal(draft.columns.find((column) => column.id === "price_change").title, "Price change");
   assert.equal(draft.columns.find((column) => column.id === "price_change_window").title, "Change window");
   assert.equal(draft.columns.find((column) => column.id === "price_as_of").title, "Price as of");
+});
+
+test("news chart annotations keep the headline and a separated print", () => {
+  const annotations = newsChartAnnotations({
+    publishedAt: "2026-06-01T13:00:00.000Z",
+    trades: { findings: [] },
+    tradeRows: [
+      { timestamp: "2026-06-01T12:50:00.000Z", size: 10 },
+      { timestamp: "2026-06-01T13:20:00.000Z", size: 40 },
+    ],
+  });
+  assert.equal(annotations[0].label, "Headline");
+  assert.equal(annotations[1].label, "Print");
+  assert.equal(annotations[1].x, "2026-06-01T13:20:00.000Z");
 });
 
 test("ordinary chat can request the three research playbooks", () => {
