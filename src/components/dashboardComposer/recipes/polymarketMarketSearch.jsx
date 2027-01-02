@@ -20,6 +20,26 @@ export function formatUsd(value) {
     : `$${Math.round(value).toLocaleString()}`;
 }
 
+export function formatCount(value) {
+  if (value == null) return "—";
+  return Math.abs(value) >= 10000
+    ? new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value)
+    : Math.round(value).toLocaleString();
+}
+
+function volumeIsContracts(meta) {
+  return meta?.volumeUnit === "contracts" || meta?.venue === "kalshi";
+}
+
+function formatVolumeValue(meta, value) {
+  return volumeIsContracts(meta) ? formatCount(value) : formatUsd(value);
+}
+
+function volumeDetail(meta, windowLabel) {
+  if (volumeIsContracts(meta)) return windowLabel ? `${windowLabel} · contracts` : "contracts";
+  return windowLabel ? `${windowLabel} · USDC` : "USDC";
+}
+
 function formatTime(ms) {
   return ms ? new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "";
 }
@@ -146,13 +166,31 @@ export function MarketStatsCard({ meta, compact = false, bare = false, headerOnl
             detail={meta.winner ? `Last traded ${formatCents(meta.lastPrice)}` : `${second} ${formatCents(secondPrice)}`}
           />
           {compact ? (
-            <Stat label="Volume" value={formatUsd(meta.volume)} detail={meta.volume24h ? `${formatUsd(meta.volume24h)} in 24h` : "USDC"} />
+            <Stat
+              label="Volume"
+              value={formatVolumeValue(meta, meta.volume)}
+              detail={meta.volume24h != null ? `${formatVolumeValue(meta, meta.volume24h)} in 24h` : volumeDetail(meta)}
+            />
           ) : (
             <>
               <Stat label="Bid / ask" value={`${formatCents(meta.bestBid)} / ${formatCents(meta.bestAsk)}`} detail={first} />
-              <Stat label="Total volume" value={formatUsd(meta.volume)} detail="USDC traded since it opened" />
-              <Stat label="24h volume" value={formatUsd(meta.volume24h ?? 0)} detail="USDC traded in the last day" />
-              <Stat label="Liquidity" value={formatUsd(meta.liquidity)} detail="USDC on the book" className="col-span-2" />
+              <Stat
+                label="Total volume"
+                value={formatVolumeValue(meta, meta.volume)}
+                detail={volumeIsContracts(meta) ? "Contracts traded since it opened" : "USDC traded since it opened"}
+              />
+              <Stat
+                label="24h volume"
+                value={formatVolumeValue(meta, meta.volume24h)}
+                detail={volumeIsContracts(meta) ? "Contracts traded in the last day" : "USDC traded in the last day"}
+              />
+              {meta.liquidity != null ? (
+                <Stat label="Liquidity" value={formatUsd(meta.liquidity)} detail="USDC on the book" className="col-span-2" />
+              ) : meta.openInterest != null ? (
+                <Stat label="Open interest" value={formatCount(meta.openInterest)} detail="contracts" className="col-span-2" />
+              ) : (
+                <Stat label="Liquidity" value="—" detail="Not reported" className="col-span-2" />
+              )}
               <Stat label="Opened" value={formatDay(meta.openMs) || "—"} detail={formatTime(meta.openMs)} />
               <Stat label={ended ? "Closed" : "Closes"} value={formatDay(meta.closeMs) || "—"} detail={formatTime(meta.closeMs)} />
             </>

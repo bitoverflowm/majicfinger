@@ -106,15 +106,14 @@ export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick,
       lastPrice: last,
       bestBid,
       bestAsk,
-      volume24h: asNum(meta.volume_24h) ?? asNum(meta.volume24h) ?? asNum(meta.volume_24h_fp),
-      volume: asNum(meta.volume) ?? asNum(meta.volume_fp),
-      liquidity:
-        asNum(meta.liquidity) ??
-        asNum(meta.liquidity_dollars) ??
-        asNum(meta.open_interest) ??
-        asNum(meta.openInterest) ??
-        asNum(meta.open_interest_fp),
-      openInterest: asNum(meta.openInterest) ?? asNum(meta.open_interest) ?? asNum(meta.open_interest_fp),
+      volume24h: asNum(meta.volume_24h_fp) ?? asNum(meta.volume_24h) ?? asNum(meta.volume24h),
+      volume: asNum(meta.volume_fp) ?? asNum(meta.volume),
+      // Kalshi volume and open interest are contract counts. liquidity_dollars is money.
+      // Do not treat open interest as USDC liquidity.
+      liquidity: asNum(meta.liquidity_dollars) ?? asNum(meta.liquidity),
+      openInterest: asNum(meta.open_interest_fp) ?? asNum(meta.openInterest) ?? asNum(meta.open_interest),
+      volumeUnit: "contracts",
+      liquidityUnit: asNum(meta.liquidity_dollars) != null || asNum(meta.liquidity) != null ? "usd" : "",
       openMs,
       closeMs,
       closeAt: closeMs,
@@ -172,6 +171,8 @@ export function crossVenueSummaryMarketFromParts({ venue, seed, match, polyPick,
     volume24h: asNum(poly.volume24h) ?? asNum(poly.volume_24h) ?? asNum(poly.volume24hr),
     volume: asNum(poly.volume) ?? asNum(poly.volumeNum),
     liquidity: asNum(poly.liquidity) ?? asNum(poly.liquidityNum),
+    volumeUnit: "usd",
+    liquidityUnit: "usd",
     openMs,
     closeMs,
     closeAt: closeMs,
@@ -222,7 +223,10 @@ export function marketStatsMetaFromSummary(market) {
     bestAsk: asPrice01(market.bestAsk),
     volume: asNum(market.volume),
     volume24h: asNum(market.volume24h),
-    liquidity: asNum(market.liquidity) ?? asNum(market.openInterest),
+    liquidity: asNum(market.liquidity),
+    openInterest: asNum(market.openInterest),
+    volumeUnit: market.volumeUnit || (market.venue === "kalshi" ? "contracts" : "usd"),
+    liquidityUnit: market.liquidityUnit || (asNum(market.liquidity) != null ? "usd" : ""),
     lastTradeSec: asNum(market.lastTradeSec) || 0,
   };
 }
@@ -280,6 +284,8 @@ export function summaryRowFromMarket(market) {
     volume: market.volume,
     liquidity: market.liquidity,
     open_interest: market.openInterest,
+    volume_unit: market.volumeUnit || "",
+    liquidity_unit: market.liquidityUnit || "",
     open_ms: market.openMs,
     close_at: market.closeAt ?? market.closeMs,
     close_ms: market.closeMs ?? market.closeAt,
@@ -346,6 +352,8 @@ export function marketFromSummarySheet(sheet) {
     volume: asNum(row.volume),
     liquidity: asNum(row.liquidity),
     openInterest: asNum(row.open_interest ?? row.openInterest),
+    volumeUnit: String(row.volume_unit || row.volumeUnit || (venue === "kalshi" ? "contracts" : "usd")),
+    liquidityUnit: String(row.liquidity_unit || row.liquidityUnit || (asNum(row.liquidity) != null ? "usd" : "")),
     openMs,
     closeMs,
     closeAt: closeMs,
