@@ -116,8 +116,8 @@ If holder outstandingSupply is null, say coverage is sampled and outstanding sup
 Do not mention outstanding supply unless the asset is holder research.
 Do not call a price window daily unless the provenance window says daily.
 Kalshi volume and open interest are contracts. Polymarket volume and liquidity are USDC.
-For an order book, identify spread, depth asymmetry, or liquidity concentration only when facts.orderBook supports them. facts.orderBook.levelCount is the total number of displayed levels across both sides, not a per-side count.
-Holder panels display facts.holders[].shown rows per side. Do not use the separate holders sheet row count.
+For an order book, use facts.orderBook.displayedSides. The chart shows bid and ask. Quote facts.orderBook.bidDepth and facts.orderBook.askDepth exactly. Those depths are the sums of displayed bid and ask sizes, not the size at the best bid or best ask. If facts.orderBook.heavierSide is bid, do not say the ask side is deeper. facts.orderBook.sideNote explains Kalshi Yes and No labels. facts.orderBook.levelCount is the total number of displayed levels across both sides, not a per-side count.
+Holder panels display facts.holders[].shown rows per side. For the heatmap, facts.holders[].namedTiles are the named tiles, and facts.holders[].sampledCount is the sampled page count shown on the card. Say both when they differ. The holders table shows facts.holders[].shown rows, not heatmap tiles. Use facts.holders[].sampledCoverage. Do not use the separate holders sheet row count.
 Prices are probabilities, not contract counts. Volume units are in facts.market.volumeUnit.
 When rows have an outcome, attribute each price to that outcome. Describe a rise or fall only from facts.outcomePaths for that outcome. Do not treat the other outcome's last price as the Yes last price.
 Find something specific in this view. Do not restate the title.
@@ -154,6 +154,20 @@ Return JSON with string fields title, description, notices, and followUp. notice
     if (facts.orderBook && /\bper side\b/i.test(blob) && facts.orderBook.levelCount <= 40) {
       throw new Error("Jarvis draft treated the displayed book levels as a per-side count.");
     }
+    if (facts.orderBook?.askDepth != null && /318,?723/.test(blob)) {
+      throw new Error("Jarvis draft misread the displayed ask depth.");
+    }
+    if (facts.orderBook?.heavierSide === "bid" && /\bask\b[^.]{0,40}\b(heavier|deeper|more liquidity|concentrated)\b/i.test(blob)) {
+      throw new Error("Jarvis draft said the ask side was heavier than the displayed book.");
+    }
+    if (facts.orderBook?.bidDepth != null && facts.orderBook?.askDepth != null && /\bdepth\b/i.test(blob)) {
+      const cited = (value) => {
+        const fixed = Number(value).toFixed(2);
+        return blob.includes(fixed) || blob.includes(Number(fixed).toLocaleString("en")) || blob.includes(String(value));
+      };
+      if (!cited(facts.orderBook.bidDepth)) throw new Error("Jarvis draft discussed depth without the displayed bid depth.");
+      if (!cited(facts.orderBook.askDepth)) throw new Error("Jarvis draft discussed depth without the displayed ask depth.");
+    }
     if (facts.outcomePaths?.Yes || facts.outcomePaths?.yes) {
       const yes = facts.outcomePaths.Yes || facts.outcomePaths.yes;
       const no = facts.outcomePaths.No || facts.outcomePaths.no;
@@ -168,7 +182,14 @@ Return JSON with string fields title, description, notices, and followUp. notice
       }
     }
     if (facts.holders) {
-      const allowedRows = new Set(facts.holders.flatMap((side) => [side.shown, side.sampledCount]));
+      const allowedRows = new Set(facts.holders.flatMap((side) => [side.shown, side.sampledCount, side.namedTiles]));
+      if (entry.view === "holder-heatmap" && facts.holders.some((side) => side.namedTiles !== side.sampledCount)) {
+        const mentionsNamed = facts.holders.every((side) => blob.includes(String(side.namedTiles)));
+        const mentionsSampled = facts.holders.every((side) => blob.includes(String(side.sampledCount)));
+        if (!mentionsNamed || !mentionsSampled) {
+          throw new Error("Jarvis draft did not match both the named heatmap tiles and the sampled holder count.");
+        }
+      }
       const citedRows = [...blob.matchAll(/\b(\d+)\s+(?:rows per side|largest sampled holders|top \d+ sampled holders|sampled holders)\b/gi)].map((match) => Number(match[1]));
       const citedTop = [...blob.matchAll(/\btop (\d+)\b/gi)].map((match) => Number(match[1]));
       if ([...citedRows, ...citedTop].some((count) => count > 0 && !allowedRows.has(count) && count !== 1 && count !== 5 && count !== 10)) {

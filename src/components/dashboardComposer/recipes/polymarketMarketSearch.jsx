@@ -22,13 +22,13 @@ export function formatUsd(value) {
 
 export function formatCount(value) {
   if (value == null) return "—";
-  if (Math.abs(value) >= 10000) {
-    return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value);
-  }
   const rounded = Math.round(value * 100) / 100;
-  return Number.isInteger(rounded)
-    ? rounded.toLocaleString()
-    : rounded.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (!Number.isInteger(rounded)) {
+    return rounded.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  }
+  return Math.abs(rounded) >= 10000
+    ? new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(rounded)
+    : rounded.toLocaleString();
 }
 
 function volumeIsContracts(meta) {

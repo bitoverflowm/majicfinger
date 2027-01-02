@@ -31,7 +31,7 @@ const { flattenKalshiLiveCandlestickGroups } = await import("../src/lib/kalshiLi
 const { normalizeKalshiLiveTrades } = await import("../src/lib/kalshiLive/normalizeTradeRow.js");
 const { normalizeKalshiLiveOrderbook } = await import("../src/lib/kalshiLive/normalizeOrderbookRow.js");
 const { projectKalshiLiveLeaderboardRows } = await import("../src/lib/kalshiLive/normalizeLeaderboardRow.js");
-const { kalshiLiveSocialUrl, kalshiLiveUrl } = await import("../src/lib/kalshiLive/kalshiLiveApiBase.js");
+const KALSHI_INTEGRATION = (process.env.GALLERY_KALSHI_INTEGRATION || "http://127.0.0.1:3010").replace(/\/$/, "");
 const {
   normalizeKalshiLiveLeaderboardLimit,
   normalizeKalshiLiveLeaderboardMetric,
@@ -219,12 +219,12 @@ async function main() {
   }));
   await pull("kalshiTrades", async () => {
     const params = new URLSearchParams({ ticker: kalshiLive.ticker, limit: "40" });
-    const body = await fetchJson(`${kalshiLiveUrl("markets/trades")}?${params}`);
+    const body = await fetchJson(`${KALSHI_INTEGRATION}/api/integrations/kalshi-live/markets/trades?${params}`);
     const rows = normalizeKalshiLiveTrades(body?.trades).slice(0, 40);
     return { source: "lychee:kalshi-live/trades", marketId: kalshiLive.ticker, rows, window: "latest 40 trades" };
   });
   await pull("kalshiBook", async () => {
-    const body = await fetchJson(`${kalshiLiveUrl(`markets/${encodeURIComponent(kalshiLive.ticker)}/orderbook`)}?depth=12`);
+    const body = await fetchJson(`${KALSHI_INTEGRATION}/api/integrations/kalshi-live/markets/orderbook?ticker=${encodeURIComponent(kalshiLive.ticker)}&depth=12`);
     const rows = normalizeKalshiLiveOrderbook(kalshiLive.ticker, body?.orderbook_fp || body?.orderbook).slice(0, 24);
     return { source: "lychee:kalshi-live/orderbook", marketId: kalshiLive.ticker, rows, window: "depth 12" };
   });
@@ -268,7 +268,7 @@ async function main() {
     const timePeriod = normalizeKalshiLiveLeaderboardTimePeriod("all_time");
     const limit = normalizeKalshiLiveLeaderboardLimit(8);
     const params = new URLSearchParams({ metric_name: metricName, time_period: timePeriod, limit: String(limit) });
-    const body = await fetchJson(`${kalshiLiveSocialUrl("social/leaderboard")}?${params}`);
+    const body = await fetchJson(`${KALSHI_INTEGRATION}/api/integrations/kalshi-live/social/leaderboard?${params}`);
     const rankList = body?.rank_list || body?.leaderboard || body?.rankings || (Array.isArray(body) ? body : []);
     const rows = projectKalshiLiveLeaderboardRows(rankList, undefined, { metricName, timePeriod }).slice(0, 8);
     return { source: "lychee:kalshi-live/social/leaderboard", marketId: "", rows, window: "all-time top 8" };
@@ -957,7 +957,21 @@ async function main() {
       completeness: "sampled",
     });
     for (const id of ["holder-heatmap", "holder-table"]) {
-      useSnapshot(id, holderPanelSides, { view: id, plottedCount: holderPanelSides.reduce((sum, side) => sum + side.rows.length, 0), provenance: holderProv });
+      const named = id === "holder-heatmap" ? 60 : holderPanelSides[0]?.rows.length;
+      useSnapshot(id, holderPanelSides, {
+        view: id,
+        plottedCount: holderPanelSides.reduce((sum, side) => sum + side.rows.length, 0),
+        provenance: provenance({
+          source: pulls.polyHolders.source,
+          marketId: polyPick.condition_id,
+          window: id === "holder-heatmap"
+            ? `heatmap names ${named} holders per side from a sampled page of 100`
+            : "holders table shows the stored sampled rows from a page of 100 per side",
+          units: "shares",
+          coverage: "sampled holder page; outstanding supply unavailable",
+          completeness: "sampled",
+        }),
+      });
     }
     if (holderPanelSides.every((side) => side.pnlAvailable)) {
       useSnapshot("holder-supply", holderPanelSides, {

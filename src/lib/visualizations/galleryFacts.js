@@ -93,6 +93,13 @@ function orderBookFacts(records) {
     depthAsymmetry: bidDepth + askDepth > 0 ? (bidDepth - askDepth) / (bidDepth + askDepth) : null,
     largestLevel: largest,
     levelCount: rows.length,
+    bidLevels: bids.length,
+    askLevels: asks.length,
+    displayedSides: "bid and ask",
+    sideNote: kalshiBook
+      ? "The chart shows Yes bids as bids. No bids are shown as Yes asks at 1 minus the No price."
+      : "The chart shows bid and ask levels.",
+    heavierSide: bidDepth === askDepth ? "even" : bidDepth > askDepth ? "bid" : "ask",
     note: spread == null ? "This book snapshot does not contain both a best bid and a best ask, so spread is unavailable." : "",
   };
 }
@@ -208,7 +215,9 @@ export function galleryDeterministicFacts({ entry, sheet, market, markets, holde
     facts.holders = holderSides.map((side) => ({
       outcome: side.outcome,
       shown: side.rows.length,
+      namedTiles: entry.view === "holder-heatmap" ? Math.min(60, side.rows.length) : side.rows.length,
       sampledCount: side.count,
+      sampledCoverage: `sampled page of ${side.count} holders per side; outstanding supply unavailable`,
       sampledShares: side.sampledShares ?? null,
       outstandingSupply: side.outstandingSupply ?? null,
       coverage: side.coverage || "sampled",
