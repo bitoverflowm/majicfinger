@@ -4527,14 +4527,14 @@
         "assetId": "preset:price_history",
         "view": "price",
         "outcome": "both",
-        "timeRange": "daily history, last 40 points per token",
+        "timeRange": "recent price points, last 40 per token",
         "units": "probability",
         "filters": "default",
         "sort": "default",
         "sampling": "stored rows",
         "plottedCount": 80
       },
-      "configHash": "3342fe8aa4441f42",
+      "configHash": "8e760ac52480c335",
       "approved": false,
       "view": "price",
       "plottedCount": 80,
@@ -4544,7 +4544,7 @@
         "completeness": "bounded",
         "source": "lychee:polymarket-data-api-v2/prices-history",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
-        "window": "daily history, last 40 points per token",
+        "window": "recent price points, last 40 per token",
         "units": "probability",
         "coverage": "80 price points"
       }
@@ -4553,9 +4553,10 @@
       "kind": "snapshot",
       "snapshotHash": "782af7cd676e832d",
       "config": {
-        "outcome": "Yes"
+        "outcome": "Yes",
+        "timeRange": "recent price points, last 40 per token"
       },
-      "configHash": "2c19b1e40cb695be",
+      "configHash": "a5767d58946e59e3",
       "approved": false,
       "view": "price",
       "plottedCount": 40,
@@ -4565,7 +4566,7 @@
         "completeness": "bounded",
         "source": "lychee:polymarket-data-api-v2/prices-history",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
-        "window": "daily history, last 40 points per token",
+        "window": "recent price points, last 40 per token",
         "units": "probability",
         "coverage": "80 price points"
       }

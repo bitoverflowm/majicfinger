@@ -39,6 +39,7 @@ function hashOf(value) {
 }
 
 function sheetFor(entry) {
+  if (String(entry.view || "").startsWith("holder-")) return null;
   const key = entry.sheetKey;
   if (key && snapshots.sheets?.[key]) return snapshots.sheets[key];
   if (entry.registryKey && snapshots.sheets?.[entry.registryKey]) return snapshots.sheets[entry.registryKey];
@@ -111,9 +112,14 @@ Use only supplied facts. Every number you mention must appear in facts. Do not i
 Interpret the plotted subset only. Do not cite a maximum, minimum, or total that exists only outside the displayed rows.
 If kind is illustrative, say the example is illustrative.
 If a field is null, say it is missing. Do not replace missing values with zero.
-Do not treat sampled holder shares as outstanding supply.
+If holder outstandingSupply is null, say coverage is sampled and outstanding supply is unavailable. Do not call sampled shares the outstanding or total supply.
+Do not mention outstanding supply unless the asset is holder research.
+Do not call a price window daily unless the provenance window says daily.
 Kalshi volume and open interest are contracts. Polymarket volume and liquidity are USDC.
-For an order book, identify spread, depth asymmetry, or liquidity concentration only when facts.orderBook supports them.
+For an order book, identify spread, depth asymmetry, or liquidity concentration only when facts.orderBook supports them. facts.orderBook.levelCount is the total number of displayed levels across both sides, not a per-side count.
+Holder panels display facts.holders[].shown rows per side. Do not use the separate holders sheet row count.
+Prices are probabilities, not contract counts. Volume units are in facts.market.volumeUnit.
+When rows have an outcome, attribute each price to that outcome. Describe a rise or fall only from facts.outcomePaths for that outcome. Do not treat the other outcome's last price as the Yes last price.
 Find something specific in this view. Do not restate the title.
 Return JSON with string fields title, description, notices, and followUp. notices is one short paragraph.`,
         },
@@ -134,8 +140,43 @@ Return JSON with string fields title, description, notices, and followUp. notice
     if (facts.market && facts.market.liquidityReported === false && /\bliquidity\b[^.]{0,40}\b0\b/i.test(blob)) {
       throw new Error("Jarvis draft treated missing liquidity as zero.");
     }
-    if (facts.holders && /outstanding supply|total supply/i.test(blob) && facts.holders.every((side) => side.outstandingSupply == null)) {
+    if (
+      facts.holders &&
+      facts.holders.every((side) => side.outstandingSupply == null) &&
+      /\b(outstanding|total) supply\b/i.test(blob) &&
+      !/\b(sampled|unavailable|unknown)\b/i.test(blob)
+    ) {
       throw new Error("Jarvis draft treated sampled holder shares as outstanding supply.");
+    }
+    if (facts.orderBook && facts.orderBook.spread == null && /\bspread\b/i.test(blob) && !/\b(unavailable|missing|cannot)\b/i.test(blob)) {
+      throw new Error("Jarvis draft described a spread that this book snapshot does not support.");
+    }
+    if (facts.orderBook && /\bper side\b/i.test(blob) && facts.orderBook.levelCount <= 40) {
+      throw new Error("Jarvis draft treated the displayed book levels as a per-side count.");
+    }
+    if (facts.outcomePaths?.Yes || facts.outcomePaths?.yes) {
+      const yes = facts.outcomePaths.Yes || facts.outcomePaths.yes;
+      const no = facts.outcomePaths.No || facts.outcomePaths.no;
+      const yesLast = yes?.last;
+      const noLast = no?.last;
+      if (yesLast != null && yesLast > 0.5 && /\byes\b[\s\S]{0,160}\b(declin\w*|fell|drop\w*|0\.0\d+)/i.test(blob)) {
+        const citesYesLast = new RegExp(`\\b${String(yesLast).replace(".", "\\.")}\\b`).test(blob);
+        const citesNoLast = noLast != null && new RegExp(`\\b${String(noLast).replace(".", "\\.")}\\b`).test(blob);
+        if (!citesYesLast || citesNoLast) {
+          throw new Error("Jarvis draft attributed another outcome's price move to Yes.");
+        }
+      }
+    }
+    if (facts.holders) {
+      const allowedRows = new Set(facts.holders.flatMap((side) => [side.shown, side.sampledCount]));
+      const citedRows = [...blob.matchAll(/\b(\d+)\s+(?:rows per side|largest sampled holders|top \d+ sampled holders|sampled holders)\b/gi)].map((match) => Number(match[1]));
+      const citedTop = [...blob.matchAll(/\btop (\d+)\b/gi)].map((match) => Number(match[1]));
+      if ([...citedRows, ...citedTop].some((count) => count > 0 && !allowedRows.has(count) && count !== 1 && count !== 5 && count !== 10)) {
+        throw new Error("Jarvis draft cited a holder row count that is not in the displayed subset.");
+      }
+    }
+    if (facts.markets?.length > 1 && /\b(higher|lower|more|less)\b[^.]{0,40}\b(volume|activity|liquidity)\b/i.test(blob) && !/\b(contract|USDC|unit)\b/i.test(blob)) {
+      throw new Error("Jarvis draft compared venue volume or liquidity without naming the units.");
     }
     const invented = unsupportedNumbers(blob, [JSON.stringify(facts, null, 2), JSON.stringify(entry, null, 2), JSON.stringify(config, null, 2)]);
     if (invented.length) throw new Error(`Jarvis draft cited numbers not in the displayed facts: ${invented.join(", ")}`);

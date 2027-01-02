@@ -3,7 +3,7 @@
  * Facts are computed from the plotted subset and the resolved default view.
  */
 
-import { describeSheet, sheetRecords } from "./datasetDescriptor.js";
+import { describeSheet, kalshiYesBook, sheetRecords } from "./datasetDescriptor.js";
 import { formatVolume } from "./volumeTreemap.js";
 import { formatUsd, formatShares } from "./visualTable.js";
 import { analyzeHolders } from "../mcp/data/stats.js";
@@ -34,7 +34,10 @@ function stats(values) {
 function roundish(value) {
   const n = finite(value);
   if (n == null) return [];
-  return [n, Math.round(n), Number(n.toFixed(2)), Number(n.toFixed(1))];
+  const out = [n, Math.round(n), Number(n.toFixed(4)), Number(n.toFixed(3)), Number(n.toFixed(2)), Number(n.toFixed(1))];
+  if (Math.abs(n) >= 1000) out.push(Number((n / 1000).toFixed(1)), Math.round(n / 1000));
+  if (Math.abs(n) >= 1_000_000) out.push(Number((n / 1_000_000).toFixed(2)), Number((n / 1_000_000).toFixed(1)));
+  return out;
 }
 
 export function galleryPlottedRecords(entry, sheet) {
@@ -65,18 +68,22 @@ function orderBookFacts(records) {
   if (!rows.length) return null;
   const priceOf = (row) => finite(row.price ?? row.price_dollars);
   const sizeOf = (row) => finite(row.size ?? row.quantity_fp);
-  const bids = rows.filter((row) => String(row.side || "").toLowerCase() === "bid" || String(row.side || "").toLowerCase() === "yes");
-  const asks = rows.filter((row) => String(row.side || "").toLowerCase() === "ask" || String(row.side || "").toLowerCase() === "no");
-  const bestBid = bids.map(priceOf).filter((n) => n != null).sort((a, b) => b - a)[0] ?? null;
-  const bestAsk = asks.map(priceOf).filter((n) => n != null).sort((a, b) => a - b)[0] ?? null;
-  const depth = (list) => list.reduce((sum, row) => sum + (sizeOf(row) || 0), 0);
+  const kalshiBook = rows.some((row) => ["yes", "no"].includes(String(row.side || "").toLowerCase()));
+  const book = kalshiBook
+    ? kalshiYesBook(rows.map((row) => ({ side: row.side, price: priceOf(row), size: sizeOf(row) })))
+    : null;
+  const bids = book ? book.bids : rows.filter((row) => String(row.side || "").toLowerCase() === "bid");
+  const asks = book ? book.asks : rows.filter((row) => String(row.side || "").toLowerCase() === "ask");
+  const bestBid = book ? book.bids[0]?.price ?? null : bids.map(priceOf).filter((n) => n != null).sort((a, b) => b - a)[0] ?? null;
+  const bestAsk = book ? book.asks[0]?.price ?? null : asks.map(priceOf).filter((n) => n != null).sort((a, b) => a - b)[0] ?? null;
+  const depth = (list) => list.reduce((sum, row) => sum + (finite(row.size) || sizeOf(row) || 0), 0);
   const bidDepth = depth(bids);
   const askDepth = depth(asks);
   const largest = rows
     .map((row) => ({ side: row.side, price: priceOf(row), size: sizeOf(row) }))
     .filter((row) => row.size != null)
     .sort((a, b) => b.size - a.size)[0] || null;
-  const spread = bestBid != null && bestAsk != null && bestAsk >= bestBid ? Number((bestAsk - bestBid).toFixed(4)) : null;
+  const spread = book ? book.spread : bestBid != null && bestAsk != null && bestAsk >= bestBid ? Number((bestAsk - bestBid).toFixed(4)) : null;
   return {
     bestBid,
     bestAsk,
@@ -142,9 +149,28 @@ export function galleryDeterministicFacts({ entry, sheet, market, markets, holde
     const size = records.map((row) => row.volume_fp ?? row.size ?? row.count_fp ?? row.amount ?? row.volume24hr ?? row.volume ?? row.value);
     facts.price = stats(close);
     facts.size = stats(size);
+    const outcomes = [...new Set(records.map((row) => String(row.outcome || "").trim()).filter(Boolean))];
+    if (outcomes.length) {
+      facts.outcomePaths = Object.fromEntries(
+        outcomes.map((outcome) => {
+          const prices = records
+            .filter((row) => String(row.outcome || "") === outcome)
+            .map((row) => finite(row.p ?? row.price ?? row.yes_price_dollars))
+            .filter((n) => n != null);
+          return [outcome, { first: prices[0] ?? null, last: prices.at(-1) ?? null, min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null, count: prices.length }];
+        }),
+      );
+      facts.displayNumbers = [...(facts.displayNumbers || []), ...Object.values(facts.outcomePaths).flatMap((path) => [path.first, path.last, path.min, path.max]).flatMap(roundish)];
+    }
     facts.sample = records.slice(0, 16);
     const recordNumbers = records.flatMap((row) => Object.values(row || {}).map(finite).filter((n) => n != null));
-    facts.displayNumbers = [...(facts.displayNumbers || []), ...close, ...size, ...recordNumbers, facts.price.sum, facts.price.mean, facts.size.sum, facts.size.mean].flatMap(roundish);
+    const spreads = records.flatMap((row) => {
+      const bid = finite(row.bid ?? row.buy_price ?? row.bestBid);
+      const ask = finite(row.ask ?? row.sell_price ?? row.bestAsk);
+      if (bid == null || ask == null) return [];
+      return [ask - bid, (ask + bid) / 2];
+    });
+    facts.displayNumbers = [...(facts.displayNumbers || []), ...close, ...size, ...recordNumbers, ...spreads, facts.price.sum, facts.price.mean, facts.size.sum, facts.size.mean].flatMap(roundish);
   }
 
   if (dataset?.datasetType === "orderbook" || entry.view === "order-book" || entry.view === "depth") {
@@ -158,8 +184,10 @@ export function galleryDeterministicFacts({ entry, sheet, market, markets, holde
         facts.orderBook.bidDepth,
         facts.orderBook.askDepth,
         facts.orderBook.depthAsymmetry,
+        facts.orderBook.depthAsymmetry == null ? null : facts.orderBook.depthAsymmetry * 100,
         facts.orderBook.largestLevel?.price,
         facts.orderBook.largestLevel?.size,
+        facts.orderBook.levelCount,
       ].flatMap(roundish);
     }
   }
@@ -175,6 +203,8 @@ export function galleryDeterministicFacts({ entry, sheet, market, markets, holde
       })),
     );
     facts.holderAnalysis = analyzeHolders(analysisRows);
+    const holderNumbers = JSON.stringify(facts.holderAnalysis).match(/\d+(?:\.\d+)?/g) || [];
+    facts.displayNumbers = [...(facts.displayNumbers || []), ...holderNumbers.flatMap(roundish)];
     facts.holders = holderSides.map((side) => ({
       outcome: side.outcome,
       shown: side.rows.length,
@@ -192,11 +222,13 @@ export function galleryDeterministicFacts({ entry, sheet, market, markets, holde
       })),
       top: side.rows[0] ? { name: side.rows[0].name, amount: side.rows[0].amount, avgPrice: side.rows[0].avgPrice ?? null } : null,
       topLabel: side.rows[0] ? formatShares(side.rows[0].amount) : "",
+      displayedShares: side.rows.reduce((sum, row) => sum + (finite(row.amount) || 0), 0),
     }));
     facts.displayNumbers = [
       ...(facts.displayNumbers || []),
       ...holderSides.flatMap((side) => [
         side.sampledShares,
+        side.rows.reduce((sum, row) => sum + (finite(row.amount) || 0), 0),
         side.count,
         side.avgEntry,
         ...side.rows.flatMap((row) => [row.amount, row.avgPrice, row.unrealized, row.realized, row.total]),

@@ -301,7 +301,10 @@ async function main() {
   });
   await pull("polyPrices", async () => {
     const result = await getPolymarketPrices(polyPick.condition_id, { limit: 40, interval: "1d" });
-    return { source: result.source, marketId: polyPick.condition_id, rows: result.rows || [], market: result.market, window: "daily history, last 40 points per token" };
+    const times = (result.rows || []).map((row) => Number(row.t)).filter(Number.isFinite);
+    const span = times.length ? Math.max(...times) - Math.min(...times) : 0;
+    const windowLabel = span > 0 && span < 6 * 3600 ? "recent price points, last 40 per token" : "price history, last 40 points per token";
+    return { source: result.source, marketId: polyPick.condition_id, rows: result.rows || [], market: result.market, window: windowLabel };
   });
   await pull("polyBook", async () => {
     const result = await getPolymarketOrderbook(polyPick.condition_id);
