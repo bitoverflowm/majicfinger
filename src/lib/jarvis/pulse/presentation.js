@@ -20,6 +20,9 @@ const SOURCE_NAMES = Object.freeze({
   cross_venue: "Cross-venue",
   existing_research: "Followed markets",
   fixture: "Fixture",
+  "news-to-market-impact": "News investigation",
+  "market-anomaly-investigation": "Anomaly investigation",
+  "cross-venue-investigation": "Cross-venue investigation",
 });
 
 const RAW_COVERAGE = /polymarket_volume|kalshi_volume|lychee\.newsPulse|large_executions|interval_volume|cross_venue|existing_research/;
@@ -50,7 +53,13 @@ function compactCoverageDetail(name, detail) {
   if (name === "existing_research" || /no measured development/i.test(text)) {
     return "no measured development in this snapshot";
   }
-  if (text.length > 90) return `${text.slice(0, 87).trim()}…`;
+  if (name === "news-to-market-impact") {
+    if (/unavailable|no market/i.test(text)) return text.length > 140 ? `${text.slice(0, 137).trim()}…` : (text || "market match unavailable");
+    return "headline matched; trades stay on the matched markets";
+  }
+  if (name === "market-anomaly-investigation") return "compared with the preceding window of equal length";
+  if (name === "cross-venue-investigation") return text || "matched venue prices compared";
+  if (text.length > 140) return `${text.slice(0, 137).trim()}…`;
   return text;
 }
 
@@ -83,25 +92,54 @@ function findingVenue(finding) {
   return venue ? humanSourceName(venue) : "";
 }
 
+export function roundFindingText(text) {
+  return String(text || "").replace(/-?\d+\.\d{3,}/g, (raw) => {
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return raw;
+    return Math.abs(value) >= 100 ? value.toFixed(2) : value.toFixed(3);
+  });
+}
+
+function readableFindingReason(finding) {
+  const reason = roundFindingText(String(finding?.reason || "").replace(/\s+/g, " ").trim());
+  return reason;
+}
+
 export function shortFindingLine(finding) {
   const name = shortMarketName(finding?.title);
   const venue = findingVenue(finding);
   const metric = String(finding?.metric || "");
-  const kind = String(finding?.id || finding?.kind || "");
+  const kind = String(finding?.kind || "");
+  const id = String(finding?.id || "");
   let line;
-  if (metric === "volume_24h_snapshot" || kind.startsWith("volume_snapshot")) {
+  if (metric === "volume_24h_snapshot" || kind.startsWith("volume_snapshot") || id.startsWith("volume_snapshot")) {
     line = `${name} leads the 24h volume snapshot.`;
-  } else if (kind.startsWith("large_execution") || /large execution/i.test(String(finding?.title || ""))) {
+  } else if (
+    metric === "equivalent_window_activity" ||
+    kind === "unusual_activity" ||
+    id.startsWith("anomaly:") ||
+    kind.startsWith("unusual_activity") ||
+    metric === "interval_trade_aggregate"
+  ) {
+    const current = Number(finding?.measuredValue);
+    const baseline = Number(finding?.baseline);
+    if (Number.isFinite(current) && Number.isFinite(baseline)) {
+      line = `${name} traded ${current.toFixed(2)} in this window versus ${baseline.toFixed(2)} in the preceding equivalent window.`;
+    } else if (finding?.reason) {
+      line = readableFindingReason(finding);
+    } else {
+      line = `${name} had unusual trading in this window.`;
+    }
+  } else if (kind.startsWith("large_execution") || id.startsWith("large_execution") || /large execution/i.test(String(finding?.title || ""))) {
     line = `A large print showed up on ${name}.`;
-  } else if (kind.startsWith("unusual_activity") || metric === "interval_trade_aggregate") {
-    line = `${name} had unusual trading in this window.`;
   } else if (kind.startsWith("price_reversal") || /price/i.test(metric)) {
     line = `${name} moved in price.`;
-  } else if (kind.startsWith("news") || metric === "headline") {
-    line = `Headline nearby: ${name}.`;
+  } else if (kind.startsWith("news") || kind === "breaking_news" || id.startsWith("news-to-market") || metric === "headline") {
+    line = finding?.reason ? readableFindingReason(finding) : `Headline nearby: ${name}.`;
+  } else if (kind.startsWith("cross_venue") || id.startsWith("cross") || metric === "observed_price_gap") {
+    line = finding?.reason ? readableFindingReason(finding) : `${name} has a matched Kalshi and Polymarket comparison.`;
   } else if (finding?.reason) {
-    const reason = String(finding.reason).replace(/\s+/g, " ").trim();
-    line = reason.length > 110 ? `${name}: ${reason.slice(0, 107).trim()}…` : `${name}: ${reason}`;
+    line = readableFindingReason(finding);
   } else {
     line = `${name} is one of the developments in this window.`;
   }
@@ -189,10 +227,10 @@ export function fittedTextHeight(body, variant = "paragraph", width = 1040) {
   const text = String(body || "");
   const blockWidth = Math.max(240, Number(width) || 1040);
   const chars = Math.max(18, Math.floor(blockWidth / (variant === "heading" ? 12 : 7)));
-  const linePx = variant === "heading" ? 32 : 24;
+  const linePx = variant === "heading" ? 32 : 26;
   const lines = text.split("\n").reduce((count, line) => count + Math.max(1, Math.ceil(Math.max(line.length, 1) / chars)), 0);
   const max = variant === "heading" ? 160 : 640;
-  return Math.min(max, Math.max(96, 64 + lines * linePx));
+  return Math.min(max, Math.max(120, 88 + lines * linePx));
 }
 
 export function blocksOverlap(a, b) {
@@ -215,11 +253,12 @@ export function canvasHasOverlap(list) {
   return false;
 }
 
-const HIDDEN_COLUMN = /^(id|slug|url|marketid|conditionid|condition_id|gammaid|clobtokenids|event_id|series_ticker|publishedat|timestamp_unix|proxy_wallet|token_id|transaction_hash|ticker|volume|volume1wk|volume1mo|volume1yr|rankedfield|onehourpricechange|oneweekpricechange|startdate|enddate|question)$/i;
+const HIDDEN_COLUMN = /^(id|slug|url|marketid|conditionid|condition_id|gammaid|clobtokenids|event_id|series_ticker|timestamp_unix|proxy_wallet|token_id|transaction_hash|ticker|volume|volume1wk|volume1mo|volume1yr|rankedfield|onehourpricechange|oneweekpricechange|startdate|enddate|question|association|causation|trade_id|contracts|usdnotional|markettitle)$/i;
 const COLUMN_TITLES = Object.freeze({
   timestamp: "Time",
   market_title: "Market",
   marketTitle: "Market",
+  market: "Market",
   title: "Market",
   question: "Market",
   venue: "Venue",
@@ -234,6 +273,19 @@ const COLUMN_TITLES = Object.freeze({
   oneDayPriceChange: "1-day price change",
   headline: "Headline",
   source: "Source",
+  publishedAt: "Published",
+  price_change: "Price change",
+  price_change_window: "Change window",
+  price_as_of: "Price as of",
+  url: "Link",
+  ticker: "Ticker",
+  contracts: "Contracts",
+  usdNotional: "USD notional",
+  currentValue: "This window",
+  baselineValue: "Prior window",
+  ratio: "Ratio",
+  unusual: "Unusual",
+  reason: "Reason",
 });
 const PREFERRED_COLUMNS = [
   "rank",
@@ -241,22 +293,59 @@ const PREFERRED_COLUMNS = [
   "question",
   "headline",
   "yes_sub_title",
+  "price_change",
+  "price_change_window",
+  "price",
+  "outcome",
   "venue",
   "volume24hr",
   "volume_24h_fp",
   "rankedValue",
-  "price",
   "oneDayPriceChange",
-  "price_change",
+  "price_as_of",
+  "publishedAt",
   "source",
 ];
+
+function headlineColumnWidth(width, headline = "") {
+  const fitted = Math.min(560, Math.max(480, Math.ceil(String(headline || "").length * 7.5) + 28));
+  const current = Number(width);
+  if (Number.isFinite(current) && current > fitted && current <= 560) return current;
+  return fitted;
+}
+
+function sheetColumnWidth(id, width) {
+  const key = String(id || "");
+  const current = Number(width);
+  const floor =
+    key === "headline" ? 480
+      : key === "market" || key === "title" || key === "question" || key === "market_title" || key === "marketTitle" || key === "reason" ? 360
+        : key === "source" || key === "venue" || key === "side" || key === "outcome" ? 140
+            : key === "publishedAt" || key === "price_as_of" || key === "timestamp" ? 240
+            : key === "price_change_window" ? 168
+              : key === "price_change" ? 120
+                : 0;
+  if (floor) return Number.isFinite(current) && current > floor ? current : floor;
+  if (Number.isFinite(current) && current > 128) return current;
+  return Number.isFinite(current) && current > 40 ? current : 128;
+}
 
 function presentSheet(block) {
   if (block?.type !== "sheet") return block;
   const copied = Array.isArray(block.records) ? block.records.map((row) => ({ ...row })) : [];
-  const records = copied.some((row) => row && row.rank != null && row.rank !== "")
+  const records = (copied.some((row) => row && row.rank != null && row.rank !== "")
     ? orderSnapshotRows(copied)
-    : copied;
+    : copied).map((row) => {
+    if (!row || row.reason == null || row.reason === "") return row;
+    const plain = row.reason === "within_baseline" ? "Within the prior window"
+      : row.reason === "deviation" ? "Outside the prior window"
+        : row.reason === "insufficient_baseline" ? "Not enough prior trades"
+          : row.reason === "missing_current" ? "This window was not measured"
+            : row.reason === "print_above_tape" ? "Above the tape median"
+              : row.reason === "print_within_tape" ? "Within the tape median"
+                : row.reason;
+    return plain === row.reason ? row : { ...row, reason: plain };
+  });
   if (!records.some((row) => row && row.rank != null && row.rank !== "")) {
     if (records.some((row) => Number.isFinite(Number(row?.volume24hr)))) {
       records.sort((a, b) => Number(b.volume24hr) - Number(a.volume24hr));
@@ -268,17 +357,26 @@ function presentSheet(block) {
   const byId = new Map(existing.map((column) => [String(column.id || ""), column]));
   for (const row of records) {
     for (const key of Object.keys(row || {})) {
-      if (!byId.has(key)) byId.set(key, { id: key, title: key, width: 128, type: typeof row[key] === "number" ? "number" : "text" });
+      if (!byId.has(key)) byId.set(key, { id: key, title: key, width: sheetColumnWidth(key, 128), type: typeof row[key] === "number" ? "number" : "text" });
     }
   }
   const hasTitle = [...byId.keys()].includes("title") || [...byId.keys()].includes("yes_sub_title") || [...byId.keys()].includes("headline");
   const snapshot = records.some((row) => row && row.rank != null && row.rank !== "" && (row.volume24hr != null || row.volume_24h_fp != null));
   const snapshotVisible = new Set(["rank", "title", "question", "marketTitle", "venue", "volume24hr", "volume_24h_fp"]);
+  const longestHeadline = records.reduce((max, row) => Math.max(max, String(row?.headline || "").length), 0);
+  const newsSheet = [...byId.keys()].includes("headline") && [...byId.keys()].includes("price_change");
   const columns = [...byId.values()]
     .filter((column) => column?.id)
     .map((column) => ({
       ...column,
       title: !column.title || column.title === column.id ? COLUMN_TITLES[column.id] || column.id : column.title,
+      width: column.id === "headline"
+        ? headlineColumnWidth(column.width, "x".repeat(longestHeadline))
+        : newsSheet && column.id === "price" ? 80
+          : newsSheet && column.id === "outcome" ? 88
+            : newsSheet && column.id === "price_change" ? 120
+              : newsSheet && column.id === "price_change_window" ? 168
+                : sheetColumnWidth(column.id, column.width),
       ...(
         (snapshot && !snapshotVisible.has(String(column.id)))
         || (HIDDEN_COLUMN.test(String(column.id)) && !(column.id === "question" && !hasTitle))
@@ -294,8 +392,10 @@ function presentSheet(block) {
       const bv = bi === -1 ? 100 + (b.hidden ? 50 : 0) : bi;
       return av - bv;
     });
+  const newsWidth = newsSheet ? 1280 : null;
   return {
     ...block,
+    ...(newsWidth ? { w: Math.max(Number(block.w) || 0, newsWidth) } : {}),
     records: records.length ? records : block.records,
     rowCount: records.length || block.rowCount,
     columns: columns.length ? columns : block.columns,
@@ -354,8 +454,8 @@ export function layoutPulseBlocks(list, options = {}) {
   const gap = 16;
   const originX = 28;
   const fullW = 1040;
-  const textW = 360;
-  const dataW = 640;
+  const textW = fullW;
+  const dataW = fullW;
   let y = 48;
   const placed = [];
   const metaOrder = [PULSE_TEXT_TITLES.heading, PULSE_TEXT_TITLES.synthesis, PULSE_TEXT_TITLES.coverage, PULSE_TEXT_TITLES.empty];
@@ -391,15 +491,15 @@ export function layoutPulseBlocks(list, options = {}) {
         group.push(rest[cursor].block);
         cursor += 1;
       }
-      let dataY = y;
+      let dataY = y + text.h + gap;
       for (const item of group) {
-        const next = presentSheet({ ...item, x: originX + textW + gap, y: dataY, w: dataW });
-        if (next.type === "sheet") next.h = Math.max(next.h || 0, 280);
-        if (next.type === "chart") next.h = Math.max(next.h || 0, 280);
+        const next = presentSheet({ ...item, x: originX, y: dataY, w: dataW });
+        if (next.type === "sheet") next.h = Math.max(next.h || 0, 320);
+        if (next.type === "chart") next.h = Math.max(next.h || 0, 320);
         placed.push(next);
-        dataY += (next.h || 280) + gap;
+        dataY += (next.h || 320) + gap;
       }
-      y = Math.max(y + text.h, dataY - (group.length ? gap : 0)) + gap;
+      y = group.length ? dataY : y + text.h + gap;
       continue;
     }
     const next = presentSheet({
@@ -430,8 +530,8 @@ function samePresentation(before, after) {
       block.body === next.body &&
       block.title === next.title &&
       JSON.stringify(block.columns || null) === JSON.stringify(next.columns || null) &&
-      JSON.stringify((block.records || []).map((row) => row?.rank ?? row?.title ?? row?.headline ?? "")) ===
-        JSON.stringify((next.records || []).map((row) => row?.rank ?? row?.title ?? row?.headline ?? "")) &&
+      JSON.stringify((block.records || []).map((row) => [row?.rank ?? row?.title ?? row?.headline ?? "", row?.reason ?? ""])) ===
+        JSON.stringify((next.records || []).map((row) => [row?.rank ?? row?.title ?? row?.headline ?? "", row?.reason ?? ""])) &&
       block.textVariant === next.textVariant &&
       JSON.stringify(block.textTheme || null) === JSON.stringify(next.textTheme || null)
     );

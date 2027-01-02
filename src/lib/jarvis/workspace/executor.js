@@ -16,6 +16,7 @@ import { sanitizeTabMargins } from "@/lib/workspaceTabMargins";
 import { CHART_CREATION_SOURCE } from "@/lib/chartSources";
 import { chartDesignForSheet, isMarketCardSheet } from "@/lib/visualizations/sheetCharts";
 import {
+  columnsFromDataset,
   draftSheetFromDataset,
   editorChartFromNativeSheet,
   identityFromDatasetRecord,
@@ -320,12 +321,7 @@ async function handleSheets(store, command) {
         ownedRecord = owned.record;
         if (!records) records = await getSharedDatasetStore().readRows(owned.record.datasetId);
         if (!columns?.length) {
-          columns = (owned.record.schema || []).map((column) => ({
-            id: column.id,
-            title: column.id,
-            width: 120,
-            type: column.type || "text",
-          }));
+          columns = columnsFromDataset(owned.record, records || []);
         }
       }
     }

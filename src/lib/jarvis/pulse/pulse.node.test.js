@@ -598,6 +598,18 @@ test("Pulse coverage lines use human source names and a readable layout", () => 
   const tradeSheet = trades.document.blocks["tab-follow"][0];
   assert.equal(tradeSheet.columns.find((column) => column.id === "condition_id").hidden, true);
   assert.equal(tradeSheet.columns.find((column) => column.id === "timestamp").title, "Time");
+  const anomaly = presentPulseDocument({
+    blocks: {
+      "tab-follow": [{
+        id: "anomaly",
+        type: "sheet",
+        title: "Activity",
+        columns: [{ id: "reason", title: "reason" }, { id: "ratio", title: "ratio" }],
+        records: [{ reason: "within_baseline", ratio: 0.83 }],
+      }],
+    },
+  });
+  assert.equal(anomaly.document.blocks["tab-follow"][0].records[0].reason, "Within the prior window");
 });
 
 test("Pulse synthesis keeps finding text when coverage keys appear", () => {

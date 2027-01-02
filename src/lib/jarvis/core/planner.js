@@ -18,6 +18,7 @@ import { latestCompletedPulseBriefing } from "../pulse/store.js";
 import { tabIdFromPage } from "../../workspaceDashboardDocument.js";
 import { receiptsHavePopulatedSheet } from "./dashboardCompletion.js";
 import { isNewsSourceId } from "../data/newsSources.js";
+import { validatePlannerToolPlan } from "../research/plan.js";
 
 const SYSTEM_PROMPT = `You are Jarvis, Lychee's conversational research assistant.
 Jarvis reasons and orchestrates. Lychee executes. Use only the provided Lychee capability tools. Never request web search, arbitrary HTTP, shell, eval, SQL, or exchange APIs.
@@ -188,7 +189,47 @@ function activeClientContextMessage(context) {
 }
 
 /** Bump when planner behavior changes so the dev UI runtime reloads. */
-export const JARVIS_PLANNER_REVISION = "research-knowledge-1";
+export const JARVIS_PLANNER_REVISION = "research-knowledge-3";
+
+/**
+ * Chat Completions rejects a transcript that starts with a tool result or
+ * ends with an unfinished tool call. Keep a suffix that can be replayed.
+ */
+export function replayableTranscript(rows = [], limit = 80) {
+  const list = (Array.isArray(rows) ? rows : []).filter((row) => row?.role);
+  let start = Math.max(0, list.length - Math.max(1, Number(limit) || 80));
+  while (start < list.length && list[start]?.role === "tool") start += 1;
+  const sliced = list.slice(start);
+  let end = sliced.length;
+  while (end > 0) {
+    const last = sliced[end - 1];
+    if (last?.role === "tool") {
+      let ownerIndex = end - 1;
+      while (ownerIndex >= 0 && sliced[ownerIndex]?.role === "tool") ownerIndex -= 1;
+      const owner = sliced[ownerIndex];
+      const ids = (owner?.tool_calls || []).map((call) => call.id).filter(Boolean);
+      const resultIds = sliced.slice(ownerIndex + 1, end).map((row) => row.tool_call_id);
+      const complete = owner?.role === "assistant" && ids.length > 0 && ids.every((id) => resultIds.includes(id));
+      if (complete) break;
+      end = owner?.role === "assistant" ? ownerIndex : end - 1;
+      continue;
+    }
+    if (last?.role === "assistant" && Array.isArray(last.tool_calls) && last.tool_calls.length) {
+      end -= 1;
+      continue;
+    }
+    break;
+  }
+  const kept = sliced.slice(0, end);
+  return kept.filter((row, index) => {
+    if (row.role !== "tool") return true;
+    for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+      if (kept[cursor]?.role === "tool") continue;
+      return kept[cursor]?.role === "assistant" && (kept[cursor].tool_calls || []).some((call) => call.id === row.tool_call_id);
+    }
+    return false;
+  });
+}
 
 /**
  * Bounded planner. Model output is a proposal, never permission.
@@ -308,10 +349,9 @@ export function createPlanner({
     const priorTranscript = Array.isArray(conversation?.workingContext?.transcript)
       ? conversation.workingContext.transcript
       : [];
-    if (priorTranscript.length) {
-      for (const row of priorTranscript) {
-        if (row?.role) messages.push(row);
-      }
+    const replayed = replayableTranscript(priorTranscript);
+    if (replayed.length) {
+      for (const row of replayed) messages.push(row);
       messages.push({ role: "user", content: String(userText || run.goal) });
     } else {
       for (const row of history) {
@@ -340,7 +380,7 @@ export function createPlanner({
           datasets,
           decisions,
           clientContext: conversation?.workingContext?.clientContext || null,
-          transcript: messages.filter((row) => row.role !== "system").slice(-80),
+          transcript: replayableTranscript(messages.filter((row) => row.role !== "system")),
           receipts: (extraReceipts || receipts).slice(-8).map((row) => ({
             capabilityId: row.capabilityId,
             status: row.status,
@@ -372,6 +412,51 @@ export function createPlanner({
     let outstandingQuestion = conversation?.workingContext?.outstandingQuestion || null;
     const datasets = [...(conversation?.workingContext?.datasets || [])];
     const decisions = [...(conversation?.workingContext?.decisions || [])];
+
+    async function completeResearchAfterModelFailure() {
+      const { chatResearchIntent, runChatResearchPlaybooks } = await import("../research/methods.js");
+      const intent = chatResearchIntent(requestText);
+      const context = getClientContext(actor.userId, actor.clientId) || liveContext;
+      if (!(intent.news || intent.anomaly || intent.crossVenue) || !context?.projectId || requestIsChatOnly(requestText)) {
+        return null;
+      }
+      const played = await runChatResearchPlaybooks({
+        actor,
+        requestText,
+        projectId: context.projectId,
+        tabId: tabIdFromPage(context.tabId || ""),
+        referencedMarket,
+        deps: { workspaceStore: undefined },
+      });
+      const parts = [];
+      for (const result of played) {
+        for (const placed of result.placed || []) receipts.push(placed);
+        if (result.findings?.[0]?.reason) {
+          parts.push(result.findings[0].reason, result.findings[0].uncertainty);
+        } else if (result.coverage?.label) {
+          parts.push(result.coverage.label);
+        }
+      }
+      const text = parts.filter(Boolean).join(" ").trim();
+      if (!text) return null;
+      if (conversationId && sessions) {
+        await sessions.appendMessage({
+          actor,
+          conversationId,
+          role: "assistant",
+          text,
+          refs: receipts.flatMap((row) => row.refs || []),
+        });
+        messages.push({ role: "assistant", content: text });
+        await persistTranscript({ pendingConfirmation: null, receipts });
+      }
+      await runs.complete(run.runId, {
+        receiptCount: receipts.length,
+        text,
+        receipts: receipts.map(safeReceipt),
+      });
+      return { status: "completed", text, receipts };
+    }
 
     const freshContext = getClientContext(actor.userId, actor.clientId) || liveContext || conversation?.workingContext?.clientContext || null;
     if (freshContext) putRunClientContext(run.runId, freshContext);
@@ -624,6 +709,8 @@ export function createPlanner({
         if (err.code === "ABORTED" || signal?.aborted) {
           return { status: "canceled", text: assistantText, receipts };
         }
+        const recovered = await completeResearchAfterModelFailure().catch(() => null);
+        if (recovered) return recovered;
         await runs.fail(run.runId, { error: "model_unavailable" });
         return {
           status: "failed",
@@ -715,6 +802,27 @@ export function createPlanner({
           continue;
         }
         prepared.push({ call, capabilityId, capability });
+      }
+
+      const livePlan = validatePlannerToolPlan(
+        prepared
+          .filter((item) => !item.rejected)
+          .map((item) => ({
+            id: item.call.id,
+            capabilityId: item.capabilityId,
+            args: item.call.args,
+            dependsOn: item.call.dependsOn,
+          })),
+      );
+      if (!livePlan.ok) {
+        for (const item of prepared) {
+          if (item.rejected) continue;
+          item.rejected = {
+            status: "error",
+            explanation: `The structured plan failed registry validation: ${livePlan.errors.join(" ")}`,
+            errorCode: "PLAN_INVALID",
+          };
+        }
       }
 
       const resultsById = new Map();
@@ -863,29 +971,33 @@ export function createPlanner({
       const sourceId = receipt?.data?.sourceId || receipt?.data?.catalogId || receipt?.sources?.[0]?.sourceId || "";
       return receipt?.capabilityId === "data.query" && (receipt.status === "success" || receipt.status === "partial" || receipt.status === "no_data") && (isNewsSourceId(sourceId) || /lychee\.newsPulse|news\.archive/i.test(String(receipt.explanation || "")));
     });
-    const newsRequest = /\b(news|headline|headlines)\b/i.test(requestText);
+    const { chatResearchIntent, runChatResearchPlaybooks } = await import("../research/methods.js");
+    const chatIntent = chatResearchIntent(requestText);
     if (
-      (queriedNews || newsRequest) &&
+      (queriedNews || chatIntent.news || chatIntent.anomaly || chatIntent.crossVenue) &&
       placementContext?.projectId &&
       !requestIsChatOnly(requestText) &&
-      !receipts.some((receipt) => receipt?.capabilityId === "sheets.create" && /news|headline/i.test(String(receipt?.explanation || ""))) &&
       toolCallsUsed < limits.maxToolCallsPerTurn
     ) {
-      const { investigateLatestNewsToMarket } = await import("../research/methods.js");
-      const news = await investigateLatestNewsToMarket({
+      const played = await runChatResearchPlaybooks({
         actor,
-        window: {
-          requestedStart: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-          requestedEnd: new Date().toISOString(),
-        },
+        requestText,
         projectId: placementContext.projectId,
         tabId: tabIdFromPage(placementContext.tabId || ""),
+        referencedMarket,
+        forceNews: queriedNews,
         deps: { workspaceStore: undefined },
       });
-      for (const placed of news.placed || []) receipts.push(placed);
-      if (news.findings?.[0]?.reason) {
-        assistantText = [assistantText, news.findings[0].reason, news.findings[0].uncertainty].filter(Boolean).join(" ");
+      const playedParts = [];
+      for (const result of played) {
+        for (const placed of result.placed || []) receipts.push(placed);
+        if (result.findings?.[0]?.reason) {
+          playedParts.push(result.findings[0].reason, result.findings[0].uncertainty);
+        } else if (result.coverage?.label) {
+          playedParts.push(result.coverage.label);
+        }
       }
+      if (playedParts.some(Boolean)) assistantText = playedParts.filter(Boolean).join(" ");
     }
     const missingPlacement = missingDashboardOutputs({
       userText: requestText,

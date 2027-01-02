@@ -37,21 +37,41 @@ function TradeLineAnnotations({ series, annotations }) {
   const min = Math.min(...times);
   const max = Math.max(...times);
   if (!(max > min)) return null;
+  const placed = [];
+  for (const mark of marks) {
+    const at = Date.parse(mark.x);
+    if (!Number.isFinite(at)) continue;
+    const pad = Math.max(15 * 60 * 1000, (max - min) * 0.02);
+    if (at < min - pad || at > max + pad) continue;
+    const clamped = Math.min(max, Math.max(min, at));
+    const left = ((clamped - min) / (max - min)) * 100;
+    const label = String(mark.label || "Mark");
+    if (placed.some((row) => row.label === label && Math.abs(row.left - left) < 4)) continue;
+    const lane = placed.filter((row) => Math.abs(row.left - left) < 24).length;
+    placed.push({ mark, left, label, lane });
+  }
+  if (!placed.length) return null;
   return (
-    <div className="pointer-events-none absolute inset-0 z-10" data-trade-line-annotations="">
-      {marks.map((mark) => {
-        const at = Date.parse(mark.x);
-        if (!Number.isFinite(at) || at < min || at > max) return null;
-        const left = ((at - min) / (max - min)) * 100;
+    <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" data-trade-line-annotations="">
+      {placed.map(({ mark, left, label, lane }) => {
+        const alignRight = left > 58;
         return (
           <div
-            key={mark.id || `${mark.label}-${mark.x}`}
+            key={mark.id || `${label}-${mark.x}`}
             className="absolute top-2 bottom-6 w-px"
             style={{ left: `${left}%`, background: "#0d99ff" }}
-            title={mark.label || mark.x}
+            title={label}
           >
-            <span className="absolute top-0 left-1 whitespace-nowrap text-[10px] font-medium" style={{ color: "#0d99ff" }}>
-              {mark.label || "Mark"}
+            <span
+              className="absolute whitespace-nowrap rounded-sm bg-white/90 px-1 text-[10px] font-medium"
+              style={{
+                color: "#0d99ff",
+                top: `${lane * 18}px`,
+                left: alignRight ? "auto" : 8,
+                right: alignRight ? 8 : "auto",
+              }}
+            >
+              {label}
             </span>
           </div>
         );
