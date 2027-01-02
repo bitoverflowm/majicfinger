@@ -14,6 +14,7 @@ import { HolderHoldersTable } from "@/components/terminals/holder/holderHoldersT
 import { HolderScoreDistribution } from "@/components/terminals/holder/holderScoreDistribution";
 import { HolderSupplyPanels } from "@/components/terminals/holder/holderSupplyPanels";
 import { describeSheet } from "@/lib/visualizations/datasetDescriptor";
+import { galleryAssetState, galleryResolvedSheet, gallerySnapshots } from "@/lib/visualizations/galleryCache";
 import { galleryEntries, gallerySheetFor } from "@/lib/visualizations/galleryCatalog";
 import {
   GALLERY_DATA_SHEET,
@@ -36,6 +37,7 @@ const PriceLivelineChart = dynamic(
 );
 
 const HOLDER_FLAGS_ON = { newWallet: true, firstTrade: true, bothSides: true };
+const DEV_DETAILS = process.env.NODE_ENV !== "production";
 
 class GalleryErrorBoundary extends Component {
   constructor(props) {
@@ -68,9 +70,49 @@ function visualTable(sheet) {
   return <VisualTableView sheet={sheet} dataset={dataset} readOnly />;
 }
 
+function supplyFromHolderSides(sides) {
+  return (sides || []).map((side) => {
+    const rows = side.rows || [];
+    const shares = side.shares || rows.reduce((sum, row) => sum + (row.amount || 0), 0);
+    const top1 = rows[0]?.amount || 0;
+    const top10 = rows.slice(1, 10).reduce((sum, row) => sum + (row.amount || 0), 0);
+    const rest = Math.max(0, shares - top1 - top10);
+    const share = (amount) => (shares > 0 ? (amount / shares) * 100 : 0);
+    return {
+      outcome: side.outcome,
+      price: rows[0]?.price,
+      rows,
+      holders: rows.length,
+      count: side.count,
+      countCapped: Boolean(side.capped),
+      capped: Boolean(side.capped),
+      avgEntry: null,
+      profit: { value: 0, pnl: 0, users: 0 },
+      loss: { value: 0, pnl: 0, users: 0 },
+      distribution: [
+        { key: "top1", label: "Top 1", shares: top1, pct: share(top1), holder: rows[0]?.name || "" },
+        { key: "top10", label: "Top 10 (excluding top 1)", shares: top10, pct: share(top10) },
+        { key: "rest", label: "Rest", shares: rest, pct: share(rest) },
+      ],
+    };
+  });
+}
+
 function GalleryAsset({ entry }) {
+  const snapshots = gallerySnapshots();
+  const holderSides = snapshots?.holderSides || GALLERY_HOLDER_SIDES;
+  const holderOutcomes = snapshots?.holderOutcomes || GALLERY_HOLDER_OUTCOMES;
+  const supplySides = snapshots?.holderSides ? supplyFromHolderSides(snapshots.holderSides) : GALLERY_SUPPLY_SIDES;
+
   if (entry.view === "market-summary") {
-    return <CrossVenueMarketSummaryCard market={GALLERY_MARKET_SUMMARY} live={false} />;
+    return (
+      <div className="divide-y divide-border">
+        <CrossVenueMarketSummaryCard market={snapshots?.markets?.kalshi || GALLERY_MARKET_SUMMARY} live={false} />
+        {snapshots?.markets?.polymarket ? (
+          <CrossVenueMarketSummaryCard market={snapshots.markets.polymarket} live={false} />
+        ) : null}
+      </div>
+    );
   }
   if (entry.view === "liveline") {
     return (
@@ -82,29 +124,22 @@ function GalleryAsset({ entry }) {
   if (entry.view === "table") {
     return (
       <div className="flex h-[360px] min-h-0 flex-col">
-        <DashboardSheetGrid block={GALLERY_DATA_SHEET} readOnly onChange={() => {}} />
+        <DashboardSheetGrid block={snapshots?.sheets?.["data-sheet"] || GALLERY_DATA_SHEET} readOnly onChange={() => {}} />
       </div>
     );
   }
   if (entry.view === "visual-table") {
-    const sheet = gallerySheetFor(entry);
+    const sheet = galleryResolvedSheet(entry, gallerySheetFor(entry));
     return sheet ? visualTable(sheet) : null;
   }
   if (entry.view === "holder-heatmap") {
-    return (
-      <HolderHeatmap
-        sides={GALLERY_HOLDER_SIDES}
-        outcomes={GALLERY_HOLDER_OUTCOMES}
-        details={galleryHolderDetails}
-        enabled={HOLDER_FLAGS_ON}
-      />
-    );
+    return <HolderHeatmap sides={holderSides} outcomes={holderOutcomes} details={galleryHolderDetails} enabled={HOLDER_FLAGS_ON} />;
   }
   if (entry.view === "holder-table") {
     return (
       <HolderHoldersTable
-        sides={GALLERY_HOLDER_SIDES}
-        outcomes={GALLERY_HOLDER_OUTCOMES}
+        sides={holderSides}
+        outcomes={holderOutcomes}
         details={galleryHolderDetails}
         enabled={HOLDER_FLAGS_ON}
         hasMore={false}
@@ -112,10 +147,10 @@ function GalleryAsset({ entry }) {
     );
   }
   if (entry.view === "holder-supply") {
-    return <HolderSupplyPanels sides={GALLERY_SUPPLY_SIDES} outcomes={GALLERY_HOLDER_OUTCOMES} />;
+    return <HolderSupplyPanels sides={supplySides} outcomes={holderOutcomes} />;
   }
   if (entry.view === "holder-entry") {
-    return <HolderEntryHistogram sides={GALLERY_SUPPLY_SIDES} outcomes={GALLERY_HOLDER_OUTCOMES} loading={false} />;
+    return <HolderEntryHistogram sides={supplySides} outcomes={holderOutcomes} loading={false} />;
   }
   if (entry.view === "holder-scores") {
     return (
@@ -128,7 +163,7 @@ function GalleryAsset({ entry }) {
     );
   }
 
-  const sheet = gallerySheetFor(entry);
+  const sheet = galleryResolvedSheet(entry, gallerySheetFor(entry));
   if (!sheet) {
     return <p className="px-3 py-4 text-[12px] text-muted-foreground">No representative fixture is registered for this asset yet.</p>;
   }
@@ -149,8 +184,50 @@ function GalleryAsset({ entry }) {
   );
 }
 
+function ProvenanceLine({ state }) {
+  if (state.kind === "snapshot" && state.provenance) {
+    const p = state.provenance;
+    return (
+      <p className="text-[12px] text-muted-foreground">
+        Snapshot · {p.source}
+        {p.marketId ? ` · ${p.marketId}` : ""}
+        {p.window ? ` · ${p.window}` : ""}
+        {p.units ? ` · ${p.units}` : ""}
+        {p.coverage ? ` · ${p.coverage}` : ""}
+        {p.fetchedAt ? ` · ${p.fetchedAt}` : ""}
+      </p>
+    );
+  }
+  return (
+    <p className="text-[12px] text-muted-foreground">
+      Illustrative fixture{state.reason ? ` · ${state.reason}` : ""}
+    </p>
+  );
+}
+
+function DraftBlock({ draft }) {
+  if (!draft || draft.status === "missing") {
+    return <p className="text-[13px] text-muted-foreground">Jarvis draft is not available for this asset yet.</p>;
+  }
+  return (
+    <div className="space-y-2">
+      {draft.status === "stale" ? (
+        <p className="text-[12px] text-amber-700 dark:text-amber-400">Interpretation is stale because the snapshot changed. Regenerate explicitly.</p>
+      ) : (
+        <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Jarvis draft</p>
+      )}
+      <p className="text-[13px] leading-relaxed text-foreground">
+        <span className="font-medium">What Jarvis notices. </span>
+        {draft.notices}
+      </p>
+      {draft.followUp ? <p className="text-[13px] text-muted-foreground">Follow-up: {draft.followUp}</p> : null}
+    </div>
+  );
+}
+
 export function VisualizationGallery() {
   const entries = useMemo(() => galleryEntries(), []);
+  const snapshots = gallerySnapshots();
   const groups = useMemo(() => {
     const order = ["Cards", "Sheets", "Charts", "Order books", "Holders"];
     return order
@@ -163,29 +240,48 @@ export function VisualizationGallery() {
       <header className="border-b border-border px-4 py-4">
         <h1 className="text-lg font-semibold tracking-tight">Visualization gallery</h1>
         <p className="mt-1 max-w-3xl text-[13px] text-muted-foreground">
-          Canonical presentation assets drawn from the shared visualization registry, with representative data for inspection.
+          Canonical presentation assets with cached snapshots. This page reads saved examples only. Refresh snapshots and Jarvis drafts with an explicit command.
+        </p>
+        <p className="mt-1 text-[12px] text-muted-foreground">
+          Cache {snapshots?.generatedAt || "not generated"} · {snapshots?.snapshotHash || "no hash"}
         </p>
       </header>
       <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-6">
         {groups.map(({ group, items }) => (
           <section key={group} className="space-y-4">
             <h2 className="text-sm font-medium text-muted-foreground">{group}</h2>
-            {items.map((entry) => (
-              <article key={entry.id} id={entry.id} className="overflow-hidden rounded-xl border border-border bg-background">
-                <div className="border-b border-border px-3 py-2">
-                  <h3 className="text-sm font-medium">{entry.label}</h3>
-                  <p className="font-mono text-[11px] text-muted-foreground">
-                    {entry.source} · {entry.registryKey} · {entry.view}
-                  </p>
-                  <p className="truncate font-mono text-[11px] text-muted-foreground">{entry.path}</p>
-                </div>
-                <div className="min-h-[160px]">
-                  <GalleryErrorBoundary>
-                    <GalleryAsset entry={entry} />
-                  </GalleryErrorBoundary>
-                </div>
-              </article>
-            ))}
+            {items.map((entry) => {
+              const state = galleryAssetState(entry.id);
+              const draft = state.draft;
+              return (
+                <article key={entry.id} id={entry.id} className="overflow-hidden rounded-xl border border-border bg-background">
+                  <div className="space-y-2 border-b border-border px-4 py-3">
+                    <h3 className="text-base font-semibold tracking-tight">{draft?.title || entry.label}</h3>
+                    <p className="text-[13px] leading-relaxed text-muted-foreground">
+                      {draft?.description || "Jarvis has not drafted a description for this asset yet."}
+                    </p>
+                    <ProvenanceLine state={state} />
+                    {DEV_DETAILS ? (
+                      <details className="text-[11px] text-muted-foreground">
+                        <summary className="cursor-pointer">Development details</summary>
+                        <p className="mt-1 font-mono">
+                          {entry.source} · {entry.registryKey} · {entry.view}
+                        </p>
+                        <p className="truncate font-mono">{entry.path}</p>
+                      </details>
+                    ) : null}
+                  </div>
+                  <div className="min-h-[160px]">
+                    <GalleryErrorBoundary>
+                      <GalleryAsset entry={entry} />
+                    </GalleryErrorBoundary>
+                  </div>
+                  <div className="border-t border-border px-4 py-3">
+                    <DraftBlock draft={draft} />
+                  </div>
+                </article>
+              );
+            })}
           </section>
         ))}
       </div>
