@@ -1,7 +1,7 @@
 /**
  * Polymarket Live in the v2 builder.
  * Legacy connect keeps its own category list. This map follows the Kalshi Live
- * sister layout: markets, series, events, and traders, with websocket feeds
+ * sister layout: events, series, markets, and traders, with websocket feeds
  * badged on the HTTP endpoints that seed them.
  */
 import { getPolymarketLiveColumnsForEndpoint, POLYMARKET_LIVE_CONNECT_ENDPOINTS } from "@/config/polymarketLiveConnect";
@@ -87,9 +87,9 @@ import {
 } from "@/lib/polymarketLive/traderActivityCompose";
 
 export const POLYMARKET_LIVE_BUILD_CATEGORIES = [
-  { id: "markets", label: "Markets" },
-  { id: "series", label: "Series" },
   { id: "events", label: "Events" },
+  { id: "series", label: "Series" },
+  { id: "markets", label: "Markets" },
   { id: "holders", label: "Traders" },
 ];
 
@@ -269,7 +269,7 @@ export function polymarketLiveRealtimeEndpointIds() {
 }
 
 export function polymarketLiveBuildEndpoints() {
-  const groupOrder = { markets: 0, series: 1, events: 2, holders: 3 };
+  const groupOrder = { events: 0, series: 1, markets: 2, holders: 3 };
   const endpoints = POLYMARKET_LIVE_CONNECT_ENDPOINTS.filter((endpoint) => BUILD_GROUP[endpoint.id])
     .map((endpoint) => ({
       ...endpoint,

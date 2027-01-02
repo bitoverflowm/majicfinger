@@ -32,3 +32,19 @@ export function isJarvisFixtureTransport(env = process.env) {
   if (truthy(env?.JARVIS_FIXTURE_TRANSPORT)) return true;
   return false;
 }
+
+/** Public marketing homepage and the visualization gallery. Research workspace keeps Jarvis. */
+export function isJarvisPublicHiddenPath(pathname) {
+  const path = String(pathname || "");
+  return path === "/" || path === "/visualizations" || path.startsWith("/visualizations/");
+}
+
+/**
+ * Jarvis chrome is allowed on research surfaces. Unknown path keeps the current
+ * mount so the authenticated workspace does not flash closed.
+ * @param {string | null | undefined} pathname
+ */
+export function isJarvisUiSurface(pathname) {
+  if (!pathname) return true;
+  return !isJarvisPublicHiddenPath(pathname);
+}

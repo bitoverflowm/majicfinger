@@ -106,7 +106,7 @@ function rowsFromSheet(sheet) {
  * Init is keyed by datasetId + timeframe only — WorkspaceCanvas sheet prop churn
  * must not reseed. Store revisions apply once via the dataset subscription.
  */
-export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = null, annotations = [] }) {
+export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = null, annotations = [], onTimeframeChange }) {
   const [timeframe, setTimeframe] = useState("all");
   const datasetId = String(sheet?.datasetId || "").trim();
   const sheetMetaRef = useRef(sheet);
@@ -190,7 +190,10 @@ export function SheetTradeLineChart({ sheet, live = false, rows, lastDelta = nul
             <button
               key={option.id}
               type="button"
-              onClick={() => setTimeframe(option.id)}
+              onClick={() => {
+                setTimeframe(option.id);
+                onTimeframeChange?.(option.id);
+              }}
               className={cn(
                 "inline-flex h-6 items-center rounded px-2 text-[11px] font-medium transition-colors",
                 timeframe === option.id

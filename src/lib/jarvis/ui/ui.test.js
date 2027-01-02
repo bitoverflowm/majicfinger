@@ -17,7 +17,7 @@ import { createFixturePlannerPort } from "./fixtureTransport.js";
 import { createVoiceClient } from "./voiceClient.js";
 import { clearWorkingRun, reduceJarvisEvents } from "./eventReduce.js";
 import { followOwnedRunEvents } from "./runStreamClient.js";
-import { isJarvisUiEnabled } from "./flag.js";
+import { isJarvisPublicHiddenPath, isJarvisUiEnabled, isJarvisUiSurface } from "./flag.js";
 import {
   publishBrowserClientContext,
   readBrowserClientContext,
@@ -200,6 +200,17 @@ test("panel layout docks on desktop and uses a full-width drawer on mobile", () 
   assert.equal(restoredLegacy.open, true);
   assert.equal("collapsed" in restoredLegacy, false);
   assert.equal(computePanelLayout({ viewportWidth: 1280, open: restoredLegacy.open }).mode, "dock");
+});
+
+test("Jarvis UI stays off on the public homepage and visualization gallery", () => {
+  assert.equal(isJarvisPublicHiddenPath("/"), true);
+  assert.equal(isJarvisPublicHiddenPath("/visualizations"), true);
+  assert.equal(isJarvisUiSurface("/"), false);
+  assert.equal(isJarvisUiSurface("/visualizations"), false);
+  assert.equal(isJarvisUiSurface("/dashboard"), true);
+  assert.equal(isJarvisUiSurface("/dashboard/projects"), true);
+  assert.equal(isJarvisUiSurface("/war-room"), true);
+  assert.equal(isJarvisUiSurface(""), true);
 });
 
 test("UI flag stays on by default and public secret names are rejected", () => {

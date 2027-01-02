@@ -17,6 +17,7 @@ import { createVoiceClient } from "@/lib/jarvis/ui/voiceClient";
 import { readWakeWordSetting } from "@/lib/jarvis/ui/wakeWordAssets";
 import { createWakeWordController } from "@/lib/jarvis/ui/wakeWordController";
 import { wakeWordLabel } from "@/lib/jarvis/ui/wakeWordGate";
+import { isJarvisUiSurface } from "@/lib/jarvis/ui/flag";
 import { JarvisContext } from "./JarvisContext";
 import { JarvisEntryButton } from "./JarvisEntryButton";
 import { JarvisPanel } from "./JarvisPanel";
@@ -75,9 +76,10 @@ async function speakPlannerText(text) {
   await speakBrowser(text);
 }
 
-export function JarvisRoot({ enabled = false, children }) {
+export function JarvisRoot({ enabled: enabledProp = false, children }) {
   const user = useUser();
   const pathname = usePathname();
+  const enabled = Boolean(enabledProp && isJarvisUiSurface(pathname));
   const userId = user?.userId || user?._id || user?.id || user?.email || null;
   const store = useMemo(
     () =>

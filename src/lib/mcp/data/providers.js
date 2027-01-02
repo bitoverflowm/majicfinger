@@ -627,8 +627,13 @@ export async function getPolymarketOrderbook(conditionId) {
   for (let i = 0; i < Math.min(2, tokenIds.length); i++) {
     const tokenId = tokenIds[i];
     const body = await fetchJson(`${CLOB_BASE}/book?token_id=${encodeURIComponent(tokenId)}`);
-    const bids = Array.isArray(body?.bids) ? body.bids : [];
-    const asks = Array.isArray(body?.asks) ? body.asks : [];
+    const levelPrice = (level) => Number(level?.price ?? level?.[0]);
+    const bids = (Array.isArray(body?.bids) ? body.bids : [])
+      .slice()
+      .sort((a, b) => levelPrice(b) - levelPrice(a));
+    const asks = (Array.isArray(body?.asks) ? body.asks : [])
+      .slice()
+      .sort((a, b) => levelPrice(a) - levelPrice(b));
     for (const level of bids.slice(0, 25)) {
       rows.push({
         condition_id: conditionId,

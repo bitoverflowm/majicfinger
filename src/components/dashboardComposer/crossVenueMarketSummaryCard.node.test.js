@@ -44,7 +44,48 @@ assert.equal(kalshiStats.slug, "KXPRES-26-DJT");
 assert.equal(kalshiStats.bestBid, 0.54);
 assert.equal(kalshiStats.bestAsk, 0.56);
 assert.equal(kalshiStats.volume24h, 12000);
+assert.equal(kalshiStats.volume, 90000);
 assert.equal(kalshiStats.liquidity, 35000);
+assert.equal(kalshiStats.volumeUnit, "contracts");
+assert.equal(kalshiStats.liquidityUnit, "usd");
+assert.equal(kalshi.volumeUnit, "contracts");
+
+{
+  const contractsOnly = crossVenueSummaryMarketFromParts({
+    venue: "kalshi",
+    kalshiMeta: {
+      ticker: "KXELONMARS-99",
+      title: "Will Elon Musk visit Mars before Aug 1, 2099?",
+      volume_fp: "129410.00",
+      volume_24h_fp: "30.91",
+      open_interest_fp: "39961.39",
+      last_price_dollars: 0.1,
+      status: "active",
+    },
+  });
+  assert.equal(contractsOnly.volume, 129410);
+  assert.equal(contractsOnly.volume24h, 30.91);
+  assert.equal(contractsOnly.openInterest, 39961.39);
+  assert.equal(contractsOnly.liquidity, null);
+  assert.equal(contractsOnly.volumeUnit, "contracts");
+  const stats = marketStatsMetaFromSummary(contractsOnly);
+  assert.equal(stats.volumeUnit, "contracts");
+  assert.equal(stats.liquidity, null);
+  assert.equal(stats.openInterest, 39961.39);
+  assert.equal(stats.volume24h, 30.91);
+}
+
+{
+  const missing = marketStatsMetaFromSummary({
+    venue: "polymarket",
+    title: "Missing volume",
+    outcomes: ["Yes", "No"],
+    prices: [0.4, 0.6],
+  });
+  assert.equal(missing.volume, null);
+  assert.equal(missing.volume24h, null);
+  assert.equal(missing.liquidity, null);
+}
 assert.equal(kalshiStats.status, "open");
 assert.deepEqual(kalshiStats.outcomes, ["Yes", "No"]);
 assert.equal(kalshiStats.prices[0], 0.55);

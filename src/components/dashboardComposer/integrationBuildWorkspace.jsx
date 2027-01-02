@@ -2696,6 +2696,30 @@ function withMarketLifeBounds(columns, life, lifeLabel = "") {
   );
 }
 
+function liveMarketsTableId(integrationId) {
+  if (integrationId === "kalshiLive") return "markets";
+  if (integrationId === "polymarket") return "getMarkets";
+  return "";
+}
+
+/** Related / Explore Market handoff is a saved markets selection, not the default pull. */
+function relatedSeedMarketsTable(integrationId, source) {
+  const seed = peekRelatedConnectSeed();
+  if (!seed || seed.integrationId !== integrationId || !seed.pick) return "";
+  const id = liveMarketsTableId(integrationId);
+  return id && source?.tables?.[id] ? id : "";
+}
+
+function initialBuildTable(integrationId, source, tableIds) {
+  return relatedSeedMarketsTable(integrationId, source) || source?.defaultTable || tableIds[0] || "";
+}
+
+function initialBuildGroup(integrationId, source, tableId) {
+  const group = source?.tables?.[tableId]?.group;
+  if (relatedSeedMarketsTable(integrationId, source) && group) return group;
+  return source?.defaultGroup || group || "";
+}
+
 export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   const source = BUILD_SOURCES[integrationId];
   const cutoff = useKalshiHistoricalCutoffDisplay();
@@ -2710,8 +2734,10 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
   const chartConnect = useChartConnect();
   const demoPull = !!(ctx?.landingDemo || ctx?.isDemo);
   const planLimit = user === undefined ? null : getHistoricalPullRowLimit(user, { isDemo: demoPull });
-  const [tableId, setTableId] = useState(source?.defaultTable || tableIds[0]);
-  const [groupId, setGroupId] = useState(source?.defaultGroup || "");
+  const [tableId, setTableId] = useState(() => initialBuildTable(integrationId, source, tableIds));
+  const [groupId, setGroupId] = useState(() =>
+    initialBuildGroup(integrationId, source, initialBuildTable(integrationId, source, tableIds)),
+  );
   const [pull, setPull] = useState(null);
   const [loading, setLoading] = useState(true);
   const [progress, setProgress] = useState(8);
@@ -3226,8 +3252,10 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
 
   useEffect(() => {
     const next = BUILD_SOURCES[integrationId];
-    setGroupId(next?.defaultGroup || "");
-    setTableId(next?.defaultTable || Object.keys(next?.tables || {})[0] || "");
+    const nextIds = Object.keys(next?.tables || {});
+    const nextTable = initialBuildTable(integrationId, next, nextIds);
+    setGroupId(initialBuildGroup(integrationId, next, nextTable));
+    setTableId(nextTable);
   }, [integrationId]);
 
   useEffect(() => {
@@ -3283,7 +3311,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
       relatedSeed.integrationId === integrationId &&
       relatedSeed.pick &&
       ((integrationId === "kalshiLive" && tableId === "markets") ||
-        (integrationId === "polymarket" && tableId === (source?.defaultTable || "getMarkets")));
+        (integrationId === "polymarket" && tableId === "getMarkets"));
     if (!relatedMarketsTable) {
       setLivePicks([]);
       liveFetchRef.current = new Set();
@@ -4183,7 +4211,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     if (!seed || seed.integrationId !== integrationId || !seed.pick) return;
     const marketTable =
       (integrationId === "kalshiLive" && tableId === "markets") ||
-      (integrationId === "polymarket" && tableId === (source?.defaultTable || "getMarkets"));
+      (integrationId === "polymarket" && tableId === "getMarkets");
     if (!marketTable) return;
     if (seed.placeDashboard) {
       setPlaceDashboard(true);
@@ -4198,7 +4226,7 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
         prev.some((item) => item.id === seed.pick.id) ? prev : [...prev, seed.pick],
       );
     }
-  }, [integrationId, tableId, source?.defaultTable, livePicks.length]);
+  }, [integrationId, tableId, livePicks.length]);
 
   // Place-dashboard path: once /markets/get returns, swap the empty column skeleton
   // for the normal Kalshi Markets columns plus that one normalized row.
@@ -5022,6 +5050,8 @@ export function IntegrationBuildWorkspace({ integrationId, onBack }) {
     if (!entry || entry.integrationId !== integrationId) return;
     if (entry.tableId && entry.tableId !== tableId) {
       restoreRef.current = entry;
+      const savedGroup = tables[entry.tableId]?.group;
+      if (savedGroup) setGroupId(savedGroup);
       setTableId(entry.tableId);
       return;
     }
