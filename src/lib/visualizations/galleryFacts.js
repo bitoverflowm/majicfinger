@@ -216,8 +216,10 @@ export function galleryDeterministicFacts({ entry, sheet, market, markets, holde
       outcome: side.outcome,
       shown: side.rows.length,
       namedTiles: entry.view === "holder-heatmap" ? Math.min(60, side.rows.length) : side.rows.length,
-      sampledCount: side.count,
-      sampledCoverage: `sampled page of ${side.count} holders per side; outstanding supply unavailable`,
+      sampledCount: entry.view === "holder-heatmap" ? side.rows.length : side.count,
+      sampledCoverage: entry.view === "holder-heatmap"
+        ? `heatmap displays ${side.rows.length} holders per side; outstanding supply unavailable`
+        : `sampled page of ${side.count} holders per side; outstanding supply unavailable`,
       sampledShares: side.sampledShares ?? null,
       outstandingSupply: side.outstandingSupply ?? null,
       coverage: side.coverage || "sampled",

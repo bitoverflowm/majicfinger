@@ -161,7 +161,8 @@ function GalleryAsset({ entry, onViewShift }) {
     return sheet ? visualTable(sheet) : null;
   }
   if (entry.view === "holder-heatmap") {
-    return <HolderHeatmap sides={holderSides} outcomes={holderOutcomes} details={galleryHolderDetails} enabled={HOLDER_FLAGS_ON} />;
+    const displayedSides = holderSides.map((side) => ({ ...side, count: (side.rows || []).length }));
+    return <HolderHeatmap sides={displayedSides} outcomes={holderOutcomes} details={galleryHolderDetails} enabled={HOLDER_FLAGS_ON} />;
   }
   if (entry.view === "holder-table") {
     return (

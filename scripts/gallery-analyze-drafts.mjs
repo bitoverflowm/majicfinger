@@ -117,7 +117,7 @@ Do not mention outstanding supply unless the asset is holder research.
 Do not call a price window daily unless the provenance window says daily.
 Kalshi volume and open interest are contracts. Polymarket volume and liquidity are USDC.
 For an order book, use facts.orderBook.displayedSides. The chart shows bid and ask. Quote facts.orderBook.bidDepth and facts.orderBook.askDepth exactly. Those depths are the sums of displayed bid and ask sizes, not the size at the best bid or best ask. If facts.orderBook.heavierSide is bid, do not say the ask side is deeper. facts.orderBook.sideNote explains Kalshi Yes and No labels. facts.orderBook.levelCount is the total number of displayed levels across both sides, not a per-side count.
-Holder panels display facts.holders[].shown rows per side. For the heatmap, facts.holders[].namedTiles are the named tiles, and facts.holders[].sampledCount is the sampled page count shown on the card. Say both when they differ. The holders table shows facts.holders[].shown rows, not heatmap tiles. Use facts.holders[].sampledCoverage. Do not use the separate holders sheet row count.
+Holder panels display facts.holders[].shown rows per side. For the heatmap, the chart header shows facts.holders[].namedTiles holders on each side. Commentary must use that same displayed count. The holders table shows facts.holders[].shown rows, not heatmap tiles. Use facts.holders[].sampledCoverage. Do not use the separate holders sheet row count.
 Prices are probabilities, not contract counts. Volume units are in facts.market.volumeUnit.
 When rows have an outcome, attribute each price to that outcome. Describe a rise or fall only from facts.outcomePaths for that outcome. Do not treat the other outcome's last price as the Yes last price.
 Find something specific in this view. Do not restate the title.
@@ -139,6 +139,17 @@ Return JSON with string fields title, description, notices, and followUp. notice
     const blob = `${output.title}\n${output.description}\n${output.notices}\n${output.followUp || ""}`;
     if (facts.market && facts.market.liquidityReported === false && /\bliquidity\b[^.]{0,40}\b0\b/i.test(blob)) {
       throw new Error("Jarvis draft treated missing liquidity as zero.");
+    }
+    const openInterest = facts.markets?.find((row) => row.venue === "kalshi")?.openInterest ?? facts.market?.openInterest;
+    if (openInterest != null && /\bopen interest\b/i.test(blob)) {
+      const exact = String(openInterest);
+      const grouped = Number(openInterest).toLocaleString("en");
+      if (!blob.includes(exact) && !blob.includes(grouped)) {
+        throw new Error(`Jarvis draft did not cite the displayed open interest ${exact}.`);
+      }
+    }
+    if (/\b39,?951\.39\b/.test(blob)) {
+      throw new Error("Jarvis draft cited an open interest that is not on the card.");
     }
     if (
       facts.holders &&
@@ -183,11 +194,11 @@ Return JSON with string fields title, description, notices, and followUp. notice
     }
     if (facts.holders) {
       const allowedRows = new Set(facts.holders.flatMap((side) => [side.shown, side.sampledCount, side.namedTiles]));
-      if (entry.view === "holder-heatmap" && facts.holders.some((side) => side.namedTiles !== side.sampledCount)) {
-        const mentionsNamed = facts.holders.every((side) => blob.includes(String(side.namedTiles)));
-        const mentionsSampled = facts.holders.every((side) => blob.includes(String(side.sampledCount)));
-        if (!mentionsNamed || !mentionsSampled) {
-          throw new Error("Jarvis draft did not match both the named heatmap tiles and the sampled holder count.");
+      if (entry.view === "holder-heatmap") {
+        const displayed = facts.holders.every((side) => blob.includes(String(side.namedTiles)));
+        if (!displayed) throw new Error("Jarvis draft did not cite the displayed heatmap holder count.");
+        if (/\b100 holders\b|\bpage of 100\b|\b100 per side\b/i.test(blob)) {
+          throw new Error("Jarvis draft cited a holder count the heatmap header does not show.");
         }
       }
       const citedRows = [...blob.matchAll(/\b(\d+)\s+(?:rows per side|largest sampled holders|top \d+ sampled holders|sampled holders)\b/gi)].map((match) => Number(match[1]));

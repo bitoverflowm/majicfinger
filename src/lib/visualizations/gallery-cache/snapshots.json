@@ -5209,14 +5209,14 @@
         "assetId": "holder-heatmap",
         "view": "holder-heatmap",
         "outcome": "both",
-        "timeRange": "heatmap names 60 holders per side from a sampled page of 100",
+        "timeRange": "heatmap displays 60 holders per side",
         "units": "shares",
         "filters": "default",
         "sort": "default",
         "sampling": "stored rows",
         "plottedCount": 120
       },
-      "configHash": "6c0abde45ca84a06",
+      "configHash": "9878e17959b4f287",
       "approved": false,
       "view": "holder-heatmap",
       "plottedCount": 120,
@@ -5226,7 +5226,7 @@
         "completeness": "sampled",
         "source": "lychee:polymarket-data-api-v2/holders",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
-        "window": "heatmap names 60 holders per side from a sampled page of 100",
+        "window": "heatmap displays 60 holders per side",
         "units": "shares",
         "coverage": "sampled holder page; outstanding supply unavailable"
       }

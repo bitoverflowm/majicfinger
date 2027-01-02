@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-02T09:23:34.375Z",
+  "generatedAt": "2027-01-02T09:26:41.578Z",
   "engine": "jarvis-v3-planner",
   "model": "gpt-4.1",
   "drafts": {
@@ -986,26 +986,26 @@
       "status": "draft",
       "approved": false,
       "snapshotHash": "eb2e434ca297279b",
-      "configHash": "6c0abde45ca84a06",
+      "configHash": "9878e17959b4f287",
       "assetId": "holder-heatmap",
       "config": {
         "assetId": "holder-heatmap",
         "view": "holder-heatmap",
         "outcome": "both",
-        "timeRange": "heatmap names 60 holders per side from a sampled page of 100",
+        "timeRange": "heatmap displays 60 holders per side",
         "units": "shares",
         "filters": "default",
         "sort": "default",
         "sampling": "stored rows",
         "plottedCount": 120
       },
-      "title": "Holder Distribution Heatmap: Sampled Top 60 Yes and No Holders",
-      "description": "This heatmap displays the top 60 sampled holders on each side of the market, drawn from a sampled page of 100 per side. On the Yes side, the largest sampled holder, SlenderMan, holds 293,230.30 shares at an average entry price of 0.9584, representing approximately 17.9% of the sampled Yes shares. The top five Yes holders collectively account for about 53.3% of the sampled Yes shares, and the top ten for 70.9%, with a Herfindahl index of 0.075, indicating moderate concentration. On the No side, Magnacumlaude is the largest sampled holder with 656,474.39 shares at an average entry price of 0.0901, making up about 46.1% of the sampled No shares. The top five No holders control 68.7% and the top ten 74.8% of sampled No shares, with a Herfindahl index of 0.230, showing high concentration. Notably, the No side is much more concentrated, with a single holder dominating nearly half of the sampled No position. The sampled coverage does not represent the full outstanding supply, and the heatmap only reflects the displayed subset.",
-      "notices": "Coverage is based on a sampled page of holders per side; outstanding supply is unavailable. The No side is highly concentrated, with the largest sampled wallet holding about 46.1% of measured No shares.",
-      "followUp": "For further insight, consider reviewing bar charts of top holders by shares or comparing the top-10 mass between Yes and No sides to visualize concentration differences.",
+      "title": "Holder Distribution: Sampled Yes and No Sides",
+      "description": "This heatmap displays the top 60 sampled holders for each outcome, Yes and No, in shares. On the Yes side, the largest sampled holder, SlenderMan, holds 293,230.30 shares, representing about 17.9% of the displayed Yes shares (1,639,104.15). The top five Yes holders collectively account for 53.3% of the displayed Yes shares, and the top ten for 70.9%. On the No side, Magnacumlaude is the largest sampled holder with 656,474.39 shares, a much higher concentration at 46.1% of the displayed No shares (1,424,998.12). The top five No holders control 68.7%, and the top ten 74.8% of displayed No shares. This indicates a notably higher concentration among the largest No holders compared to Yes. The sampled coverage does not represent the full outstanding supply.",
+      "notices": "Coverage is sampled and outstanding supply is unavailable. The displayed shares and concentrations reflect only the top 60 holders per side.",
+      "followUp": "To further analyze concentration risk, consider viewing a bar chart of top holders by shares or comparing the top-10 mass between Yes and No sides.",
       "engine": "jarvis-v3-planner",
       "model": "gpt-4.1",
-      "generatedAt": "2027-01-02T09:22:55.628Z"
+      "generatedAt": "2027-01-02T09:26:41.578Z"
     },
     "holder-table": {
       "status": "draft",
@@ -1149,13 +1149,13 @@
         "sampling": "stored rows",
         "plottedCount": 2
       },
-      "title": "Market summary card",
-      "description": "This gallery displays a side-by-side snapshot of two prediction markets: one on Kalshi about whether Elon Musk will visit Mars before August 1, 2099, and one on Polymarket regarding whether a ceasefire between Israel and Iran will continue through January 1, 2027. The Kalshi market shows a probability price of 0.1, with a best bid of 0.1 and best ask of 0.11, and has recorded a total volume of 129,410 contracts and open interest of 39,961.39 contracts. The Polymarket contract is priced at 0.9815, with a best bid of 0.982 and best ask of 0.987, and has seen $6,315,010.42 in total volume and $5,842,243.65 in the past 24 hours, with reported liquidity of $142,510.11. This view enables direct comparison of price, volume, and liquidity characteristics between these two distinct event markets at the current moment.",
-      "notices": "The summary compares one Kalshi and one Polymarket market using a current snapshot; coverage is limited to these two markets only.",
-      "followUp": "To further analyze market sentiment shifts, examine historical price and volume trends for each market or investigate order book depth and liquidity changes over time.",
+      "title": "Cross-venue market snapshot: Kalshi and Polymarket",
+      "description": "This gallery panel displays a side-by-side snapshot of two prediction markets. On Kalshi, the market 'Will Elon Musk visit Mars before Aug 1, 2099?' shows a price of 0.1, with a best bid of 0.1 and best ask of 0.11, indicating a low probability assigned to this event by traders. The total volume traded is 129,410 contracts, with 30.91 contracts traded in the last 24 hours, and an open interest of 39,961.39 contracts. On Polymarket, the market 'Israel x Iran ceasefire continues through January 1, 2027?' is priced at 0.9815, with a best bid of 0.982 and best ask of 0.987, reflecting a high probability for the ceasefire to continue. This market has seen $6.3M in total volume and $5.84M in the last 24 hours, with reported liquidity of $142,510.11. Open interest is not available for the Polymarket contract.",
+      "notices": "The panel compares two unrelated markets from different venues, each with distinct event topics and trading units. Open interest is only shown for the Kalshi market, while Polymarket reports liquidity but not open interest.",
+      "followUp": "For further insight, examine historical price paths or order book depth for either market to assess recent trading activity and sentiment shifts.",
       "engine": "jarvis-v3-planner",
       "model": "gpt-4.1",
-      "generatedAt": "2027-01-02T09:11:26.722Z"
+      "generatedAt": "2027-01-02T09:26:36.802Z"
     }
   }
 }
