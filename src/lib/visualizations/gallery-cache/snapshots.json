@@ -5209,14 +5209,14 @@
         "assetId": "holder-heatmap",
         "view": "holder-heatmap",
         "outcome": "both",
-        "timeRange": "top 100 holders per side with P&L fields when reported",
+        "timeRange": "heatmap names 60 holders per side from a sampled page of 100",
         "units": "shares",
         "filters": "default",
         "sort": "default",
         "sampling": "stored rows",
         "plottedCount": 120
       },
-      "configHash": "78f28a86c5c0a047",
+      "configHash": "6c0abde45ca84a06",
       "approved": false,
       "view": "holder-heatmap",
       "plottedCount": 120,
@@ -5226,7 +5226,7 @@
         "completeness": "sampled",
         "source": "lychee:polymarket-data-api-v2/holders",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
-        "window": "top 100 holders per side with P&L fields when reported",
+        "window": "heatmap names 60 holders per side from a sampled page of 100",
         "units": "shares",
         "coverage": "sampled holder page; outstanding supply unavailable"
       }
@@ -5238,14 +5238,14 @@
         "assetId": "holder-table",
         "view": "holder-table",
         "outcome": "both",
-        "timeRange": "top 100 holders per side with P&L fields when reported",
+        "timeRange": "holders table shows the stored sampled rows from a page of 100 per side",
         "units": "shares",
         "filters": "default",
         "sort": "default",
         "sampling": "stored rows",
         "plottedCount": 120
       },
-      "configHash": "77b9f1eed7fcf85a",
+      "configHash": "9a194655e5fd8f32",
       "approved": false,
       "view": "holder-table",
       "plottedCount": 120,
@@ -5255,7 +5255,7 @@
         "completeness": "sampled",
         "source": "lychee:polymarket-data-api-v2/holders",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
-        "window": "top 100 holders per side with P&L fields when reported",
+        "window": "holders table shows the stored sampled rows from a page of 100 per side",
         "units": "shares",
         "coverage": "sampled holder page; outstanding supply unavailable"
       }

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-02T09:18:42.227Z",
+  "generatedAt": "2027-01-02T09:23:34.375Z",
   "engine": "jarvis-v3-planner",
   "model": "gpt-4.1",
   "drafts": {
@@ -131,13 +131,13 @@
         "sampling": "stored rows",
         "plottedCount": 22
       },
-      "title": "Order Book Depth and Liquidity for KXELONMARS-99",
-      "description": "This order book snapshot displays 22 levels of depth for both Yes and No sides, with prices ranging from 0.01 to 0.89 and contract sizes from 4.27 to 18,458. The best bid is at 0.10 and the best ask is at 0.11, resulting in a narrow spread of 0.01. There is a pronounced liquidity concentration at the 0.03 Yes price level, where the largest single order in the book is found with 18,458 contracts. Overall, the bid side (Yes) shows a much greater total depth (27,693.08 contracts) compared to the ask side (No) at 3,187.23 contracts, yielding a depth asymmetry of approximately 0.79. This indicates that, within the displayed levels, there is significantly more liquidity available for buyers than for sellers.",
-      "notices": "The view covers only the 22 displayed levels and does not represent the full order book. All quantities are in contracts, and prices are probabilities. The depth asymmetry and liquidity concentration are specific to this snapshot and may change with new orders.",
-      "followUp": "To further analyze market sentiment, examine how order book depth and spread evolve over time or compare with recent trade executions.",
+      "title": "Order Book Depth and Imbalance for KXELONMARS-99",
+      "description": "This order book snapshot displays 22 levels, with 10 bid levels and 12 ask levels, covering both sides of the market. The bid side (Yes bids) is notably deeper, with a total displayed bid depth of 27,693.08 contracts compared to an ask depth of 3,187.23 contracts. The largest single level is a Yes bid at a price of 0.03 with a size of 18,458 contracts. The best bid is at 0.10 and the best ask is at 0.11, resulting in a spread of 0.01. The depth asymmetry, calculated as 0.7936, quantifies the dominance of the bid side in this snapshot. The chart shows Yes bids as bids, and No bids are represented as Yes asks at 1 minus the No price, as explained in the side note.",
+      "notices": "The bid side is substantially heavier than the ask side, with a much greater total displayed contract depth. This suggests significant buying interest at lower prices in the current order book snapshot.",
+      "followUp": "To further analyze market sentiment, examine recent trade executions or monitor changes in the order book over time to see if the bid-side dominance persists.",
       "engine": "jarvis-v3-planner",
       "model": "gpt-4.1",
-      "generatedAt": "2027-01-02T09:18:42.226Z"
+      "generatedAt": "2027-01-02T09:23:26.034Z"
     },
     "preset:quote:midpoint": {
       "status": "draft",
@@ -756,13 +756,13 @@
         "sampling": "stored rows",
         "plottedCount": 22
       },
-      "title": "Order Book Depth Snapshot: KXELONMARS-99",
-      "description": "This depth chart displays 22 levels from both sides of the order book for the KXELONMARS-99 market, showing prices in probability units and quantities in contracts. The best bid is at 0.10 probability with 27,693.08 contracts, while the best ask is at 0.11 probability with 3,187.23 contracts, resulting in a narrow spread of 0.01. There is a pronounced depth asymmetry, with the bid side holding significantly more contracts than the ask side (depth asymmetry ratio: 0.79). The single largest displayed level is a Yes order at 0.03 probability for 18,458 contracts, indicating a concentration of liquidity at this price point. Most Yes-side liquidity is clustered at lower probabilities, while No-side orders appear at higher probabilities, such as 0.64, 0.65, and above.",
-      "notices": "This snapshot covers 22 displayed levels and does not represent the full order book. Quantities are in contracts, and prices are probabilities, not contract counts.",
-      "followUp": "To further analyze liquidity, examine how order sizes and price gaps change beyond the displayed 22 levels or compare with recent trade executions.",
+      "title": "Order Book Depth for KXELONMARS-99: Bid and Ask Sides",
+      "description": "This order book depth snapshot displays 22 levels across both bid and ask sides for the KXELONMARS-99 market, with prices in probability and sizes in contracts. The best bid is at 0.1 probability with a best ask at 0.11, resulting in a spread of 0.01. The total displayed bid depth is 27,693.08 contracts, while the ask depth is 3,187.23 contracts, indicating a much heavier bid side. The largest single level is a Yes bid at 0.03 probability for 18,458 contracts. The depth asymmetry, calculated as 0.7936, further highlights the dominance of the bid side in this snapshot.",
+      "notices": "The chart shows Yes bids as bids and No bids as Yes asks at 1 minus the No price. Only the 22 displayed levels are analyzed here; the bid side is significantly deeper than the ask side in this view.",
+      "followUp": "To further understand market sentiment, examine recent trades or changes in depth over time, or compare with other markets for similar events.",
       "engine": "jarvis-v3-planner",
       "model": "gpt-4.1",
-      "generatedAt": "2027-01-02T09:18:34.933Z"
+      "generatedAt": "2027-01-02T09:23:29.195Z"
     },
     "saved:trade-price": {
       "status": "draft",
@@ -986,51 +986,51 @@
       "status": "draft",
       "approved": false,
       "snapshotHash": "eb2e434ca297279b",
-      "configHash": "78f28a86c5c0a047",
+      "configHash": "6c0abde45ca84a06",
       "assetId": "holder-heatmap",
       "config": {
         "assetId": "holder-heatmap",
         "view": "holder-heatmap",
         "outcome": "both",
-        "timeRange": "top 100 holders per side with P&L fields when reported",
+        "timeRange": "heatmap names 60 holders per side from a sampled page of 100",
         "units": "shares",
         "filters": "default",
         "sort": "default",
         "sampling": "stored rows",
         "plottedCount": 120
       },
-      "title": "Holder heatmap",
-      "description": "This snapshot displays the top 60 sampled holders for both the Yes and No outcomes, revealing a stark difference in concentration between sides. On the Yes side, the largest holder, SlenderMan, controls about 17.9% of the measured Yes shares (293,230 out of 1,639,104 displayed), with the top five Yes holders together accounting for over half (53.3%) of the sampled Yes shares. In contrast, the No side is dominated by Magnacumlaude, who holds approximately 46.1% of the measured No shares (656,474 out of 1,424,998 displayed), and the top five No holders collectively control 68.7% of the sampled No shares. This indicates that the No side is highly concentrated, with a single wallet holding nearly half of the sampled No shares, while the Yes side is more distributed among its top holders.",
-      "notices": "Coverage is sampled and outstanding supply is unavailable, so all concentration figures refer only to the displayed subset. The No side's high concentration suggests that a single wallet could have significant influence over that outcome's market dynamics within the sampled set.",
-      "followUp": "Consider reviewing liquidity and spread at your intended size, and be aware of the potential for large holders to impact price movements, especially on the No side.",
+      "title": "Holder Distribution Heatmap: Sampled Top 60 Yes and No Holders",
+      "description": "This heatmap displays the top 60 sampled holders on each side of the market, drawn from a sampled page of 100 per side. On the Yes side, the largest sampled holder, SlenderMan, holds 293,230.30 shares at an average entry price of 0.9584, representing approximately 17.9% of the sampled Yes shares. The top five Yes holders collectively account for about 53.3% of the sampled Yes shares, and the top ten for 70.9%, with a Herfindahl index of 0.075, indicating moderate concentration. On the No side, Magnacumlaude is the largest sampled holder with 656,474.39 shares at an average entry price of 0.0901, making up about 46.1% of the sampled No shares. The top five No holders control 68.7% and the top ten 74.8% of sampled No shares, with a Herfindahl index of 0.230, showing high concentration. Notably, the No side is much more concentrated, with a single holder dominating nearly half of the sampled No position. The sampled coverage does not represent the full outstanding supply, and the heatmap only reflects the displayed subset.",
+      "notices": "Coverage is based on a sampled page of holders per side; outstanding supply is unavailable. The No side is highly concentrated, with the largest sampled wallet holding about 46.1% of measured No shares.",
+      "followUp": "For further insight, consider reviewing bar charts of top holders by shares or comparing the top-10 mass between Yes and No sides to visualize concentration differences.",
       "engine": "jarvis-v3-planner",
       "model": "gpt-4.1",
-      "generatedAt": "2027-01-02T09:13:28.111Z"
+      "generatedAt": "2027-01-02T09:22:55.628Z"
     },
     "holder-table": {
       "status": "draft",
       "approved": false,
       "snapshotHash": "eb2e434ca297279b",
-      "configHash": "77b9f1eed7fcf85a",
+      "configHash": "9a194655e5fd8f32",
       "assetId": "holder-table",
       "config": {
         "assetId": "holder-table",
         "view": "holder-table",
         "outcome": "both",
-        "timeRange": "top 100 holders per side with P&L fields when reported",
+        "timeRange": "holders table shows the stored sampled rows from a page of 100 per side",
         "units": "shares",
         "filters": "default",
         "sort": "default",
         "sampling": "stored rows",
         "plottedCount": 120
       },
-      "title": "Holder Concentration and P&L Snapshot: Top 60 YES and NO Holders",
-      "description": "This gallery view presents the top 60 sampled holders for both YES and NO outcomes, revealing a pronounced concentration difference between sides. On the NO side, the leading holder, Magnacumlaude, controls 656,474.39 shares—approximately 46.1% of all sampled NO shares—while the top five NO holders collectively account for 68.7%. In contrast, the largest YES holder, SlenderMan, holds 293,230.30 shares, representing about 17.9% of sampled YES shares, with the top five YES holders together at 53.3%. The NO side's Herfindahl index (0.2297) signals much higher concentration than YES (0.0750). Realized and unrealized P&L fields are also displayed: for example, SlenderMan (YES) shows an unrealized gain of 7,626.03 and realized gain of 563.34, while Magnacumlaude (NO) has an unrealized loss of -49,028.39. Outstanding supply is unavailable, so all coverage is based on sampled shares.",
-      "notices": "NO side is highly concentrated, with the largest wallet holding about 46.1% of measured NO shares. Outstanding supply is unavailable; all figures are based on sampled holders.",
-      "followUp": "Consider reviewing bar charts of top holders or comparing YES vs NO top-10 mass for additional insight into concentration and risk.",
+      "title": "Holder Concentration and Top Wallets in Sampled Yes/No Sides",
+      "description": "This holders table presents a sampled snapshot of 60 displayed wallets per side, drawn from a page of 100 per outcome, with outstanding supply unavailable. On the Yes side, the top wallet, SlenderMan, holds 293,230.297 shares at an average entry price of 0.9584, representing approximately 17.9% of the displayed Yes shares (1,639,104.154). The top five Yes wallets together account for about 53.3% of displayed Yes shares, indicating moderate concentration. On the No side, the top wallet, Magnacumlaude, holds 656,474.393 shares at an average entry price of 0.0901, which is about 46.1% of the displayed No shares (1,424,998.119). The top five No wallets collectively hold 68.7% of displayed No shares, showing a high concentration. The Herfindahl index for No (0.2297) is substantially higher than for Yes (0.0749), reinforcing that the No side is more dominated by a few large holders in this sample.",
+      "notices": "Coverage is limited to a sampled page of holders per side; outstanding supply is unavailable, so percentages refer only to the displayed subset.",
+      "followUp": "For a more complete picture, review additional holder pages or request outstanding supply data if available.",
       "engine": "jarvis-v3-planner",
       "model": "gpt-4.1",
-      "generatedAt": "2027-01-02T09:14:02.133Z"
+      "generatedAt": "2027-01-02T09:23:34.375Z"
     },
     "holder-supply": {
       "status": "draft",
@@ -1049,13 +1049,13 @@
         "sampling": "stored rows",
         "plottedCount": 120
       },
-      "title": "Holder supply",
-      "description": "This panel displays the distribution of sampled shares among the top 60 holders on each side of the market. On the YES side, the largest holder, SlenderMan, holds 293,230 shares, accounting for about 17.9% of the displayed YES shares. The top five YES holders collectively control over half (53.3%) of the sampled YES shares, and the top ten reach 70.9%. On the NO side, concentration is even higher: Magnacumlaude alone holds 656,474 shares, representing 46.1% of the displayed NO shares. The top five NO holders together control 68.7%, and the top ten 74.8%. This indicates a much higher concentration among NO holders compared to YES holders in the sampled data.",
-      "notices": "Coverage is sampled and outstanding supply is unavailable, so percentages are relative to the displayed subset only. The NO side is highly concentrated, with the largest wallet holding nearly half of the measured NO shares.",
-      "followUp": "Consider reviewing liquidity and spread at your intended size, and be aware that high concentration can allow a single wallet to influence the market.",
+      "title": "Holder Concentration and P&L for Top Yes and No Sides",
+      "description": "This panel displays a sampled snapshot of the top 60 holders on each side of the market, with P&L fields when reported. On the Yes side, the largest holder, SlenderMan, holds 293,230 shares, representing about 17.9% of the displayed Yes shares (1,639,104). The top five Yes holders collectively account for 53.3% of displayed Yes shares, and the top ten for 70.9%, indicating moderate concentration. On the No side, Magnacumlaude holds 656,474 shares, which is approximately 46.1% of the displayed No shares (1,424,998), and the top five No holders together control 68.7%. This reveals a much higher concentration on the No side, with the largest wallet alone holding nearly half of the measured No shares. The Herfindahl index for the No side (0.2297) is substantially higher than for the Yes side (0.0749), further confirming this concentration. P&L fields show that several large Yes holders have positive unrealized gains, while the largest No holder reports a significant unrealized loss (-49,028.391). The coverage is a sampled page of 100 holders per side, and outstanding supply is unavailable.",
+      "notices": "Coverage is sampled and outstanding supply is unavailable. The No side is highly concentrated, with the largest wallet holding about 46.1% of measured No shares. P&L values are shown when reported.",
+      "followUp": "To further assess risk, consider reviewing wallet overlap across related markets and monitoring for changes in concentration among top holders.",
       "engine": "jarvis-v3-planner",
       "model": "gpt-4.1",
-      "generatedAt": "2027-01-02T09:14:06.451Z"
+      "generatedAt": "2027-01-02T09:23:06.174Z"
     },
     "holder-entry": {
       "status": "draft",
@@ -1074,13 +1074,13 @@
         "sampling": "stored rows",
         "plottedCount": 120
       },
-      "title": "Holder entry histogram",
-      "description": "This panel displays the distribution of the top 60 sampled holders on each side of the market, measured in shares. On the YES side, the largest holder, SlenderMan, holds 293,230 shares, accounting for about 17.9% of the displayed YES shares. The top five YES holders together control approximately 53.3% of the displayed YES shares, and the top ten reach 70.9%. On the NO side, concentration is even higher: Magnacumlaude alone holds 656,474 shares, representing 46.1% of the displayed NO shares. The top five NO holders account for 68.7%, and the top ten for 74.8% of displayed NO shares. This indicates a high degree of concentration, especially on the NO side, where a single wallet dominates the sampled supply.",
-      "notices": "Coverage is sampled and outstanding supply is unavailable, so percentages refer only to the displayed subset. The NO side is highly concentrated, with the largest wallet holding nearly half of the measured NO shares.",
-      "followUp": "For further insight, compare these holder concentrations with other markets or examine wallet activity over time to assess potential impacts on market dynamics.",
+      "title": "Holder Entry Histogram: Top 60 Yes and No Holders by Shares and Entry Price",
+      "description": "This panel displays the top 60 sampled holders for both Yes and No outcomes, showing each wallet's share count, average entry price, and realized/unrealized P&L when reported. On the Yes side, the largest holder, SlenderMan, holds 293,230 shares at an average entry price of 0.9584, while the top five Yes holders together account for approximately 53.3% of the displayed Yes shares. The No side is highly concentrated: Magnacumlaude alone holds 656,474 shares—about 46.1% of the displayed No shares—at an average entry of 0.0901. The top five No holders collectively control about 68.7% of the displayed No shares. Several wallets, such as ivantoney, appear on both sides. The average entry price for Yes holders is 0.9527, while for No holders it is 0.0653. Realized and unrealized P&L varies widely, with some large No holders showing significant unrealized losses (e.g., Magnacumlaude at -49,028.391 USDC).",
+      "notices": "Coverage is a sampled page of 100 holders per side; outstanding supply is unavailable. The No side is notably concentrated, with the largest wallet holding about 46.1% of measured No shares.",
+      "followUp": "For further insight, compare the concentration metrics and P&L distribution across additional sampled pages or investigate wallet overlap between Yes and No sides.",
       "engine": "jarvis-v3-planner",
       "model": "gpt-4.1",
-      "generatedAt": "2027-01-02T09:13:39.176Z"
+      "generatedAt": "2027-01-02T09:23:11.488Z"
     },
     "holder-scores": {
       "status": "draft",
