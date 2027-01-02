@@ -29,7 +29,7 @@
     "test:mcp-unit": "node scripts/mcp-smoke-unit.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs --test src/lib/mcp/data/historical.test.js && node --import ./scripts/register-alias.mjs scripts/mcp-access-unit.mjs && node scripts/x-jarvis-smoke.mjs && npm run test:mcp-sheet-formulas",
     "jarvis:eval": "node scripts/jarvis-eval.mjs",
     "jarvis:ask": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs ./scripts/jarvis-ask.mjs",
-    "gallery:refresh": "node scripts/gallery-refresh-snapshots.mjs",
+    "gallery:refresh": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs ./scripts/gallery-refresh-snapshots.mjs",
     "gallery:analyze": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs ./scripts/gallery-analyze-drafts.mjs",
     "test:jarvis-contract": "node --import ./scripts/register-alias.mjs --test src/lib/jarvis/contract/contract.test.js src/lib/jarvis/inventory/inventory.test.js src/lib/jarvis/parity/parity.test.js src/lib/jarvis/core/toolRouting.test.js",
     "test:jarvis-core": "TOKEN_SECRET=\"${TOKEN_SECRET:-jarvis-p0-test-secret-jarvis-p0-test-secret}\" node --import ./scripts/register-alias.mjs --test --test-force-exit src/lib/jarvis/core/core.test.js src/lib/jarvis/core/p0.test.js src/lib/jarvis/core/operatingLayer.test.js src/lib/jarvis/core/finalAcceptance.test.js src/lib/jarvis/core/toolRouting.test.js src/lib/jarvis/ui/http-auth.test.js",

@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2027-01-02T06:14:40.395Z",
-  "snapshotHash": "4c82fc49dd1ec1df",
+  "generatedAt": "2027-01-02T09:05:54.451Z",
+  "snapshotHash": "de67d686a2658230",
   "notes": [
-    "polyTrades: 410 https://data-api.polymarket.com/trades?market=0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000&limit=20"
+    "Featured Kalshi candles were too thin; chart uses KXELONMARS-99 from the live market integration."
   ],
   "markets": {
     "kalshi": {
@@ -23,9 +23,9 @@
       "status": "active",
       "outcomes": [
         "Mars",
-        "Mars"
+        "No"
       ],
-      "openMs": 1756413900000,
+      "openMs": null,
       "closeMs": 4089243540000
     },
     "polymarket": {
@@ -34,13 +34,13 @@
       "question": "Israel x Iran ceasefire continues through January 1, 2027?",
       "conditionId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
       "slug": "israel-x-iran-ceasefire-continues-through-january-1-2027",
-      "price": 0.979,
-      "lastPrice": 0.979,
-      "bestBid": 0.975,
-      "bestAsk": 0.983,
-      "volume": 6248785.553568,
-      "volume24h": 5837305.526296,
-      "liquidity": 128641.706619634,
+      "price": 0.9815,
+      "lastPrice": 0.9815,
+      "bestBid": 0.982,
+      "bestAsk": 0.987,
+      "volume": 6315010.424438,
+      "volume24h": 5842243.648782,
+      "liquidity": 142510.107084615,
       "volumeUnit": "usd",
       "liquidityUnit": "usd",
       "outcomes": [
@@ -48,8 +48,8 @@
         "No"
       ],
       "prices": [
-        0.979,
-        0.021
+        0.9815,
+        0.0185
       ],
       "status": "open"
     }
@@ -87,6 +87,10 @@
           "title": "price_close_dollars"
         },
         {
+          "id": "price_previous_dollars",
+          "title": "price_previous_dollars"
+        },
+        {
           "id": "volume_fp",
           "title": "volume_fp"
         }
@@ -94,11 +98,242 @@
       "records": [
         {
           "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798304400,
+          "price_open_dollars": 0.1,
+          "price_high_dollars": 0.1,
+          "price_low_dollars": 0.1,
+          "price_close_dollars": 0.1,
+          "price_previous_dollars": 0.1,
+          "volume_fp": 0.1
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798315200,
+          "price_open_dollars": 0.11,
+          "price_high_dollars": 0.11,
+          "price_low_dollars": 0.11,
+          "price_close_dollars": 0.11,
+          "price_previous_dollars": 0.1,
+          "volume_fp": 0.1
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798326000,
+          "price_open_dollars": 0.1,
+          "price_high_dollars": 0.1,
+          "price_low_dollars": 0.1,
+          "price_close_dollars": 0.1,
+          "price_previous_dollars": 0.11,
+          "volume_fp": 1.1
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798358400,
+          "price_open_dollars": null,
+          "price_high_dollars": null,
+          "price_low_dollars": null,
+          "price_close_dollars": null,
+          "price_previous_dollars": 0.1,
+          "volume_fp": 0
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798362000,
+          "price_open_dollars": null,
+          "price_high_dollars": null,
+          "price_low_dollars": null,
+          "price_close_dollars": null,
+          "price_previous_dollars": 0.1,
+          "volume_fp": 0
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798365600,
+          "price_open_dollars": null,
+          "price_high_dollars": null,
+          "price_low_dollars": null,
+          "price_close_dollars": null,
+          "price_previous_dollars": 0.1,
+          "volume_fp": 0
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798390800,
+          "price_open_dollars": 0.1,
+          "price_high_dollars": 0.11,
+          "price_low_dollars": 0.1,
+          "price_close_dollars": 0.11,
+          "price_previous_dollars": 0.1,
+          "volume_fp": 300.08
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798401600,
+          "price_open_dollars": null,
+          "price_high_dollars": null,
+          "price_low_dollars": null,
+          "price_close_dollars": null,
+          "price_previous_dollars": 0.11,
+          "volume_fp": 0
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798416000,
+          "price_open_dollars": 0.11,
+          "price_high_dollars": 0.11,
+          "price_low_dollars": 0.11,
+          "price_close_dollars": 0.11,
+          "price_previous_dollars": 0.11,
+          "volume_fp": 44.78
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798434000,
+          "price_open_dollars": 0.11,
+          "price_high_dollars": 0.11,
+          "price_low_dollars": 0.11,
+          "price_close_dollars": 0.11,
+          "price_previous_dollars": 0.11,
+          "volume_fp": 8.55
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798473600,
+          "price_open_dollars": 0.1,
+          "price_high_dollars": 0.11,
+          "price_low_dollars": 0.1,
+          "price_close_dollars": 0.11,
+          "price_previous_dollars": 0.11,
+          "volume_fp": 2.2
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798635600,
+          "price_open_dollars": null,
+          "price_high_dollars": null,
+          "price_low_dollars": null,
+          "price_close_dollars": null,
+          "price_previous_dollars": 0.11,
+          "volume_fp": 0
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798653600,
+          "price_open_dollars": 0.1,
+          "price_high_dollars": 0.1,
+          "price_low_dollars": 0.1,
+          "price_close_dollars": 0.1,
+          "price_previous_dollars": 0.11,
+          "volume_fp": 8
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798678800,
+          "price_open_dollars": null,
+          "price_high_dollars": null,
+          "price_low_dollars": null,
+          "price_close_dollars": null,
+          "price_previous_dollars": 0.1,
+          "volume_fp": 0
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798704000,
+          "price_open_dollars": null,
+          "price_high_dollars": null,
+          "price_low_dollars": null,
+          "price_close_dollars": null,
+          "price_previous_dollars": 0.1,
+          "volume_fp": 0
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798707600,
+          "price_open_dollars": null,
+          "price_high_dollars": null,
+          "price_low_dollars": null,
+          "price_close_dollars": null,
+          "price_previous_dollars": 0.1,
+          "volume_fp": 0
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798725600,
+          "price_open_dollars": null,
+          "price_high_dollars": null,
+          "price_low_dollars": null,
+          "price_close_dollars": null,
+          "price_previous_dollars": 0.1,
+          "volume_fp": 0
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798732800,
+          "price_open_dollars": 0.11,
+          "price_high_dollars": 0.11,
+          "price_low_dollars": 0.11,
+          "price_close_dollars": 0.11,
+          "price_previous_dollars": 0.1,
+          "volume_fp": 28
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798736400,
+          "price_open_dollars": 0.11,
+          "price_high_dollars": 0.11,
+          "price_low_dollars": 0.11,
+          "price_close_dollars": 0.11,
+          "price_previous_dollars": 0.11,
+          "volume_fp": 18
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798740000,
+          "price_open_dollars": null,
+          "price_high_dollars": null,
+          "price_low_dollars": null,
+          "price_close_dollars": null,
+          "price_previous_dollars": 0.11,
+          "volume_fp": 0
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798743600,
+          "price_open_dollars": null,
+          "price_high_dollars": null,
+          "price_low_dollars": null,
+          "price_close_dollars": null,
+          "price_previous_dollars": 0.11,
+          "volume_fp": 0
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798754400,
+          "price_open_dollars": null,
+          "price_high_dollars": null,
+          "price_low_dollars": null,
+          "price_close_dollars": null,
+          "price_previous_dollars": 0.11,
+          "volume_fp": 0
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
+          "end_period_ts": 1798783200,
+          "price_open_dollars": 0.11,
+          "price_high_dollars": 0.11,
+          "price_low_dollars": 0.11,
+          "price_close_dollars": 0.11,
+          "price_previous_dollars": 0.11,
+          "volume_fp": 8.55
+        },
+        {
+          "market_ticker": "KXELONMARS-99",
           "end_period_ts": 1798786800,
           "price_open_dollars": 0.1,
           "price_high_dollars": 0.1,
           "price_low_dollars": 0.1,
           "price_close_dollars": 0.1,
+          "price_previous_dollars": 0.11,
           "volume_fp": 8.55
         },
         {
@@ -108,6 +343,7 @@
           "price_high_dollars": null,
           "price_low_dollars": null,
           "price_close_dollars": null,
+          "price_previous_dollars": 0.1,
           "volume_fp": 0
         },
         {
@@ -117,6 +353,7 @@
           "price_high_dollars": 0.1,
           "price_low_dollars": 0.1,
           "price_close_dollars": 0.1,
+          "price_previous_dollars": 0.1,
           "volume_fp": 24.24
         },
         {
@@ -126,6 +363,7 @@
           "price_high_dollars": 0.1,
           "price_low_dollars": 0.1,
           "price_close_dollars": 0.1,
+          "price_previous_dollars": 0.1,
           "volume_fp": 6.67
         }
       ]
@@ -156,61 +394,456 @@
       ],
       "records": [
         {
-          "market_ticker": "KXNEXTNATOSECGEN-99-KKAL",
-          "end_period_ts": 1798819200,
+          "market_ticker": "KXEBASKETBALLGAME-27JAN020344CADELONZ-LONZ",
+          "end_period_ts": 1798873200,
           "price_close_dollars": null,
           "price_open_dollars": null
         },
         {
-          "market_ticker": "KXNEXTNATOSECGEN-99-KKAL",
-          "end_period_ts": 1798822800,
+          "market_ticker": "KXEBASKETBALLGAME-27JAN020344CADELONZ-LONZ",
+          "end_period_ts": 1798876800,
+          "price_close_dollars": 0.57,
+          "price_open_dollars": 0.55
+        },
+        {
+          "market_ticker": "KXEBASKETBALLGAME-27JAN020344CADELONZ-LONZ",
+          "end_period_ts": 1798880400,
+          "price_close_dollars": 0.22,
+          "price_open_dollars": 0.55
+        },
+        {
+          "market_ticker": "KXEBASKETBALLGAME-27JAN020344CADELONZ-CADE",
+          "end_period_ts": 1798873200,
           "price_close_dollars": null,
           "price_open_dollars": null
         },
         {
-          "market_ticker": "KXNEXTNATOSECGEN-99-KKAL",
-          "end_period_ts": 1798855200,
-          "price_close_dollars": null,
-          "price_open_dollars": null
+          "market_ticker": "KXEBASKETBALLGAME-27JAN020344CADELONZ-CADE",
+          "end_period_ts": 1798876800,
+          "price_close_dollars": 0.47,
+          "price_open_dollars": 0.45
         },
         {
-          "market_ticker": "KXNEXTNATOSECGEN-99-KKAL",
-          "end_period_ts": 1798866000,
-          "price_close_dollars": null,
-          "price_open_dollars": null
+          "market_ticker": "KXEBASKETBALLGAME-27JAN020344CADELONZ-CADE",
+          "end_period_ts": 1798880400,
+          "price_close_dollars": 0.78,
+          "price_open_dollars": 0.46
         }
       ]
     },
     "trades:one": {
-      "id": "snap-kalshi-trades",
+      "id": "snap-poly-trades",
       "type": "sheet",
-      "title": "Trades · KXELONMARS-99",
-      "table": "trades",
-      "integrationId": "kalshi",
+      "title": "Trades · Israel x Iran ceasefire continues through January 1, 2027?",
+      "table": "getTradesByMarket",
+      "integrationId": "polymarket",
       "columns": [
-        {
-          "id": "ticker",
-          "title": "ticker"
-        },
-        {
-          "id": "created_time",
-          "title": "created_time"
-        },
-        {
-          "id": "yes_price_dollars",
-          "title": "yes_price_dollars"
-        },
-        {
-          "id": "count_fp",
-          "title": "count_fp"
-        },
-        {
-          "id": "taker_outcome_side",
-          "title": "taker_outcome_side"
-        },
         {
           "id": "condition_id",
           "title": "condition_id"
+        },
+        {
+          "id": "outcome",
+          "title": "outcome"
+        },
+        {
+          "id": "token_id",
+          "title": "token_id"
+        },
+        {
+          "id": "timestamp",
+          "title": "timestamp"
+        },
+        {
+          "id": "price",
+          "title": "price"
+        },
+        {
+          "id": "size",
+          "title": "size"
+        },
+        {
+          "id": "side",
+          "title": "side"
+        }
+      ],
+      "records": [
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798880519,
+          "price": 0.0124309294,
+          "size": 3333.33,
+          "side": "SELL"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798880501,
+          "price": 0.0144182038,
+          "size": 588.23,
+          "side": "SELL"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798880386,
+          "price": 0.979,
+          "size": 180.89,
+          "side": "SELL"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798880222,
+          "price": 0.0199999954,
+          "size": 2155.01,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798880207,
+          "price": 0.019,
+          "size": 29.99,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798880131,
+          "price": 0.9828592604,
+          "size": 837.895527,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798880032,
+          "price": 0.0229249722,
+          "size": 3549.35,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798880015,
+          "price": 0.022,
+          "size": 1000,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798879981,
+          "price": 0.021,
+          "size": 115.65,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798879939,
+          "price": 0.9796049629,
+          "size": 205.93,
+          "side": "SELL"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798879831,
+          "price": 0.9839999868,
+          "size": 46.138212,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798879768,
+          "price": 0.984,
+          "size": 10.28,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798879760,
+          "price": 0.9839991892,
+          "size": 1.016261,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798879261,
+          "price": 0.016,
+          "size": 69.97,
+          "side": "SELL"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798879069,
+          "price": 0.017,
+          "size": 1400,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798879012,
+          "price": 0.016,
+          "size": 2047.55,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798878842,
+          "price": 0.013,
+          "size": 1242.41,
+          "side": "SELL"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798878808,
+          "price": 0.016,
+          "size": 185.8,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798878743,
+          "price": 0.016,
+          "size": 1700,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798878737,
+          "price": 0.0149999998,
+          "size": 4579.819999,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798878638,
+          "price": 0.9850000013,
+          "size": 770,
+          "side": "SELL"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798878545,
+          "price": 0.986,
+          "size": 1.13,
+          "side": "SELL"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798878347,
+          "price": 0.0139999999,
+          "size": 71.428572,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798878224,
+          "price": 0.012,
+          "size": 45.5,
+          "side": "SELL"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798878185,
+          "price": 0.015,
+          "size": 266.666667,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798878136,
+          "price": 0.011,
+          "size": 384.61,
+          "side": "SELL"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798878121,
+          "price": 0.015,
+          "size": 333.333334,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798878050,
+          "price": 0.9889999955,
+          "size": 2.022181,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798878043,
+          "price": 0.9889999998,
+          "size": 50.55609,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798878035,
+          "price": 0.9889999998,
+          "size": 50.55609,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798878010,
+          "price": 0.9889999985,
+          "size": 4.044454,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798877995,
+          "price": 0.013,
+          "size": 384.615386,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798877885,
+          "price": 0.013,
+          "size": 76.923077,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798877875,
+          "price": 0.9889999901,
+          "size": 1.01109,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798877801,
+          "price": 0.013,
+          "size": 384.615385,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798877753,
+          "price": 0.013,
+          "size": 359.23077,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "token_id": "",
+          "timestamp": 1798877695,
+          "price": 0.987,
+          "size": 117.64,
+          "side": "SELL"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798877548,
+          "price": 0.0162317512,
+          "size": 369.645883,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798877507,
+          "price": 0.012,
+          "size": 1666.666667,
+          "side": "BUY"
+        },
+        {
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "token_id": "",
+          "timestamp": 1798877506,
+          "price": 0.012,
+          "size": 208.333334,
+          "side": "BUY"
+        }
+      ]
+    },
+    "trades:many": {
+      "id": "snap-poly-trades-many",
+      "type": "sheet",
+      "title": "Trades · active markets",
+      "table": "getTradesByMarket",
+      "integrationId": "polymarket",
+      "columns": [
+        {
+          "id": "condition_id",
+          "title": "condition_id"
+        },
+        {
+          "id": "outcome",
+          "title": "outcome"
         },
         {
           "id": "timestamp",
@@ -229,530 +862,226 @@
           "title": "side"
         },
         {
-          "id": "outcome",
-          "title": "outcome"
+          "id": "market_title",
+          "title": "market_title"
         }
       ],
       "records": [
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2027-01-01T22:23:02.602633Z",
-          "yes_price_dollars": 0.1,
-          "count_fp": 6.67,
-          "taker_outcome_side": "no",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2027-01-01T22:23:02.602633Z",
-          "price": 0.1,
-          "size": 6.67,
-          "side": "no",
-          "outcome": "no"
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "timestamp": 1798880519,
+          "price": 0.0124309294,
+          "size": 3333.33,
+          "side": "SELL",
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2027-01-01T14:03:38.6751Z",
-          "yes_price_dollars": 0.1,
-          "count_fp": 24.24,
-          "taker_outcome_side": "no",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2027-01-01T14:03:38.6751Z",
-          "price": 0.1,
-          "size": 24.24,
-          "side": "no",
-          "outcome": "no"
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "timestamp": 1798880501,
+          "price": 0.0144182038,
+          "size": 588.23,
+          "side": "SELL",
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2027-01-01T06:06:06.77788Z",
-          "yes_price_dollars": 0.1,
-          "count_fp": 8.55,
-          "taker_outcome_side": "no",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2027-01-01T06:06:06.77788Z",
-          "price": 0.1,
-          "size": 8.55,
-          "side": "no",
-          "outcome": "no"
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "timestamp": 1798880386,
+          "price": 0.979,
+          "size": 180.89,
+          "side": "SELL",
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2027-01-01T05:25:40.168291Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 8.55,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2027-01-01T05:25:40.168291Z",
-          "price": 0.11,
-          "size": 8.55,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "timestamp": 1798880222,
+          "price": 0.0199999954,
+          "size": 2155.01,
+          "side": "BUY",
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:38:05.526666Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:38:05.526666Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "timestamp": 1798880207,
+          "price": 0.019,
+          "size": 29.99,
+          "side": "BUY",
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:35:59.48691Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:35:59.48691Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "Yes",
+          "timestamp": 1798880131,
+          "price": 0.9828592604,
+          "size": 837.895527,
+          "side": "BUY",
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:33:53.40678Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:33:53.40678Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "timestamp": 1798880032,
+          "price": 0.0229249722,
+          "size": 3549.35,
+          "side": "BUY",
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:31:47.390615Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:31:47.390615Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+          "outcome": "No",
+          "timestamp": 1798880015,
+          "price": 0.022,
+          "size": 1000,
+          "side": "BUY",
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:29:41.373974Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:29:41.373974Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
+          "outcome": "Yes",
+          "timestamp": 1798880305,
+          "price": 0.001,
+          "size": 62000,
+          "side": "BUY",
+          "market_title": "US x Iran effective ceasefire continues through December 31, 2026?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:27:35.321143Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:27:35.321143Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
+          "outcome": "Yes",
+          "timestamp": 1798878976,
+          "price": 0.001,
+          "size": 1000,
+          "side": "BUY",
+          "market_title": "US x Iran effective ceasefire continues through December 31, 2026?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:25:29.32864Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:25:29.32864Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
+          "outcome": "Yes",
+          "timestamp": 1798877735,
+          "price": 0.001,
+          "size": 10000,
+          "side": "BUY",
+          "market_title": "US x Iran effective ceasefire continues through December 31, 2026?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:23:23.273395Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:23:23.273395Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
+          "outcome": "Yes",
+          "timestamp": 1798876625,
+          "price": 0.001,
+          "size": 496000,
+          "side": "BUY",
+          "market_title": "US x Iran effective ceasefire continues through December 31, 2026?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:21:17.237692Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:21:17.237692Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
+          "outcome": "Yes",
+          "timestamp": 1798876499,
+          "price": 0.001,
+          "size": 30.56,
+          "side": "BUY",
+          "market_title": "US x Iran effective ceasefire continues through December 31, 2026?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:19:11.222941Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:19:11.222941Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
+          "outcome": "Yes",
+          "timestamp": 1798876414,
+          "price": 0.001,
+          "size": 1000,
+          "side": "BUY",
+          "market_title": "US x Iran effective ceasefire continues through December 31, 2026?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:17:05.210247Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:17:05.210247Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
+          "outcome": "Yes",
+          "timestamp": 1798876226,
+          "price": 0.001,
+          "size": 20000,
+          "side": "BUY",
+          "market_title": "US x Iran effective ceasefire continues through December 31, 2026?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:14:59.237417Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:14:59.237417Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
+          "outcome": "Yes",
+          "timestamp": 1798875836,
+          "price": 0.001,
+          "size": 70000,
+          "side": "BUY",
+          "market_title": "US x Iran effective ceasefire continues through December 31, 2026?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:12:53.159438Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:12:53.159438Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x47f30de9cdccf767c0e521b10045eb7411055f7806a6255443ad7e78acf14f0a",
+          "outcome": "No",
+          "timestamp": 1798880534,
+          "price": 0.26471234,
+          "size": 100,
+          "side": "BUY",
+          "market_title": "Iran leadership change by January 31, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:10:47.176627Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:10:47.176627Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x47f30de9cdccf767c0e521b10045eb7411055f7806a6255443ad7e78acf14f0a",
+          "outcome": "No",
+          "timestamp": 1798880534,
+          "price": 0.2619999995,
+          "size": 38.167939,
+          "side": "BUY",
+          "market_title": "Iran leadership change by January 31, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:08:41.18622Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:08:41.18622Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x47f30de9cdccf767c0e521b10045eb7411055f7806a6255443ad7e78acf14f0a",
+          "outcome": "Yes",
+          "timestamp": 1798880519,
+          "price": 0.739471177,
+          "size": 453.63,
+          "side": "SELL",
+          "market_title": "Iran leadership change by January 31, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:06:25.039221Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:06:25.039221Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x47f30de9cdccf767c0e521b10045eb7411055f7806a6255443ad7e78acf14f0a",
+          "outcome": "Yes",
+          "timestamp": 1798880503,
+          "price": 0.7559999955,
+          "size": 5.291004,
+          "side": "BUY",
+          "market_title": "Iran leadership change by January 31, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:04:08.879033Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:04:08.879033Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x47f30de9cdccf767c0e521b10045eb7411055f7806a6255443ad7e78acf14f0a",
+          "outcome": "No",
+          "timestamp": 1798880497,
+          "price": 0.259,
+          "size": 200,
+          "side": "BUY",
+          "market_title": "Iran leadership change by January 31, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T16:02:02.911573Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T16:02:02.911573Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x47f30de9cdccf767c0e521b10045eb7411055f7806a6255443ad7e78acf14f0a",
+          "outcome": "No",
+          "timestamp": 1798880491,
+          "price": 0.258,
+          "size": 50,
+          "side": "BUY",
+          "market_title": "Iran leadership change by January 31, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:59:56.940277Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:59:56.940277Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x47f30de9cdccf767c0e521b10045eb7411055f7806a6255443ad7e78acf14f0a",
+          "outcome": "No",
+          "timestamp": 1798880474,
+          "price": 0.259,
+          "size": 50,
+          "side": "BUY",
+          "market_title": "Iran leadership change by January 31, 2027?"
         },
         {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:57:50.850893Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:57:50.850893Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:55:44.797958Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:55:44.797958Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:53:38.856374Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:53:38.856374Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:51:32.861965Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:51:32.861965Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:49:26.894946Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:49:26.894946Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:47:20.828094Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:47:20.828094Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:45:14.805977Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:45:14.805977Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:43:08.829957Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:43:08.829957Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:41:02.791767Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:41:02.791767Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:38:56.855835Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:38:56.855835Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:36:50.848966Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:36:50.848966Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:34:34.743188Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:34:34.743188Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:32:18.622758Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:32:18.622758Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:30:12.635667Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:30:12.635667Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:28:06.606047Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:28:06.606047Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:26:00.623868Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:26:00.623868Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
-        },
-        {
-          "ticker": "KXELONMARS-99",
-          "created_time": "2026-12-31T15:23:54.646649Z",
-          "yes_price_dollars": 0.11,
-          "count_fp": 1,
-          "taker_outcome_side": "yes",
-          "condition_id": "KXELONMARS-99",
-          "timestamp": "2026-12-31T15:23:54.646649Z",
-          "price": 0.11,
-          "size": 1,
-          "side": "yes",
-          "outcome": "yes"
+          "condition_id": "0x47f30de9cdccf767c0e521b10045eb7411055f7806a6255443ad7e78acf14f0a",
+          "outcome": "No",
+          "timestamp": 1798880468,
+          "price": 0.258,
+          "size": 100,
+          "side": "BUY",
+          "market_title": "Iran leadership change by January 31, 2027?"
         }
       ]
     },
@@ -789,6 +1118,22 @@
         }
       ],
       "records": [
+        {
+          "ticker": "KXELONMARS-99",
+          "side": "yes",
+          "price_dollars": 0.01,
+          "quantity_fp": 2007.78,
+          "price": 0.01,
+          "size": 2007.78
+        },
+        {
+          "ticker": "KXELONMARS-99",
+          "side": "yes",
+          "price_dollars": 0.02,
+          "quantity_fp": 7.17,
+          "price": 0.02,
+          "size": 7.17
+        },
         {
           "ticker": "KXELONMARS-99",
           "side": "yes",
@@ -852,6 +1197,38 @@
           "quantity_fp": 1380.7,
           "price": 0.1,
           "size": 1380.7
+        },
+        {
+          "ticker": "KXELONMARS-99",
+          "side": "no",
+          "price_dollars": 0.64,
+          "quantity_fp": 41.66,
+          "price": 0.64,
+          "size": 41.66
+        },
+        {
+          "ticker": "KXELONMARS-99",
+          "side": "no",
+          "price_dollars": 0.65,
+          "quantity_fp": 33.55,
+          "price": 0.65,
+          "size": 33.55
+        },
+        {
+          "ticker": "KXELONMARS-99",
+          "side": "no",
+          "price_dollars": 0.67,
+          "quantity_fp": 4.27,
+          "price": 0.67,
+          "size": 4.27
+        },
+        {
+          "ticker": "KXELONMARS-99",
+          "side": "no",
+          "price_dollars": 0.68,
+          "quantity_fp": 500,
+          "price": 0.68,
+          "size": 500
         },
         {
           "ticker": "KXELONMARS-99",
@@ -923,6 +1300,965 @@
         "side": "Yes"
       }
     },
+    "price_history": {
+      "id": "snap-poly-prices",
+      "type": "sheet",
+      "title": "Price · Israel x Iran ceasefire continues through January 1, 2027?",
+      "table": "getBatchPricesHistory",
+      "integrationId": "polymarket",
+      "columns": [
+        {
+          "id": "token_id",
+          "title": "token_id"
+        },
+        {
+          "id": "outcome",
+          "title": "outcome"
+        },
+        {
+          "id": "t",
+          "title": "t"
+        },
+        {
+          "id": "p",
+          "title": "p"
+        }
+      ],
+      "records": [
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878060,
+          "p": 0.988
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878120,
+          "p": 0.9865
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878180,
+          "p": 0.987
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878240,
+          "p": 0.987
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878300,
+          "p": 0.987
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878360,
+          "p": 0.987
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878420,
+          "p": 0.987
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878480,
+          "p": 0.987
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878540,
+          "p": 0.9865
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878600,
+          "p": 0.9865
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878660,
+          "p": 0.986
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878720,
+          "p": 0.9865
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878780,
+          "p": 0.985
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878900,
+          "p": 0.9855
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798878960,
+          "p": 0.9855
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879020,
+          "p": 0.9845
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879080,
+          "p": 0.984
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879200,
+          "p": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879260,
+          "p": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879320,
+          "p": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879380,
+          "p": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879440,
+          "p": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879500,
+          "p": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879560,
+          "p": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879680,
+          "p": 0.982
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879740,
+          "p": 0.982
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879800,
+          "p": 0.982
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879860,
+          "p": 0.982
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879920,
+          "p": 0.9815
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798879980,
+          "p": 0.98
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798880040,
+          "p": 0.9795
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798880100,
+          "p": 0.9815
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798880160,
+          "p": 0.9825
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798880220,
+          "p": 0.982
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798880280,
+          "p": 0.982
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798880340,
+          "p": 0.9815
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798880400,
+          "p": 0.9815
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798880460,
+          "p": 0.983
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798880520,
+          "p": 0.9845
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "t": 1798880654,
+          "p": 0.9845
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878060,
+          "p": 0.012
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878120,
+          "p": 0.0135
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878180,
+          "p": 0.013
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878240,
+          "p": 0.013
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878300,
+          "p": 0.013
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878360,
+          "p": 0.013
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878420,
+          "p": 0.013
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878480,
+          "p": 0.013
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878540,
+          "p": 0.0135
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878600,
+          "p": 0.0135
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878660,
+          "p": 0.014
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878720,
+          "p": 0.0135
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878780,
+          "p": 0.015
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878900,
+          "p": 0.0145
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798878960,
+          "p": 0.0145
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879020,
+          "p": 0.0155
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879080,
+          "p": 0.016
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879200,
+          "p": 0.0165
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879260,
+          "p": 0.0165
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879320,
+          "p": 0.0165
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879380,
+          "p": 0.0165
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879440,
+          "p": 0.0165
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879500,
+          "p": 0.0165
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879560,
+          "p": 0.0165
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879680,
+          "p": 0.018
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879740,
+          "p": 0.018
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879800,
+          "p": 0.018
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879860,
+          "p": 0.018
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879920,
+          "p": 0.0185
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798879980,
+          "p": 0.02
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798880040,
+          "p": 0.0205
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798880100,
+          "p": 0.0185
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798880160,
+          "p": 0.0175
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798880220,
+          "p": 0.018
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798880280,
+          "p": 0.018
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798880340,
+          "p": 0.0185
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798880400,
+          "p": 0.0185
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798880460,
+          "p": 0.017
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798880520,
+          "p": 0.0155
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110785",
+          "outcome": "No",
+          "t": 1798880654,
+          "p": 0.0155
+        }
+      ]
+    },
+    "price_history:token": {
+      "id": "snap-poly-price-token",
+      "type": "sheet",
+      "title": "Outcome price · Yes",
+      "table": "getTokenPriceHistory",
+      "integrationId": "polymarket",
+      "columns": [
+        {
+          "id": "token_id",
+          "title": "token_id"
+        },
+        {
+          "id": "outcome",
+          "title": "outcome"
+        },
+        {
+          "id": "timestamp",
+          "title": "timestamp"
+        },
+        {
+          "id": "price",
+          "title": "price"
+        }
+      ],
+      "records": [
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878060,
+          "price": 0.988
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878120,
+          "price": 0.9865
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878180,
+          "price": 0.987
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878240,
+          "price": 0.987
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878300,
+          "price": 0.987
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878360,
+          "price": 0.987
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878420,
+          "price": 0.987
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878480,
+          "price": 0.987
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878540,
+          "price": 0.9865
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878600,
+          "price": 0.9865
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878660,
+          "price": 0.986
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878720,
+          "price": 0.9865
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878780,
+          "price": 0.985
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878900,
+          "price": 0.9855
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798878960,
+          "price": 0.9855
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879020,
+          "price": 0.9845
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879080,
+          "price": 0.984
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879200,
+          "price": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879260,
+          "price": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879320,
+          "price": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879380,
+          "price": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879440,
+          "price": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879500,
+          "price": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879560,
+          "price": 0.9835
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879680,
+          "price": 0.982
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879740,
+          "price": 0.982
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879800,
+          "price": 0.982
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879860,
+          "price": 0.982
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879920,
+          "price": 0.9815
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798879980,
+          "price": 0.98
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798880040,
+          "price": 0.9795
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798880100,
+          "price": 0.9815
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798880160,
+          "price": 0.9825
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798880220,
+          "price": 0.982
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798880280,
+          "price": 0.982
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798880340,
+          "price": 0.9815
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798880400,
+          "price": 0.9815
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798880460,
+          "price": 0.983
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798880520,
+          "price": 0.9845
+        },
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "outcome": "Yes",
+          "timestamp": 1798880654,
+          "price": 0.9845
+        }
+      ]
+    },
+    "quote:market": {
+      "id": "snap-poly-quote-market",
+      "type": "sheet",
+      "title": "Market price",
+      "table": "getMarketPrices",
+      "integrationId": "polymarket",
+      "columns": [
+        {
+          "id": "token_id",
+          "title": "token_id"
+        },
+        {
+          "id": "market_title",
+          "title": "market_title"
+        },
+        {
+          "id": "outcome",
+          "title": "outcome"
+        },
+        {
+          "id": "buy_price",
+          "title": "buy_price"
+        },
+        {
+          "id": "sell_price",
+          "title": "sell_price"
+        }
+      ],
+      "records": [
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "outcome": "Yes",
+          "buy_price": 0.982,
+          "sell_price": 0.987
+        }
+      ]
+    },
+    "quote": {
+      "id": "snap-poly-quote",
+      "type": "sheet",
+      "title": "Bid / ask",
+      "table": "gallery-quote",
+      "integrationId": "polymarket",
+      "columns": [
+        {
+          "id": "market_title",
+          "title": "market_title"
+        },
+        {
+          "id": "bid",
+          "title": "bid"
+        },
+        {
+          "id": "ask",
+          "title": "ask"
+        }
+      ],
+      "records": [
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "bid": 0.982,
+          "ask": 0.987
+        }
+      ],
+      "dataset": {
+        "datasetType": "quote",
+        "sourceTable": "gallery-quote",
+        "shape": "snapshot",
+        "fields": {
+          "label": "market_title",
+          "bid": "bid",
+          "ask": "ask",
+          "value": "bid"
+        },
+        "seriesKeys": [],
+        "required": [
+          "bid"
+        ]
+      }
+    },
+    "quote:midpoint": {
+      "id": "snap-poly-mid",
+      "type": "sheet",
+      "title": "Midpoint",
+      "table": "getMidpointPrices",
+      "integrationId": "polymarket",
+      "columns": [
+        {
+          "id": "token_id",
+          "title": "token_id"
+        },
+        {
+          "id": "market_title",
+          "title": "market_title"
+        },
+        {
+          "id": "outcome",
+          "title": "outcome"
+        },
+        {
+          "id": "midpoint_price",
+          "title": "midpoint_price"
+        }
+      ],
+      "records": [
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "outcome": "Yes",
+          "midpoint_price": 0.9844999999999999
+        }
+      ]
+    },
+    "spread": {
+      "id": "snap-poly-spread",
+      "type": "sheet",
+      "title": "Spread",
+      "table": "getSpreads",
+      "integrationId": "polymarket",
+      "columns": [
+        {
+          "id": "token_id",
+          "title": "token_id"
+        },
+        {
+          "id": "market_title",
+          "title": "market_title"
+        },
+        {
+          "id": "outcome",
+          "title": "outcome"
+        },
+        {
+          "id": "spread",
+          "title": "spread"
+        }
+      ],
+      "records": [
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "outcome": "Yes",
+          "spread": 0.005
+        }
+      ]
+    },
+    "quote:trade": {
+      "id": "snap-poly-last-trade",
+      "type": "sheet",
+      "title": "Last traded price",
+      "table": "getLastTradePrices",
+      "integrationId": "polymarket",
+      "columns": [
+        {
+          "id": "token_id",
+          "title": "token_id"
+        },
+        {
+          "id": "market_title",
+          "title": "market_title"
+        },
+        {
+          "id": "outcome",
+          "title": "outcome"
+        },
+        {
+          "id": "last_trade_price",
+          "title": "last_trade_price"
+        },
+        {
+          "id": "last_trade_side",
+          "title": "last_trade_side"
+        }
+      ],
+      "records": [
+        {
+          "token_id": "469169214594052986521001818473461029250393200739894249496552871074709110784",
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "outcome": "No",
+          "last_trade_price": 0.0124309294,
+          "last_trade_side": "SELL"
+        }
+      ]
+    },
     "markets": {
       "id": "snap-poly-markets",
       "type": "sheet",
@@ -955,43 +2291,43 @@
         {
           "conditionId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
           "question": "Israel x Iran ceasefire continues through January 1, 2027?",
-          "volume24hr": 5837305.526296,
-          "volume": 6248785.553568,
+          "volume24hr": 5842243.648782,
+          "volume": 6315010.424438,
           "closed": false
         },
         {
           "conditionId": "0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f",
           "question": "US x Iran effective ceasefire continues through December 31, 2026?",
-          "volume24hr": 5015883.85617,
-          "volume": 9489962.278828,
+          "volume24hr": 5523451.23617,
+          "volume": 10200262.838828,
           "closed": false
         },
         {
           "conditionId": "0x47f30de9cdccf767c0e521b10045eb7411055f7806a6255443ad7e78acf14f0a",
           "question": "Iran leadership change by January 31, 2027?",
-          "volume24hr": 1700705.132457,
-          "volume": 1811256.5513,
-          "closed": false
-        },
-        {
-          "conditionId": "0xe6d5e5da83874cd82c9b651a8a5d4fc541a800a295fb62e85124b4f5a04a4b7d",
-          "question": "Will China invade Taiwan by December 31, 2027?",
-          "volume24hr": 1055257.574995,
-          "volume": 6591339.496195,
+          "volume24hr": 1843042.4773,
+          "volume": 1957040.153346,
           "closed": false
         },
         {
           "conditionId": "0x747dc809fb79e1b05be09c42d6179459a58de2ef3e40f02484a4e1260f741f75",
           "question": "Will the US confirm that aliens exist before 2027?",
-          "volume24hr": 1030899.661,
-          "volume": 52582704.741507,
+          "volume24hr": 960785.231,
+          "volume": 52585134.761507,
+          "closed": false
+        },
+        {
+          "conditionId": "0xe6d5e5da83874cd82c9b651a8a5d4fc541a800a295fb62e85124b4f5a04a4b7d",
+          "question": "Will China invade Taiwan by December 31, 2027?",
+          "volume24hr": 819506.544228,
+          "volume": 6603718.129788,
           "closed": false
         },
         {
           "conditionId": "0x1fa24fd286372c6889fe66b5f341c817c5bbca15ee59c01f6940bd9874e6c532",
           "question": "Cuban regime falls by January 31, 2027?",
-          "volume24hr": 611414.814016,
-          "volume": 1037972.909417,
+          "volume24hr": 690286.194309,
+          "volume": 1135077.400923,
           "closed": false
         }
       ]
@@ -1028,8 +2364,8 @@
         {
           "conditionId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
           "question": "Israel x Iran ceasefire continues through January 1, 2027?",
-          "volume24hr": 5837305.526296,
-          "volume": 6248785.553568,
+          "volume24hr": 5842243.648782,
+          "volume": 6315010.424438,
           "closed": false
         }
       ]
@@ -1062,37 +2398,37 @@
         {
           "id": "1525658",
           "title": "Israel x Iran ceasefire continues through...?",
-          "volume24hr": 13095007.485406,
+          "volume24hr": 12986608.437261,
           "closed": false
         },
         {
           "id": "1486517",
           "title": "US-Iran effective ceasefire continues through...?",
-          "volume24hr": 5044468.686704,
+          "volume24hr": 5552036.066704,
           "closed": false
         },
         {
           "id": "1583727",
           "title": "Spurs vs. Wizards",
-          "volume24hr": 3968362.923975,
+          "volume24hr": 3949916.235916,
           "closed": false
         },
         {
           "id": "1599201",
           "title": "Iowa vs. Notre Dame",
-          "volume24hr": 3720223.434193,
+          "volume24hr": 3699984.179152,
           "closed": false
         },
         {
           "id": "255195",
           "title": "Iran leadership change by...?",
-          "volume24hr": 2926343.673205,
+          "volume24hr": 3107617.408576,
           "closed": false
         },
         {
           "id": "1583729",
           "title": "Clippers vs. Raptors",
-          "volume24hr": 1956593.231451,
+          "volume24hr": 1952118.965362,
           "closed": false
         }
       ]
@@ -1125,7 +2461,7 @@
         {
           "id": "1525658",
           "title": "Israel x Iran ceasefire continues through...?",
-          "volume24hr": 13095007.485406,
+          "volume24hr": 12986608.437261,
           "closed": false
         }
       ]
@@ -1175,6 +2511,13 @@
         },
         {
           "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "ivantoney",
+          "amount": 145713.114839,
+          "proxy_wallet": "0x26165df18c4dae74bfc20b8f266f0887fedbc6aa",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
           "name": "TronOG",
           "amount": 143253.859357,
           "proxy_wallet": "0x77c344e1715c35d1424881c14e5a9f6911dd00c8",
@@ -1203,45 +2546,122 @@
         },
         {
           "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
-          "name": "ivantoney",
-          "amount": 50713.114844,
-          "proxy_wallet": "0x26165df18c4dae74bfc20b8f266f0887fedbc6aa",
-          "outcome": "YES"
-        },
-        {
-          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
           "name": "0x9cD858Eb772E7dD2a648d0B214B95fb364B18B39-1762756451237",
-          "amount": 42866.779868,
+          "amount": 43704.675395,
           "proxy_wallet": "0x9cd858eb772e7dd2a648d0b214b95fb364b18b39",
           "outcome": "YES"
         },
         {
           "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
-          "name": "Magnacumlaude",
-          "amount": 656474.392869,
-          "proxy_wallet": "0x5ded5d9f1cc5b14d5264973525f38cd3762b8a91",
-          "outcome": "NO"
+          "name": "cashy",
+          "amount": 33331.009457,
+          "proxy_wallet": "0x8f42ae0a01c0383c7ca8bd060b86a645ee74b88f",
+          "outcome": "YES"
         },
         {
           "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
-          "name": "mopeyhyena7148",
-          "amount": 128663.794496,
-          "proxy_wallet": "0x834a2c2cc6bfcc5652ed2a893b4aecedfd647e77",
-          "outcome": "NO"
+          "name": "0x7CFE9f1948A5Cb3226Abe53244a22C94134a74Da-1779889024346",
+          "amount": 31861.756543,
+          "proxy_wallet": "0x7cfe9f1948a5cb3226abe53244a22c94134a74da",
+          "outcome": "YES"
         },
         {
           "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
-          "name": "0xFc2F4f50ce2F6045d35558A5E2D8d4b2aC6610c7-1769097007451",
-          "amount": 67091.37,
-          "proxy_wallet": "0xfc2f4f50ce2f6045d35558a5e2d8d4b2ac6610c7",
-          "outcome": "NO"
+          "name": "Gr33dyHasaTinyP33P33",
+          "amount": 30693.096587,
+          "proxy_wallet": "0x5962f10db6c8188b9952b4730b80977ab48889c8",
+          "outcome": "YES"
         },
         {
           "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
-          "name": "0x1eA2BDD2aFF5344a19a501F0FcE2F097f21F9ad4-1765991041065",
-          "amount": 31373.170326,
-          "proxy_wallet": "0x1ea2bdd2aff5344a19a501f0fce2f097f21f9ad4",
-          "outcome": "NO"
+          "name": "SubstantialDisservice",
+          "amount": 27329.719999,
+          "proxy_wallet": "0xbceb21fca568a56e0b4a93ca26c776ceeebd066d",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "Tigerofthehood",
+          "amount": 23779.999939,
+          "proxy_wallet": "0x54ba204a9f0422baa628cc699c73941e30eaafbe",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "65765757",
+          "amount": 23317.71698,
+          "proxy_wallet": "0x2974bd0059e48f215c391882976e0f1b4c8c9c23",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "suntori",
+          "amount": 20622.702625,
+          "proxy_wallet": "0xe9076a87c5ed90ef16e6fe6529c943baeca0cff6",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "Marco-Rubio",
+          "amount": 19999.999999,
+          "proxy_wallet": "0xc7a23218e7812c1e6fce3bdaabe533a3855dbf1b",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "elmcap2",
+          "amount": 18349.751009,
+          "proxy_wallet": "0xed107a85a4585a381e48c7f7ca4144909e7dd2e5",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "Addarash",
+          "amount": 17521.707596,
+          "proxy_wallet": "0xa2ac9772ec9477f2afc0ead7454014cc6cfc7f76",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "0xa56f5c0288080d3854fa5ef7cbeefaa7c438149",
+          "amount": 14096.824828,
+          "proxy_wallet": "0xdf17f4a8dd01a4cfa6fc3da323a2baee5f8697d1",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "aviato",
+          "amount": 13980.489413,
+          "proxy_wallet": "0x2a019dc0089ea8c6edbbafc8a7cc9ba77b4b6397",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "0x90d6185a34d903a04Fb68E3333063b5EB57CDfeE-1765287828297",
+          "amount": 12043.099747,
+          "proxy_wallet": "0x58324ad094b5f15ee3840231796336995d17cd5c",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "justme003",
+          "amount": 11626.649988,
+          "proxy_wallet": "0xcb894d56b6ed7f458e8534636a086b65e915a2e8",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "Pulser",
+          "amount": 10773.179348,
+          "proxy_wallet": "0x6a8328b1ae11569f7b27600073558879885e4c59",
+          "outcome": "YES"
+        },
+        {
+          "market_title": "Israel x Iran ceasefire continues through January 1, 2027?",
+          "name": "cocos228",
+          "amount": 10540.569186,
+          "proxy_wallet": "0x8e5c0cc55cda93d6cae14becb3b738a44dcaa68a",
+          "outcome": "YES"
         }
       ]
     },
@@ -1264,7 +2684,7 @@
       "records": [
         {
           "condition_id": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
-          "value": 1744535.615218
+          "value": 1743056.911117
         }
       ]
     },
@@ -1302,68 +2722,92 @@
       ],
       "records": [
         {
+          "rank": 1,
           "nickname": "OneBox",
           "social_id": "",
-          "value": 7908597.5,
-          "rank": 1,
+          "profile_image_path": "OneBox-2026-12-11 21:45:33-f1f08a63-72a1-43b6-be5e-dfd006328f91",
+          "value": 7909579,
+          "is_anonymous": false,
           "metric_name": "projected_pnl",
-          "time_period": "all"
+          "time_period": "all_time",
+          "category": null
         },
         {
+          "rank": 2,
           "nickname": "4thewin",
           "social_id": "",
+          "profile_image_path": "jpow",
           "value": 7742386,
-          "rank": 2,
+          "is_anonymous": false,
           "metric_name": "projected_pnl",
-          "time_period": "all"
+          "time_period": "all_time",
+          "category": null
         },
         {
+          "rank": 3,
           "nickname": "dogname",
           "social_id": "",
+          "profile_image_path": "RedskinRick-generated-0-1782513459146",
           "value": 6537998,
-          "rank": 3,
+          "is_anonymous": false,
           "metric_name": "projected_pnl",
-          "time_period": "all"
+          "time_period": "all_time",
+          "category": null
         },
         {
+          "rank": 4,
           "nickname": "PrinceHal",
           "social_id": "",
-          "value": 5788304.5,
-          "rank": 4,
+          "profile_image_path": "princehal",
+          "value": 5776720,
+          "is_anonymous": false,
           "metric_name": "projected_pnl",
-          "time_period": "all"
+          "time_period": "all_time",
+          "category": null
         },
         {
+          "rank": 5,
           "nickname": "COBYBETS1onX",
           "social_id": "",
-          "value": 5634473,
-          "rank": 5,
+          "profile_image_path": "COBYBETS1onX-2026-12-07 04:31:42-d1295f43-55b5-453f-9cdc-48c0717aa2a9",
+          "value": 5632138,
+          "is_anonymous": false,
           "metric_name": "projected_pnl",
-          "time_period": "all"
+          "time_period": "all_time",
+          "category": null
         },
         {
+          "rank": 6,
           "nickname": "user.x",
           "social_id": "",
-          "value": 5628467.5,
-          "rank": 6,
+          "profile_image_path": "user.x-2026-04-01 07:29:10",
+          "value": 5628405,
+          "is_anonymous": false,
           "metric_name": "projected_pnl",
-          "time_period": "all"
+          "time_period": "all_time",
+          "category": null
         },
         {
+          "rank": 7,
           "nickname": "reval",
           "social_id": "",
+          "profile_image_path": "reval-2026-11-29 16:54:17-478808c5-88e8-41d9-97cb-9cae21e27050",
           "value": 4415798,
-          "rank": 7,
+          "is_anonymous": false,
           "metric_name": "projected_pnl",
-          "time_period": "all"
+          "time_period": "all_time",
+          "category": null
         },
         {
+          "rank": 8,
           "nickname": "gondolier.ai",
           "social_id": "",
-          "value": 4115343.2,
-          "rank": 8,
+          "profile_image_path": "gondolier.ai-2026-11-20 20:07:00-fd47ce1a-ef9d-4f2a-9840-9b62365016b5",
+          "value": 4096402.5,
+          "is_anonymous": false,
           "metric_name": "projected_pnl",
-          "time_period": "all"
+          "time_period": "all_time",
+          "category": null
         }
       ]
     },
@@ -1404,8 +2848,8 @@
         {
           "market": "Israel x Iran ceasefire continues through January 1, 2027?",
           "venue": "Polymarket",
-          "price": 0.979,
-          "volume": 6248785.553568,
+          "price": 0.9815,
+          "volume": 6315010.424438,
           "volumeUnit": "USDC"
         }
       ],
@@ -1415,209 +2859,1469 @@
   "holderSides": [
     {
       "outcome": "Yes",
-      "count": 8,
-      "shares": 1001749.091929,
+      "count": 100,
+      "sampledShares": 1698981.7870840002,
+      "outstandingSupply": null,
+      "shares": null,
+      "coverage": "sampled",
       "capped": true,
+      "avgEntry": 0.9526642850537459,
+      "entryAvailable": true,
+      "pnlAvailable": true,
       "rows": [
         {
           "wallet": "0xab19716584931d81cd9e7763402673a64baa4876",
           "name": "SlenderMan",
           "amount": 293230.297313,
-          "avgPrice": null,
-          "price": 0.979,
-          "value": 287072.461069427,
-          "realized": 0,
-          "unrealized": null,
-          "total": null,
+          "avgPrice": 0.9584,
+          "price": 0.9845,
+          "value": 288685.2277,
+          "realized": 563.343,
+          "unrealized": 7626.0277,
+          "total": 8189.3707,
           "rank": 1
         },
         {
           "wallet": "0xc88752d3d3fcb5a441b81c90d20752c870aaa11d",
           "name": "researcher-qizhan",
           "amount": 190892.960151,
-          "avgPrice": null,
-          "price": 0.979,
-          "value": 186884.207987829,
+          "avgPrice": 0.954,
+          "price": 0.9845,
+          "value": 187934.1192,
           "realized": 0,
-          "unrealized": null,
-          "total": null,
+          "unrealized": 5808.4439,
+          "total": 5808.4439,
           "rank": 2
+        },
+        {
+          "wallet": "0x26165df18c4dae74bfc20b8f266f0887fedbc6aa",
+          "name": "ivantoney",
+          "amount": 145713.114839,
+          "avgPrice": 0.9797,
+          "price": 0.9845,
+          "value": 143454.5615,
+          "realized": 0,
+          "unrealized": 690.1559,
+          "total": 690.1559,
+          "rank": 3
         },
         {
           "wallet": "0x77c344e1715c35d1424881c14e5a9f6911dd00c8",
           "name": "TronOG",
           "amount": 143253.859357,
-          "avgPrice": null,
-          "price": 0.979,
-          "value": 140245.528310503,
-          "realized": 0,
-          "unrealized": null,
-          "total": null,
-          "rank": 3
+          "avgPrice": 0.9395,
+          "price": 0.9845,
+          "value": 141033.4245,
+          "realized": 1814.1522,
+          "unrealized": 6437.6156,
+          "total": 8251.7678,
+          "rank": 4
         },
         {
           "wallet": "0xbfeaefc348aefa3c69763db2b0c86c2e1f722a2d",
           "name": "feeder-of-markets",
           "amount": 99831.02955,
-          "avgPrice": null,
-          "price": 0.979,
-          "value": 97734.57792945001,
-          "realized": 0,
-          "unrealized": null,
-          "total": null,
-          "rank": 4
+          "avgPrice": 0.9734,
+          "price": 0.9845,
+          "value": 98283.6485,
+          "realized": -1802.3111,
+          "unrealized": 1104.8575,
+          "total": -697.4536,
+          "rank": 5
         },
         {
           "wallet": "0xa3c7578db2f51c3e2e69fc81c04feb36d7e7af62",
           "name": "johnbuchanan69",
           "amount": 95954.119076,
-          "avgPrice": null,
-          "price": 0.979,
-          "value": 93939.082575404,
+          "avgPrice": 0.9566,
+          "price": 0.9845,
+          "value": 94466.8302,
           "realized": 0,
-          "unrealized": null,
-          "total": null,
-          "rank": 5
+          "unrealized": 2666.7517,
+          "total": 2666.7517,
+          "rank": 6
         },
         {
           "wallet": "0x614dc8d3542c12103d2c6a3553fd761e391d1546",
           "name": "mr.ozi",
           "amount": 85006.93177,
-          "avgPrice": null,
-          "price": 0.979,
-          "value": 83221.78620283,
+          "avgPrice": 0.9666,
+          "price": 0.9845,
+          "value": 83689.3243,
           "realized": 0,
-          "unrealized": null,
-          "total": null,
-          "rank": 6
-        },
-        {
-          "wallet": "0x26165df18c4dae74bfc20b8f266f0887fedbc6aa",
-          "name": "ivantoney",
-          "amount": 50713.114844,
-          "avgPrice": null,
-          "price": 0.979,
-          "value": 49648.139432276,
-          "realized": 0,
-          "unrealized": null,
-          "total": null,
+          "unrealized": 1514.2623,
+          "total": 1514.2623,
           "rank": 7
         },
         {
           "wallet": "0x9cd858eb772e7dd2a648d0b214b95fb364b18b39",
           "name": "0x9cD858Eb772E7dD2a648d0B214B95fb364B18B39-1762756451237",
-          "amount": 42866.779868,
-          "avgPrice": null,
-          "price": 0.979,
-          "value": 41966.577490772,
+          "amount": 43704.675395,
+          "avgPrice": 0.9545,
+          "price": 0.9845,
+          "value": 43027.2529,
           "realized": 0,
-          "unrealized": null,
-          "total": null,
+          "unrealized": 1309.1947,
+          "total": 1309.1947,
           "rank": 8
+        },
+        {
+          "wallet": "0x8f42ae0a01c0383c7ca8bd060b86a645ee74b88f",
+          "name": "cashy",
+          "amount": 33331.009457,
+          "avgPrice": 0.8793,
+          "price": 0.9845,
+          "value": 32814.3788,
+          "realized": 508.8067,
+          "unrealized": 3503.1121,
+          "total": 4011.9188,
+          "rank": 9
+        },
+        {
+          "wallet": "0x7cfe9f1948a5cb3226abe53244a22c94134a74da",
+          "name": "0x7CFE9f1948A5Cb3226Abe53244a22C94134a74Da-1779889024346",
+          "amount": 31861.756543,
+          "avgPrice": 0.9283,
+          "price": 0.9845,
+          "value": 31367.8993,
+          "realized": 0,
+          "unrealized": 1787.6728,
+          "total": 1787.6728,
+          "rank": 10
+        },
+        {
+          "wallet": "0x5962f10db6c8188b9952b4730b80977ab48889c8",
+          "name": "Gr33dyHasaTinyP33P33",
+          "amount": 30693.096587,
+          "avgPrice": 0.9555,
+          "price": 0.9845,
+          "value": 30217.3535,
+          "realized": -1809.5483,
+          "unrealized": 888.3171,
+          "total": -921.2312,
+          "rank": 11
+        },
+        {
+          "wallet": "0xbceb21fca568a56e0b4a93ca26c776ceeebd066d",
+          "name": "SubstantialDisservice",
+          "amount": 27329.719999,
+          "avgPrice": 0.9648,
+          "price": 0.9845,
+          "value": 26906.1093,
+          "realized": 0,
+          "unrealized": 536.2696,
+          "total": 536.2696,
+          "rank": 12
+        },
+        {
+          "wallet": "0x54ba204a9f0422baa628cc699c73941e30eaafbe",
+          "name": "Tigerofthehood",
+          "amount": 23779.999939,
+          "avgPrice": 0.9585,
+          "price": 0.9845,
+          "value": 23411.4099,
+          "realized": 0,
+          "unrealized": 618.1699,
+          "total": 618.1699,
+          "rank": 13
+        },
+        {
+          "wallet": "0x2974bd0059e48f215c391882976e0f1b4c8c9c23",
+          "name": "65765757",
+          "amount": 23317.71698,
+          "avgPrice": 0.9539,
+          "price": 0.9845,
+          "value": 22956.2923,
+          "realized": 0,
+          "unrealized": 712.2923,
+          "total": 712.2923,
+          "rank": 14
+        },
+        {
+          "wallet": "0xe9076a87c5ed90ef16e6fe6529c943baeca0cff6",
+          "name": "suntori",
+          "amount": 20622.702625,
+          "avgPrice": 0.9697,
+          "price": 0.9845,
+          "value": 20303.0507,
+          "realized": -1.1698,
+          "unrealized": 304.9729,
+          "total": 303.8031,
+          "rank": 15
+        },
+        {
+          "wallet": "0xc7a23218e7812c1e6fce3bdaabe533a3855dbf1b",
+          "name": "Marco-Rubio",
+          "amount": 19999.999999,
+          "avgPrice": 0.9077,
+          "price": 0.9845,
+          "value": 19689.9999,
+          "realized": 619.4856,
+          "unrealized": 1534.4997,
+          "total": 2153.9853,
+          "rank": 16
+        },
+        {
+          "wallet": "0xed107a85a4585a381e48c7f7ca4144909e7dd2e5",
+          "name": "elmcap2",
+          "amount": 18349.751009,
+          "avgPrice": 0.963,
+          "price": 0.9845,
+          "value": 18065.3298,
+          "realized": 0,
+          "unrealized": 394.3327,
+          "total": 394.3327,
+          "rank": 17
+        },
+        {
+          "wallet": "0xa2ac9772ec9477f2afc0ead7454014cc6cfc7f76",
+          "name": "Addarash",
+          "amount": 17521.707596,
+          "avgPrice": 0.9264,
+          "price": 0.9845,
+          "value": 17250.1211,
+          "realized": 0,
+          "unrealized": 1016.306,
+          "total": 1016.306,
+          "rank": 18
+        },
+        {
+          "wallet": "0xdf17f4a8dd01a4cfa6fc3da323a2baee5f8697d1",
+          "name": "0xa56f5c0288080d3854fa5ef7cbeefaa7c438149",
+          "amount": 14096.824828,
+          "avgPrice": 0.9405,
+          "price": 0.9845,
+          "value": 13878.324,
+          "realized": 44.1044,
+          "unrealized": 619.1919,
+          "total": 663.2963,
+          "rank": 19
+        },
+        {
+          "wallet": "0x2a019dc0089ea8c6edbbafc8a7cc9ba77b4b6397",
+          "name": "aviato",
+          "amount": 13980.489413,
+          "avgPrice": 0.9432,
+          "price": 0.9845,
+          "value": 13763.7918,
+          "realized": 0,
+          "unrealized": 575.9693,
+          "total": 575.9693,
+          "rank": 20
+        },
+        {
+          "wallet": "0x58324ad094b5f15ee3840231796336995d17cd5c",
+          "name": "0x90d6185a34d903a04Fb68E3333063b5EB57CDfeE-1765287828297",
+          "amount": 12043.099747,
+          "avgPrice": 0.9534,
+          "price": 0.9845,
+          "value": 11856.4317,
+          "realized": 0,
+          "unrealized": 373.4317,
+          "total": 373.4317,
+          "rank": 21
+        },
+        {
+          "wallet": "0xcb894d56b6ed7f458e8534636a086b65e915a2e8",
+          "name": "justme003",
+          "amount": 11626.649988,
+          "avgPrice": 0.9536,
+          "price": 0.9845,
+          "value": 11446.4369,
+          "realized": -614.13,
+          "unrealized": 359.0854,
+          "total": -255.0446,
+          "rank": 22
+        },
+        {
+          "wallet": "0x6a8328b1ae11569f7b27600073558879885e4c59",
+          "name": "Pulser",
+          "amount": 10773.179348,
+          "avgPrice": 0.8735,
+          "price": 0.9845,
+          "value": 10606.195,
+          "realized": 0,
+          "unrealized": 1195.6107,
+          "total": 1195.6107,
+          "rank": 23
+        },
+        {
+          "wallet": "0x8e5c0cc55cda93d6cae14becb3b738a44dcaa68a",
+          "name": "cocos228",
+          "amount": 10540.569186,
+          "avgPrice": 0.9487,
+          "price": 0.9845,
+          "value": 10377.1903,
+          "realized": 0,
+          "unrealized": 377.1929,
+          "total": 377.1929,
+          "rank": 24
+        },
+        {
+          "wallet": "0x217ab24700da222475b51c720d4e92fb61e086db",
+          "name": "eethegoats",
+          "amount": 10169.55296,
+          "avgPrice": 0.9579,
+          "price": 0.9845,
+          "value": 10011.9248,
+          "realized": 0,
+          "unrealized": 269.9248,
+          "total": 269.9248,
+          "rank": 25
+        },
+        {
+          "wallet": "0x4478d7bd8a295691ac84f60a5ec2b47e122102a4",
+          "name": "Warren-Buffett",
+          "amount": 9999.937801,
+          "avgPrice": 0.9513,
+          "price": 0.9845,
+          "value": 9844.9387,
+          "realized": 176.4369,
+          "unrealized": 331.3749,
+          "total": 507.8118,
+          "rank": 26
+        },
+        {
+          "wallet": "0x8df73e2962d0184ea1f71621784d46ca6b5936c4",
+          "name": "End123",
+          "amount": 9856.36,
+          "avgPrice": 0.915,
+          "price": 0.9845,
+          "value": 9703.5864,
+          "realized": 0,
+          "unrealized": 685.017,
+          "total": 685.017,
+          "rank": 27
+        },
+        {
+          "wallet": "0x0649d9ec2b88aa38721fbec6c0ca65cca643a47b",
+          "name": "0x0649D9ec2b88AA38721FBEc6C0CA65ccA643A47b-1768179592709",
+          "amount": 9850,
+          "avgPrice": 0.9591,
+          "price": 0.9845,
+          "value": 9697.325,
+          "realized": 0,
+          "unrealized": 249.825,
+          "total": 249.825,
+          "rank": 28
+        },
+        {
+          "wallet": "0x40cfb29411d29f4fa0908f2a121297042cccd21d",
+          "name": "whig",
+          "amount": 8999.924458,
+          "avgPrice": 0.9063,
+          "price": 0.9845,
+          "value": 8860.4256,
+          "realized": 1045.1583,
+          "unrealized": 703.1505,
+          "total": 1748.3088,
+          "rank": 29
+        },
+        {
+          "wallet": "0xafb1cd803291e1ca69642ace32c2dddb10e10329",
+          "name": "noise126trader",
+          "amount": 8878.013546,
+          "avgPrice": 0.8733,
+          "price": 0.9845,
+          "value": 8740.4043,
+          "realized": -5.1,
+          "unrealized": 986.7041,
+          "total": 981.6041,
+          "rank": 30
+        },
+        {
+          "wallet": "0x290d0d19d90afbff047dd3585c4a716dc5f9dc40",
+          "name": "SickandTired",
+          "amount": 8754.203709,
+          "avgPrice": 0.9355,
+          "price": 0.9845,
+          "value": 8618.5135,
+          "realized": 0,
+          "unrealized": 428.5135,
+          "total": 428.5135,
+          "rank": 31
+        },
+        {
+          "wallet": "0x00def8a243ec6a4beacce1b5dd94f4f85e97d48c",
+          "name": "nonkenny90",
+          "amount": 8549.999989,
+          "avgPrice": 0.9418,
+          "price": 0.9845,
+          "value": 8417.4749,
+          "realized": 0,
+          "unrealized": 365.0067,
+          "total": 365.0067,
+          "rank": 32
+        },
+        {
+          "wallet": "0x118198f684bd3a6c2f4b40d97fd308141be29e90",
+          "name": "yeeTradez",
+          "amount": 8519.04753,
+          "avgPrice": 0.9663,
+          "price": 0.9845,
+          "value": 8387.0022,
+          "realized": 0,
+          "unrealized": 154.9546,
+          "total": 154.9546,
+          "rank": 33
+        },
+        {
+          "wallet": "0x960eb5025623ac3f7a925d1a48a45f4a52ec8b43",
+          "name": "VTC",
+          "amount": 8232.666883,
+          "avgPrice": 0.9182,
+          "price": 0.9845,
+          "value": 8105.0605,
+          "realized": 0,
+          "unrealized": 545.0605,
+          "total": 545.0605,
+          "rank": 34
+        },
+        {
+          "wallet": "0x7c4debec15387b170278f13dd6cab7450af9bb01",
+          "name": "imumoccupancy",
+          "amount": 7999.999979,
+          "avgPrice": 0.9538,
+          "price": 0.9845,
+          "value": 7875.9999,
+          "realized": 0,
+          "unrealized": 244.9999,
+          "total": 244.9999,
+          "rank": 35
+        },
+        {
+          "wallet": "0x0606dbe6266b96497eb9ab44f8d213d1f37ad606",
+          "name": "ksafe",
+          "amount": 7999.999954,
+          "avgPrice": 0.9418,
+          "price": 0.9845,
+          "value": 7875.9999,
+          "realized": 0,
+          "unrealized": 341.3909,
+          "total": 341.3909,
+          "rank": 36
+        },
+        {
+          "wallet": "0x8597ca63e722d6216bfc3057591fdc67ec49daee",
+          "name": "Mr-Krabs",
+          "amount": 7906.099093,
+          "avgPrice": 0.95,
+          "price": 0.9845,
+          "value": 7783.5545,
+          "realized": 20.6808,
+          "unrealized": 272.2436,
+          "total": 292.9244,
+          "rank": 37
+        },
+        {
+          "wallet": "0xf2b05d854e0af18e70b76e96534e2e7f7a04b26b",
+          "name": "0xF2B05d854E0aF18E70B76e96534E2e7F7A04b26b-1750278413305",
+          "amount": 7899.999968,
+          "avgPrice": 0.9455,
+          "price": 0.9845,
+          "value": 7777.5499,
+          "realized": 0,
+          "unrealized": 307.602,
+          "total": 307.602,
+          "rank": 38
+        },
+        {
+          "wallet": "0xdb405a9ad581a23c68a32b5d5869d4ad5ae73612",
+          "name": "DooBieZ",
+          "amount": 7221.999963,
+          "avgPrice": 0.951,
+          "price": 0.9845,
+          "value": 7110.0589,
+          "realized": 0,
+          "unrealized": 241.9349,
+          "total": 241.9349,
+          "rank": 39
+        },
+        {
+          "wallet": "0x9eb4d182719a46c44c092b5b0cf41f99129b89b0",
+          "name": "0x9eb4D182719A46c44C092B5b0Cf41F99129B89b0-1744989177294",
+          "amount": 6679.999977,
+          "avgPrice": 0.9225,
+          "price": 0.9845,
+          "value": 6576.4599,
+          "realized": 0,
+          "unrealized": 413.7799,
+          "total": 413.7799,
+          "rank": 40
+        },
+        {
+          "wallet": "0xa66790e2b0075e73c3781ddaf1d0b875a3aaceb3",
+          "name": "Elias.Thornwell",
+          "amount": 6140.65,
+          "avgPrice": 0.943,
+          "price": 0.9845,
+          "value": 6045.4699,
+          "realized": 0,
+          "unrealized": 254.5297,
+          "total": 254.5297,
+          "rank": 41
+        },
+        {
+          "wallet": "0x3c929adbe476a73d538d6582b7f70092518053ab",
+          "name": "0x3c929adbe476a73d538d6582b7f70092518053ab",
+          "amount": 5899.999978,
+          "avgPrice": 0.9316,
+          "price": 0.9845,
+          "value": 5808.5499,
+          "realized": 0,
+          "unrealized": 311.7568,
+          "total": 311.7568,
+          "rank": 42
+        },
+        {
+          "wallet": "0x44d9200a6b0106d041f9460fa84d054736c14c1a",
+          "name": "Loyalty-Crash",
+          "amount": 5691.55,
+          "avgPrice": 0.8981,
+          "price": 0.9845,
+          "value": 5603.3309,
+          "realized": 0,
+          "unrealized": 491.5549,
+          "total": 491.5549,
+          "rank": 43
+        },
+        {
+          "wallet": "0x88c4919de76e526d55a32c1f8afb439dd1f1129a",
+          "name": "Votei14Voude22",
+          "amount": 5312.234033,
+          "avgPrice": 0.9389,
+          "price": 0.9845,
+          "value": 5229.8944,
+          "realized": 0,
+          "unrealized": 241.8944,
+          "total": 241.8944,
+          "rank": 44
+        },
+        {
+          "wallet": "0x1b78b7c093717f0da4d16742cd3bee3a5a598c2d",
+          "name": "tianjiyuyunzhilu",
+          "amount": 5162.53,
+          "avgPrice": 0.9537,
+          "price": 0.9845,
+          "value": 5082.5107,
+          "realized": 0,
+          "unrealized": 158.5769,
+          "total": 158.5769,
+          "rank": 45
+        },
+        {
+          "wallet": "0x23add811a33dc9b8d857de52504b2058a987faa2",
+          "name": "Stapanu",
+          "amount": 4806.345,
+          "avgPrice": 0.953,
+          "price": 0.9845,
+          "value": 4731.8466,
+          "realized": 0,
+          "unrealized": 151.3055,
+          "total": 151.3055,
+          "rank": 46
+        },
+        {
+          "wallet": "0xa4be427103558357e540d6c0722de0dab1489a62",
+          "name": "MailinMao0812",
+          "amount": 4663.110792,
+          "avgPrice": 0.9391,
+          "price": 0.9845,
+          "value": 4590.8325,
+          "realized": 10.6939,
+          "unrealized": 211.6323,
+          "total": 222.3262,
+          "rank": 47
+        },
+        {
+          "wallet": "0xf1629522ce3d5e4cb3d6e61ca0cdb980b47fba35",
+          "name": "bottling",
+          "amount": 4515.212928,
+          "avgPrice": 0.9859,
+          "price": 0.9845,
+          "value": 4445.2271,
+          "realized": 0,
+          "unrealized": -6.7728,
+          "total": -6.7728,
+          "rank": 48
+        },
+        {
+          "wallet": "0x996ac56c9e72b6ca38a30ae9f6e85152d9afe3cc",
+          "name": "BunCaCham",
+          "amount": 4444.001559,
+          "avgPrice": 0.9272,
+          "price": 0.9845,
+          "value": 4375.1195,
+          "realized": 1.2569,
+          "unrealized": 254.419,
+          "total": 255.6759,
+          "rank": 49
+        },
+        {
+          "wallet": "0x71abe97b83eaba3f06cb04fd4d9a03ee37d2f015",
+          "name": "groth",
+          "amount": 4260.446181,
+          "avgPrice": 0.9213,
+          "price": 0.9845,
+          "value": 4194.4092,
+          "realized": 1279.8327,
+          "unrealized": 269.0548,
+          "total": 1548.8875,
+          "rank": 50
+        },
+        {
+          "wallet": "0x5835008745172edb9c0474d4d4541cfdc5741cd4",
+          "name": "NY9",
+          "amount": 3996.999908,
+          "avgPrice": 0.979,
+          "price": 0.9845,
+          "value": 3935.0464,
+          "realized": 12.3274,
+          "unrealized": 21.651,
+          "total": 33.9784,
+          "rank": 51
+        },
+        {
+          "wallet": "0x9908053b605b55c48c3b45cb269033091056062c",
+          "name": "RdogTest",
+          "amount": 3652.335573,
+          "avgPrice": 0.8744,
+          "price": 0.9845,
+          "value": 3595.7243,
+          "realized": 0,
+          "unrealized": 401.8717,
+          "total": 401.8717,
+          "rank": 52
+        },
+        {
+          "wallet": "0xf0f86cdb6872730ca12c84ff8b014a539b8c325f",
+          "name": "Ornicar",
+          "amount": 3646.82,
+          "avgPrice": 0.9559,
+          "price": 0.9845,
+          "value": 3590.2942,
+          "realized": 0,
+          "unrealized": 104.0397,
+          "total": 104.0397,
+          "rank": 53
+        },
+        {
+          "wallet": "0x7f9e2d1df78614564a70becc7fa14aa9a6623a0e",
+          "name": "LulaVaiPerder",
+          "amount": 3347.311813,
+          "avgPrice": 0.9299,
+          "price": 0.9845,
+          "value": 3295.4284,
+          "realized": 0,
+          "unrealized": 182.4284,
+          "total": 182.4284,
+          "rank": 54
+        },
+        {
+          "wallet": "0xee67664b7364ad83e8be00942440f7980f3e88df",
+          "name": "PajamaSam",
+          "amount": 3318.941571,
+          "avgPrice": 0.9551,
+          "price": 0.9845,
+          "value": 3267.4979,
+          "realized": 0,
+          "unrealized": 97.4993,
+          "total": 97.4993,
+          "rank": 55
+        },
+        {
+          "wallet": "0xb07526682e5ef2f284bace1eb8ca5ed70743cfe6",
+          "name": "wkbxl",
+          "amount": 3251.157458,
+          "avgPrice": 0.9842,
+          "price": 0.9845,
+          "value": 3200.7645,
+          "realized": 0,
+          "unrealized": 0.7646,
+          "total": 0.7646,
+          "rank": 56
+        },
+        {
+          "wallet": "0x19716daf6181e63028f99389351be5ee0d2a9afd",
+          "name": "ganduboy",
+          "amount": 3055.921906,
+          "avgPrice": 0.975,
+          "price": 0.9845,
+          "value": 3008.5551,
+          "realized": 0,
+          "unrealized": 28.7827,
+          "total": 28.7827,
+          "rank": 57
+        },
+        {
+          "wallet": "0xf866adc4abc1a0b46fa927a22f323268f8a7eb17",
+          "name": "wusoong",
+          "amount": 3031.528824,
+          "avgPrice": 0.9605,
+          "price": 0.9845,
+          "value": 2984.5401,
+          "realized": 0,
+          "unrealized": 72.7401,
+          "total": 72.7401,
+          "rank": 58
+        },
+        {
+          "wallet": "0xbe044d601fbe89c9e87eacfa57d813a31f783c60",
+          "name": "0xbe044D601FBe89c9E87eACFa57d813A31F783C60-1767997097941",
+          "amount": 3024.99,
+          "avgPrice": 0.9519,
+          "price": 0.9845,
+          "value": 2978.1026,
+          "realized": 0,
+          "unrealized": 98.612,
+          "total": 98.612,
+          "rank": 59
+        },
+        {
+          "wallet": "0x03bec60891f6397d7a9a2d101503c0496064f6d9",
+          "name": "betjunkie",
+          "amount": 2908.999991,
+          "avgPrice": 0.906,
+          "price": 0.9845,
+          "value": 2863.9104,
+          "realized": 0,
+          "unrealized": 228.3564,
+          "total": 228.3564,
+          "rank": 60
         }
       ]
     },
     {
       "outcome": "No",
-      "count": 8,
-      "shares": 955934.379659,
+      "count": 100,
+      "sampledShares": 1534446.954469,
+      "outstandingSupply": null,
+      "shares": null,
+      "coverage": "sampled",
       "capped": true,
+      "avgEntry": 0.06529128617240393,
+      "entryAvailable": true,
+      "pnlAvailable": true,
       "rows": [
         {
           "wallet": "0x5ded5d9f1cc5b14d5264973525f38cd3762b8a91",
           "name": "Magnacumlaude",
           "amount": 656474.392869,
-          "avgPrice": null,
-          "price": 0.021,
-          "value": 13785.962250249,
+          "avgPrice": 0.0901,
+          "price": 0.0155,
+          "value": 10175.353,
           "realized": 0,
-          "unrealized": null,
-          "total": null,
+          "unrealized": -49028.391,
+          "total": -49028.391,
           "rank": 1
         },
         {
           "wallet": "0x834a2c2cc6bfcc5652ed2a893b4aecedfd647e77",
           "name": "mopeyhyena7148",
           "amount": 128663.794496,
-          "avgPrice": null,
-          "price": 0.021,
-          "value": 2701.939684416,
+          "avgPrice": 0.0228,
+          "price": 0.0155,
+          "value": 1994.2888,
           "realized": 0,
-          "unrealized": null,
-          "total": null,
+          "unrealized": -943.003,
+          "total": -943.003,
           "rank": 2
+        },
+        {
+          "wallet": "0x26165df18c4dae74bfc20b8f266f0887fedbc6aa",
+          "name": "ivantoney",
+          "amount": 94999.999995,
+          "avgPrice": 0.033,
+          "price": 0.0155,
+          "value": 1472.4999,
+          "realized": 0,
+          "unrealized": -1672.5,
+          "total": -1672.5,
+          "rank": 3
         },
         {
           "wallet": "0xfc2f4f50ce2f6045d35558a5e2d8d4b2ac6610c7",
           "name": "0xFc2F4f50ce2F6045d35558A5E2D8d4b2aC6610c7-1769097007451",
           "amount": 67091.37,
-          "avgPrice": null,
-          "price": 0.021,
-          "value": 1408.91877,
+          "avgPrice": 0.0425,
+          "price": 0.0155,
+          "value": 1039.9162,
           "realized": 0,
-          "unrealized": null,
-          "total": null,
-          "rank": 3
+          "unrealized": -1812.5046,
+          "total": -1812.5046,
+          "rank": 4
         },
         {
           "wallet": "0x1ea2bdd2aff5344a19a501f0fce2f097f21f9ad4",
           "name": "0x1eA2BDD2aFF5344a19a501F0FcE2F097f21F9ad4-1765991041065",
           "amount": 31373.170326,
-          "avgPrice": null,
-          "price": 0.021,
-          "value": 658.8365768460001,
+          "avgPrice": 0.0637,
+          "price": 0.0155,
+          "value": 486.2841,
           "realized": 0,
-          "unrealized": null,
-          "total": null,
-          "rank": 4
+          "unrealized": -1513.7159,
+          "total": -1513.7159,
+          "rank": 5
         },
         {
           "wallet": "0x1d16b887703318582321c3c96687f565919ee798",
           "name": "kimma97",
           "amount": 20211.294637,
-          "avgPrice": null,
-          "price": 0.021,
-          "value": 424.437187377,
+          "avgPrice": 0.0261,
+          "price": 0.0155,
+          "value": 313.275,
           "realized": 0,
-          "unrealized": null,
-          "total": null,
-          "rank": 5
+          "unrealized": -215.6797,
+          "total": -215.6797,
+          "rank": 6
         },
         {
           "wallet": "0x557aca156c39e007146e3b3372c4fd6150ea3d56",
           "name": "0x557ACa156C39e007146e3b3372c4fd6150eA3D56-1771771059343",
           "amount": 19218.595881,
-          "avgPrice": null,
-          "price": 0.021,
-          "value": 403.59051350100003,
+          "avgPrice": 0.081,
+          "price": 0.0155,
+          "value": 297.8882,
           "realized": 0,
-          "unrealized": null,
-          "total": null,
-          "rank": 6
+          "unrealized": -1259.1118,
+          "total": -1259.1118,
+          "rank": 7
         },
         {
           "wallet": "0x60a92c8620846d81f5ea17b0564e0d4b7c545a71",
           "name": "paddaa",
           "amount": 17000,
-          "avgPrice": null,
-          "price": 0.021,
-          "value": 357,
+          "avgPrice": 0.0762,
+          "price": 0.0155,
+          "value": 263.5,
           "realized": 0,
-          "unrealized": null,
-          "total": null,
-          "rank": 7
+          "unrealized": -1033.5,
+          "total": -1033.5,
+          "rank": 8
         },
         {
           "wallet": "0x4923b7e2a487560b919a99fafc61fe0769b2adfc",
           "name": "heypresto",
           "amount": 15901.76145,
-          "avgPrice": null,
-          "price": 0.021,
-          "value": 333.93699045,
+          "avgPrice": 0.0561,
+          "price": 0.0155,
+          "value": 246.4773,
+          "realized": 230.3957,
+          "unrealized": -646.558,
+          "total": -416.1623,
+          "rank": 9
+        },
+        {
+          "wallet": "0x784feec38475dc47e63c3a16cbd24b905dab5df9",
+          "name": "diadjaid",
+          "amount": 14999.999999,
+          "avgPrice": 0.0699,
+          "price": 0.0155,
+          "value": 232.4999,
           "realized": 0,
-          "unrealized": null,
-          "total": null,
-          "rank": 8
+          "unrealized": -817.5,
+          "total": -817.5,
+          "rank": 10
+        },
+        {
+          "wallet": "0x6c83ff8ca330b97a39c34c705edd1cb4ba0d25d4",
+          "name": "Winorwinorwin",
+          "amount": 14803.321624,
+          "avgPrice": 0.0468,
+          "price": 0.0155,
+          "value": 229.4514,
+          "realized": 0,
+          "unrealized": -464.5486,
+          "total": -464.5486,
+          "rank": 11
+        },
+        {
+          "wallet": "0xdb0b22207b8a395b31a59797c3e54a96b82fa13a",
+          "name": "7.btc",
+          "amount": 13000,
+          "avgPrice": 0.0288,
+          "price": 0.0155,
+          "value": 201.5,
+          "realized": 0,
+          "unrealized": -173.5,
+          "total": -173.5,
+          "rank": 12
+        },
+        {
+          "wallet": "0xe234959595e01dacd391a9502a6ad0edf4e3304a",
+          "name": "luckyparrot3581",
+          "amount": 12793.92,
+          "avgPrice": 0.0248,
+          "price": 0.0155,
+          "value": 198.3057,
+          "realized": 1303.5502,
+          "unrealized": -119.4614,
+          "total": 1184.0888,
+          "rank": 13
+        },
+        {
+          "wallet": "0x78ed8966161ea0a22f0719b9c04391c6ac22ab3a",
+          "name": "ViataBateFilmul",
+          "amount": 12183.169999,
+          "avgPrice": 0.0153,
+          "price": 0.0155,
+          "value": 188.8391,
+          "realized": 0,
+          "unrealized": 2.1582,
+          "total": 2.1582,
+          "rank": 14
+        },
+        {
+          "wallet": "0x44991277507ea2e0dc746c0d3927082e178dd723",
+          "name": "0x44991277507eA2E0Dc746c0d3927082e178dd723-1779649721477",
+          "amount": 11336.8475,
+          "avgPrice": 0.0264,
+          "price": 0.0155,
+          "value": 175.7211,
+          "realized": 0,
+          "unrealized": -124.2789,
+          "total": -124.2789,
+          "rank": 15
+        },
+        {
+          "wallet": "0xd35b56e977ff612346de6b1107607bd9e4814a53",
+          "name": "blumpcityyachtclub",
+          "amount": 11000,
+          "avgPrice": 0.0427,
+          "price": 0.0155,
+          "value": 170.5,
+          "realized": 0,
+          "unrealized": -300.034,
+          "total": -300.034,
+          "rank": 16
+        },
+        {
+          "wallet": "0x58482e1403ccb1c78b18bba26dd28d52ee1a6d5f",
+          "name": "0x58482E1403cCb1C78B18BBA26DD28D52ee1A6d5f-1772202015028",
+          "amount": 10294.457465,
+          "avgPrice": 0.0582,
+          "price": 0.0155,
+          "value": 159.564,
+          "realized": 0,
+          "unrealized": -440.436,
+          "total": -440.436,
+          "rank": 17
+        },
+        {
+          "wallet": "0x58422dabb623c45f604036fc262e84ac248cc076",
+          "name": "OperationEpicFury",
+          "amount": 9818.115576,
+          "avgPrice": 0.2037,
+          "price": 0.0155,
+          "value": 152.1807,
+          "realized": 0,
+          "unrealized": -1847.8193,
+          "total": -1847.8193,
+          "rank": 18
+        },
+        {
+          "wallet": "0xd9a0e62460a640331a13c5a9bc3350f1acb64e4d",
+          "name": "moodyoriole7616",
+          "amount": 9625.688716,
+          "avgPrice": 0.0346,
+          "price": 0.0155,
+          "value": 149.1981,
+          "realized": -181.3714,
+          "unrealized": -184.8021,
+          "total": -366.1735,
+          "rank": 19
+        },
+        {
+          "wallet": "0xc722c1a1a0bfddf4e0edb3286f7ebce127221334",
+          "name": "0xrandd8",
+          "amount": 9372.061844,
+          "avgPrice": 0.0242,
+          "price": 0.0155,
+          "value": 145.2669,
+          "realized": 683.1585,
+          "unrealized": -81.6516,
+          "total": 601.5069,
+          "rank": 20
+        },
+        {
+          "wallet": "0x5c6940cefe1dc0cbcc859b62997cc749baa751ca",
+          "name": "likelike2014215",
+          "amount": 9148.398924,
+          "avgPrice": 0.0804,
+          "price": 0.0155,
+          "value": 141.8001,
+          "realized": 0,
+          "unrealized": -594.1999,
+          "total": -594.1999,
+          "rank": 21
+        },
+        {
+          "wallet": "0xb986de943e05e92d966cf71a7680af36b5ffd5bf",
+          "name": "0xb986De943e05e92d966CF71A7680af36b5fFd5bF-1772140731074",
+          "amount": 8831.687191,
+          "avgPrice": 0.0281,
+          "price": 0.0155,
+          "value": 136.8911,
+          "realized": 0,
+          "unrealized": -112.1089,
+          "total": -112.1089,
+          "rank": 22
+        },
+        {
+          "wallet": "0xc26629ee1555084e74c45847e9179880cb4d2f2f",
+          "name": "BoniBoni",
+          "amount": 8824.20287,
+          "avgPrice": 0.0377,
+          "price": 0.0155,
+          "value": 136.7751,
+          "realized": 1155.98,
+          "unrealized": -196.6767,
+          "total": 959.3033,
+          "rank": 23
+        },
+        {
+          "wallet": "0x4838a09dc5c94901cc26c03ca66269b9aba30cc3",
+          "name": "0xb9Af2AcD6286f0dEd8ed8b1DcA3bfb1623c9817A-1777791810893",
+          "amount": 8537.014197,
+          "avgPrice": 0.051,
+          "price": 0.0155,
+          "value": 132.3237,
+          "realized": 0,
+          "unrealized": -303.6763,
+          "total": -303.6763,
+          "rank": 24
+        },
+        {
+          "wallet": "0x6786006b0001c5ee96538a440e84f3f48b5d0adb",
+          "name": "Rimonim",
+          "amount": 8504.966555,
+          "avgPrice": 0.0599,
+          "price": 0.0155,
+          "value": 131.8269,
+          "realized": 0,
+          "unrealized": -378.1731,
+          "total": -378.1731,
+          "rank": 25
+        },
+        {
+          "wallet": "0xa24432864f3eacb46a3d5eaca3a1d5c5d8a75f0c",
+          "name": "Yuvali121212001",
+          "amount": 8298.966507,
+          "avgPrice": 0.0221,
+          "price": 0.0155,
+          "value": 128.6339,
+          "realized": 0,
+          "unrealized": -55.3661,
+          "total": -55.3661,
+          "rank": 26
+        },
+        {
+          "wallet": "0xf046f4fd6b44eac20f7522aadf56c4e7a066b461",
+          "name": "quirkyllama4682",
+          "amount": 8254.425542,
+          "avgPrice": 0.0605,
+          "price": 0.0155,
+          "value": 127.9435,
+          "realized": 0,
+          "unrealized": -372.0565,
+          "total": -372.0565,
+          "rank": 27
+        },
+        {
+          "wallet": "0xe61adeceafba5663d51dd52624b18abb7ea8ab8a",
+          "name": "nice-good",
+          "amount": 8250,
+          "avgPrice": 0.021,
+          "price": 0.0155,
+          "value": 127.875,
+          "realized": 0.1365,
+          "unrealized": -45.3924,
+          "total": -45.2559,
+          "rank": 28
+        },
+        {
+          "wallet": "0x5b6331e7ff0831a3fe2ed12004747db1a9c911a4",
+          "name": "neutralwave23",
+          "amount": 8164.013116,
+          "avgPrice": 0.0461,
+          "price": 0.0155,
+          "value": 126.5422,
+          "realized": -3.9623,
+          "unrealized": -243.0784,
+          "total": -247.0407,
+          "rank": 29
+        },
+        {
+          "wallet": "0x93521335308a270795daa9f073b5406938b12227",
+          "name": "peterfromfamilyguy",
+          "amount": 7999.999999,
+          "avgPrice": 0.0364,
+          "price": 0.0155,
+          "value": 123.9999,
+          "realized": 0,
+          "unrealized": -168.0001,
+          "total": -168.0001,
+          "rank": 30
+        },
+        {
+          "wallet": "0x6a3c02feca0009871db79f9dea6ffd3ab98f2db9",
+          "name": "alpaje",
+          "amount": 7688.493152,
+          "avgPrice": 0.0335,
+          "price": 0.0155,
+          "value": 119.1716,
+          "realized": 0,
+          "unrealized": -138.8284,
+          "total": -138.8284,
+          "rank": 31
+        },
+        {
+          "wallet": "0x2c3928af89565c352afe8e2a1b25deed77a056dc",
+          "name": "Dragontree",
+          "amount": 7300.11,
+          "avgPrice": 0.0438,
+          "price": 0.0155,
+          "value": 113.1517,
+          "realized": 0,
+          "unrealized": -206.6523,
+          "total": -206.6523,
+          "rank": 32
+        },
+        {
+          "wallet": "0x4df9351d175f71456c481bf8a28b06caaa4bf109",
+          "name": "4.btc",
+          "amount": 7299.999999,
+          "avgPrice": 0.0389,
+          "price": 0.0155,
+          "value": 113.1499,
+          "realized": 0,
+          "unrealized": -171.5625,
+          "total": -171.5625,
+          "rank": 33
+        },
+        {
+          "wallet": "0x03efc77d6b0ad8f4420affc881eeffb95f5bf729",
+          "name": "Garux473",
+          "amount": 7244.196217,
+          "avgPrice": 0.0392,
+          "price": 0.0155,
+          "value": 112.285,
+          "realized": 0,
+          "unrealized": -171.8812,
+          "total": -171.8812,
+          "rank": 34
+        },
+        {
+          "wallet": "0xad529df14c293d77984a0137990a1441b25211ac",
+          "name": "fortunatesoul748",
+          "amount": 6766.693162,
+          "avgPrice": 0.0447,
+          "price": 0.0155,
+          "value": 104.8837,
+          "realized": 59.9079,
+          "unrealized": -197.7387,
+          "total": -137.8308,
+          "rank": 35
+        },
+        {
+          "wallet": "0xb5eba90f288eeedce12ba2a2fd01732cd957a7bb",
+          "name": "Ilayslouk",
+          "amount": 6692.311013,
+          "avgPrice": 0.0634,
+          "price": 0.0155,
+          "value": 103.7308,
+          "realized": -197.8747,
+          "unrealized": -321.1582,
+          "total": -519.0329,
+          "rank": 36
+        },
+        {
+          "wallet": "0x2cde8e79a86dd3cad46e3f9af5835f9de735610c",
+          "name": "Robertro123",
+          "amount": 6511.191815,
+          "avgPrice": 0.0921,
+          "price": 0.0155,
+          "value": 100.9234,
+          "realized": 0,
+          "unrealized": -499.0766,
+          "total": -499.0766,
+          "rank": 37
+        },
+        {
+          "wallet": "0xbcb0eb92e8bd8998d293ff7e7e440c4f78ebf77d",
+          "name": "0xbCB0Eb92E8bd8998D293ff7E7e440c4f78ebF77d-1768991852385",
+          "amount": 6174.166441,
+          "avgPrice": 0.0651,
+          "price": 0.0155,
+          "value": 95.6995,
+          "realized": 0,
+          "unrealized": -306.3005,
+          "total": -306.3005,
+          "rank": 38
+        },
+        {
+          "wallet": "0x3cfd774dcc6cff320d50439fe6a966db2b30d8db",
+          "name": "geekysparrow1321",
+          "amount": 6000.398139,
+          "avgPrice": 0.0345,
+          "price": 0.0155,
+          "value": 93.0061,
+          "realized": 575.222,
+          "unrealized": -114.297,
+          "total": 460.925,
+          "rank": 39
+        },
+        {
+          "wallet": "0x0916ee0b2b9c04713d7d3078e275ae1a72b6a883",
+          "name": "cuddlyjackal3958",
+          "amount": 5770.672478,
+          "avgPrice": 0.0254,
+          "price": 0.0155,
+          "value": 89.4454,
+          "realized": 0,
+          "unrealized": -57.6446,
+          "total": -57.6446,
+          "rank": 40
+        },
+        {
+          "wallet": "0xc2022b6345987bb04360cd0a8f8ad097042bef12",
+          "name": "0xc2022B6345987Bb04360cD0A8f8Ad097042Bef12-1769706175405",
+          "amount": 5665.180032,
+          "avgPrice": 0.0675,
+          "price": 0.0155,
+          "value": 87.8102,
+          "realized": 0,
+          "unrealized": -294.7998,
+          "total": -294.7998,
+          "rank": 41
+        },
+        {
+          "wallet": "0x060e10747451af6a7573b3e28b6159520cb59f9f",
+          "name": "sassykiwi9078",
+          "amount": 5500,
+          "avgPrice": 0.02,
+          "price": 0.0155,
+          "value": 85.25,
+          "realized": 0,
+          "unrealized": -24.75,
+          "total": -24.75,
+          "rank": 42
+        },
+        {
+          "wallet": "0x4eb2bb58f8b626fb65e2d05224e92703c0da16f4",
+          "name": "Benarbel",
+          "amount": 5335.958206,
+          "avgPrice": 0.0356,
+          "price": 0.0155,
+          "value": 82.7073,
+          "realized": 0,
+          "unrealized": -100.0152,
+          "total": -100.0152,
+          "rank": 43
+        },
+        {
+          "wallet": "0x440b777a6bf7be7be20f49c90c4a9b2ca196f157",
+          "name": "0x440B777a6bF7be7be20F49c90C4A9B2cA196f157-1771407708472",
+          "amount": 5264.898773,
+          "avgPrice": 0.0312,
+          "price": 0.0155,
+          "value": 81.6059,
+          "realized": 0,
+          "unrealized": -82.8941,
+          "total": -82.8941,
+          "rank": 44
+        },
+        {
+          "wallet": "0xaa6fc72915776598fd7f6b45b04f03f9c26a1dfe",
+          "name": "FinalOrder",
+          "amount": 5000,
+          "avgPrice": 0.1,
+          "price": 0.0155,
+          "value": 77.5,
+          "realized": 0,
+          "unrealized": -422.5,
+          "total": -422.5,
+          "rank": 45
+        },
+        {
+          "wallet": "0xd426adbc3c4461c86099c26221c877f20e42334a",
+          "name": "881112",
+          "amount": 4812.085857,
+          "avgPrice": 0.0454,
+          "price": 0.0155,
+          "value": 74.5873,
+          "realized": 12159.2217,
+          "unrealized": -144.2967,
+          "total": 12014.925,
+          "rank": 46
+        },
+        {
+          "wallet": "0x03b1ff3fb71cdb7865c336330ac6193eff250c41",
+          "name": "0x03B1fF3fb71CDb7865C336330ac6193eFf250c41-1776887016755",
+          "amount": 4737.441213,
+          "avgPrice": 0.0607,
+          "price": 0.0155,
+          "value": 73.4303,
+          "realized": -3.1286,
+          "unrealized": -214.5697,
+          "total": -217.6983,
+          "rank": 47
+        },
+        {
+          "wallet": "0x60500f5ce19ddb459e1634e15a2ab015cea69a23",
+          "name": "itchybat2554",
+          "amount": 4724.185228,
+          "avgPrice": 0.0207,
+          "price": 0.0155,
+          "value": 73.2248,
+          "realized": 0,
+          "unrealized": -24.7752,
+          "total": -24.7752,
+          "rank": 48
+        },
+        {
+          "wallet": "0x421cf812b5ba7c1b093a2803783125f1978357bc",
+          "name": "squigglyzebra6672",
+          "amount": 4648.748916,
+          "avgPrice": 0.0211,
+          "price": 0.0155,
+          "value": 72.0556,
+          "realized": 0,
+          "unrealized": -26.2344,
+          "total": -26.2344,
+          "rank": 49
+        },
+        {
+          "wallet": "0x2fceb8b9deca37868c92e8b8200968f5b9c13a9b",
+          "name": "cheekyowl3444",
+          "amount": 4573.778537,
+          "avgPrice": 0.1165,
+          "price": 0.0155,
+          "value": 70.8935,
+          "realized": 0,
+          "unrealized": -462.1065,
+          "total": -462.1065,
+          "rank": 50
+        },
+        {
+          "wallet": "0xe8cd6d854f8e8677155a29023fcb129dd9a6cc94",
+          "name": "NEOistheONE",
+          "amount": 4518.376158,
+          "avgPrice": 0.0715,
+          "price": 0.0155,
+          "value": 70.0348,
+          "realized": 0,
+          "unrealized": -253.1952,
+          "total": -253.1952,
+          "rank": 51
+        },
+        {
+          "wallet": "0xb24f5ad234af2d742b925525c1baedbe4c42ece6",
+          "name": "crispyjay7217",
+          "amount": 4513.40363,
+          "avgPrice": 0.0764,
+          "price": 0.0155,
+          "value": 69.9577,
+          "realized": 0,
+          "unrealized": -275.0423,
+          "total": -275.0423,
+          "rank": 52
+        },
+        {
+          "wallet": "0x7ac8f6fa5d2ade2671c0ccfd2c00386bdbd2a564",
+          "name": "shay777",
+          "amount": 4476.812,
+          "avgPrice": 0.0445,
+          "price": 0.0155,
+          "value": 69.3905,
+          "realized": 0,
+          "unrealized": -130.1595,
+          "total": -130.1595,
+          "rank": 53
+        },
+        {
+          "wallet": "0x037d21e935377734da7c2ebaba8c2066735100e3",
+          "name": "MasterOfMankind",
+          "amount": 4434.377766,
+          "avgPrice": 0.0306,
+          "price": 0.0155,
+          "value": 68.7328,
+          "realized": 0,
+          "unrealized": -67.0683,
+          "total": -67.0683,
+          "rank": 54
+        },
+        {
+          "wallet": "0x6724c93e2f3abbfcbc802e7f2dee114fb45e37d5",
+          "name": "0x6724C93E2F3AbbFcBc802E7F2deE114Fb45E37d5-1769448649227",
+          "amount": 4136.154896,
+          "avgPrice": 0.061,
+          "price": 0.0155,
+          "value": 64.1104,
+          "realized": 22.8581,
+          "unrealized": -188.3897,
+          "total": -165.5316,
+          "rank": 55
+        },
+        {
+          "wallet": "0xb21f4bee1b71054defec3fb31a9698866fd7bb18",
+          "name": "0xB21F4BEE1b71054DEfEc3FB31A9698866Fd7bB18-1774622790515",
+          "amount": 4118.867925,
+          "avgPrice": 0.0529,
+          "price": 0.0155,
+          "value": 63.8424,
+          "realized": 0,
+          "unrealized": -154.4576,
+          "total": -154.4576,
+          "rank": 56
+        },
+        {
+          "wallet": "0xe826a14cf53980e5ded32da709eb36acd45e84ec",
+          "name": "fuzzyant9713",
+          "amount": 4059.176957,
+          "avgPrice": 0.0241,
+          "price": 0.0155,
+          "value": 62.9172,
+          "realized": 0,
+          "unrealized": -35.0828,
+          "total": -35.0828,
+          "rank": 57
+        },
+        {
+          "wallet": "0xb8fe285d880940677cfc821408681f033233af98",
+          "name": "ro553",
+          "amount": 4059.006542,
+          "avgPrice": 0.1524,
+          "price": 0.0155,
+          "value": 62.9146,
+          "realized": 68.845,
+          "unrealized": -555.9301,
+          "total": -487.0851,
+          "rank": 58
+        },
+        {
+          "wallet": "0x9403bce7d26096e12285375d87f1ae010fbacd0e",
+          "name": "Hazturn3r",
+          "amount": 4014.197084,
+          "avgPrice": 0.0452,
+          "price": 0.0155,
+          "value": 62.22,
+          "realized": 28.4349,
+          "unrealized": -119.4648,
+          "total": -91.0299,
+          "rank": 59
+        },
+        {
+          "wallet": "0x2c1ff74ebc85032a15b52238a1f5d1c4a2bc8fbe",
+          "name": "0x2c1Ff74eBc85032a15b52238a1f5d1c4A2bC8Fbe-1769964674124",
+          "amount": 3981.599978,
+          "avgPrice": 0.0477,
+          "price": 0.0155,
+          "value": 61.7147,
+          "realized": 0,
+          "unrealized": -120.9762,
+          "total": -120.9762,
+          "rank": 60
         }
       ]
     }
@@ -1629,88 +4333,439 @@
   "assets": {
     "preset:candles": {
       "kind": "snapshot",
-      "snapshotHash": "80ffed9bed1fb0d2",
+      "snapshotHash": "ea15acf7bf46a23b",
+      "config": {
+        "assetId": "preset:candles",
+        "view": "candles",
+        "outcome": "both",
+        "timeRange": "last 7d, 60m, last 48 periods",
+        "units": "probability, contracts",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 27
+      },
+      "configHash": "6a6710f8a4d5ae09",
+      "approved": false,
+      "view": "candles",
+      "plottedCount": 27,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.462Z",
+        "fetchedAt": "2027-01-02T09:06:19.080Z",
+        "completeness": "bounded",
         "source": "lychee:kalshi-live/candlesticks",
         "marketId": "KXELONMARS-99",
-        "window": "last 24h, 60m",
+        "window": "last 7d, 60m, last 48 periods",
         "units": "probability, contracts",
-        "coverage": "4 hourly candles"
+        "coverage": "27 hourly candles"
       }
     },
     "preset:candles:event": {
       "kind": "snapshot",
-      "snapshotHash": "1e0ed0c5b7c7b04d",
+      "snapshotHash": "0e4aa71c08741005",
+      "config": {
+        "assetId": "preset:candles:event",
+        "view": "event-lines",
+        "outcome": "both",
+        "timeRange": "last 7d, 60m, 3 markets",
+        "units": "probability",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 6
+      },
+      "configHash": "1f63f32f78221dad",
+      "approved": false,
+      "view": "event-lines",
+      "plottedCount": 6,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.463Z",
+        "fetchedAt": "2027-01-02T09:06:19.081Z",
+        "completeness": "bounded",
         "source": "lychee:kalshi-live/candlesticks",
-        "marketId": "KXNEXTNATOSECGEN-99",
-        "window": "last 24h, 60m, 3 markets",
+        "marketId": "KXELONMARS-99",
+        "window": "last 7d, 60m, 3 markets",
         "units": "probability",
-        "coverage": "4 closes"
+        "coverage": "6 closes"
       }
     },
     "preset:trades:one": {
       "kind": "snapshot",
-      "snapshotHash": "f72250ca34dbf14b",
+      "snapshotHash": "6393dd32eff6e50c",
+      "config": {
+        "outcome": "both",
+        "timeRange": "All"
+      },
+      "configHash": "9b0007f2b0e6a683",
+      "approved": false,
+      "view": "trade-line",
+      "plottedCount": 40,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.463Z",
-        "source": "lychee:kalshi-live/trades",
-        "marketId": "KXELONMARS-99",
+        "fetchedAt": "2027-01-02T09:06:19.081Z",
+        "completeness": "bounded",
+        "source": "lychee:polymarket-data-api-v2/trades",
+        "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
         "window": "latest 40 trades",
-        "units": "probability, contracts",
+        "units": "probability, shares",
         "coverage": "40 trades"
       }
     },
     "saved:trade-price": {
       "kind": "snapshot",
-      "snapshotHash": "f72250ca34dbf14b",
+      "snapshotHash": "6393dd32eff6e50c",
+      "config": {
+        "outcome": "both",
+        "timeRange": "All"
+      },
+      "configHash": "f612e0b5f2afb9c7",
+      "approved": false,
+      "view": "trade-price",
+      "plottedCount": 40,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.463Z",
-        "source": "lychee:kalshi-live/trades",
-        "marketId": "KXELONMARS-99",
+        "fetchedAt": "2027-01-02T09:06:19.081Z",
+        "completeness": "bounded",
+        "source": "lychee:polymarket-data-api-v2/trades",
+        "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
         "window": "latest 40 trades",
-        "units": "probability, contracts",
+        "units": "probability, shares",
         "coverage": "40 trades"
+      }
+    },
+    "preset:trades:many": {
+      "kind": "snapshot",
+      "snapshotHash": "0496847dc268a035",
+      "config": {
+        "assetId": "preset:trades:many",
+        "view": "trade-volume",
+        "outcome": "both",
+        "timeRange": "latest 8 trades from 3 markets",
+        "units": "probability, shares",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 24
+      },
+      "configHash": "4b9bacdef3137cfd",
+      "approved": false,
+      "view": "trade-volume",
+      "plottedCount": 24,
+      "provenance": {
+        "kind": "snapshot",
+        "fetchedAt": "2027-01-02T09:06:19.082Z",
+        "completeness": "bounded",
+        "source": "lychee:polymarket-data-api-v2/trades",
+        "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000,0x2babfad04bfc361eb85f62620b5cab6ffc8a0164e5a2b1ded9338d2ad156460f,0x47f30de9cdccf767c0e521b10045eb7411055f7806a6255443ad7e78acf14f0a",
+        "window": "latest 8 trades from 3 markets",
+        "units": "probability, shares",
+        "coverage": "24 trades"
       }
     },
     "preset:orderbook": {
       "kind": "snapshot",
-      "snapshotHash": "a630e1457ff72bc9",
+      "snapshotHash": "3a67ca6bda700729",
+      "config": {
+        "assetId": "preset:orderbook",
+        "view": "order-book",
+        "outcome": "both",
+        "timeRange": "depth 12",
+        "units": "probability, contracts",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 22
+      },
+      "configHash": "c6b9d902c342a73c",
+      "approved": false,
+      "view": "order-book",
+      "plottedCount": 22,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.463Z",
+        "fetchedAt": "2027-01-02T09:06:19.082Z",
+        "completeness": "bounded",
         "source": "lychee:kalshi-live/orderbook",
         "marketId": "KXELONMARS-99",
-        "window": "depth 8",
+        "window": "depth 12",
         "units": "probability, contracts",
-        "coverage": "16 levels"
+        "coverage": "22 levels"
       }
     },
     "saved:depth": {
       "kind": "snapshot",
-      "snapshotHash": "a630e1457ff72bc9",
+      "snapshotHash": "3a67ca6bda700729",
+      "config": {
+        "assetId": "saved:depth",
+        "view": "depth",
+        "outcome": "both",
+        "timeRange": "depth 12",
+        "units": "probability, contracts",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 22
+      },
+      "configHash": "a6b22ce8ab0dea55",
+      "approved": false,
+      "view": "depth",
+      "plottedCount": 22,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.463Z",
+        "fetchedAt": "2027-01-02T09:06:19.082Z",
+        "completeness": "bounded",
         "source": "lychee:kalshi-live/orderbook",
         "marketId": "KXELONMARS-99",
-        "window": "depth 8",
+        "window": "depth 12",
         "units": "probability, contracts",
-        "coverage": "16 levels"
+        "coverage": "22 levels"
+      }
+    },
+    "preset:price_history": {
+      "kind": "snapshot",
+      "snapshotHash": "1409f79c834475c2",
+      "config": {
+        "assetId": "preset:price_history",
+        "view": "price",
+        "outcome": "both",
+        "timeRange": "daily history, last 40 points per token",
+        "units": "probability",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 80
+      },
+      "configHash": "3342fe8aa4441f42",
+      "approved": false,
+      "view": "price",
+      "plottedCount": 80,
+      "provenance": {
+        "kind": "snapshot",
+        "fetchedAt": "2027-01-02T09:06:19.083Z",
+        "completeness": "bounded",
+        "source": "lychee:polymarket-data-api-v2/prices-history",
+        "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+        "window": "daily history, last 40 points per token",
+        "units": "probability",
+        "coverage": "80 price points"
+      }
+    },
+    "preset:price_history:token": {
+      "kind": "snapshot",
+      "snapshotHash": "782af7cd676e832d",
+      "config": {
+        "outcome": "Yes"
+      },
+      "configHash": "2c19b1e40cb695be",
+      "approved": false,
+      "view": "price",
+      "plottedCount": 40,
+      "provenance": {
+        "kind": "snapshot",
+        "fetchedAt": "2027-01-02T09:06:19.083Z",
+        "completeness": "bounded",
+        "source": "lychee:polymarket-data-api-v2/prices-history",
+        "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+        "window": "daily history, last 40 points per token",
+        "units": "probability",
+        "coverage": "80 price points"
+      }
+    },
+    "preset:quote:market": {
+      "kind": "snapshot",
+      "snapshotHash": "8a3b2aa9598aa29c",
+      "config": {
+        "assetId": "preset:quote:market",
+        "view": "stat-cards",
+        "outcome": "both",
+        "timeRange": "Yes bid and ask from the Gamma market snapshot",
+        "units": "probability",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 1
+      },
+      "configHash": "3dd4b75273584b2e",
+      "approved": false,
+      "view": "stat-cards",
+      "plottedCount": 1,
+      "provenance": {
+        "kind": "snapshot",
+        "fetchedAt": "2027-01-02T09:06:19.083Z",
+        "completeness": "bounded",
+        "source": "lychee:polymarket-gamma/markets",
+        "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+        "window": "Yes bid and ask from the Gamma market snapshot",
+        "units": "probability",
+        "coverage": "one outcome"
+      }
+    },
+    "preset:quote": {
+      "kind": "snapshot",
+      "snapshotHash": "52361da511d04596",
+      "config": {
+        "assetId": "preset:quote",
+        "view": "quote",
+        "outcome": "both",
+        "timeRange": "Yes bid and ask from the Gamma market snapshot",
+        "units": "probability",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 1
+      },
+      "configHash": "3f859b22466b893a",
+      "approved": false,
+      "view": "quote",
+      "plottedCount": 1,
+      "provenance": {
+        "kind": "snapshot",
+        "fetchedAt": "2027-01-02T09:06:19.083Z",
+        "completeness": "bounded",
+        "source": "lychee:polymarket-gamma/markets",
+        "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+        "window": "Yes bid and ask from the Gamma market snapshot",
+        "units": "probability",
+        "coverage": "one outcome"
+      }
+    },
+    "saved:quote-table": {
+      "kind": "snapshot",
+      "snapshotHash": "52361da511d04596",
+      "config": {
+        "assetId": "saved:quote-table",
+        "view": "quote-table",
+        "outcome": "both",
+        "timeRange": "Yes bid and ask from the Gamma market snapshot",
+        "units": "probability",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 1
+      },
+      "configHash": "84b7f238da9ca650",
+      "approved": false,
+      "view": "quote-table",
+      "plottedCount": 1,
+      "provenance": {
+        "kind": "snapshot",
+        "fetchedAt": "2027-01-02T09:06:19.083Z",
+        "completeness": "bounded",
+        "source": "lychee:polymarket-gamma/markets",
+        "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+        "window": "Yes bid and ask from the Gamma market snapshot",
+        "units": "probability",
+        "coverage": "one outcome"
+      }
+    },
+    "preset:quote:midpoint": {
+      "kind": "snapshot",
+      "snapshotHash": "cd17d6e3ee15f5de",
+      "config": {
+        "assetId": "preset:quote:midpoint",
+        "view": "stat-cards",
+        "outcome": "both",
+        "timeRange": "midpoint of Gamma Yes bid and ask",
+        "units": "probability",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 1
+      },
+      "configHash": "768cacc1ef32ee23",
+      "approved": false,
+      "view": "stat-cards",
+      "plottedCount": 1,
+      "provenance": {
+        "kind": "snapshot",
+        "fetchedAt": "2027-01-02T09:06:19.084Z",
+        "completeness": "bounded",
+        "source": "lychee:polymarket-gamma/markets",
+        "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+        "window": "midpoint of Gamma Yes bid and ask",
+        "units": "probability",
+        "coverage": "one outcome"
+      }
+    },
+    "preset:spread": {
+      "kind": "snapshot",
+      "snapshotHash": "e5ea9dc1900471c3",
+      "config": {
+        "assetId": "preset:spread",
+        "view": "quote",
+        "outcome": "both",
+        "timeRange": "spread from Gamma Yes bid and ask",
+        "units": "probability",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 1
+      },
+      "configHash": "edfa7bf6da4be128",
+      "approved": false,
+      "view": "quote",
+      "plottedCount": 1,
+      "provenance": {
+        "kind": "snapshot",
+        "fetchedAt": "2027-01-02T09:06:19.084Z",
+        "completeness": "bounded",
+        "source": "lychee:polymarket-gamma/markets",
+        "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+        "window": "spread from Gamma Yes bid and ask",
+        "units": "probability",
+        "coverage": "one outcome"
+      }
+    },
+    "preset:quote:trade": {
+      "kind": "snapshot",
+      "snapshotHash": "d5c421cc1d04ec8c",
+      "config": {
+        "assetId": "preset:quote:trade",
+        "view": "stat-cards",
+        "outcome": "both",
+        "timeRange": "latest trade",
+        "units": "probability",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 1
+      },
+      "configHash": "4c15c9ab8a84e868",
+      "approved": false,
+      "view": "stat-cards",
+      "plottedCount": 1,
+      "provenance": {
+        "kind": "snapshot",
+        "fetchedAt": "2027-01-02T09:06:19.084Z",
+        "completeness": "bounded",
+        "source": "lychee:polymarket-data-api-v2/trades",
+        "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+        "window": "latest trade",
+        "units": "probability",
+        "coverage": "one trade"
       }
     },
     "preset:markets": {
       "kind": "snapshot",
-      "snapshotHash": "f3165b50d920fc4e",
+      "snapshotHash": "8ba629fc48990f97",
+      "config": {
+        "assetId": "preset:markets",
+        "view": "treemap",
+        "outcome": "both",
+        "timeRange": "current open markets, top 6 by 24h volume",
+        "units": "USDC",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 6
+      },
+      "configHash": "5a0da3fe8a61e0e0",
+      "approved": false,
+      "view": "treemap",
+      "plottedCount": 6,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.464Z",
+        "fetchedAt": "2027-01-02T09:06:19.084Z",
+        "completeness": "bounded",
         "source": "lychee:polymarket-gamma/markets",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
         "window": "current open markets, top 6 by 24h volume",
@@ -1720,10 +4775,26 @@
     },
     "preset:markets:one": {
       "kind": "snapshot",
-      "snapshotHash": "c78ad04fa0c667b7",
+      "snapshotHash": "9fe736797b5e5d7d",
+      "config": {
+        "assetId": "preset:markets:one",
+        "view": "overview",
+        "outcome": "both",
+        "timeRange": "current open markets, top 6 by 24h volume",
+        "units": "USDC",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 1
+      },
+      "configHash": "85f7a3ccc12c62df",
+      "approved": false,
+      "view": "overview",
+      "plottedCount": 1,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.464Z",
+        "fetchedAt": "2027-01-02T09:06:19.084Z",
+        "completeness": "bounded",
         "source": "lychee:polymarket-gamma/markets",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
         "window": "current open markets, top 6 by 24h volume",
@@ -1733,10 +4804,26 @@
     },
     "rich-table-markets": {
       "kind": "snapshot",
-      "snapshotHash": "f3165b50d920fc4e",
+      "snapshotHash": "8ba629fc48990f97",
+      "config": {
+        "assetId": "rich-table-markets",
+        "view": "visual-table",
+        "outcome": "both",
+        "timeRange": "current open markets, top 6 by 24h volume",
+        "units": "USDC",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 6
+      },
+      "configHash": "ad01b1b755ec82a7",
+      "approved": false,
+      "view": "visual-table",
+      "plottedCount": 6,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.464Z",
+        "fetchedAt": "2027-01-02T09:06:19.084Z",
+        "completeness": "bounded",
         "source": "lychee:polymarket-gamma/markets",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
         "window": "current open markets, top 6 by 24h volume",
@@ -1746,10 +4833,26 @@
     },
     "preset:events": {
       "kind": "snapshot",
-      "snapshotHash": "fdf146ccc0dfd9f5",
+      "snapshotHash": "65df3889690c4958",
+      "config": {
+        "assetId": "preset:events",
+        "view": "bars",
+        "outcome": "both",
+        "timeRange": "current open events, top 6 by 24h volume",
+        "units": "USDC",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 6
+      },
+      "configHash": "8f90dca106f39c68",
+      "approved": false,
+      "view": "bars",
+      "plottedCount": 6,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.464Z",
+        "fetchedAt": "2027-01-02T09:06:19.084Z",
+        "completeness": "bounded",
         "source": "lychee:polymarket-gamma/events",
         "marketId": "1525658",
         "window": "current open events, top 6 by 24h volume",
@@ -1759,10 +4862,26 @@
     },
     "preset:events:one": {
       "kind": "snapshot",
-      "snapshotHash": "3c0411952b790dfd",
+      "snapshotHash": "7b0d280a250af8cc",
+      "config": {
+        "assetId": "preset:events:one",
+        "view": "overview",
+        "outcome": "both",
+        "timeRange": "current open events, top 6 by 24h volume",
+        "units": "USDC",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 1
+      },
+      "configHash": "59ac9e98e26c4382",
+      "approved": false,
+      "view": "overview",
+      "plottedCount": 1,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.464Z",
+        "fetchedAt": "2027-01-02T09:06:19.084Z",
+        "completeness": "bounded",
         "source": "lychee:polymarket-gamma/events",
         "marketId": "1525658",
         "window": "current open events, top 6 by 24h volume",
@@ -1772,23 +4891,84 @@
     },
     "preset:holders": {
       "kind": "snapshot",
-      "snapshotHash": "20e6ff8c9081252a",
+      "snapshotHash": "d20776dc881823c3",
+      "config": {
+        "assetId": "preset:holders",
+        "view": "bars",
+        "outcome": "both",
+        "timeRange": "top 100 holders per side with P&L fields when reported",
+        "units": "shares",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 24
+      },
+      "configHash": "251bb41ccb925415",
+      "approved": false,
+      "view": "bars",
+      "plottedCount": 24,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.464Z",
+        "fetchedAt": "2027-01-02T09:06:19.085Z",
+        "completeness": "sampled",
         "source": "lychee:polymarket-data-api-v2/holders",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
-        "window": "top 8 per side",
+        "window": "top 100 holders per side with P&L fields when reported",
         "units": "shares",
-        "coverage": "12 holders"
+        "coverage": "24 holders shown from a sampled page; outstanding supply unavailable"
       }
     },
     "preset:open_interest": {
       "kind": "snapshot",
-      "snapshotHash": "77bd2c782b27e4a9",
+      "snapshotHash": "4c29c53a42e5dc0f",
+      "config": {
+        "assetId": "preset:open_interest",
+        "view": "metric",
+        "outcome": "both",
+        "timeRange": "current snapshot",
+        "units": "USDC",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 1
+      },
+      "configHash": "169d460a4c0690d2",
+      "approved": false,
+      "view": "metric",
+      "plottedCount": 1,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.464Z",
+        "fetchedAt": "2027-01-02T09:06:19.085Z",
+        "completeness": "bounded",
+        "source": "lychee:polymarket-data-api-v2/oi",
+        "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+        "window": "current snapshot",
+        "units": "USDC",
+        "coverage": "one market"
+      }
+    },
+    "saved:spec": {
+      "kind": "snapshot",
+      "snapshotHash": "4c29c53a42e5dc0f",
+      "config": {
+        "assetId": "saved:spec",
+        "view": "spec",
+        "outcome": "both",
+        "timeRange": "current snapshot",
+        "units": "USDC",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 1
+      },
+      "configHash": "425a9fde83877a8e",
+      "approved": false,
+      "view": "spec",
+      "plottedCount": 1,
+      "provenance": {
+        "kind": "snapshot",
+        "fetchedAt": "2027-01-02T09:06:19.085Z",
+        "completeness": "bounded",
         "source": "lychee:polymarket-data-api-v2/oi",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
         "window": "current snapshot",
@@ -1798,10 +4978,26 @@
     },
     "preset:leaderboard": {
       "kind": "snapshot",
-      "snapshotHash": "ee911828fe536146",
+      "snapshotHash": "92860d7be76af894",
+      "config": {
+        "assetId": "preset:leaderboard",
+        "view": "visual-table",
+        "outcome": "both",
+        "timeRange": "all-time top 8",
+        "units": "USD",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 8
+      },
+      "configHash": "0e49cefbf6607370",
+      "approved": false,
+      "view": "visual-table",
+      "plottedCount": 8,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.464Z",
+        "fetchedAt": "2027-01-02T09:06:19.085Z",
+        "completeness": "bounded",
         "source": "lychee:kalshi-live/social/leaderboard",
         "marketId": "",
         "window": "all-time top 8",
@@ -1811,10 +5007,26 @@
     },
     "visual-table-leaderboard": {
       "kind": "snapshot",
-      "snapshotHash": "ee911828fe536146",
+      "snapshotHash": "92860d7be76af894",
+      "config": {
+        "assetId": "visual-table-leaderboard",
+        "view": "visual-table",
+        "outcome": "both",
+        "timeRange": "all-time top 8",
+        "units": "USD",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 8
+      },
+      "configHash": "ec4e931333de34d9",
+      "approved": false,
+      "view": "visual-table",
+      "plottedCount": 8,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.464Z",
+        "fetchedAt": "2027-01-02T09:06:19.085Z",
+        "completeness": "bounded",
         "source": "lychee:kalshi-live/social/leaderboard",
         "marketId": "",
         "window": "all-time top 8",
@@ -1822,129 +5034,166 @@
         "coverage": "8 traders"
       }
     },
-    "preset:price_history": {
-      "kind": "illustrative",
-      "reason": "Polymarket CLOB prices-history currently returns 410; no live one-shot snapshot."
-    },
-    "preset:price_history:token": {
-      "kind": "illustrative",
-      "reason": "Polymarket CLOB prices-history currently returns 410; no live one-shot snapshot."
+    "data-sheet": {
+      "kind": "snapshot",
+      "snapshotHash": "4b0d161d744b763d",
+      "config": {
+        "assetId": "data-sheet",
+        "view": "table",
+        "outcome": "both",
+        "timeRange": "current snapshot",
+        "units": "Kalshi contracts, Polymarket USDC",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 2
+      },
+      "configHash": "c239fe0dcba84285",
+      "approved": false,
+      "view": "table",
+      "plottedCount": 2,
+      "provenance": {
+        "kind": "snapshot",
+        "fetchedAt": "2027-01-02T09:06:19.085Z",
+        "completeness": "bounded",
+        "source": "lychee:kalshi-live/markets + lychee:polymarket-gamma/markets",
+        "marketId": "KXELONMARS-99,0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
+        "window": "current snapshot",
+        "units": "Kalshi contracts, Polymarket USDC",
+        "coverage": "two markets"
+      }
     },
     "saved:liveline": {
       "kind": "illustrative",
-      "reason": "Price streams have no one-shot snapshot."
-    },
-    "preset:quote:market": {
-      "kind": "illustrative",
-      "reason": "No bounded Polymarket quote snapshot is wired for this gallery refresh."
-    },
-    "preset:quote:midpoint": {
-      "kind": "illustrative",
-      "reason": "No bounded Polymarket quote snapshot is wired for this gallery refresh."
-    },
-    "preset:quote:trade": {
-      "kind": "illustrative",
-      "reason": "No bounded Polymarket quote snapshot is wired for this gallery refresh."
-    },
-    "preset:quote": {
-      "kind": "illustrative",
-      "reason": "No bounded quote snapshot is wired for this gallery refresh."
-    },
-    "saved:quote-table": {
-      "kind": "illustrative",
-      "reason": "No bounded quote snapshot is wired for this gallery refresh."
-    },
-    "preset:spread": {
-      "kind": "illustrative",
-      "reason": "No bounded spread snapshot is wired for this gallery refresh."
+      "reason": "Price streams have no one-shot snapshot.",
+      "approved": false
     },
     "preset:tick_size": {
       "kind": "illustrative",
-      "reason": "No bounded tick-size snapshot is wired for this gallery refresh."
-    },
-    "preset:trades:many": {
-      "kind": "illustrative",
-      "reason": "Polymarket trades endpoint returned 410; many-market trade volume stays illustrative."
+      "reason": "Tick size is not returned by the bounded order-book pull used here.",
+      "approved": false
     },
     "preset:series:one": {
       "kind": "illustrative",
-      "reason": "Series list was not pulled in this bounded refresh."
+      "reason": "Polymarket series list is not in the committed one-shot helpers used by this refresh.",
+      "approved": false
     },
     "preset:series:list": {
       "kind": "illustrative",
-      "reason": "Series list was not pulled in this bounded refresh."
+      "reason": "Polymarket series list is not in the committed one-shot helpers used by this refresh.",
+      "approved": false
     },
     "preset:series": {
       "kind": "illustrative",
-      "reason": "Series overview was not pulled in this bounded refresh."
+      "reason": "Polymarket series overview is not in the committed one-shot helpers used by this refresh.",
+      "approved": false
     },
     "preset:biggest_wins": {
       "kind": "illustrative",
-      "reason": "Biggest wins is not in the bounded refresh set."
+      "reason": "Biggest wins is not in the bounded refresh set.",
+      "approved": false
     },
     "preset:positions_open": {
       "kind": "illustrative",
-      "reason": "Trader positions need a wallet pull outside this bounded refresh."
+      "reason": "Trader positions need a wallet pull outside this bounded refresh.",
+      "approved": false
     },
     "preset:positions_closed": {
       "kind": "illustrative",
-      "reason": "Closed positions need a wallet pull outside this bounded refresh."
+      "reason": "Closed positions need a wallet pull outside this bounded refresh.",
+      "approved": false
     },
     "preset:trader_positions": {
       "kind": "illustrative",
-      "reason": "Trader portfolio needs a wallet pull outside this bounded refresh."
+      "reason": "Trader portfolio needs a wallet pull outside this bounded refresh.",
+      "approved": false
     },
     "preset:trader_pnl": {
       "kind": "illustrative",
-      "reason": "Trader PnL series needs a wallet pull outside this bounded refresh."
+      "reason": "Trader PnL series needs a wallet pull outside this bounded refresh.",
+      "approved": false
     },
     "preset:trader_activity": {
       "kind": "illustrative",
-      "reason": "Trader activity needs a wallet pull outside this bounded refresh."
+      "reason": "Trader activity needs a wallet pull outside this bounded refresh.",
+      "approved": false
     },
     "rich-table-activity": {
       "kind": "illustrative",
-      "reason": "Trader activity needs a wallet pull outside this bounded refresh."
+      "reason": "Trader activity needs a wallet pull outside this bounded refresh.",
+      "approved": false
     },
     "saved:activity-stack": {
       "kind": "illustrative",
-      "reason": "Trader activity needs a wallet pull outside this bounded refresh."
+      "reason": "Trader activity needs a wallet pull outside this bounded refresh.",
+      "approved": false
     },
     "preset:holder_trades": {
       "kind": "illustrative",
-      "reason": "Holder trades need a wallet-market pull outside this bounded refresh."
+      "reason": "Holder trades need a wallet-market pull outside this bounded refresh.",
+      "approved": false
     },
     "saved:scatter": {
       "kind": "illustrative",
-      "reason": "Holder trades need a wallet-market pull outside this bounded refresh."
-    },
-    "saved:spec": {
-      "kind": "illustrative",
-      "reason": "Spec view uses the illustrative metric fixture."
+      "reason": "Holder trades need a wallet-market pull outside this bounded refresh.",
+      "approved": false
     },
     "holder-scores": {
       "kind": "illustrative",
-      "reason": "Skill scores need finished-market history that this refresh does not pull."
+      "reason": "Skill scores need finished-market history that this refresh does not pull.",
+      "approved": false
     },
     "market-summary": {
       "kind": "snapshot",
-      "snapshotHash": "ec9aa87652520faf",
+      "snapshotHash": "ecdf8141537cf1ef",
+      "config": {
+        "assetId": "market-summary",
+        "view": "market-summary",
+        "outcome": "both",
+        "timeRange": "current snapshot",
+        "units": "contracts, probability",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 2
+      },
+      "configHash": "a413cdb56dbd099e",
+      "approved": false,
+      "view": "market-summary",
+      "plottedCount": 2,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.465Z",
-        "source": "lychee:kalshi-live/events",
+        "fetchedAt": "2027-01-02T09:06:19.086Z",
+        "completeness": "bounded",
+        "source": "lychee:kalshi-live/markets",
         "marketId": "KXELONMARS-99",
         "window": "current snapshot",
         "units": "contracts, probability",
-        "coverage": "one Kalshi market"
+        "coverage": "one Kalshi market and one Polymarket market"
       }
     },
     "market-summary-poly": {
       "kind": "snapshot",
       "snapshotHash": "b94cf3c93ff45e1b",
+      "config": {
+        "assetId": "market-summary-poly",
+        "view": "market-summary",
+        "outcome": "both",
+        "timeRange": "current snapshot",
+        "units": "USDC, probability",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 1
+      },
+      "configHash": "aa4b64decf8bcdce",
+      "approved": false,
+      "view": "market-summary",
+      "plottedCount": 1,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.465Z",
+        "fetchedAt": "2027-01-02T09:06:19.086Z",
+        "completeness": "bounded",
         "source": "lychee:polymarket-gamma/markets",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
         "window": "current snapshot",
@@ -1954,61 +5203,125 @@
     },
     "holder-heatmap": {
       "kind": "snapshot",
-      "snapshotHash": "05c5fe2e1f2a179a",
+      "snapshotHash": "eb2e434ca297279b",
+      "config": {
+        "assetId": "holder-heatmap",
+        "view": "holder-heatmap",
+        "outcome": "both",
+        "timeRange": "top 100 holders per side with P&L fields when reported",
+        "units": "shares",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 120
+      },
+      "configHash": "78f28a86c5c0a047",
+      "approved": false,
+      "view": "holder-heatmap",
+      "plottedCount": 120,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.465Z",
+        "fetchedAt": "2027-01-02T09:06:19.086Z",
+        "completeness": "sampled",
         "source": "lychee:polymarket-data-api-v2/holders",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
-        "window": "top 8 per side",
+        "window": "top 100 holders per side with P&L fields when reported",
         "units": "shares",
-        "coverage": "partial holder page; PnL fields missing"
+        "coverage": "sampled holder page; outstanding supply unavailable"
       }
     },
     "holder-table": {
       "kind": "snapshot",
-      "snapshotHash": "05c5fe2e1f2a179a",
+      "snapshotHash": "eb2e434ca297279b",
+      "config": {
+        "assetId": "holder-table",
+        "view": "holder-table",
+        "outcome": "both",
+        "timeRange": "top 100 holders per side with P&L fields when reported",
+        "units": "shares",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 120
+      },
+      "configHash": "77b9f1eed7fcf85a",
+      "approved": false,
+      "view": "holder-table",
+      "plottedCount": 120,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.465Z",
+        "fetchedAt": "2027-01-02T09:06:19.086Z",
+        "completeness": "sampled",
         "source": "lychee:polymarket-data-api-v2/holders",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
-        "window": "top 8 per side",
+        "window": "top 100 holders per side with P&L fields when reported",
         "units": "shares",
-        "coverage": "partial holder page; PnL fields missing"
+        "coverage": "sampled holder page; outstanding supply unavailable"
       }
     },
     "holder-supply": {
       "kind": "snapshot",
-      "snapshotHash": "05c5fe2e1f2a179a",
+      "snapshotHash": "eb2e434ca297279b",
+      "config": {
+        "assetId": "holder-supply",
+        "view": "holder-supply",
+        "outcome": "both",
+        "timeRange": "top 100 holders per side with P&L fields when reported",
+        "units": "shares",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 120
+      },
+      "configHash": "198a6a1a192ddb70",
+      "approved": false,
+      "view": "holder-supply",
+      "plottedCount": 120,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.465Z",
+        "fetchedAt": "2027-01-02T09:06:19.086Z",
+        "completeness": "sampled",
         "source": "lychee:polymarket-data-api-v2/holders",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
-        "window": "top 8 per side",
+        "window": "top 100 holders per side with P&L fields when reported",
         "units": "shares",
-        "coverage": "partial holder page; PnL fields missing"
+        "coverage": "sampled holder page; outstanding supply unavailable"
       }
     },
     "holder-entry": {
       "kind": "snapshot",
-      "snapshotHash": "05c5fe2e1f2a179a",
+      "snapshotHash": "eb2e434ca297279b",
+      "config": {
+        "assetId": "holder-entry",
+        "view": "holder-entry",
+        "outcome": "both",
+        "timeRange": "top 100 holders per side with P&L fields when reported",
+        "units": "shares",
+        "filters": "default",
+        "sort": "default",
+        "sampling": "stored rows",
+        "plottedCount": 120
+      },
+      "configHash": "8b4c19e9341c12ee",
+      "approved": false,
+      "view": "holder-entry",
+      "plottedCount": 120,
       "provenance": {
         "kind": "snapshot",
-        "fetchedAt": "2027-01-02T06:14:45.465Z",
+        "fetchedAt": "2027-01-02T09:06:19.086Z",
+        "completeness": "sampled",
         "source": "lychee:polymarket-data-api-v2/holders",
         "marketId": "0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000",
-        "window": "top 8 per side",
+        "window": "top 100 holders per side with P&L fields when reported",
         "units": "shares",
-        "coverage": "partial holder page; PnL fields missing"
+        "coverage": "sampled holder page; outstanding supply unavailable"
       }
     }
   },
   "pulls": {
     "kalshiMarket": {
       "ok": true,
-      "source": "lychee:kalshi-live/markets/get",
+      "source": "lychee:kalshi-live/markets",
       "error": "",
       "rows": 1
     },
@@ -2022,19 +5335,19 @@
       "ok": true,
       "source": "lychee:kalshi-live/orderbook",
       "error": "",
-      "rows": 16
+      "rows": 22
     },
     "kalshiCandles": {
       "ok": true,
       "source": "lychee:kalshi-live/candlesticks",
       "error": "",
-      "rows": 4
+      "rows": 27
     },
     "kalshiEventCandles": {
       "ok": true,
       "source": "lychee:kalshi-live/candlesticks",
       "error": "",
-      "rows": 4
+      "rows": 6
     },
     "kalshiLeaderboard": {
       "ok": true,
@@ -2046,25 +5359,49 @@
       "ok": true,
       "source": "lychee:polymarket-gamma/markets",
       "error": "",
-      "rows": 1
+      "rows": 8
+    },
+    "polyEvents": {
+      "ok": true,
+      "source": "lychee:polymarket-gamma/events",
+      "error": "",
+      "rows": 6
+    },
+    "polyTrades": {
+      "ok": true,
+      "source": "lychee:polymarket-data-api-v2/trades",
+      "error": "",
+      "rows": 40
+    },
+    "polyTradesMany": {
+      "ok": true,
+      "source": "lychee:polymarket-data-api-v2/trades",
+      "error": "",
+      "rows": 24
+    },
+    "polyPrices": {
+      "ok": true,
+      "source": "lychee:polymarket-data-api-v2/prices-history",
+      "error": "",
+      "rows": 80
+    },
+    "polyBook": {
+      "ok": true,
+      "source": "lychee:polymarket-clob/book",
+      "error": "",
+      "rows": 76
     },
     "polyHolders": {
       "ok": true,
       "source": "lychee:polymarket-data-api-v2/holders",
       "error": "",
-      "rows": 16
+      "rows": 200
     },
     "polyOi": {
       "ok": true,
       "source": "lychee:polymarket-data-api-v2/oi",
       "error": "",
       "rows": 1
-    },
-    "polyTrades": {
-      "ok": false,
-      "source": "",
-      "error": "410 https://data-api.polymarket.com/trades?market=0x01098a555d671a6d3b4f9a0f9f7fb539e0000000000000000000000000000000&limit=20",
-      "rows": 0
     }
   }
 }
