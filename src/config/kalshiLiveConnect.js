@@ -57,13 +57,13 @@ import { LIVE_FEED_REGISTRY } from "@/lib/liveFeeds/registry";
  * A live-feed pull (LIVE_FEED_REGISTRY) stays in its own category and is marked there.
  */
 export const KALSHI_LIVE_ENDPOINT_CATEGORIES = [
-  { id: "markets", label: "Markets" },
-  { id: "series", label: "Series" },
   { id: "events", label: "Events" },
+  { id: "series", label: "Series" },
+  { id: "markets", label: "Markets" },
   { id: "holders", label: "Traders" },
 ];
 
-export const KALSHI_LIVE_DEFAULT_ENDPOINT_CATEGORY = "markets";
+export const KALSHI_LIVE_DEFAULT_ENDPOINT_CATEGORY = "events";
 
 /**
  * Endpoint ids that support browser ephemeral live pulls (kalshi-live registry).

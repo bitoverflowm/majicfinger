@@ -77,8 +77,8 @@ function polymarketLiveSource() {
   }
   return {
     name: "Polymarket Live",
-    defaultGroup: "markets",
-    defaultTable: "getMarkets",
+    defaultGroup: "events",
+    defaultTable: "getEvents",
     groups: POLYMARKET_LIVE_BUILD_CATEGORIES,
     tables,
   };
@@ -97,8 +97,8 @@ function kalshiLiveSource() {
   }
   return {
     name: "Kalshi Live",
-    defaultGroup: "markets",
-    defaultTable: "markets",
+    defaultGroup: "events",
+    defaultTable: "events",
     groups: KALSHI_LIVE_ENDPOINT_CATEGORIES,
     tables,
   };

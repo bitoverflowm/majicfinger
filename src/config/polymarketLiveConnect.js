@@ -100,21 +100,20 @@ import {
 
 /**
  * Top-level Polymarket Live endpoint groups (hub column tags).
- * Order matches Polymarket API surface: markets → orderbooks → events → series →
- * holders → leaderboard → trades → live.
+ * Order is events, series, markets, then the remaining groups in their prior relative order.
  */
 export const POLYMARKET_LIVE_ENDPOINT_CATEGORIES = [
-  { id: "markets", label: "Markets" },
-  { id: "orderbooks", label: "Orderbooks" },
   { id: "events", label: "Events" },
   { id: "series", label: "Series" },
+  { id: "markets", label: "Markets" },
+  { id: "orderbooks", label: "Orderbooks" },
   { id: "holders", label: "Holders" },
   { id: "leaderboard", label: "Leaderboard" },
   { id: "trades", label: "Trades" },
   { id: "live", label: "Live" },
 ];
 
-export const POLYMARKET_LIVE_DEFAULT_ENDPOINT_CATEGORY = "markets";
+export const POLYMARKET_LIVE_DEFAULT_ENDPOINT_CATEGORY = "events";
 
 /** Legacy granular event/market endpoints — hidden in favor of compose flows. */
 const HIDDEN_EVENT_ENDPOINT_IDS = new Set([
